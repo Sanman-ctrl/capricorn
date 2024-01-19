@@ -12,7 +12,7 @@
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
-					"name": "source1"
+					"name": "BronzeSilver"
 				}
 			],
 			"sinks": [
@@ -26,10 +26,15 @@
 			],
 			"transformations": [
 				{
-					"name": "aggregate1"
+					"name": "LatestRecordAggregate"
 				},
 				{
-					"name": "join1"
+					"name": "joinLatest",
+					"description": "extracting latest data"
+				},
+				{
+					"name": "selectRequiredColumns",
+					"description": "selecting only required columns"
 				}
 			],
 			"scriptLines": [
@@ -216,16 +221,22 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($srclayer),",
-				"     folderPath: ($source)) ~> source1",
-				"source1 aggregate(groupBy(TablePrimaryKey),",
-				"     TSInserted = max(TSInserted)) ~> aggregate1",
-				"source1, aggregate1 join(source1@TablePrimaryKey == aggregate1@TablePrimaryKey",
-				"     && source1@TSInserted == aggregate1@TSInserted,",
+				"     folderPath: ($source)) ~> BronzeSilver",
+				"BronzeSilver aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(TSInserted)) ~> LatestRecordAggregate",
+				"BronzeSilver, LatestRecordAggregate join(BronzeSilver@TablePrimaryKey == LatestRecordAggregate@TablePrimaryKey",
+				"     && BronzeSilver@TSInserted == LatestRecordAggregate@TSInserted,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1",
-				"join1 sink(allowSchemaDrift: true,",
+				"     broadcast: 'auto')~> joinLatest",
+				"joinLatest select(mapColumn(",
+				"          each(match(/* All input columns */ true()),",
+				"               /* Input name */ $$ = $$)",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectRequiredColumns",
+				"selectRequiredColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($tgtlayer),",
