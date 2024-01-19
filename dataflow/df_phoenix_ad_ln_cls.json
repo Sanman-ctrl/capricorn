@@ -12,7 +12,7 @@
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
-					"name": "source1"
+					"name": "bronzeadlncls"
 				}
 			],
 			"sinks": [
@@ -21,7 +21,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "silveradlncls"
 				}
 			],
 			"transformations": [
@@ -187,11 +187,11 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($srclayer),",
-				"     folderPath: ($source)) ~> source1",
-				"source1 aggregate(groupBy(TablePrimaryKey),",
+				"     folderPath: ($source)) ~> bronzeadlncls",
+				"bronzeadlncls aggregate(groupBy(TablePrimaryKey),",
 				"     TSInserted = max(TSInserted)) ~> aggregate1",
-				"source1, aggregate1 join(source1@TablePrimaryKey == aggregate1@TablePrimaryKey",
-				"     && source1@TSInserted == aggregate1@TSInserted,",
+				"bronzeadlncls, aggregate1 join(bronzeadlncls@TablePrimaryKey == aggregate1@TablePrimaryKey",
+				"     && bronzeadlncls@TSInserted == aggregate1@TSInserted,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -207,10 +207,17 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
-				"select1 derive(each(match(type=='string'), $$ = trim($$))) ~> DQ",
+				"select1 derive(each(match(type=='string'), $$ = trim($$)),",
+				"          Deposit_Loan = 'LN') ~> DQ",
 				"DQ select(mapColumn(",
 				"          Account_Unique_Identifier = ptid,",
-				"          Account_Class_Code = class_code",
+				"          Account_Class_Code = class_code,",
+				"          Account_Class_Description = description,",
+				"          Account_Type = acct_type,",
+				"          Currency_Identifier = crncy_id,",
+				"          Account_Class_Status_Code = status,",
+				"          Deposit_Loan,",
+				"          Create_Date = create_dt",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
@@ -232,7 +239,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"     skipDuplicateMapOutputs: true) ~> silveradlncls"
 			]
 		}
 	}
