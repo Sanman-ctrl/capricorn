@@ -1,0 +1,105 @@
+{
+	"name": "df_phoenix_ad_rm_employement",
+	"properties": {
+		"folder": {
+			"name": "PhoenixBWK"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sourcebronze"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sinksilverdelta"
+				}
+			],
+			"transformations": [
+				{
+					"name": "joinlast"
+				},
+				{
+					"name": "selectcolumns"
+				},
+				{
+					"name": "aggregate1"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "selectingcolumns"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     srclayer as string ('testbronze'),",
+				"     source as string ('phoenix_bwk/dbo/ad_rm_employement'),",
+				"     tgtlayer as string ('silver'),",
+				"     target as string ('phoenix_bwk/dbo/ad_rm_employement')",
+				"}",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($srclayer),",
+				"     folderPath: ($source)) ~> sourcebronze",
+				"sourcebronze, aggregate1 join(sourcebronze@TablePrimaryKey == aggregate1@TablePrimaryKey,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinlast",
+				"joinlast select(mapColumn(",
+				"          Education_Description = description,",
+				"          SourceSystemName,",
+				"          TSInserted = sourcebronze@TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey = sourcebronze@TablePrimaryKey,",
+				"          TablePrimaryKey,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
+				"sourcebronze aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(TSInserted)) ~> aggregate1",
+				"selectcolumns derive(each(match(type=='string'))) ~> derivedColumn1",
+				"derivedColumn1 select(mapColumn(",
+				"          Education_Description,",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectingcolumns",
+				"selectingcolumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($tgtlayer),",
+				"     folderPath: ($target),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sinksilverdelta"
+			]
+		}
+	}
+}
