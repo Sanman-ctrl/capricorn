@@ -1,0 +1,140 @@
+{
+	"name": "DF_Dim_Currency_Bronze_Silver",
+	"properties": {
+		"folder": {
+			"name": "STG"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "adgbcrncy"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink1"
+				}
+			],
+			"transformations": [
+				{
+					"name": "inputcolumn",
+					"description": "Renaming adgbcrncy to select with columns currency_identifier, currency_description,effective_date,create_date"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "sourcehash"
+				},
+				{
+					"name": "alterRow1"
+				},
+				{
+					"name": "select7"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     target as string ('DIM_CURRENCY'),",
+				"     source as string ('ad_gb_crncy')",
+				"}",
+				"source(output(",
+				"          crncy_id as integer,",
+				"          iso_code as string,",
+				"          currency_symbol as string,",
+				"          thousand_symbol as string,",
+				"          decimal_symbol as string,",
+				"          effective_dt as timestamp,",
+				"          status as string,",
+				"          currency_position as integer,",
+				"          currency_negative as integer,",
+				"          thousand_digits as integer,",
+				"          decimal_digits as integer,",
+				"          description as string,",
+				"          empl_id as integer,",
+				"          create_dt as timestamp,",
+				"          row_version as integer,",
+				"          ptid as integer,",
+				"          memo_type as string,",
+				"          sequence_no as integer,",
+				"          text_before_prd_s as string,",
+				"          text_before_prd_p as string,",
+				"          text_after_prd_s as string,",
+				"          text_after_prd_p as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: 'bronze',",
+				"     folderPath: ('phoenix_bwk/dbo/ad_gb_crncy')) ~> adgbcrncy",
+				"adgbcrncy select(mapColumn(",
+				"          CURRENCY_IDENTIFIER = crncy_id,",
+				"          EFFECTIVE_DT = effective_dt,",
+				"          DESCRIPTION = description,",
+				"          CREATE_DT = create_dt",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> inputcolumn",
+				"sourcehash derive(RECORD_START_DATE = CREATE_DT,",
+				"          RECORD_END_DATE = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          RECORD_CURRENT_FLAG = 'Y',",
+				"          SYSTEM_CREATED_DATE = currentDate('UTC')) ~> derivedColumn1",
+				"inputcolumn derive(sourcechecksum = md5(CURRENCY_IDENTIFIER,DESCRIPTION,EFFECTIVE_DT,CREATE_DT)) ~> sourcehash",
+				"select7 alterRow(upsertIf(true())) ~> alterRow1",
+				"derivedColumn1 select(mapColumn(",
+				"          CURRENCY_KEY = Currency_Key,",
+				"          CURRENCY_IDENTIFIER,",
+				"          DESCRIPTION,",
+				"          EFFECTIVE_DT,",
+				"          CREATE_DT,",
+				"          RECORD_START_DATE,",
+				"          RECORD_END_DATE,",
+				"          RECORD_CURRENT_FLAG,",
+				"          SYSTEM_CREATED_DATE",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select7",
+				"alterRow1 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: ($target),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: false,",
+				"     upsertable: true,",
+				"     keys:['CURRENCY_KEY'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     mapColumn(",
+				"          CURRENCY_IDENTIFIER,",
+				"          EFFECTIVE_DT,",
+				"          DESCRIPTION,",
+				"          CREATE_DT,",
+				"          RECORD_START_DATE,",
+				"          RECORD_END_DATE,",
+				"          RECORD_CURRENT_FLAG,",
+				"          SYSTEM_CREATED_DATE,",
+				"          CURRENCY_KEY",
+				"     )) ~> sink1"
+			]
+		}
+	}
+}
