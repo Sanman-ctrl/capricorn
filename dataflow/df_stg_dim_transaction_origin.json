@@ -1,0 +1,97 @@
+{
+	"name": "df_stg_dim_transaction_origin",
+	"properties": {
+		"folder": {
+			"name": "stg_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "pcorigin",
+					"description": "Import data from ls_adls_bwk_dlake_encur"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "stgdimservice"
+				}
+			],
+			"transformations": [
+				{
+					"name": "selectadxpsvcs"
+				},
+				{
+					"name": "sourcehash"
+				},
+				{
+					"name": "InputColumns"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     target as string ('phoenix_bwk/dbo/stg/stg_dim_transaction_origin'),",
+				"     source as string ('pc_origin'),",
+				"     sourcedir as string ('phoenix_bwk/dbo/'),",
+				"     layer as string ('silver')",
+				"}",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourcedir, $source))) ~> pcorigin",
+				"pcorigin select(mapColumn(",
+				"          Service_Identifier,",
+				"          Service_Description,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectadxpsvcs",
+				"selectadxpsvcs derive(sourcechecksum = sha2(256,Service_Identifier,Service_Description,Effective_Date,Create_Date),",
+				"          nonkeysrcchecksum = sha2(256,Service_Description,Effective_Date)) ~> sourcehash",
+				"sourcehash select(mapColumn(",
+				"          Service_Identifier,",
+				"          Service_Description,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          TSInserted,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> InputColumns",
+				"InputColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($layer),",
+				"     folderPath: ($target),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> stgdimservice"
+			]
+		}
+	}
+}
