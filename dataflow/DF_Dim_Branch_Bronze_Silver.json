@@ -1,0 +1,87 @@
+{
+	"name": "DF_Dim_Branch_Bronze_Silver",
+	"properties": {
+		"description": "Loading ad_gb_branch data ",
+		"folder": {
+			"name": "DF_stg_Bronze_Silver"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "adGbBranch",
+					"description": "loading Branch table data from adGbBranch delta table from bronze"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "insDIMBranch"
+				}
+			],
+			"transformations": [
+				{
+					"name": "select1"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     target as string ('phoenix_bwk/dbo/stg/stg_dim_branch'),",
+				"     source as string ('ad_gb_branch'),",
+				"     sourcedir as string ('phoenix_bwk/dbo/')",
+				"}",
+				"source(output(",
+				"          Branch_Number as integer,",
+				"          Branch_Name as string,",
+				"          Region_Name as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: (concat($sourcedir,$source))) ~> adGbBranch",
+				"adGbBranch select(mapColumn(",
+				"          Branch_Number,",
+				"          Branch_Name,",
+				"          Region_Name,",
+				"          Effective_Date,",
+				"          Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: 'silver',",
+				"     folderPath: ($target),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     keys:['sourcechecksum'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> insDIMBranch"
+			]
+		}
+	}
+}
