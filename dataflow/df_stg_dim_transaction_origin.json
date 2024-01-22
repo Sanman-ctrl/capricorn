@@ -22,12 +22,12 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "stgdimservice"
+					"name": "stgdimtransactionorigin"
 				}
 			],
 			"transformations": [
 				{
-					"name": "selectadxpsvcs"
+					"name": "selectpcorigin"
 				},
 				{
 					"name": "sourcehash"
@@ -43,28 +43,29 @@
 				"     sourcedir as string ('phoenix_bwk/dbo/'),",
 				"     layer as string ('silver')",
 				"}",
-				"source(allowSchemaDrift: true,",
+				"source(output(",
+				"          Origin_Identifier as integer,",
+				"          Origin_Description as string,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($layer),",
 				"     folderPath: (concat($sourcedir, $source))) ~> pcorigin",
 				"pcorigin select(mapColumn(",
-				"          Service_Identifier,",
-				"          Service_Description,",
-				"          Effective_Date,",
-				"          Create_Date,",
+				"          Origin_Identifier,",
+				"          Origin_Description,",
 				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectadxpsvcs",
-				"selectadxpsvcs derive(sourcechecksum = sha2(256,Service_Identifier,Service_Description,Effective_Date,Create_Date),",
-				"          nonkeysrcchecksum = sha2(256,Service_Description,Effective_Date)) ~> sourcehash",
+				"     skipDuplicateMapOutputs: true) ~> selectpcorigin",
+				"selectpcorigin derive(sourcechecksum = sha2(256,Origin_Identifier,Origin_Description),",
+				"          nonkeysrcchecksum = sha2(256,Origin_Description)) ~> sourcehash",
 				"sourcehash select(mapColumn(",
-				"          Service_Identifier,",
-				"          Service_Description,",
-				"          Effective_Date,",
-				"          Create_Date,",
+				"          Origin_Identifier,",
+				"          Origin_Description,",
 				"          TSInserted,",
 				"          sourcechecksum,",
 				"          nonkeysrcchecksum",
@@ -90,7 +91,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> stgdimservice"
+				"     skipDuplicateMapOutputs: true) ~> stgdimtransactionorigin"
 			]
 		}
 	}
