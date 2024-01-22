@@ -2,15 +2,130 @@
 	"name": "df_stg_dim_employee_bronze_silver",
 	"properties": {
 		"folder": {
-			"name": "stg_data_load"
+			"name": "DF_Dim_Employee_Bronze_Silver"
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
-			"sources": [],
-			"sinks": [],
-			"transformations": [],
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "adgbrsm"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "adrmrestict"
+				},
+				{
+					"name": "source1"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "stgdimemployee"
+				}
+			],
+			"transformations": [
+				{
+					"name": "Inputcoluns"
+				},
+				{
+					"name": "sourcehash"
+				},
+				{
+					"name": "selecetadrmrestict"
+				},
+				{
+					"name": "joinadrmrestict"
+				}
+			],
 			"scriptLines": [
-				""
+				"parameters{",
+				"     target as string ('phoenix_bwk/dbo/stg/stg_dim_employee'),",
+				"     source as string ('ad_gb_rsm'),",
+				"     jointable as string ('ad_rm_restrict'),",
+				"     sourecdir as string ('phoenix_bwk/dbo/'),",
+				"     layer as string ('silver')",
+				"}",
+				"source(output(",
+				"          Employee_Identifier as integer,",
+				"          Employee_Name as string,",
+				"          Create_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourecdir,$source))) ~> adgbrsm",
+				"source(output(",
+				"          Employee_Identifier as integer,",
+				"          Restrict_Identifier as integer,",
+				"          Restrict_Level as integer,",
+				"          Restrict_Description as string,",
+				"          Effective_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourecdir,$jointable))) ~> adrmrestict",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false) ~> source1",
+				"adgbrsm select(mapColumn(",
+				"          Employee_Identifier,",
+				"          Employee_Name,",
+				"          Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> Inputcoluns",
+				"joinadrmrestict derive(sourcechecksum = md5(EMPLOYEE_ID,CREATE_DT,NAME,silver_restrict_id,silver_restrict_level,silver_description,silver_effective_dt),",
+				"          nonkeysrcchecksum = md5(NAME,silver_restrict_id,silver_restrict_level,silver_description,silver_effective_dt)) ~> sourcehash",
+				"adrmrestict select(mapColumn(",
+				"          Employee_Identifier,",
+				"          Restrict_Identifier,",
+				"          Restrict_Level,",
+				"          Restrict_Description,",
+				"          Effective_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selecetadrmrestict",
+				"Inputcoluns, selecetadrmrestict join(Inputcoluns@Employee_Identifier == selecetadrmrestict@Employee_Identifier,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinadrmrestict",
+				"sourcehash sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($layer),",
+				"     folderPath: ($target),",
+				"     deltaTruncate: true,",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> stgdimemployee"
 			]
 		}
 	}
