@@ -24,7 +24,15 @@
 					"description": "Import data from ls_adls_bwk_dlake_encur"
 				}
 			],
-			"sinks": [],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "stgdimcustomervalue"
+				}
+			],
 			"transformations": [
 				{
 					"name": "selectrmuserdefval"
@@ -34,6 +42,12 @@
 				},
 				{
 					"name": "join"
+				},
+				{
+					"name": "sourcehash"
+				},
+				{
+					"name": "InputColumns"
 				}
 			],
 			"scriptLines": [
@@ -88,7 +102,43 @@
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join"
+				"     broadcast: 'auto')~> join",
+				"join derive(sourcechecksum = sha2(256, selectrmuserdefval@User_Defined_Identifier,User_Value_Identifier,User_Value_Description,User_Value_Status_Description,Create_Date),",
+				"          nonkeysrcchecksum = sha2(256,User_Value_Description,User_Value_Status_Description)) ~> sourcehash",
+				"sourcehash select(mapColumn(",
+				"          Rim_Number,",
+				"          User_Defined_Identifier = selectrmuserdefval@User_Defined_Identifier,",
+				"          TSInserted,",
+				"          User_Value_Identifier,",
+				"          User_Value_Description,",
+				"          User_Value_Status_Description,",
+				"          Create_Date,",
+				"          User_Defined_Identifier = selectadgbuserdefval@User_Defined_Identifier,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> InputColumns",
+				"InputColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($layer),",
+				"     folderPath: ($target),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> stgdimcustomervalue"
 			]
 		}
 	}
