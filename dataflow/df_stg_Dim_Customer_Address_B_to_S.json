@@ -27,9 +27,24 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "adgbcountry"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "channelusers"
 				}
 			],
-			"sinks": [],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink1"
+				}
+			],
 			"transformations": [
 				{
 					"name": "selectrmaddress"
@@ -50,7 +65,19 @@
 					"name": "selectgbcountry"
 				},
 				{
+					"name": "selectjoin2"
+				},
+				{
+					"name": "selectcu"
+				},
+				{
+					"name": "join3"
+				},
+				{
 					"name": "selectcolumns"
+				},
+				{
+					"name": "derivedColumn1"
 				}
 			],
 			"scriptLines": [
@@ -60,7 +87,9 @@
 				"     sourcedir as string ('phoenix_bwk/dbo/'),",
 				"     layer as string ('silver'),",
 				"     Join1 as string ('ad_rm_addr_type'),",
-				"     Join2 as string ('ad_gb_country')",
+				"     Join2 as string ('ad_gb_country'),",
+				"     Join3 as string ('ChannelUsers'),",
+				"     sourcedir2 as string ('ChannelManager/dbo/')",
 				"}",
 				"source(output(",
 				"          Rim_Number as integer,",
@@ -112,6 +141,17 @@
 				"     format: 'delta',",
 				"     fileSystem: ($layer),",
 				"     folderPath: (concat($sourcedir, $Join2))) ~> adgbcountry",
+				"source(output(",
+				"          CM_Email_Address as string,",
+				"          Rim as integer,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourcedir2, $Join3))) ~> channelusers",
 				"rmaddress select(mapColumn(",
 				"          Rim_Number,",
 				"          Address_Identifier,",
@@ -188,6 +228,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectgbcountry",
 				"join2 select(mapColumn(",
+				"          Rim_Number,",
 				"          Address_Identifier,",
 				"          Address_Type_Identifier,",
 				"          Address_Type_Description,",
@@ -203,9 +244,6 @@
 				"          Phoenix_Email_Address,",
 				"          Effective_Date,",
 				"          Create_Date,",
-				"          Phoenix_Contact_Number_1,",
-				"          Phoenix_Contact_Number_2,",
-				"          Phoenix_Contact_Number_3,",
 				"          TSInserted = selectJoin@TSInserted,",
 				"          ChangeHash,",
 				"          TablePrimaryKey,",
@@ -213,7 +251,68 @@
 				"          TSInserted = selectgbcountry@TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectcolumns"
+				"     skipDuplicateMapOutputs: true) ~> selectjoin2",
+				"channelusers select(mapColumn(",
+				"          CM_Email_Address,",
+				"          Rim,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcu",
+				"selectjoin2, selectcu join(Rim_Number == Rim,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join3",
+				"derivedColumn1 select(mapColumn(",
+				"          Address_Identifier,",
+				"          Address_Type_Identifier,",
+				"          Address_Type_Description,",
+				"          Address_Line_1,",
+				"          Address_Line_2,",
+				"          Address_Line_3,",
+				"          City_Name,",
+				"          Region_Name,",
+				"          Country_Code,",
+				"          Country_Name,",
+				"          Zip_Code,",
+				"          Address_Status_Description,",
+				"          Phoenix_Email_Address,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          TSInserted = selectjoin2@TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey,",
+				"          CM_Email_Address,",
+				"          TSInserted = selectcu@TSInserted,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
+				"join3 derive(sourcechecksum = sha2(256,Address_Identifier,Address_Type_Identifier,Address_Type_Description,Address_Line_1,Address_Line_2,Address_Line_3,City_Name,Region_Name,Country_Code,Country_Name,Zip_Code,Address_Status_Description,Phoenix_Email_Address,Effective_Date,Create_Date),",
+				"          nonkeysrcchecksum = sha2(256,Address_Type_Identifier,Address_Type_Description,Address_Line_1,Address_Line_2,Address_Line_3,City_Name,Region_Name,Country_Code,Country_Name,Zip_Code,Address_Status_Description,Phoenix_Email_Address,Effective_Date)) ~> derivedColumn1",
+				"selectcolumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($layer),",
+				"     folderPath: ($target),",
+				"     deltaTruncate: true,",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink1"
 			]
 		}
 	}
