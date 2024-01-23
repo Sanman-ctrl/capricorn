@@ -12,11 +12,38 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
+					"name": "dphistory"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
 					"name": "source1"
 				}
 			],
-			"sinks": [],
-			"transformations": [],
+			"sinks": [
+				{
+					"name": "sink1"
+				}
+			],
+			"transformations": [
+				{
+					"name": "select1"
+				},
+				{
+					"name": "select2"
+				},
+				{
+					"name": "join1"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "select3"
+				}
+			],
 			"scriptLines": [
 				"parameters{",
 				"     target as string ('phoenix_bwk/dbo/stg/stg_fact_transaction'),",
@@ -25,10 +52,81 @@
 				"     sourcedir as string ('phoenix_bwk/dbo/'),",
 				"     Join1 as string ('ln_history')",
 				"}",
-				"source(allowSchemaDrift: true,",
+				"source(output(",
+				"          effective_dt as timestamp,",
+				"          Transaction_Unique_Identifier as decimal(12,0),",
+				"          Reversal_Code as integer,",
+				"          Transaction_Code as integer,",
+				"          Transaction_Amount as decimal(21,6),",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
-				"     ignoreNoFilesFound: false,",
-				"     format: 'delta') ~> source1"
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourcedir, $source))) ~> dphistory",
+				"source(output(",
+				"          Effective_Date as timestamp,",
+				"          Transaction_Unique_Identifier as decimal(12,0),",
+				"          Reversal_Code as integer,",
+				"          Transaction_Code as integer,",
+				"          Transaction_Amount as decimal(21,6),",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourcedir, $Join1))) ~> source1",
+				"dphistory select(mapColumn(",
+				"          Effective_dt = effective_dt,",
+				"          Transaction_Unique_Identifier,",
+				"          Reversal_Code,",
+				"          Transaction_Code,",
+				"          Transaction_Amount,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"source1 select(mapColumn(",
+				"          Effective_Date,",
+				"          Transaction_Unique_Identifier,",
+				"          Reversal_Code,",
+				"          Transaction_Code,",
+				"          Transaction_Amount,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select2",
+				"select1, select2 join(Effective_dt == Effective_Date,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"join1 derive(sourcechecksum = ERROR_FUNCTION(''),",
+				"          nonkeysrcchecksum = ERROR_FUNCTION('')) ~> derivedColumn1",
+				"derivedColumn1 select(mapColumn(",
+				"          Effective_dt,",
+				"          Transaction_Unique_Identifier = select1@Transaction_Unique_Identifier,",
+				"          Reversal_Code = select1@Reversal_Code,",
+				"          Transaction_Code = select1@Transaction_Code,",
+				"          Transaction_Amount = select1@Transaction_Amount,",
+				"          TSInserted = select1@TSInserted,",
+				"          Effective_Date,",
+				"          Transaction_Unique_Identifier = select2@Transaction_Unique_Identifier,",
+				"          Reversal_Code = select2@Reversal_Code,",
+				"          Transaction_Code = select2@Transaction_Code,",
+				"          Transaction_Amount = select2@Transaction_Amount,",
+				"          TSInserted = select2@TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select3",
+				"select3 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink1"
 			]
 		}
 	}
