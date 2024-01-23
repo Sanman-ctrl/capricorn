@@ -24,6 +24,10 @@
 			],
 			"sinks": [
 				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
 					"name": "sink1"
 				}
 			],
@@ -42,6 +46,9 @@
 				},
 				{
 					"name": "select3"
+				},
+				{
+					"name": "select4"
 				}
 			],
 			"scriptLines": [
@@ -105,16 +112,27 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join1",
-				"join1 derive(sourcechecksum = ERROR_FUNCTION(''),",
-				"          nonkeysrcchecksum = ERROR_FUNCTION('')) ~> derivedColumn1",
+				"select4 derive(sourcechecksum = sha2(256,Effective_Date,Transaction_Unique_Identifier,Reversal_Code,Transaction_Code,Transaction_Amount),",
+				"          nonkeysrcchecksum = sha2(256,Transaction_Unique_Identifier,Reversal_Code,Transaction_Code,Transaction_Amount)) ~> derivedColumn1",
 				"derivedColumn1 select(mapColumn(",
-				"          Effective_dt,",
+				"          Effective_Date,",
+				"          Transaction_Unique_Identifier,",
+				"          Reversal_Code,",
+				"          Transaction_Code,",
+				"          Transaction_Amount,",
+				"          TSInserted,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select3",
+				"join1 select(mapColumn(",
+				"          Effective_Date = Effective_dt,",
 				"          Transaction_Unique_Identifier = select1@Transaction_Unique_Identifier,",
 				"          Reversal_Code = select1@Reversal_Code,",
 				"          Transaction_Code = select1@Transaction_Code,",
 				"          Transaction_Amount = select1@Transaction_Amount,",
 				"          TSInserted = select1@TSInserted,",
-				"          Effective_Date,",
 				"          Transaction_Unique_Identifier = select2@Transaction_Unique_Identifier,",
 				"          Reversal_Code = select2@Reversal_Code,",
 				"          Transaction_Code = select2@Transaction_Code,",
@@ -122,9 +140,26 @@
 				"          TSInserted = select2@TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select3",
+				"     skipDuplicateMapOutputs: true) ~> select4",
 				"select3 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($layer),",
+				"     folderPath: ($target),",
+				"     deltaTruncate: true,",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> sink1"
 			]
