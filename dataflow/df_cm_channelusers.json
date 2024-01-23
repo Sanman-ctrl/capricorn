@@ -1,0 +1,126 @@
+{
+	"name": "df_cm_channelusers",
+	"properties": {
+		"folder": {
+			"name": "PhoenixBWK"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "channelusers"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink1"
+				}
+			],
+			"transformations": [
+				{
+					"name": "aggregate1"
+				},
+				{
+					"name": "join1"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "select2"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     srclayer as string ('bronze'),",
+				"     source as string ('ChannelManager/dbo/ChannelUsers'),",
+				"     tgtlayer as string ('silver'),",
+				"     target as string ('ChannelManager/dbo/ChannelUsers')",
+				"}",
+				"source(output(",
+				"          Id as string,",
+				"          CreatedBy as string,",
+				"          CreatedOn as timestamp,",
+				"          ModifiedBy as string,",
+				"          ModifiedOn as timestamp,",
+				"          UserName as string,",
+				"          Rim as integer,",
+				"          CreatedClient as string,",
+				"          CreatedDevice as string,",
+				"          ProfileNickname as string,",
+				"          CreatedSessionId as string,",
+				"          ModifiedSessionId as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($srclayer),",
+				"     folderPath: ($source)) ~> channelusers",
+				"channelusers aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(TSInserted)) ~> aggregate1",
+				"channelusers, aggregate1 join(channelusers@TablePrimaryKey == aggregate1@TablePrimaryKey,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"join1 select(mapColumn(",
+				"          UserName,",
+				"          Rim,",
+				"          SourceSystemName,",
+				"          TSInserted = channelusers@TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey = channelusers@TablePrimaryKey,",
+				"          TablePrimaryKey = aggregate1@TablePrimaryKey,",
+				"          TSInserted = aggregate1@TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 derive(each(match(type=='string'), $$ = trim($$))) ~> derivedColumn1",
+				"derivedColumn1 select(mapColumn(",
+				"          CM_Email_Address = UserName,",
+				"          Rim,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select2",
+				"select2 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($tgtlayer),",
+				"     folderPath: ($target),",
+				"     deltaTruncate: true,",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink1"
+			]
+		}
+	}
+}
