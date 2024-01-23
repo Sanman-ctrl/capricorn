@@ -1,0 +1,153 @@
+{
+	"name": "df_stg_fact_account_collateral",
+	"properties": {
+		"folder": {
+			"name": "stg_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "dpcollateral",
+					"description": "Import data from ls_adls_bwk_dlake_encur"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "lncollateral",
+					"description": "Import data from ls_adls_bwk_dlake_encur"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "stgdimcustomervalue"
+				}
+			],
+			"transformations": [
+				{
+					"name": "selectdpcollateral"
+				},
+				{
+					"name": "selectlncollateral"
+				},
+				{
+					"name": "join"
+				},
+				{
+					"name": "sourcehash"
+				},
+				{
+					"name": "InputColumns"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     target as string ('phoenix_bwk/dbo/stg/stg_fact_account_collateral'),",
+				"     source1 as string ('dp_collateral'),",
+				"     source2 as string ('ln_collateral'),",
+				"     sourcedir as string ('phoenix_bwk/dbo/'),",
+				"     layer as string ('silver')",
+				"}",
+				"source(output(",
+				"          AccountNumber as string,",
+				"          Collateral_identifier as integer,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Lien_Amount as decimal(21,6),",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourcedir, $source1))) ~> dpcollateral",
+				"source(output(",
+				"          AccountNumber as string,",
+				"          Collateral_identifier as integer,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Lien_Amount as decimal(21,6),",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourcedir, $source2))) ~> lncollateral",
+				"dpcollateral select(mapColumn(",
+				"          AccountNumber,",
+				"          Collateral_identifier,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          Lien_Amount,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectdpcollateral",
+				"lncollateral select(mapColumn(",
+				"          AccountNumber,",
+				"          Collateral_identifier,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          Lien_Amount,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectlncollateral",
+				"selectdpcollateral, selectlncollateral join(selectdpcollateral@Effective_Date == selectlncollateral@Effective_Date,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join",
+				"join derive(sourcechecksum = sha2(256,selectdpcollateral@Collateral_identifier,selectdpcollateral@Effective_Date,selectdpcollateral@Create_Date,selectdpcollateral@Lien_Amount),",
+				"          nonkeysrcchecksum = sha2(256,User_Value_Description,User_Value_Status_Description)) ~> sourcehash",
+				"sourcehash select(mapColumn(",
+				"          Rim_Number,",
+				"          User_Defined_Identifier = selectdpcollateral@User_Defined_Identifier,",
+				"          TSInserted = selectdpcollateral@TSInserted,",
+				"          User_Value_Identifier,",
+				"          User_Value_Description,",
+				"          User_Value_Status_Description,",
+				"          Create_Date = selectlncollateral@Create_Date,",
+				"          User_Defined_Identifier,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> InputColumns",
+				"InputColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($layer),",
+				"     folderPath: ($target),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> stgdimcustomervalue"
+			]
+		}
+	}
+}
