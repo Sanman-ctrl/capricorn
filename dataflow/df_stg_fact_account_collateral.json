@@ -30,7 +30,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "stgdimcustomervalue"
+					"name": "stgfactaccountcollateral"
 				}
 			],
 			"transformations": [
@@ -41,13 +41,13 @@
 					"name": "selectlncollateral"
 				},
 				{
-					"name": "join"
-				},
-				{
 					"name": "sourcehash"
 				},
 				{
 					"name": "InputColumns"
+				},
+				{
+					"name": "union"
 				}
 			],
 			"scriptLines": [
@@ -106,27 +106,20 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectlncollateral",
-				"selectdpcollateral, selectlncollateral join(selectdpcollateral@Effective_Date == selectlncollateral@Effective_Date,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join",
-				"join derive(sourcechecksum = sha2(256,selectdpcollateral@Collateral_identifier,selectdpcollateral@Effective_Date,selectdpcollateral@Create_Date,selectdpcollateral@Lien_Amount),",
-				"          nonkeysrcchecksum = sha2(256,selectdpcollateral@Effective_Date,selectdpcollateral@Lien_Amount)) ~> sourcehash",
+				"union derive(sourcechecksum = sha2(256,Collateral_identifier,Effective_Date,Create_Date,Lien_Amount),",
+				"          nonkeysrcchecksum = sha2(256,Effective_Date,Lien_Amount)) ~> sourcehash",
 				"sourcehash select(mapColumn(",
-				"          Rim_Number,",
-				"          User_Defined_Identifier = selectdpcollateral@User_Defined_Identifier,",
-				"          TSInserted = selectdpcollateral@TSInserted,",
-				"          User_Value_Identifier,",
-				"          User_Value_Description,",
-				"          User_Value_Status_Description,",
-				"          Create_Date = selectlncollateral@Create_Date,",
-				"          User_Defined_Identifier,",
+				"          AccountNumber,",
+				"          Collateral_identifier,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          Lien_Amount,",
 				"          sourcechecksum,",
 				"          nonkeysrcchecksum",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> InputColumns",
+				"selectdpcollateral, selectlncollateral union(byName: false)~> union",
 				"InputColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -146,7 +139,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> stgdimcustomervalue"
+				"     skipDuplicateMapOutputs: true) ~> stgfactaccountcollateral"
 			]
 		}
 	}
