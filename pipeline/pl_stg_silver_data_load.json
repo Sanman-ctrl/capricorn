@@ -1,0 +1,164 @@
+{
+	"name": "pl_stg_silver_data_load",
+	"properties": {
+		"activities": [
+			{
+				"name": "df_stg_dim_currency",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_stg_dim_currency_bronze_silver",
+						"type": "DataFlowReference",
+						"parameters": {
+							"target": "'phoenix_bwk/dbo/stg/stg_dim_currency'",
+							"source": "'ad_gb_crncy'",
+							"layer": "'silver'",
+							"sourcedir": "'phoenix_bwk/dbo/'"
+						}
+					},
+					"compute": {
+						"coreCount": 8,
+						"computeType": "General"
+					},
+					"traceLevel": "Fine"
+				}
+			},
+			{
+				"name": "df_stg_dim_customer",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [
+					{
+						"activity": "df_stg_dim_currency",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_stg_dim_customer_bronze_silver",
+						"type": "DataFlowReference",
+						"parameters": {
+							"target": "'phoenix_bwk/dbo/stg/stg_dim_customer'",
+							"source": "'rm_acct'",
+							"sourcedir": "'phoenix_bwk/dbo/'",
+							"layer": "'silver'",
+							"Join1": "'ad_rm_title'",
+							"Join2": "'ad_rm_cls'",
+							"Join3": "'rm_personal_info'",
+							"Join4": "'ad_rm_education'",
+							"Join5": "'ad_rm_employment'",
+							"Join6": "'customer'",
+							"sourcedir2": "'everest/everest/'"
+						}
+					},
+					"compute": {
+						"coreCount": 8,
+						"computeType": "General"
+					},
+					"traceLevel": "Fine"
+				}
+			},
+			{
+				"name": "df_stg_dim_customer_address",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [
+					{
+						"activity": "df_stg_dim_customer",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_stg_dim_customer_address_bronze_silver",
+						"type": "DataFlowReference",
+						"parameters": {
+							"target": "'phoenix_bwk/dbo/stg/dim_customer_address'",
+							"source": "'rm_address'",
+							"sourcedir": "'phoenix_bwk/dbo/'",
+							"layer": "'silver'",
+							"Join1": "'ad_rm_addr_type'",
+							"Join2": "'ad_gb_country'",
+							"Join3": "'ChannelUsers'",
+							"sourcedir2": "'ChannelManager/dbo/'"
+						}
+					},
+					"compute": {
+						"coreCount": 8,
+						"computeType": "General"
+					},
+					"traceLevel": "Fine"
+				}
+			},
+			{
+				"name": "df_stg_fact_transaction",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [
+					{
+						"activity": "df_stg_dim_customer_address",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_stg_fact_transaction_bronze_silver",
+						"type": "DataFlowReference",
+						"parameters": {
+							"target": "'stg/stg_fact_transaction'",
+							"source": "'dp_history'",
+							"layer": "'silver'",
+							"sourcedir": "'phoenix_bwk/dbo/'",
+							"Join1": "'ln_history'"
+						}
+					},
+					"compute": {
+						"coreCount": 8,
+						"computeType": "General"
+					},
+					"traceLevel": "Fine"
+				}
+			}
+		],
+		"folder": {
+			"name": "pl_bronze_silver"
+		},
+		"annotations": []
+	}
+}
