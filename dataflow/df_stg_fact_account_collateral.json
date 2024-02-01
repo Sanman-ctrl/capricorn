@@ -1,0 +1,146 @@
+{
+	"name": "df_stg_fact_account_collateral",
+	"properties": {
+		"folder": {
+			"name": "stg_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "dpcollateral",
+					"description": "Import data from ls_adls_bwk_dlake_encur"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "lncollateral",
+					"description": "Import data from ls_adls_bwk_dlake_encur"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "stgfactaccountcollateral"
+				}
+			],
+			"transformations": [
+				{
+					"name": "selectdpcollateral"
+				},
+				{
+					"name": "selectlncollateral"
+				},
+				{
+					"name": "sourcehash"
+				},
+				{
+					"name": "InputColumns"
+				},
+				{
+					"name": "union"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     target as string ('phoenix_bwk/dbo/stg/stg_fact_account_collateral'),",
+				"     source1 as string ('dp_collateral'),",
+				"     source2 as string ('ln_collateral'),",
+				"     sourcedir as string ('phoenix_bwk/dbo/'),",
+				"     layer as string ('silver')",
+				"}",
+				"source(output(",
+				"          AccountNumber as string,",
+				"          Collateral_identifier as integer,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Lien_Amount as decimal(21,6),",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourcedir, $source1))) ~> dpcollateral",
+				"source(output(",
+				"          AccountNumber as string,",
+				"          Collateral_identifier as integer,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Lien_Amount as decimal(21,6),",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourcedir, $source2))) ~> lncollateral",
+				"dpcollateral select(mapColumn(",
+				"          AccountNumber,",
+				"          Collateral_identifier,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          Lien_Amount,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectdpcollateral",
+				"lncollateral select(mapColumn(",
+				"          AccountNumber,",
+				"          Collateral_identifier,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          Lien_Amount,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectlncollateral",
+				"union derive(sourcechecksum = sha2(256,Collateral_identifier,Effective_Date,Create_Date,Lien_Amount),",
+				"          nonkeysrcchecksum = sha2(256,Effective_Date,Lien_Amount)) ~> sourcehash",
+				"sourcehash select(mapColumn(",
+				"          AccountNumber,",
+				"          Collateral_identifier,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          Lien_Amount,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> InputColumns",
+				"selectdpcollateral, selectlncollateral union(byName: false)~> union",
+				"InputColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($layer),",
+				"     folderPath: ($target),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> stgfactaccountcollateral"
+			]
+		}
+	}
+}
