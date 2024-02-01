@@ -21,24 +21,24 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "sinksilverdata"
 				}
 			],
 			"transformations": [
 				{
-					"name": "aggregate1"
+					"name": "aggregatelastrecord"
 				},
 				{
-					"name": "join1"
+					"name": "joinlast"
 				},
 				{
-					"name": "select1"
+					"name": "selectcolumns"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "derivedColumns"
 				},
 				{
-					"name": "select2"
+					"name": "selectcolumnlist"
 				}
 			],
 			"scriptLines": [
@@ -73,33 +73,33 @@
 				"     fileSystem: ($srclayer),",
 				"     folderPath: ($source)) ~> channelusers",
 				"channelusers aggregate(groupBy(TablePrimaryKey),",
-				"     TSInserted = max(TSInserted)) ~> aggregate1",
-				"channelusers, aggregate1 join(channelusers@TablePrimaryKey == aggregate1@TablePrimaryKey,",
+				"     TSInserted = max(TSInserted)) ~> aggregatelastrecord",
+				"channelusers, aggregatelastrecord join(channelusers@TablePrimaryKey == aggregatelastrecord@TablePrimaryKey,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1",
-				"join1 select(mapColumn(",
+				"     broadcast: 'auto')~> joinlast",
+				"joinlast select(mapColumn(",
 				"          UserName,",
 				"          Rim,",
 				"          SourceSystemName,",
 				"          TSInserted = channelusers@TSInserted,",
 				"          ChangeHash,",
 				"          TablePrimaryKey = channelusers@TablePrimaryKey,",
-				"          TablePrimaryKey = aggregate1@TablePrimaryKey,",
-				"          TSInserted = aggregate1@TSInserted",
+				"          TablePrimaryKey = aggregatelastrecord@TablePrimaryKey,",
+				"          TSInserted = aggregatelastrecord@TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"select1 derive(each(match(type=='string'), $$ = trim($$))) ~> derivedColumn1",
-				"derivedColumn1 select(mapColumn(",
+				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
+				"selectcolumns derive(each(match(type=='string'), $$ = trim($$))) ~> derivedColumns",
+				"derivedColumns select(mapColumn(",
 				"          CM_Email_Address = UserName,",
 				"          Rim,",
 				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select2",
-				"select2 sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcolumnlist",
+				"selectcolumnlist sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -119,7 +119,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"     skipDuplicateMapOutputs: true) ~> sinksilverdata"
 			]
 		}
 	}
