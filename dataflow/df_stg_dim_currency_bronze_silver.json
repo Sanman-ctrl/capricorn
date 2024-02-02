@@ -1,0 +1,106 @@
+{
+	"name": "df_stg_dim_currency_bronze_silver",
+	"properties": {
+		"folder": {
+			"name": "stg_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "adgbcrncy"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "stgdimcurrency"
+				}
+			],
+			"transformations": [
+				{
+					"name": "inputcolumn",
+					"description": "Renaming adgbcrncy to select with columns currency_identifier, currency_description,effective_date,create_date"
+				},
+				{
+					"name": "sourcehash"
+				},
+				{
+					"name": "selectcolumns"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     target as string ('stg/stg_dim_currency'),",
+				"     source as string ('ad_gb_crncy'),",
+				"     layer as string ('silver'),",
+				"     sourcedir as string ('phoenix_bwk/dbo/')",
+				"}",
+				"source(output(",
+				"          Currency_Identifier as integer,",
+				"          Currency_Decription as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourcedir, $source))) ~> adgbcrncy",
+				"adgbcrncy select(mapColumn(",
+				"          Currency_Identifier,",
+				"          Currency_Decription,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> inputcolumn",
+				"inputcolumn derive(sourcechecksum = sha2(256, Currency_Identifier,Currency_Decription,Effective_Date,Create_Date),",
+				"          nonkeysrcchecksum = sha2(256, Currency_Decription,Effective_Date)) ~> sourcehash",
+				"sourcehash select(mapColumn(",
+				"          Currency_Identifier,",
+				"          Currency_Decription,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          TSInserted,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
+				"selectcolumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($layer),",
+				"     folderPath: ($target),",
+				"     deltaTruncate: true,",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     keys:['CURRENCY_KEY'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> stgdimcurrency"
+			]
+		}
+	}
+}

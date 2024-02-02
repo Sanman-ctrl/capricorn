@@ -1,0 +1,165 @@
+{
+	"name": "df_stg_dim_account_class_bronze_silver",
+	"properties": {
+		"folder": {
+			"name": "stg_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "addpcls"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "adlncls"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "INSDIMACCOUNTCLASS"
+				}
+			],
+			"transformations": [
+				{
+					"name": "seladdpcls"
+				},
+				{
+					"name": "seladlncls"
+				},
+				{
+					"name": "srcunion"
+				},
+				{
+					"name": "srchash"
+				},
+				{
+					"name": "outputcoloumn"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     source1 as string ('ad_dp_cls'),",
+				"     target as string ('stg/stg_dim_account_class'),",
+				"     source2 as string ('ad_ln_cls'),",
+				"     sourecdir as string ('phoenix_bwk/dbo/'),",
+				"     layer as string ('silver')",
+				"}",
+				"source(output(",
+				"          Account_Unique_Identifier as integer,",
+				"          Account_Class_Code as integer,",
+				"          Account_Class_Description as string,",
+				"          Account_Type as string,",
+				"          Currency_Identifier as integer,",
+				"          Account_Class_Status_Code as string,",
+				"          Deposit_Loan as string,",
+				"          Create_Date as timestamp,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourecdir,$source1))) ~> addpcls",
+				"source(output(",
+				"          Account_Unique_Identifier as integer,",
+				"          Account_Class_Code as integer,",
+				"          Account_Class_Description as string,",
+				"          Account_Type as string,",
+				"          Currency_Identifier as integer,",
+				"          Account_Class_Status_Code as string,",
+				"          Deposit_Loan as string,",
+				"          Create_Date as timestamp,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourecdir,$source2))) ~> adlncls",
+				"addpcls select(mapColumn(",
+				"          Account_Unique_Identifier,",
+				"          Account_Class_Code,",
+				"          Account_Class_Description,",
+				"          Account_Type,",
+				"          Currency_Identifier,",
+				"          Account_Class_Status_Code,",
+				"          Deposit_Loan,",
+				"          Create_Date,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> seladdpcls",
+				"adlncls select(mapColumn(",
+				"          Account_Unique_Identifier,",
+				"          Account_Class_Code,",
+				"          Account_Class_Description,",
+				"          Account_Type,",
+				"          Currency_Identifier,",
+				"          Account_Class_Status_Code,",
+				"          Deposit_Loan,",
+				"          Create_Date,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> seladlncls",
+				"seladdpcls, seladlncls union(byName: false)~> srcunion",
+				"srcunion derive(sourcechecksum = sha2(256,Account_Unique_Identifier,Account_Class_Code,Create_Date,Account_Class_Description,Account_Class_Status_Code),",
+				"          nonkeysrcchecksum = sha2(256,Account_Class_Description,Account_Class_Status_Code)) ~> srchash",
+				"srchash select(mapColumn(",
+				"          Account_Unique_Identifier,",
+				"          Account_Class_Code,",
+				"          Account_Class_Description,",
+				"          Account_Type,",
+				"          Currency_Identifier,",
+				"          Account_Class_Status_Code,",
+				"          Deposit_Loan,",
+				"          Create_Date,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> outputcoloumn",
+				"outputcoloumn sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($layer),",
+				"     folderPath: ($target),",
+				"     deltaTruncate: true,",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     keys:['Account_Class_Key'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> INSDIMACCOUNTCLASS"
+			]
+		}
+	}
+}
