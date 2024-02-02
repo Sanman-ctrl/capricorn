@@ -1,0 +1,91 @@
+{
+	"name": "df_stg_fct_transaction_correction_bronze_silver",
+	"properties": {
+		"description": "Loading dp_correction data",
+		"folder": {
+			"name": "stg_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "dpcorrection",
+					"description": "Loading dp_correction data"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "stgfcttransactioncorrection"
+				}
+			],
+			"transformations": [
+				{
+					"name": "selectrequiredcolumns"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     target as string ('stg/stg_fct_transaction_correction'),",
+				"     source as string ('dp_correction'),",
+				"     sourcedir as string ('phoenix_bwk/dbo/')",
+				"}",
+				"source(output(",
+				"          Effective_Date as timestamp,",
+				"          Transaction_Unique_Identifier as decimal(12,0),",
+				"          Transaction_Amount as decimal(21,6),",
+				"          rim_no as integer,",
+				"          acct_no as string,",
+				"          branch_no as integer,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: (concat($sourcedir,$source))) ~> dpcorrection",
+				"dpcorrection select(mapColumn(",
+				"          Effective_Date,",
+				"          Transaction_Unique_Identifier,",
+				"          Transaction_Amount,",
+				"          rim_no,",
+				"          acct_no,",
+				"          branch_no,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectrequiredcolumns",
+				"selectrequiredcolumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: 'silver',",
+				"     folderPath: ($target),",
+				"     deltaTruncate: true,",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     keys:['sourcechecksum'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> stgfcttransactioncorrection"
+			]
+		}
+	}
+}
