@@ -1,0 +1,832 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"workspaceName": {
+			"type": "string",
+			"metadata": "Workspace name",
+			"defaultValue": "synw-bwk-edas-shared-product-dev-001"
+		},
+		"ls_AzureSqlDatabase_bwk_edas_connectionString": {
+			"type": "secureString",
+			"metadata": "Secure string for 'connectionString' of 'ls_AzureSqlDatabase_bwk_edas'",
+			"defaultValue": "Integrated Security=False;Encrypt=True;Connection Timeout=30;Data Source=@{linkedService().ServerName};Initial Catalog=@{linkedService().DBName}"
+		},
+		"ls_serverless_sql_pool_bwk_edas_shared_product_connectionString": {
+			"type": "secureString",
+			"metadata": "Secure string for 'connectionString' of 'ls_serverless_sql_pool_bwk_edas_shared_product'",
+			"defaultValue": "Integrated Security=False;Encrypt=True;Connection Timeout=30;Data Source=@{linkedService().ServerName};Initial Catalog=@{linkedService().DBName}"
+		},
+		"synw-bwk-edas-shared-product-dev-001-WorkspaceDefaultSqlServer_connectionString": {
+			"type": "secureString",
+			"metadata": "Secure string for 'connectionString' of 'synw-bwk-edas-shared-product-dev-001-WorkspaceDefaultSqlServer'",
+			"defaultValue": "Integrated Security=False;Encrypt=True;Connection Timeout=30;Data Source=tcp:synw-bwk-edas-shared-product-dev-001.sql.azuresynapse.net,1433;Initial Catalog=@{linkedService().DBName}"
+		},
+		"ls_adls_bwk_dlake_encur_properties_typeProperties_url": {
+			"type": "string",
+			"defaultValue": "https://dlsbwkdlakeencurdev001.dfs.core.windows.net/"
+		},
+		"ls_adls_bwk_dlake_raw_properties_typeProperties_url": {
+			"type": "string",
+			"defaultValue": "https://dlsbwkdlakerawdev001.dfs.core.windows.net/"
+		},
+		"synw-bwk-edas-shared-product-dev-001-WorkspaceDefaultStorage_properties_typeProperties_url": {
+			"type": "string",
+			"defaultValue": "https://dlsbwkshrdpdttdevdev001.dfs.core.windows.net"
+		}
+	},
+	"variables": {
+		"workspaceId": "[concat('Microsoft.Synapse/workspaces/', parameters('workspaceName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('workspaceName'), '/pl_SendEmail')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Send an Email using a logic App",
+				"activities": [
+					{
+						"name": "WebPOSTLogicApp",
+						"type": "WebActivity",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://logic-bwk-edas-main-dev-001.azurewebsites.net:443/api/SendEmailFromPipeline/triggers/When_a_HTTP_request_is_received/invoke?api-version=2022-05-01&sp=%2Ftriggers%2FWhen_a_HTTP_request_is_received%2Frun&sv=1.0&sig=Oqu3-gPyxWx8pruULSt3TZ6laty77ROPlvR8c7-bSV8",
+							"body": {
+								"message": "This is a custom dynamic message from your pipeline with run ID @{pipeline().RunId}.",
+								"dataFactoryName": "@{pipeline().DataFactory}",
+								"pipelineName": "@{pipeline().Pipeline}",
+								"receiver": "@{pipeline().parameters.receiver}"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"receiver": {
+						"type": "string",
+						"defaultValue": "paul.joubert@capricorn.com.na"
+					}
+				},
+				"folder": {
+					"name": "Global"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/pl_bwk_account')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "df_bwk_account",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_bwk_account",
+								"type": "DataFlowReference",
+								"parameters": {},
+								"datasetParameters": {
+									"sourceBronze": {},
+									"sinkSilverDelta": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 8,
+								"computeType": "General"
+							},
+							"traceLevel": "Fine"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "PhoenixBWK"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/dataflows/df_bwk_account')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/ds_AzureSqlTable_bwk_edas')]",
+			"type": "Microsoft.Synapse/workspaces/datasets",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Azure SQL Server Table",
+				"linkedServiceName": {
+					"referenceName": "ls_AzureSqlDatabase_bwk_edas",
+					"type": "LinkedServiceReference",
+					"parameters": {
+						"ServerName": {
+							"value": "@dataset().ServerName",
+							"type": "Expression"
+						},
+						"DBName": {
+							"value": "@dataset().DBName",
+							"type": "Expression"
+						}
+					}
+				},
+				"parameters": {
+					"ServerName": {
+						"type": "string",
+						"defaultValue": "default"
+					},
+					"DBName": {
+						"type": "string",
+						"defaultValue": "default"
+					},
+					"SchemaName": {
+						"type": "string",
+						"defaultValue": "default"
+					},
+					"TableName": {
+						"type": "string",
+						"defaultValue": "default"
+					}
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": {
+						"value": "@dataset().SchemaName",
+						"type": "Expression"
+					},
+					"table": {
+						"value": "@dataset().TableName",
+						"type": "Expression"
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/ds_SynapseSqlTable_bwk_edas')]",
+			"type": "Microsoft.Synapse/workspaces/datasets",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+					"type": "LinkedServiceReference",
+					"parameters": {
+						"ServerName": {
+							"value": "@dataset().ServerName",
+							"type": "Expression"
+						},
+						"DBName": {
+							"value": "@dataset().DBName",
+							"type": "Expression"
+						}
+					}
+				},
+				"parameters": {
+					"ServerName": {
+						"type": "string",
+						"defaultValue": "default"
+					},
+					"DBName": {
+						"type": "string",
+						"defaultValue": "default"
+					},
+					"SchemaName": {
+						"type": "string",
+						"defaultValue": "default"
+					},
+					"TableName": {
+						"type": "string",
+						"defaultValue": "default"
+					}
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": {
+						"value": "@dataset().SchemaName",
+						"type": "Expression"
+					},
+					"table": {
+						"value": "@dataset().ServerName",
+						"type": "Expression"
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/ls_AzureSqlDatabase_bwk_edas')]",
+			"type": "Microsoft.Synapse/workspaces/linkedServices",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Bank Windhoek Azure SQL Database",
+				"parameters": {
+					"ServerName": {
+						"type": "string",
+						"defaultValue": "sql-bwk-edas-dev-001.database.windows.net"
+					},
+					"DBName": {
+						"type": "string",
+						"defaultValue": "AdfMetastoreDb"
+					}
+				},
+				"annotations": [],
+				"type": "AzureSqlDatabase",
+				"typeProperties": {
+					"connectionString": "[parameters('ls_AzureSqlDatabase_bwk_edas_connectionString')]"
+				},
+				"connectVia": {
+					"referenceName": "AutoResolveIntegrationRuntime",
+					"type": "IntegrationRuntimeReference"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/integrationRuntimes/AutoResolveIntegrationRuntime')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/ls_adls_bwk_dlake_encur')]",
+			"type": "Microsoft.Synapse/workspaces/linkedServices",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Bank Windhoek Enriched/Curated Data Lake",
+				"annotations": [],
+				"type": "AzureBlobFS",
+				"typeProperties": {
+					"url": "[parameters('ls_adls_bwk_dlake_encur_properties_typeProperties_url')]"
+				},
+				"connectVia": {
+					"referenceName": "AutoResolveIntegrationRuntime",
+					"type": "IntegrationRuntimeReference"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/integrationRuntimes/AutoResolveIntegrationRuntime')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/ls_adls_bwk_dlake_raw')]",
+			"type": "Microsoft.Synapse/workspaces/linkedServices",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Bank Windhoek RAW Data Lake",
+				"annotations": [],
+				"type": "AzureBlobFS",
+				"typeProperties": {
+					"url": "[parameters('ls_adls_bwk_dlake_raw_properties_typeProperties_url')]"
+				},
+				"connectVia": {
+					"referenceName": "AutoResolveIntegrationRuntime",
+					"type": "IntegrationRuntimeReference"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/integrationRuntimes/AutoResolveIntegrationRuntime')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/ls_serverless_sql_pool_bwk_edas_shared_product')]",
+			"type": "Microsoft.Synapse/workspaces/linkedServices",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Synapse Serverless SQL Pool - Bank Windhoek - Shared Product",
+				"parameters": {
+					"ServerName": {
+						"type": "string",
+						"defaultValue": "default"
+					},
+					"DBName": {
+						"type": "string",
+						"defaultValue": "default"
+					}
+				},
+				"annotations": [],
+				"type": "AzureSqlDW",
+				"typeProperties": {
+					"connectionString": "[parameters('ls_serverless_sql_pool_bwk_edas_shared_product_connectionString')]"
+				},
+				"connectVia": {
+					"referenceName": "AutoResolveIntegrationRuntime",
+					"type": "IntegrationRuntimeReference"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/integrationRuntimes/AutoResolveIntegrationRuntime')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/synw-bwk-edas-shared-product-dev-001-WorkspaceDefaultSqlServer')]",
+			"type": "Microsoft.Synapse/workspaces/linkedServices",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"parameters": {
+					"DBName": {
+						"type": "String"
+					}
+				},
+				"annotations": [],
+				"type": "AzureSqlDW",
+				"typeProperties": {
+					"connectionString": "[parameters('synw-bwk-edas-shared-product-dev-001-WorkspaceDefaultSqlServer_connectionString')]"
+				},
+				"connectVia": {
+					"referenceName": "AutoResolveIntegrationRuntime",
+					"type": "IntegrationRuntimeReference"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/integrationRuntimes/AutoResolveIntegrationRuntime')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/synw-bwk-edas-shared-product-dev-001-WorkspaceDefaultStorage')]",
+			"type": "Microsoft.Synapse/workspaces/linkedServices",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"annotations": [],
+				"type": "AzureBlobFS",
+				"typeProperties": {
+					"url": "[parameters('synw-bwk-edas-shared-product-dev-001-WorkspaceDefaultStorage_properties_typeProperties_url')]"
+				},
+				"connectVia": {
+					"referenceName": "AutoResolveIntegrationRuntime",
+					"type": "IntegrationRuntimeReference"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/integrationRuntimes/AutoResolveIntegrationRuntime')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/AutoResolveIntegrationRuntime')]",
+			"type": "Microsoft.Synapse/workspaces/integrationRuntimes",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"type": "Managed",
+				"typeProperties": {
+					"computeProperties": {
+						"location": "AutoResolve",
+						"dataFlowProperties": {
+							"computeType": "General",
+							"coreCount": 8,
+							"timeToLive": 0
+						}
+					}
+				},
+				"managedVirtualNetwork": {
+					"type": "ManagedVirtualNetworkReference",
+					"referenceName": "default"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/managedVirtualNetworks/default')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/df_bwk_account')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "PhoenixBWK"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_raw",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceBronze"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sinkSilverDelta"
+						}
+					],
+					"transformations": [
+						{
+							"name": "selectColumns"
+						},
+						{
+							"name": "selectRenameColumns"
+						},
+						{
+							"name": "aggregateLastRecord"
+						},
+						{
+							"name": "joinLast"
+						},
+						{
+							"name": "derivedColumnCastColumns"
+						}
+					],
+					"scriptLines": [
+						"source(output(",
+						"          acct_no as string,",
+						"          acct_type as string,",
+						"          effective_dt as timestamp,",
+						"          status_sort as integer,",
+						"          status as string,",
+						"          empl_id as integer,",
+						"          create_dt as timestamp,",
+						"          row_version as integer,",
+						"          ptid as integer,",
+						"          appl_type as string,",
+						"          memo_type as string,",
+						"          analysis as string,",
+						"          branch_no as integer,",
+						"          cc_zero_od as string,",
+						"          class_code as integer,",
+						"          close_at_zero as string,",
+						"          default_period as string,",
+						"          default_trm as integer,",
+						"          defaults_modified as string,",
+						"          dep_type as string,",
+						"          iba_cr as string,",
+						"          iba_dr as string,",
+						"          ira as string,",
+						"          no_signatures as integer,",
+						"          line_of_credit as string,",
+						"          public_funds_code as string,",
+						"          reg_dd_code as string,",
+						"          rim_no as integer,",
+						"          rsm_id as integer,",
+						"          stmt_reqd as string,",
+						"          waive as string,",
+						"          call_report_code as string,",
+						"          cc_period as string,",
+						"          cc_trm as integer,",
+						"          census_tract as decimal(6,2),",
+						"          chg_dep_loan as string,",
+						"          chg_alt_acct_no as string,",
+						"          chg_alt_acct_type as string,",
+						"          chk_pmt_order as string,",
+						"          chks_reqd as string,",
+						"          comp_bal as string,",
+						"          consol_bal as string,",
+						"          face_amt as decimal(21,6),",
+						"          first_pmt_dt as timestamp,",
+						"          fr2900_code as string,",
+						"          int_pmt_method as string,",
+						"          int_pmt_period as string,",
+						"          int_pmt_trm as integer,",
+						"          mat_acct_no as string,",
+						"          mat_acct_type as string,",
+						"          mat_dt as timestamp,",
+						"          mat_method as string,",
+						"          min_chk_amt as decimal(21,6),",
+						"          min_dep_amt as decimal(21,6),",
+						"          min_open_dep as decimal(21,6),",
+						"          min_wd_amt as decimal(21,6),",
+						"          mmda as string,",
+						"          no_chks as integer,",
+						"          no_days_od_charge as integer,",
+						"          no_dep as integer,",
+						"          no_wd as integer,",
+						"          od_limit as decimal(21,6),",
+						"          od_nsf_option as string,",
+						"          od_option as string,",
+						"          passbook as string,",
+						"          penalty_trm as integer,",
+						"          penalty_method as string,",
+						"          penalty_period as string,",
+						"          penalty_rate_type as string,",
+						"          period as string,",
+						"          old_status as integer,",
+						"          plan_no as string,",
+						"          reg_cc_code as string,",
+						"          super_empl_id as integer,",
+						"          tfr_int_acct_no as string,",
+						"          tfr_int_acct_type as string,",
+						"          trm as integer,",
+						"          title_1 as string,",
+						"          title_2 as string,",
+						"          acct_desc as string,",
+						"          oid as string,",
+						"          def_cycle_code as string,",
+						"          synchronize_dates as string,",
+						"          reason_id as integer,",
+						"          source_funds_id as integer,",
+						"          last_sys_maint_dt as timestamp,",
+						"          mat_external as string,",
+						"          mat_routing_no as string,",
+						"          int_external as string,",
+						"          int_routing_no as string,",
+						"          od_review_dt as timestamp,",
+						"          brokered_deposit as string,",
+						"          acct_recon as string,",
+						"          recon_stale_days as integer,",
+						"          recon_hist_purge as integer,",
+						"          recon_ck_type as string,",
+						"          recon_ck_var as string,",
+						"          recon_ck_var_type as string,",
+						"          recon_ck_var_amt as decimal(21,6),",
+						"          recon_ck_no_issue as string,",
+						"          cr_as_issue as string,",
+						"          recon_dp_type as string,",
+						"          recon_dp_var as string,",
+						"          recon_dp_var_type as string,",
+						"          recon_dp_var_amt as decimal(21,6),",
+						"          recon_dp_no_issue as string,",
+						"          recon_ck_exception as string,",
+						"          recon_dp_exception as string,",
+						"          sic_code as integer,",
+						"          collateral_type_id as integer,",
+						"          od_review_trm as integer,",
+						"          od_review_period as string,",
+						"          nxt_od_expire_dt as timestamp,",
+						"          closing_reason_id as integer,",
+						"          opening_reason_id as integer,",
+						"          ly_acct_no as string,",
+						"          ly_acct_type as string,",
+						"          pkg_id as integer,",
+						"          pkg_ptid as integer,",
+						"          nxt_od_adj_dt as timestamp,",
+						"          od_adj_trm as integer,",
+						"          od_adj_period as string,",
+						"          od_adj_type as string,",
+						"          od_adj_amt as decimal(21,6),",
+						"          mat_bank_name as string,",
+						"          mat_branch_name as string,",
+						"          mat_city_code as integer,",
+						"          mat_last_name as string,",
+						"          mat_first_name as string,",
+						"          mat_phone_no as string,",
+						"          mat_address_line_1 as string,",
+						"          mat_address_line_2 as string,",
+						"          mat_address_line_3 as string,",
+						"          mat_address_line_4 as string,",
+						"          mat_fathers_name as string,",
+						"          int_bank_name as string,",
+						"          int_branch_name as string,",
+						"          int_city_code as integer,",
+						"          int_last_name as string,",
+						"          int_first_name as string,",
+						"          int_phone_no as string,",
+						"          int_address_line_1 as string,",
+						"          int_address_line_2 as string,",
+						"          int_address_line_3 as string,",
+						"          int_address_line_4 as string,",
+						"          int_fathers_name as string,",
+						"          mat_remittance_id as integer,",
+						"          mat_remit_tran_id as decimal(12,0),",
+						"          mat_remit_crncy_id as integer,",
+						"          int_remittance_id as integer,",
+						"          int_remit_tran_id as decimal(12,0),",
+						"          int_remit_crncy_id as integer,",
+						"          allow_multi_int_cr as string,",
+						"          allow_multi_int_dr as string,",
+						"          int_document_code as string,",
+						"          mat_document_code as string,",
+						"          allow_cust_notification as string,",
+						"          notification_type as string,",
+						"          Notification_Via_Email as string,",
+						"          mobile_no as string,",
+						"          email_addr_1 as string,",
+						"          email_addr_2 as string,",
+						"          mat_ext_crncy_id as integer,",
+						"          int_ext_crncy_id as integer,",
+						"          int_addenda_info as string,",
+						"          mat_addenda_info as string,",
+						"          SourceSystemName as string,",
+						"          TSInserted as timestamp,",
+						"          ChangeHash as string,",
+						"          TablePrimaryKey as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'testbronze',",
+						"     folderPath: 'phoenix_bwk/dbo/dp_acct') ~> sourceBronze",
+						"joinLast select(mapColumn(",
+						"          acct_no,",
+						"          acct_type,",
+						"          effective_dt,",
+						"          status,",
+						"          rim_no,",
+						"          TSInserted = sourceBronze@TSInserted",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectColumns",
+						"derivedColumnCastColumns select(mapColumn(",
+						"          AccountNumber = acct_no,",
+						"          AccountType = acct_type,",
+						"          AccountEffectiveDate = effective_dt,",
+						"          AccountStatus = status,",
+						"          RimNumber = rim_no,",
+						"          TSInserted",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectRenameColumns",
+						"sourceBronze aggregate(groupBy(TablePrimaryKey),",
+						"     TSInserted = max(TSInserted)) ~> aggregateLastRecord",
+						"sourceBronze, aggregateLastRecord join(sourceBronze@TablePrimaryKey == aggregateLastRecord@TablePrimaryKey",
+						"     && sourceBronze@TSInserted == aggregateLastRecord@TSInserted,",
+						"     joinType:'inner',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinLast",
+						"selectColumns derive(each(match(type=='string'), $$ = trim($$))) ~> derivedColumnCastColumns",
+						"selectRenameColumns sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'phoenix_bwk/dbo/Account',",
+						"     deltaTruncate: true,",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     upsertable: false,",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> sinkSilverDelta"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_raw')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/WorkspaceSystemIdentity')]",
+			"type": "Microsoft.Synapse/workspaces/credentials",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"type": "ManagedIdentity",
+				"typeProperties": {}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/default')]",
+			"type": "Microsoft.Synapse/workspaces/managedVirtualNetworks",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/default/AzureDataLakeStorage326')]",
+			"type": "Microsoft.Synapse/workspaces/managedVirtualNetworks/managedPrivateEndpoints",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"privateLinkResourceId": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-storage-dev-001/providers/Microsoft.Storage/storageAccounts/dlsbwkdlakeencurdev001",
+				"groupId": "dfs"
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/managedVirtualNetworks/default')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/default/AzureDataLakeStorage743')]",
+			"type": "Microsoft.Synapse/workspaces/managedVirtualNetworks/managedPrivateEndpoints",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"privateLinkResourceId": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-storage-dev-001/providers/Microsoft.Storage/storageAccounts/dlsbwkdlakerawdev001",
+				"groupId": "dfs"
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/managedVirtualNetworks/default')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/default/synapse-ws-custstgacct--synw-bwk-edas-shared-product-dev-001-dlsbwkshrdpdttdevdev001')]",
+			"type": "Microsoft.Synapse/workspaces/managedVirtualNetworks/managedPrivateEndpoints",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"privateLinkResourceId": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-storage-dev-001/providers/Microsoft.Storage/storageAccounts/dlsbwkshrdpdttdevdev001",
+				"groupId": "dfs"
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/managedVirtualNetworks/default')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/default/synapse-ws-sql--synw-bwk-edas-shared-product-dev-001')]",
+			"type": "Microsoft.Synapse/workspaces/managedVirtualNetworks/managedPrivateEndpoints",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"privateLinkResourceId": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001",
+				"groupId": "sql",
+				"fqdns": [
+					"synw-bwk-edas-shared-product-dev-001.7fed90f4-171c-4e01-b425-cfcf2ec93a30.sql.azuresynapse.net"
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/managedVirtualNetworks/default')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/default/synapse-ws-sqlOnDemand--synw-bwk-edas-shared-product-dev-001')]",
+			"type": "Microsoft.Synapse/workspaces/managedVirtualNetworks/managedPrivateEndpoints",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"privateLinkResourceId": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001",
+				"groupId": "sqlOnDemand",
+				"fqdns": [
+					"synw-bwk-edas-shared-product-dev-001-ondemand.7fed90f4-171c-4e01-b425-cfcf2ec93a30.sql.azuresynapse.net"
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/managedVirtualNetworks/default')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/synspsmall001')]",
+			"type": "Microsoft.Synapse/workspaces/bigDataPools",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"autoPause": {
+					"enabled": true,
+					"delayInMinutes": 15
+				},
+				"autoScale": {
+					"enabled": true,
+					"maxNodeCount": 10,
+					"minNodeCount": 3
+				},
+				"nodeCount": 10,
+				"nodeSize": "Small",
+				"nodeSizeFamily": "MemoryOptimized",
+				"sparkVersion": "3.4",
+				"isComputeIsolationEnabled": false,
+				"sessionLevelPackagesEnabled": false,
+				"annotations": []
+			},
+			"dependsOn": [],
+			"location": "southafricanorth"
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/synspmedium001')]",
+			"type": "Microsoft.Synapse/workspaces/bigDataPools",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"autoPause": {
+					"enabled": true,
+					"delayInMinutes": 15
+				},
+				"autoScale": {
+					"enabled": true,
+					"maxNodeCount": 16,
+					"minNodeCount": 3
+				},
+				"nodeCount": 0,
+				"nodeSize": "Medium",
+				"nodeSizeFamily": "MemoryOptimized",
+				"sparkVersion": "3.4",
+				"isComputeIsolationEnabled": false,
+				"sessionLevelPackagesEnabled": true,
+				"annotations": []
+			},
+			"dependsOn": [],
+			"location": "southafricanorth"
+		}
+	]
+}
