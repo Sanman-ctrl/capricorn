@@ -1,8 +1,8 @@
 {
-	"name": "df_bwk_account",
+	"name": "df_phoenix_dp_acct",
 	"properties": {
 		"folder": {
-			"name": "PhoenixBWK"
+			"name": "silver_incremental_data_load"
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
@@ -12,7 +12,7 @@
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sourceBronze"
+					"name": "BronzeSilver"
 				}
 			],
 			"sinks": [
@@ -21,27 +21,34 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sinkSilverDelta"
+					"name": "sink1"
 				}
 			],
 			"transformations": [
 				{
-					"name": "selectColumns"
+					"name": "LatestRecordAggregate"
 				},
 				{
-					"name": "selectRenameColumns"
+					"name": "joinLatest",
+					"description": "extracting latest data"
 				},
 				{
-					"name": "aggregateLastRecord"
+					"name": "DataQualityChecks"
 				},
 				{
-					"name": "joinLast"
+					"name": "select1"
 				},
 				{
-					"name": "derivedColumnCastColumns"
+					"name": "select2"
 				}
 			],
 			"scriptLines": [
+				"parameters{",
+				"     srclayer as string ('testbronze'),",
+				"     source as string ('phoenix_bwk/dbo/dp_acct'),",
+				"     tgtlayer as string ('silver'),",
+				"     target as string ('phoenix_bwk/dbo/dp_acct')",
+				"}",
 				"source(output(",
 				"          acct_no as string,",
 				"          acct_type as string,",
@@ -216,44 +223,52 @@
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
-				"     ignoreNoFilesFound: false,",
+				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: 'testbronze',",
-				"     folderPath: 'phoenix_bwk/dbo/dp_acct') ~> sourceBronze",
-				"joinLast select(mapColumn(",
-				"          acct_no,",
-				"          acct_type,",
-				"          effective_dt,",
-				"          status,",
-				"          rim_no,",
-				"          TSInserted = sourceBronze@TSInserted",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectColumns",
-				"derivedColumnCastColumns select(mapColumn(",
-				"          AccountNumber = acct_no,",
-				"          AccountType = acct_type,",
-				"          AccountEffectiveDate = effective_dt,",
-				"          AccountStatus = status,",
-				"          RimNumber = rim_no,",
-				"          TSInserted",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectRenameColumns",
-				"sourceBronze aggregate(groupBy(TablePrimaryKey),",
-				"     TSInserted = max(TSInserted)) ~> aggregateLastRecord",
-				"sourceBronze, aggregateLastRecord join(sourceBronze@TablePrimaryKey == aggregateLastRecord@TablePrimaryKey",
-				"     && sourceBronze@TSInserted == aggregateLastRecord@TSInserted,",
+				"     fileSystem: ($srclayer),",
+				"     folderPath: ($source)) ~> BronzeSilver",
+				"BronzeSilver aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(TSInserted)) ~> LatestRecordAggregate",
+				"BronzeSilver, LatestRecordAggregate join(BronzeSilver@TablePrimaryKey == LatestRecordAggregate@TablePrimaryKey",
+				"     && BronzeSilver@TSInserted == LatestRecordAggregate@TSInserted,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinLast",
-				"selectColumns derive(each(match(type == 'string'), $$ = trim($$))) ~> derivedColumnCastColumns",
-				"selectRenameColumns sink(allowSchemaDrift: true,",
+				"     broadcast: 'auto')~> joinLatest",
+				"select2 derive(each(match(type=='string'), $$ = trim($$))) ~> DataQualityChecks",
+				"DataQualityChecks select(mapColumn(",
+				"          Account_Number = acct_no,",
+				"          Account_Title = title_1,",
+				"          Account_Class_Code = class_code,",
+				"          Account_Type = acct_type,",
+				"          Account_Status_Description = status,",
+				"          Customer_Number = rim_no,",
+				"          Branch_Number = branch_no,",
+				"          Effective_Date = effective_dt,",
+				"          Create_Date = create_dt",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"joinLatest select(mapColumn(",
+				"          acct_no,",
+				"          title_1,",
+				"          class_code,",
+				"          acct_type,",
+				"          status,",
+				"          rim_no,",
+				"          branch_no,",
+				"          effective_dt,",
+				"          create_dt",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select2",
+				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
-				"     fileSystem: 'silver',",
-				"     folderPath: 'phoenix_bwk/dbo/Account',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($tgtlayer),",
+				"     folderPath: ($target),",
 				"     deltaTruncate: true,",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
@@ -267,7 +282,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkSilverDelta"
+				"     skipDuplicateMapOutputs: true) ~> sink1"
 			]
 		}
 	}

@@ -1,0 +1,161 @@
+{
+	"name": "df_stg_fact_transaction_everest_bronze_silver",
+	"properties": {
+		"folder": {
+			"name": "stg_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "everesttransactions",
+					"description": "Import data from ls_adls_bwk_dlake_encur"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "trantype",
+					"description": "Import data from ls_adls_bwk_dlake_encur"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "stgfacttransactioneverest"
+				}
+			],
+			"transformations": [
+				{
+					"name": "selecteveresttransactions"
+				},
+				{
+					"name": "selectadgbuserdefval"
+				},
+				{
+					"name": "join"
+				},
+				{
+					"name": "sourcehash"
+				},
+				{
+					"name": "InputColumns"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     target as string ('stg/df_stg_fact_transaction_everest'),",
+				"     source as string ('everesttransactions'),",
+				"     jointable as string ('tran_type'),",
+				"     sourcedir as string ('everest/everest/'),",
+				"     layer as string ('silver')",
+				"}",
+				"source(output(",
+				"          Transaction_Identifier as string,",
+				"          Transaction_Type as integer,",
+				"          Receiver_Account_Number as string,",
+				"          Receiver_Branch_Number as string,",
+				"          Transaction_Amount as decimal(21,6),",
+				"          Transaction_Charge as decimal(21,6),",
+				"          Transaction_Reference_Number as string,",
+				"          Transaction_Medium_Name as string,",
+				"          Transaction_Date as timestamp,",
+				"          TSInserted as timestamp,",
+				"          Sender_Account_Number as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourcedir, $source))) ~> everesttransactions",
+				"source(output(",
+				"          TranCode_ID as string,",
+				"          Transaction_Type_Description as string,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourcedir, $jointable))) ~> trantype",
+				"everesttransactions select(mapColumn(",
+				"          Transaction_Identifier,",
+				"          Sender_Account_Number,",
+				"          Transaction_Type,",
+				"          Receiver_Account_Number,",
+				"          Receiver_Branch_Number,",
+				"          Transaction_Amount,",
+				"          Transaction_Charge,",
+				"          Transaction_Reference_Number,",
+				"          Transaction_Medium_Name,",
+				"          Transaction_Date,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selecteveresttransactions",
+				"trantype select(mapColumn(",
+				"          TranCode_ID,",
+				"          Transaction_Type_Description,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectadgbuserdefval",
+				"selecteveresttransactions, selectadgbuserdefval join(Transaction_Type == toInteger(TranCode_ID),",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join",
+				"join derive(sourcechecksum = sha2(256, Transaction_Identifier,Transaction_Type,Receiver_Account_Number,Receiver_Branch_Number,Transaction_Amount,Transaction_Charge,Transaction_Reference_Number,Transaction_Medium_Name,Transaction_Date),",
+				"          nonkeysrcchecksum = sha2(256,Transaction_Type,Receiver_Account_Number,Receiver_Branch_Number,Transaction_Amount,Transaction_Charge,Transaction_Reference_Number,Transaction_Medium_Name,Transaction_Date)) ~> sourcehash",
+				"sourcehash select(mapColumn(",
+				"          Transaction_Identifier,",
+				"          Sender_Account_Number,",
+				"          Transaction_Type,",
+				"          Transaction_Type_Description,",
+				"          Receiver_Account_Number,",
+				"          Receiver_Branch_Number,",
+				"          Transaction_Amount,",
+				"          Transaction_Charge,",
+				"          Transaction_Reference_Number,",
+				"          Transaction_Medium_Name,",
+				"          Transaction_Date,",
+				"          TSInserted = selecteveresttransactions@TSInserted,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> InputColumns",
+				"InputColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($layer),",
+				"     folderPath: ($target),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> stgfacttransactioneverest"
+			]
+		}
+	}
+}

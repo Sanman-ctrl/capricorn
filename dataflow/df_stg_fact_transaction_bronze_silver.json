@@ -1,0 +1,159 @@
+{
+	"name": "df_stg_fact_transaction_bronze_silver",
+	"properties": {
+		"folder": {
+			"name": "stg_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "dphistory"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "lnhistory"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "stgfacttransaction"
+				}
+			],
+			"transformations": [
+				{
+					"name": "selectdpcolumns"
+				},
+				{
+					"name": "selectlncolumns"
+				},
+				{
+					"name": "derivedcolumn"
+				},
+				{
+					"name": "selectingcolumns"
+				},
+				{
+					"name": "selectcolumns"
+				},
+				{
+					"name": "union"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     target as string ('stg/stg_fact_transaction'),",
+				"     source as string ('dp_history'),",
+				"     layer as string ('silver'),",
+				"     sourcedir as string ('phoenix_bwk/dbo/'),",
+				"     Join1 as string ('ln_history')",
+				"}",
+				"source(output(",
+				"          effective_dt as timestamp,",
+				"          Transaction_Unique_Identifier as decimal(12,0),",
+				"          Reversal_Code as integer,",
+				"          Transaction_Code as integer,",
+				"          Transaction_Amount as decimal(21,6),",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourcedir, $source))) ~> dphistory",
+				"source(output(",
+				"          Effective_Date as timestamp,",
+				"          Transaction_Unique_Identifier as decimal(12,0),",
+				"          Reversal_Code as integer,",
+				"          Transaction_Code as integer,",
+				"          Transaction_Amount as decimal(21,6),",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourcedir, $Join1))) ~> lnhistory",
+				"dphistory select(mapColumn(",
+				"          Effective_Date = effective_dt,",
+				"          Transaction_Unique_Identifier,",
+				"          Reversal_Code,",
+				"          Transaction_Code,",
+				"          Transaction_Amount,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectdpcolumns",
+				"lnhistory select(mapColumn(",
+				"          Effective_Date,",
+				"          Transaction_Unique_Identifier,",
+				"          Reversal_Code,",
+				"          Transaction_Code,",
+				"          Transaction_Amount,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectlncolumns",
+				"selectcolumns derive(sourcechecksum = sha2(256,Effective_Date,Transaction_Unique_Identifier,Reversal_Code,Transaction_Code,Transaction_Amount),",
+				"          nonkeysrcchecksum = sha2(256,Transaction_Unique_Identifier,Reversal_Code,Transaction_Code,Transaction_Amount)) ~> derivedcolumn",
+				"derivedcolumn select(mapColumn(",
+				"          Effective_Date,",
+				"          Transaction_Unique_Identifier,",
+				"          Reversal_Code,",
+				"          Transaction_Code,",
+				"          Transaction_Amount,",
+				"          TSInserted,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectingcolumns",
+				"union select(mapColumn(",
+				"          Effective_Date,",
+				"          Transaction_Unique_Identifier,",
+				"          Reversal_Code,",
+				"          Transaction_Code,",
+				"          Transaction_Amount,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
+				"selectdpcolumns, selectlncolumns union(byName: true)~> union",
+				"selectingcolumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($layer),",
+				"     folderPath: ($target),",
+				"     deltaTruncate: true,",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> stgfacttransaction"
+			]
+		}
+	}
+}
