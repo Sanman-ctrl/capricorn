@@ -15,7 +15,15 @@
 					"name": "activitylogs"
 				}
 			],
-			"sinks": [],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "cmactivitylogs"
+				}
+			],
 			"transformations": [
 				{
 					"name": "selectrequiredcolumns"
@@ -23,6 +31,12 @@
 				{
 					"name": "derivedrequiredcolumn",
 					"description": "rim_no, acct_no"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "select1"
 				}
 			],
 			"scriptLines": [
@@ -72,7 +86,42 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectrequiredcolumns",
 				"selectrequiredcolumns derive(RIM_NO = replace(iif (locate(\"|\",split(Activity_Description,\"Rim :\")[2])>0,split(split(Activity_Description,\"Rim :\")[2],\"|\")[1],split(Activity_Description, \"Rim :\")[2]), \"'\", \"\"),",
-				"          Account_Number = replace(iif (locate(\"|\",split(Activity_Description,\"Account Number :\")[2])>0,split(split(Activity_Description,\"Account Number :\")[2],\"|\")[1],split(Activity_Description, \"Account Number :\")[2]), \"'\", \"\")) ~> derivedrequiredcolumn"
+				"          Account_Number = replace(iif (locate(\"|\",split(Activity_Description,\"Account Number :\")[2])>0,split(split(Activity_Description,\"Account Number :\")[2],\"|\")[1],split(Activity_Description, \"Account Number :\")[2]), \"'\", \"\")) ~> derivedrequiredcolumn",
+				"derivedrequiredcolumn derive(each(match(type=='string'), $$ = trim($$))) ~> derivedColumn1",
+				"derivedColumn1 select(mapColumn(",
+				"          TSInserted,",
+				"          User_Identifier = CreatedBy,",
+				"          Activity_Name,",
+				"          Activity_Description,",
+				"          Activity_Created_Client,",
+				"          Created_Device_identifier,",
+				"          Created_Session_identifier = Created_Session_Identifier,",
+				"          Create_Date,",
+				"          RIM_Number = RIM_NO,",
+				"          Account_Number",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($tgtlayer),",
+				"     folderPath: ($target),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> cmactivitylogs"
 			]
 		}
 	}
