@@ -1,0 +1,79 @@
+{
+	"name": "df_cm_activity_bronze_silver",
+	"properties": {
+		"folder": {
+			"name": "bronze_silver_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "activitylogs"
+				}
+			],
+			"sinks": [],
+			"transformations": [
+				{
+					"name": "selectrequiredcolumns"
+				},
+				{
+					"name": "derivedrequiredcolumn",
+					"description": "rim_no, acct_no"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     target as string ('cm_activity'),",
+				"     source as string ('activitylogs'),",
+				"     srclayer as string ('bronze'),",
+				"     sourcedir as string ('channelmanager/dbo/'),",
+				"     tgtlayer as string ('silver')",
+				"}",
+				"source(output(",
+				"          Id as integer,",
+				"          CreatedBy as string,",
+				"          CreatedOn as timestamp,",
+				"          Activity as string,",
+				"          Detail as string,",
+				"          Timestamp as timestamp,",
+				"          CreatedClient as string,",
+				"          CreatedDevice as string,",
+				"          CreatedSessionId as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($srclayer),",
+				"     folderPath: (concat($sourcedir, $source))) ~> activitylogs",
+				"activitylogs select(mapColumn(",
+				"          Id,",
+				"          CreatedBy,",
+				"          Create_Date = CreatedOn,",
+				"          Activity_Name = Activity,",
+				"          Activity_Description = Detail,",
+				"          Activity_Created_Client = CreatedClient,",
+				"          Created_Device_identifier = CreatedDevice,",
+				"          Created_Session_Identifier = CreatedSessionId,",
+				"          SourceSystemName,",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          Timestamp,",
+				"          TablePrimaryKey",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectrequiredcolumns",
+				"selectrequiredcolumns derive(RIM_NO = replace(iif (locate(\"|\",split(Activity_Description,\"Rim :\")[2])>0,split(split(Activity_Description,\"Rim :\")[2],\"|\")[1],split(Activity_Description, \"Rim :\")[2]), \"'\", \"\"),",
+				"          Account_Number = replace(iif (locate(\"|\",split(Activity_Description,\"Account Number :\")[2])>0,split(split(Activity_Description,\"Account Number :\")[2],\"|\")[1],split(Activity_Description, \"Account Number :\")[2]), \"'\", \"\")) ~> derivedrequiredcolumn"
+			]
+		}
+	}
+}
