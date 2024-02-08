@@ -1,0 +1,175 @@
+{
+	"name": "df_user_defined_bronze_silver",
+	"properties": {
+		"folder": {
+			"name": "bronze_silver_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "rmuserdefval"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "aduserdefval"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "transactioneverest"
+				}
+			],
+			"transformations": [
+				{
+					"name": "selecttranrequiredcolumns"
+				},
+				{
+					"name": "columntrim",
+					"description": "trim string columns"
+				},
+				{
+					"name": "requiredcolumnsselection"
+				},
+				{
+					"name": "sourcehash"
+				},
+				{
+					"name": "selecttyperequiredcolumns"
+				},
+				{
+					"name": "join"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     Target as string ('user_defined'),",
+				"     Source1 as string ('rm_user_def_val'),",
+				"     SrcLayer as string ('bronze'),",
+				"     SourceDir as string ('phoenix_bwk/dbo/'),",
+				"     TgtLayer as string ('silver'),",
+				"     Source2 as string ('ad_gb_user_def_val')",
+				"}",
+				"source(output(",
+				"          rim_no as integer,",
+				"          user_defined_id as integer,",
+				"          value_id as integer,",
+				"          value as string,",
+				"          empl_id as integer,",
+				"          create_dt as timestamp,",
+				"          row_version as integer,",
+				"          ptid as decimal(12,0),",
+				"          memo_type as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: (concat($SourceDir,$Source1))) ~> rmuserdefval",
+				"source(output(",
+				"          value_id as integer,",
+				"          user_defined_id as integer,",
+				"          value as string,",
+				"          depend_value_id as integer,",
+				"          effective_dt as timestamp,",
+				"          status_sort as integer,",
+				"          status as string,",
+				"          empl_id as integer,",
+				"          create_dt as timestamp,",
+				"          row_version as integer,",
+				"          ptid as integer,",
+				"          memo_type as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: (concat($SourceDir, $Source2))) ~> aduserdefval",
+				"rmuserdefval select(mapColumn(",
+				"          RIM_Number = rim_no,",
+				"          User_Defined_identifier = user_defined_id,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selecttranrequiredcolumns",
+				"join derive(each(match(type=='string'), $$ = trim($$))) ~> columntrim",
+				"sourcehash select(mapColumn(",
+				"          Transaction_Identifier,",
+				"          Transaction_Type,",
+				"          Sender_Account_Number,",
+				"          Receiver_Account_Number,",
+				"          Receiver_Branch_Number,",
+				"          Transaction_Amount,",
+				"          Transaction_Charge,",
+				"          Transaction_Reference_Number,",
+				"          Transaction_Medium_Name,",
+				"          Transaction_Date,",
+				"          TranCode_ID,",
+				"          TranCode_ID = Transaction_Type_Description,",
+				"          TSInserted,",
+				"          SrcKeyCheckSum = srckeychecksum,",
+				"          SrcNonKeyCheckSum = srcnonkeychecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> requiredcolumnsselection",
+				"columntrim derive(srckeychecksum = sha2(256,Transaction_Identifier),",
+				"          srcnonkeychecksum = sha2(256,Transaction_Type,Receiver_Account_Number,Receiver_Branch_Number,Transaction_Amount,Transaction_Charge,Transaction_Reference_Number,Transaction_Medium_Name,Transaction_Date,Transaction_Type_Description,TSInserted)) ~> sourcehash",
+				"aduserdefval select(mapColumn(",
+				"          User_Defined_Identifier = user_defined_id,",
+				"          User_Value_Identifier = value_id,",
+				"          User_Value_description = value,",
+				"          User_Value_Status_Description = status,",
+				"          Created_Date = create_dt",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selecttyperequiredcolumns",
+				"selecttranrequiredcolumns, selecttyperequiredcolumns join(selecttranrequiredcolumns@User_Defined_identifier == selecttyperequiredcolumns@User_Defined_Identifier,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join",
+				"requiredcolumnsselection sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> transactioneverest"
+			]
+		}
+	}
+}
