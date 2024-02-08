@@ -1,0 +1,170 @@
+{
+	"name": "df_transaction_everest_bronze_silver",
+	"properties": {
+		"folder": {
+			"name": "bronze_silver_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "everesttransactions"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "trantype"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "accountCollateral"
+				}
+			],
+			"transformations": [
+				{
+					"name": "selectdprequiredcolumns"
+				},
+				{
+					"name": "columntrim",
+					"description": "trim string columns"
+				},
+				{
+					"name": "requiredcolumnsselection"
+				},
+				{
+					"name": "sourcehash"
+				},
+				{
+					"name": "union1"
+				},
+				{
+					"name": "selectlnrequiredcolumns"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     Target as string ('transaction_everest'),",
+				"     Source1 as string ('everesttransactions'),",
+				"     SrcLayer as string ('bronze'),",
+				"     SourceDir as string ('everest/everest/'),",
+				"     TgtLayer as string ('silver'),",
+				"     Source2 as string ('tran_type')",
+				"}",
+				"source(output(",
+				"          log_id as string,",
+				"          Tran_Type as integer,",
+				"          from_Acctno as string,",
+				"          to_acctno as string,",
+				"          to_branchno as string,",
+				"          amount as decimal(21,6),",
+				"          charge as decimal(21,6),",
+				"          rsp_datetime as timestamp,",
+				"          refno as string,",
+				"          rsp_code as string,",
+				"          afterTranManager as integer,",
+				"          BankID as string,",
+				"          transactionMedium as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: (concat($SourceDir,$Source1))) ~> everesttransactions",
+				"source(output(",
+				"          External_Tran_Code_Key as integer,",
+				"          isOrphan as boolean,",
+				"          TranCode_ID as string,",
+				"          TranCode_Name as string,",
+				"          TranCode_Description as string,",
+				"          TranCode_Category as string,",
+				"          Source_System as string,",
+				"          TranCode_Type as string,",
+				"          isInterchangeIncome as boolean,",
+				"          isEasy_Wallet as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: (concat($SourceDir, $Source2))) ~> trantype",
+				"everesttransactions select(mapColumn(",
+				"          Account_Number = acct_no,",
+				"          Collateral_Identifier = collateral_id,",
+				"          Effective_Date = effective_dt,",
+				"          Create_Date = create_dt,",
+				"          Lien_Amount = lien_amt,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectdprequiredcolumns",
+				"union1 derive(each(match(type=='string'), $$ = trim($$))) ~> columntrim",
+				"sourcehash select(mapColumn(",
+				"          Account_Number,",
+				"          Collateral_Identifier,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          Lien_Amount,",
+				"          TSInserted,",
+				"          SrcKeyCheckSum = srckeychecksum,",
+				"          SrcNonKeyCheckSum = srcnonkeychecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> requiredcolumnsselection",
+				"columntrim derive(srckeychecksum = sha2(256,Collateral_Identifier,Create_Date),",
+				"          srcnonkeychecksum = sha2(256,Lien_Amount,Effective_Date)) ~> sourcehash",
+				"selectdprequiredcolumns, selectlnrequiredcolumns union(byName: false)~> union1",
+				"trantype select(mapColumn(",
+				"          Account_Number = acct_no,",
+				"          Collateral_Identifier = collateral_id,",
+				"          Effective_Date = effective_dt,",
+				"          Create_Date = create_dt,",
+				"          Lien_Amount = lien_amt,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectlnrequiredcolumns",
+				"requiredcolumnsselection sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> accountCollateral"
+			]
+		}
+	}
+}
