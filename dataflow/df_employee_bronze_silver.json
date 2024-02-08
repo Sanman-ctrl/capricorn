@@ -1,0 +1,143 @@
+{
+	"name": "df_employee_bronze_silver",
+	"properties": {
+		"folder": {
+			"name": "bronze_silver_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "adgbrsm"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "adrmrestict"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "stgdimemployee"
+				}
+			],
+			"transformations": [
+				{
+					"name": "Inputcoluns"
+				},
+				{
+					"name": "sourcehash"
+				},
+				{
+					"name": "selecetadrmrestict"
+				},
+				{
+					"name": "joinadrmrestict"
+				},
+				{
+					"name": "select1"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     target as string ('stg/stg_dim_employee'),",
+				"     source as string ('ad_gb_rsm'),",
+				"     jointable as string ('ad_rm_restrict'),",
+				"     sourecdir as string ('phoenix_bwk/dbo/'),",
+				"     layer as string ('silver')",
+				"}",
+				"source(output(",
+				"          Employee_Identifier as integer,",
+				"          Employee_Name as string,",
+				"          Create_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourecdir,$source))) ~> adgbrsm",
+				"source(output(",
+				"          Employee_Identifier as integer,",
+				"          Restrict_Identifier as integer,",
+				"          Restrict_Level as integer,",
+				"          Restrict_Description as string,",
+				"          Effective_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourecdir,$jointable))) ~> adrmrestict",
+				"adgbrsm select(mapColumn(",
+				"          Employee_Identifier,",
+				"          Employee_Name,",
+				"          Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> Inputcoluns",
+				"joinadrmrestict derive(sourcechecksum = sha2(256,Inputcoluns@Employee_Identifier,Create_Date,Employee_Name,Restrict_Identifier,Restrict_Level,Restrict_Description,Effective_Date),",
+				"          nonkeysrcchecksum = sha2(256,Employee_Name,Restrict_Identifier,Restrict_Level,Restrict_Description,Effective_Date)) ~> sourcehash",
+				"adrmrestict select(mapColumn(",
+				"          Employee_Identifier,",
+				"          Restrict_Identifier,",
+				"          Restrict_Level,",
+				"          Restrict_Description,",
+				"          Effective_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selecetadrmrestict",
+				"Inputcoluns, selecetadrmrestict join(Inputcoluns@Employee_Identifier == selecetadrmrestict@Employee_Identifier,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinadrmrestict",
+				"sourcehash select(mapColumn(",
+				"          Employee_Identifier = Inputcoluns@Employee_Identifier,",
+				"          Employee_Name,",
+				"          Restrict_Identifier,",
+				"          Restrict_Level,",
+				"          Restrict_Description,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($layer),",
+				"     folderPath: ($target),",
+				"     deltaTruncate: true,",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> stgdimemployee"
+			]
+		}
+	}
+}
