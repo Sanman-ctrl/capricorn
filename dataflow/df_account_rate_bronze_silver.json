@@ -35,7 +35,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "insaccountrate"
 				}
 			],
 			"transformations": [
@@ -61,7 +61,10 @@
 					"name": "srchash"
 				},
 				{
-					"name": "select1"
+					"name": "selectoutcol"
+				},
+				{
+					"name": "dq"
 				}
 			],
 			"scriptLines": [
@@ -69,7 +72,7 @@
 				"     Source1 as string ('dp_acct_int_opt'),",
 				"     Source3 as string ('ad_gb_rate_index'),",
 				"     Source2 as string ('dp_acct_int_tier_l'),",
-				"     Target as string ('stg_dim_account_rate'),",
+				"     Target as string ('account_rate'),",
 				"     SourecDir as string ('phoenix_bwk/dbo/'),",
 				"     TgtLayer as string ('silver'),",
 				"     SrcLayer as string ('bronze')",
@@ -311,7 +314,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selsource",
-				"selsource derive(sourcechecksum = md5(Debit_Credit,Create_Date,Current_Rate,Tiered_Rate_Indicator,Index_Identifier,Rate_Type,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier),",
+				"dq derive(sourcechecksum = md5(Debit_Credit,Create_Date,Current_Rate,Tiered_Rate_Indicator,Index_Identifier,Rate_Type,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier),",
 				"          nonkeysrcchecksum = md5(Current_Rate,Tiered_Rate_Indicator,Index_Identifier,Rate_Type,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier)) ~> srchash",
 				"srchash select(mapColumn(",
 				"          Debit_Credit,",
@@ -331,8 +334,9 @@
 				"          nonkeysrcchecksum",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"select1 sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectoutcol",
+				"selsource derive(each(match(type=='string'), $$ = trim($$))) ~> dq",
+				"selectoutcol sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -351,7 +355,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"     skipDuplicateMapOutputs: true) ~> insaccountrate"
 			]
 		}
 	}
