@@ -28,7 +28,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "INSDIMACCOUNTCLASS"
+					"name": "INSACCOUNTCLASS"
 				}
 			],
 			"transformations": [
@@ -60,7 +60,8 @@
 				"     Source2 as string ('ad_ln_cls'),",
 				"     SourceDir as string ('phoenix_bwk/dbo/'),",
 				"     TgtLayer as string ('silver'),",
-				"     SrcLayer as string ('bronze')",
+				"     SrcLayer as string ('bronze'),",
+				"     Target as string ('account_class')",
 				"}",
 				"source(output(",
 				"          acct_type as string,",
@@ -353,7 +354,8 @@
 				"     skipDuplicateMapOutputs: true) ~> seladlncls",
 				"seladdpcls, seladlncls union(byName: false)~> srcunion",
 				"srcunion derive(sourcechecksum = sha2(256,Account_Unique_Identifier,Account_Class_Code,Create_Date,Account_Class_Description,Account_Class_Status_Code),",
-				"          nonkeysrcchecksum = sha2(256,Account_Class_Description,Account_Class_Status_Code)) ~> srchash",
+				"          nonkeysrcchecksum = sha2(256,Account_Class_Description,Account_Class_Status_Code),",
+				"          each(match(type=='string'), $$ = trim($$))) ~> srchash",
 				"srchash select(mapColumn(",
 				"          Account_Unique_Identifier,",
 				"          Account_Class_Code,",
@@ -375,9 +377,8 @@
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($layer),",
-				"     folderPath: ($target),",
-				"     deltaTruncate: true,",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
 				"     optimizedWrite: true,",
@@ -391,7 +392,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> INSDIMACCOUNTCLASS"
+				"     skipDuplicateMapOutputs: true) ~> INSACCOUNTCLASS"
 			]
 		}
 	}
