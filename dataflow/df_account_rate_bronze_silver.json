@@ -1,0 +1,228 @@
+{
+	"name": "df_account_rate_bronze_silver",
+	"properties": {
+		"folder": {
+			"name": "stg_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "dpacctintopt"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "dpacctinttierl"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "adgbrateindex"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink1"
+				}
+			],
+			"transformations": [
+				{
+					"name": "seldpacctintopt"
+				},
+				{
+					"name": "seldpacctinttierl"
+				},
+				{
+					"name": "seladgbrateindex"
+				},
+				{
+					"name": "joinindex"
+				},
+				{
+					"name": "joindpacctinttierl"
+				},
+				{
+					"name": "selsource"
+				},
+				{
+					"name": "srchash"
+				},
+				{
+					"name": "select1"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     source1 as string ('dp_acct_int_opt'),",
+				"     source3 as string ('ad_gb_rate_index'),",
+				"     source2 as string ('dp_acct_int_tier_l'),",
+				"     target as string ('stg/stg_dim_account_rate'),",
+				"     sourecdir as string ('phoenix_bwk/dbo/'),",
+				"     layer as string ('silver')",
+				"}",
+				"source(output(",
+				"          acct_no as string,",
+				"          Debit_Credit as string,",
+				"          Current_Rate as decimal(9,4),",
+				"          Tiered_Rate_Indicator as string,",
+				"          Tiered_Index_Indicator as string,",
+				"          Rate_Type as string,",
+				"          Index_Identifier as integer,",
+				"          Create_Date as timestamp,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourecdir,$source1))) ~> dpacctintopt",
+				"source(output(",
+				"          acct_no as string,",
+				"          Status_Sort_Number as integer,",
+				"          Margin_Rate as decimal(9,4),",
+				"          Lower_Balance_Tier as decimal(21,6),",
+				"          Upper_Balance_Tier as decimal(21,6),",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourecdir,$source2))) ~> dpacctinttierl",
+				"source(output(",
+				"          index_id as integer,",
+				"          Rate_Effective_Date as timestamp,",
+				"          Rate as decimal(9,4),",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($layer),",
+				"     folderPath: (concat($sourecdir,$source3))) ~> adgbrateindex",
+				"dpacctintopt select(mapColumn(",
+				"          acct_no,",
+				"          Debit_Credit,",
+				"          Current_Rate,",
+				"          Tiered_Rate_Indicator,",
+				"          Tiered_Index_Indicator,",
+				"          Rate_Type,",
+				"          Index_Identifier,",
+				"          Create_Date,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> seldpacctintopt",
+				"dpacctinttierl select(mapColumn(",
+				"          acct_no,",
+				"          Status_Sort_Number,",
+				"          Margin_Rate,",
+				"          Lower_Balance_Tier,",
+				"          Upper_Balance_Tier,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> seldpacctinttierl",
+				"adgbrateindex select(mapColumn(",
+				"          index_id,",
+				"          Rate_Effective_Date,",
+				"          Rate,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> seladgbrateindex",
+				"seldpacctintopt, seladgbrateindex join(Index_Identifier == index_id,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinindex",
+				"joinindex, seldpacctinttierl join(seldpacctintopt@acct_no == seldpacctinttierl@acct_no,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joindpacctinttierl",
+				"joindpacctinttierl select(mapColumn(",
+				"          acct_no = seldpacctintopt@acct_no,",
+				"          Debit_Credit,",
+				"          Current_Rate,",
+				"          Tiered_Rate_Indicator,",
+				"          Tiered_Index_Indicator,",
+				"          Rate_Type,",
+				"          Index_Identifier,",
+				"          Create_Date,",
+				"          TSInserted = seldpacctintopt@TSInserted,",
+				"          index_id,",
+				"          Rate_Effective_Date,",
+				"          Rate,",
+				"          TSInserted = seladgbrateindex@TSInserted,",
+				"          acct_no = seldpacctinttierl@acct_no,",
+				"          Status_Sort_Number,",
+				"          Margin_Rate,",
+				"          Lower_Balance_Tier,",
+				"          Upper_Balance_Tier,",
+				"          TSInserted = seldpacctinttierl@TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selsource",
+				"selsource derive(sourcechecksum = md5(Debit_Credit,Create_Date,Current_Rate,Tiered_Rate_Indicator,Index_Identifier,Rate_Type,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier),",
+				"          nonkeysrcchecksum = md5(Current_Rate,Tiered_Rate_Indicator,Index_Identifier,Rate_Type,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier)) ~> srchash",
+				"srchash select(mapColumn(",
+				"          Debit_Credit,",
+				"          Current_Rate,",
+				"          Tiered_Rate_Indicator,",
+				"          Tiered_Index_Indicator,",
+				"          Rate_Type,",
+				"          Index_Identifier,",
+				"          Rate_Effective_Date,",
+				"          Rate,",
+				"          Status_Sort_Number,",
+				"          Margin_Rate,",
+				"          Lower_Balance_Tier,",
+				"          Upper_Balance_Tier,",
+				"          Create_Date,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($layer),",
+				"     folderPath: ($target),",
+				"     deltaTruncate: true,",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink1"
+			]
+		}
+	}
+}
