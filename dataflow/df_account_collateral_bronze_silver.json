@@ -33,11 +33,11 @@
 			],
 			"transformations": [
 				{
-					"name": "selectrequiredcolumns"
+					"name": "selectdprequiredcolumns"
 				},
 				{
 					"name": "columntrim",
-					"description": "Create_Date, TSInserted'"
+					"description": "trim string columns"
 				},
 				{
 					"name": "requiredcolumnsselection"
@@ -47,6 +47,9 @@
 				},
 				{
 					"name": "union1"
+				},
+				{
+					"name": "selectlnrequiredcolumns"
 				}
 			],
 			"scriptLines": [
@@ -123,12 +126,15 @@
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: (concat($SourceDir, $Source2))) ~> lncollateral",
 				"dpcollateral select(mapColumn(",
-				"          Origin_Identifier = origin_id,",
-				"          Origin_Description = description,",
+				"          Account_Number = acct_no,",
+				"          Collateral_Identifier = collateral_id,",
+				"          Effective_Date = effective_dt,",
+				"          Create_Date = create_dt,",
+				"          Lien_Amount = lien_amt,",
 				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectrequiredcolumns",
+				"     skipDuplicateMapOutputs: true) ~> selectdprequiredcolumns",
 				"union1 derive(each(match(type=='string'), $$ = trim($$))) ~> columntrim",
 				"sourcehash select(mapColumn(",
 				"          Origin_Identifier,",
@@ -139,9 +145,19 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> requiredcolumnsselection",
-				"columntrim derive(srckeychecksum = sha2(256,Origin_Identifier),",
-				"          srcnonkeychecksum = sha2(256,Origin_Identifier,Origin_Description)) ~> sourcehash",
-				"selectrequiredcolumns union(byName: true)~> union1",
+				"columntrim derive(srckeychecksum = sha2(256,Collateral_Identifier,Create_Date),",
+				"          srcnonkeychecksum = sha2(256,Lien_Amount,Effective_Date)) ~> sourcehash",
+				"selectdprequiredcolumns, selectlnrequiredcolumns union(byName: false)~> union1",
+				"lncollateral select(mapColumn(",
+				"          Account_Number = acct_no,",
+				"          Collateral_Identifier = collateral_id,",
+				"          Effective_Date = effective_dt,",
+				"          Create_Date = create_dt,",
+				"          Lien_Amount = lien_amt,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectlnrequiredcolumns",
 				"requiredcolumnsselection sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
