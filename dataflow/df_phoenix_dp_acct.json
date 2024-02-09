@@ -12,7 +12,7 @@
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
-					"name": "BronzeSilver"
+					"name": "dpacct"
 				}
 			],
 			"sinks": [
@@ -21,7 +21,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "dpacctsink"
 				}
 			],
 			"transformations": [
@@ -36,18 +36,18 @@
 					"name": "DataQualityChecks"
 				},
 				{
-					"name": "select1"
+					"name": "ListofColumnsWithAlias"
 				},
 				{
-					"name": "select2"
+					"name": "selectrequiredcolumns"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
-				"     srclayer as string ('testbronze'),",
-				"     source as string ('phoenix_bwk/dbo/dp_acct'),",
-				"     tgtlayer as string ('silver'),",
-				"     target as string ('phoenix_bwk/dbo/dp_acct')",
+				"     SrcLayer as string ('bronze'),",
+				"     Source as string ('phoenix_bwk/dbo/dp_acct'),",
+				"     TgtLayer as string ('silver'),",
+				"     Target as string ('phoenix_bwk/dbo/dp_acct')",
 				"}",
 				"source(output(",
 				"          acct_no as string,",
@@ -225,17 +225,17 @@
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($srclayer),",
-				"     folderPath: ($source)) ~> BronzeSilver",
-				"BronzeSilver aggregate(groupBy(TablePrimaryKey),",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($Source)) ~> dpacct",
+				"dpacct aggregate(groupBy(TablePrimaryKey),",
 				"     TSInserted = max(TSInserted)) ~> LatestRecordAggregate",
-				"BronzeSilver, LatestRecordAggregate join(BronzeSilver@TablePrimaryKey == LatestRecordAggregate@TablePrimaryKey",
-				"     && BronzeSilver@TSInserted == LatestRecordAggregate@TSInserted,",
+				"dpacct, LatestRecordAggregate join(dpacct@TablePrimaryKey == LatestRecordAggregate@TablePrimaryKey",
+				"     && dpacct@TSInserted == LatestRecordAggregate@TSInserted,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinLatest",
-				"select2 derive(each(match(type=='string'), $$ = trim($$))) ~> DataQualityChecks",
+				"selectrequiredcolumns derive(each(match(type=='string'), $$ = trim($$))) ~> DataQualityChecks",
 				"DataQualityChecks select(mapColumn(",
 				"          Account_Number = acct_no,",
 				"          Account_Title = title_1,",
@@ -248,7 +248,7 @@
 				"          Create_Date = create_dt",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
+				"     skipDuplicateMapOutputs: true) ~> ListofColumnsWithAlias",
 				"joinLatest select(mapColumn(",
 				"          acct_no,",
 				"          title_1,",
@@ -261,14 +261,14 @@
 				"          create_dt",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select2",
-				"select1 sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectrequiredcolumns",
+				"ListofColumnsWithAlias sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($tgtlayer),",
-				"     folderPath: ($target),",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
 				"     deltaTruncate: true,",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
@@ -282,7 +282,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"     skipDuplicateMapOutputs: true) ~> dpacctsink"
 			]
 		}
 	}
