@@ -58,13 +58,16 @@
 					"name": "selectcol"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "tgthash"
+				},
+				{
+					"name": "exists"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
 				"     Source1 as string ('ad_dp_cls'),",
-				"     Target as string ('curated/account_class'),",
+				"     Target as string ('stg/account_class'),",
 				"     Source2 as string ('ad_ln_cls'),",
 				"     SourecDir as string ('phoenix_bwk/dbo/'),",
 				"     Layer as string ('silver')",
@@ -107,7 +110,19 @@
 				"     compressionLevel: 'Fastest',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: (concat($SourecDir,$Source2))) ~> adlncls",
-				"source(allowSchemaDrift: true,",
+				"source(output(",
+				"          Account_Unique_Identifier as integer,",
+				"          Account_Class_Code as integer,",
+				"          Account_Class_Description as string,",
+				"          Account_Type as string,",
+				"          Currency_Identifier as integer,",
+				"          Account_Class_Status_Code as string,",
+				"          Deposit_Loan as string,",
+				"          Create_Date as timestamp,",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
@@ -142,7 +157,7 @@
 				"seladdpcls, seladlncls union(byName: false)~> srcunion",
 				"srcunion derive(sourcechecksum = sha2(256,Account_Unique_Identifier,Account_Class_Code,Create_Date,Account_Class_Description,Account_Class_Status_Code),",
 				"          nonkeysrcchecksum = sha2(256,Account_Class_Description,Account_Class_Status_Code)) ~> srchash",
-				"srchash select(mapColumn(",
+				"exists select(mapColumn(",
 				"          Account_Unique_Identifier,",
 				"          Account_Class_Code,",
 				"          Account_Class_Description,",
@@ -158,7 +173,10 @@
 				"     skipDuplicateMapOutputs: true) ~> outputcoloumn",
 				"tgtaccountclass select(skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcol",
-				"selectcol derive(tgtchecksum = ERROR_FUNCTION('')) ~> derivedColumn1",
+				"selectcol derive(tgtchecksum = sha2(256,Account_Unique_Identifier,Account_Class_Code,Create_Date,Account_Class_Description,Account_Class_Status_Code)) ~> tgthash",
+				"srchash, tgthash exists(srchash@sourcechecksum==tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists",
 				"outputcoloumn sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
