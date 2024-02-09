@@ -26,7 +26,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "source1"
+					"name": "transaction"
 				}
 			],
 			"sinks": [
@@ -61,10 +61,10 @@
 					"name": "derivedColumndq"
 				},
 				{
-					"name": "select1"
+					"name": "select"
 				},
 				{
-					"name": "exists1"
+					"name": "recordexists"
 				}
 			],
 			"scriptLines": [
@@ -118,7 +118,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
-				"     folderPath: ($Target)) ~> source1",
+				"     folderPath: ($Target)) ~> transaction",
 				"dphistory select(mapColumn(",
 				"          Effective_Date = effective_dt,",
 				"          Transaction_Unique_Identifier,",
@@ -141,7 +141,7 @@
 				"     skipDuplicateMapOutputs: true) ~> selectlncolumns",
 				"derivedColumndq derive(sourcechecksum = sha2(256,Effective_Date,Transaction_Unique_Identifier,Reversal_Code,Transaction_Code,Transaction_Amount),",
 				"          nonkeysrcchecksum = sha2(256,Transaction_Unique_Identifier,Reversal_Code,Transaction_Code,Transaction_Amount)) ~> derivedcolumn",
-				"exists1 select(mapColumn(",
+				"recordexists select(mapColumn(",
 				"          Effective_Date,",
 				"          Transaction_Unique_Identifier,",
 				"          Reversal_Code,",
@@ -165,7 +165,7 @@
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
 				"selectdpcolumns, selectlncolumns union(byName: true)~> union",
 				"selectcolumns derive(each(match(type=='string'), $$ = trim($$))) ~> derivedColumndq",
-				"source1 select(mapColumn(",
+				"transaction select(mapColumn(",
 				"          Effective_Date,",
 				"          Transaction_Unique_Identifier,",
 				"          Reversal_Code,",
@@ -176,10 +176,10 @@
 				"          nonkeysrcchecksum",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"derivedcolumn, select1 exists(sourcechecksum==Tgt_sourcechecksum,",
+				"     skipDuplicateMapOutputs: true) ~> select",
+				"derivedcolumn, select exists(sourcechecksum==Tgt_sourcechecksum,",
 				"     negate:false,",
-				"     broadcast: 'auto')~> exists1",
+				"     broadcast: 'auto')~> recordexists",
 				"selectingcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
