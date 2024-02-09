@@ -12,7 +12,7 @@
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
-					"name": "BronzeSilver"
+					"name": "lnacct"
 				}
 			],
 			"sinks": [
@@ -21,7 +21,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "lnacctsink"
 				}
 			],
 			"transformations": [
@@ -44,10 +44,10 @@
 			],
 			"scriptLines": [
 				"parameters{",
-				"     srclayer as string ('testbronze'),",
-				"     source as string ('phoenix_bwk/dbo/ln_acct'),",
-				"     tgtlayer as string ('silver'),",
-				"     target as string ('phoenix_bwk/dbo/ln_acct')",
+				"     SrcLayer as string ('bronze'),",
+				"     Source as string ('phoenix_bwk/dbo/ln_acct'),",
+				"     TgtLayer as string ('silver'),",
+				"     Target as string ('phoenix_bwk/dbo/ln_acct')",
 				"}",
 				"source(output(",
 				"          acct_type as string,",
@@ -246,12 +246,12 @@
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($srclayer),",
-				"     folderPath: ($source)) ~> BronzeSilver",
-				"BronzeSilver aggregate(groupBy(TablePrimaryKey),",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($Source)) ~> lnacct",
+				"lnacct aggregate(groupBy(TablePrimaryKey),",
 				"     TSInserted = max(TSInserted)) ~> LatestRecordAggregate",
-				"BronzeSilver, LatestRecordAggregate join(BronzeSilver@TablePrimaryKey == LatestRecordAggregate@TablePrimaryKey",
-				"     && BronzeSilver@TSInserted == LatestRecordAggregate@TSInserted,",
+				"lnacct, LatestRecordAggregate join(lnacct@TablePrimaryKey == LatestRecordAggregate@TablePrimaryKey",
+				"     && lnacct@TSInserted == LatestRecordAggregate@TSInserted,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -288,8 +288,8 @@
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($tgtlayer),",
-				"     folderPath: ($target),",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
 				"     deltaTruncate: true,",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
@@ -303,7 +303,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"     skipDuplicateMapOutputs: true) ~> lnacctsink"
 			]
 		}
 	}
