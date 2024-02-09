@@ -58,10 +58,7 @@
 					"name": "union"
 				},
 				{
-					"name": "derivedColumndq"
-				},
-				{
-					"name": "select"
+					"name": "tgtderivedColumn"
 				},
 				{
 					"name": "recordexists"
@@ -139,7 +136,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectlncolumns",
-				"derivedColumndq derive(sourcechecksum = sha2(256,Effective_Date,Transaction_Unique_Identifier,Reversal_Code,Transaction_Code,Transaction_Amount),",
+				"selectcolumns derive(sourcechecksum = sha2(256,Effective_Date,Transaction_Unique_Identifier,Reversal_Code,Transaction_Code,Transaction_Amount),",
 				"          nonkeysrcchecksum = sha2(256,Transaction_Unique_Identifier,Reversal_Code,Transaction_Code,Transaction_Amount)) ~> derivedcolumn",
 				"recordexists select(mapColumn(",
 				"          Effective_Date,",
@@ -164,21 +161,9 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
 				"selectdpcolumns, selectlncolumns union(byName: true)~> union",
-				"selectcolumns derive(each(match(type=='string'), $$ = trim($$))) ~> derivedColumndq",
-				"transaction select(mapColumn(",
-				"          Effective_Date,",
-				"          Transaction_Unique_Identifier,",
-				"          Reversal_Code,",
-				"          Transaction_Code,",
-				"          Transaction_Amount,",
-				"          TSInserted,",
-				"          Tgt_sourcechecksum = sourcechecksum,",
-				"          nonkeysrcchecksum",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select",
-				"derivedcolumn, select exists(sourcechecksum==Tgt_sourcechecksum,",
-				"     negate:false,",
+				"transaction derive(tgtsourcechecksum = sha2(256,Effective_Date,Transaction_Unique_Identifier,Reversal_Code,Transaction_Code,Transaction_Amount)) ~> tgtderivedColumn",
+				"derivedcolumn, tgtderivedColumn exists(derivedcolumn@sourcechecksum==tgtsourcechecksum,",
+				"     negate:true,",
 				"     broadcast: 'auto')~> recordexists",
 				"selectingcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
