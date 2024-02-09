@@ -52,18 +52,21 @@
 					"name": "joinadrmrestict"
 				},
 				{
-					"name": "select1"
+					"name": "selectcol"
 				},
 				{
 					"name": "select2"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "tgthash"
+				},
+				{
+					"name": "exists1"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
-				"     Target as string ('curated/employee'),",
+				"     Target as string ('stg/employee'),",
 				"     Source1 as string ('ad_gb_rsm'),",
 				"     Source2 as string ('ad_rm_restrict'),",
 				"     SourecDir as string ('phoenix_bwk/dbo/'),",
@@ -93,7 +96,18 @@
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: (concat($SourecDir,$Source2))) ~> adrmrestict",
-				"source(allowSchemaDrift: true,",
+				"source(output(",
+				"          Employee_Identifier as integer,",
+				"          Employee_Name as string,",
+				"          Restrict_Identifier as integer,",
+				"          Restrict_Level as integer,",
+				"          Restrict_Description as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
@@ -122,7 +136,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinadrmrestict",
-				"sourcehash select(mapColumn(",
+				"exists1 select(mapColumn(",
 				"          Employee_Identifier = Inputcoluns@Employee_Identifier,",
 				"          Employee_Name,",
 				"          Restrict_Identifier,",
@@ -134,11 +148,14 @@
 				"          nonkeysrcchecksum",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
+				"     skipDuplicateMapOutputs: true) ~> selectcol",
 				"tgtemployee select(skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
-				"select2 derive(tgtchecksum = ERROR_FUNCTION('')) ~> derivedColumn1",
-				"select1 sink(allowSchemaDrift: true,",
+				"select2 derive(tgtchecksum = sha2(256,Employee_Identifier,Create_Date,Employee_Name,Restrict_Identifier,Restrict_Level,Restrict_Description,Effective_Date)) ~> tgthash",
+				"sourcehash, tgthash exists(sourcehash@sourcechecksum==tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists1",
+				"selectcol sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
