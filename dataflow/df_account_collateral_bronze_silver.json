@@ -55,6 +55,15 @@
 				},
 				{
 					"name": "union"
+				},
+				{
+					"name": "selecttgtcolumns"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "exists"
 				}
 			],
 			"scriptLines": [
@@ -93,7 +102,16 @@
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: (concat($SourceDir, $Source2))) ~> lncollateral",
-				"source(allowSchemaDrift: true,",
+				"source(output(",
+				"          AccountNumber as string,",
+				"          Collateral_identifier as integer,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Lien_Amount as decimal(21,6),",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
@@ -121,18 +139,31 @@
 				"     skipDuplicateMapOutputs: true) ~> selectlncollateral",
 				"union derive(sourcechecksum = sha2(256,Collateral_identifier,Effective_Date,Create_Date,Lien_Amount),",
 				"          nonkeysrcchecksum = sha2(256,Effective_Date,Lien_Amount)) ~> sourcehash",
-				"sourcehash select(mapColumn(",
+				"exists select(mapColumn(",
 				"          AccountNumber,",
 				"          Collateral_identifier,",
 				"          Effective_Date,",
 				"          Create_Date,",
 				"          Lien_Amount,",
-				"          sourcechecksum,",
-				"          nonkeysrcchecksum",
+				"          SourceCheckSum = sourcechecksum,",
+				"          NonKeySrcCheckSum = nonkeysrcchecksum",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> InputColumns",
 				"selectdpcollateral, selectlncollateral union(byName: false)~> union",
+				"tgtcollateral select(mapColumn(",
+				"          AccountNumber,",
+				"          Collateral_identifier,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          Lien_Amount",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selecttgtcolumns",
+				"selecttgtcolumns derive(tgtchecksum = sha2(256,AccountNumber,Collateral_identifier,Effective_Date,Create_Date,Lien_Amount)) ~> tgthash",
+				"sourcehash, tgthash exists(sourcechecksum == tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists",
 				"InputColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
