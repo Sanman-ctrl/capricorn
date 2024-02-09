@@ -119,10 +119,10 @@
 					"name": "tgtfinalchecksum"
 				},
 				{
-					"name": "srcchecksum"
+					"name": "srcfinalchecksum"
 				},
 				{
-					"name": "srcfinalchecksum"
+					"name": "newrecordsfilter"
 				}
 			],
 			"scriptLines": [
@@ -312,7 +312,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDPcolumns",
-				"srcchecksum select(mapColumn(",
+				"joinLNDisplay select(mapColumn(",
 				"          Account_Number = lnacct@Account_Number,",
 				"          Account_Title,",
 				"          Account_Class_Code,",
@@ -335,9 +335,11 @@
 				"     skipDuplicateMapOutputs: true) ~> selectLNcolumns",
 				"selectDPcolumns, selectLNcolumns union(byName: true)~> FullAccountData",
 				"dpacctsinksrc derive(tgtfinalchecksum = sha2(256,Account_Number,Account_Title,Account_Class_Code,Account_Type,Account_Type_Description,Account_Status_Description,Customer_Number,Branch_Number,Risk_Reason_Code,Risk_Reason_Description,Overdraft_Payment_Code,Overlimit_Over_Day_Number,Overdraft_Limit_Amount, Deposit_Loan,Overdraft_Limit_Date,Effective_Date,Create_Date)) ~> tgtfinalchecksum",
-				"joinLNDisplay derive() ~> srcchecksum",
 				"FullAccountData derive(srcfinalchecksum = sha2(256, Account_Number,Account_Title,Account_Class_Code,Account_Type,Account_Type_Description,Account_Status_Description,Customer_Number,Branch_Number,Risk_Reason_Code,Risk_Reason_Description,Overdraft_Payment_Code,Overlimit_Over_Day_Number,Overdraft_Limit_Amount,Deposit_Loan,Overdraft_Limit_Date,Effective_Date,Create_Date)) ~> srcfinalchecksum",
-				"srcfinalchecksum sink(allowSchemaDrift: true,",
+				"srcfinalchecksum, tgtfinalchecksum exists(srcfinalchecksum == tgtfinalchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> newrecordsfilter",
+				"newrecordsfilter sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
