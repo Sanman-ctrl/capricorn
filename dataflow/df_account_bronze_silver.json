@@ -61,6 +61,13 @@
 					},
 					"name": "LnDisplay",
 					"description": "acct_no,od_option,no_days_overlmt_concur,od_limit,overlmt_dt"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "dpacctsinksrc"
 				}
 			],
 			"sinks": [
@@ -107,6 +114,9 @@
 				},
 				{
 					"name": "FullAccountData"
+				},
+				{
+					"name": "tgtchecksum"
 				}
 			],
 			"scriptLines": [
@@ -215,6 +225,31 @@
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: (concat($SourceDir,$Source7))) ~> LnDisplay",
+				"source(output(",
+				"          Account_Number as string,",
+				"          Account_Title as string,",
+				"          Account_Class_Code as integer,",
+				"          Account_Type as string,",
+				"          Account_Type_Description as string,",
+				"          Account_Status_Description as string,",
+				"          Customer_Number as integer,",
+				"          Branch_Number as integer,",
+				"          Risk_Reason_Code as integer,",
+				"          Risk_Reason_Description as string,",
+				"          Overdraft_Payment_Code as string,",
+				"          Overlimit_Over_Day_Number as integer,",
+				"          Overdraft_Limit_Amount as decimal(21,6),",
+				"          Deposit_Loan as string,",
+				"          Overdraft_Limit_Date as timestamp,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> dpacctsinksrc",
 				"lnacct derive(Deposit_Loan = 'LN',",
 				"          Overdraft_Payment_Code = '',",
 				"          Overlimit_Over_Day_Number = 0,",
@@ -293,6 +328,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectLNcolumns",
 				"selectDPcolumns, selectLNcolumns union(byName: true)~> FullAccountData",
+				"dpacctsinksrc derive(tgtchecksum = sha2(256,Account_Number,Account_Title,Account_Class_Code,Account_Type,Account_Type_Description,Account_Status_Description,Customer_Number,Branch_Number,Risk_Reason_Code,Risk_Reason_Description,Overdraft_Payment_Code,Overlimit_Over_Day_Number,Overdraft_Limit_Amount, Deposit_Loan,Overdraft_Limit_Date,Effective_Date)) ~> tgtchecksum",
 				"FullAccountData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
