@@ -20,6 +20,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "adrmrel"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtcustomerrelation"
 				}
 			],
 			"sinks": [
@@ -46,6 +53,15 @@
 				},
 				{
 					"name": "seloutcol"
+				},
+				{
+					"name": "selectcol"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "exists"
 				}
 			],
 			"scriptLines": [
@@ -82,6 +98,22 @@
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: (concat($SourecDir,$Source2))) ~> adrmrel",
+				"source(output(",
+				"          Relation_Customer_Number as integer,",
+				"          Relation_Customer_Status_Description as string,",
+				"          Relationship_Identifier as integer,",
+				"          Customer_Relationship as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> tgtcustomerrelation",
 				"rmrel select(mapColumn(",
 				"          Rim_Number,",
 				"          Relation_Customer_Number,",
@@ -105,9 +137,9 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> srcjoin",
-				"srcjoin derive(sourcechecksum = sha2(256,Rim_Number,Create_Date,Relation_Customer_Status_Description,Relationship_Identifier,Customer_Relationship,Effective_Date),",
+				"srcjoin derive(sourcechecksum = sha2(256,Relation_Customer_Number,Create_Date,Relation_Customer_Status_Description,Relationship_Identifier,Customer_Relationship,Effective_Date),",
 				"          nonkeysrcchecksum = sha2(256,Relation_Customer_Status_Description,Relationship_Identifier,Customer_Relationship,Effective_Date)) ~> srchash",
-				"srchash select(mapColumn(",
+				"exists select(mapColumn(",
 				"          Relation_Customer_Number,",
 				"          Relation_Customer_Status_Description,",
 				"          Relationship_Identifier,",
@@ -119,6 +151,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> seloutcol",
+				"tgtcustomerrelation select(skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcol",
+				"selectcol derive(tgtchecksum = sha2(256,Relation_Customer_Number,Create_Date,Relation_Customer_Status_Description,Relationship_Identifier,Customer_Relationship,Effective_Date)) ~> tgthash",
+				"srchash, tgthash exists(srchash@sourcechecksum==tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists",
 				"seloutcol sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
