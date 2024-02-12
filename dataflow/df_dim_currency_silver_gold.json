@@ -71,9 +71,6 @@
 					"name": "derivedcurrencykey"
 				},
 				{
-					"name": "sourceexists"
-				},
-				{
 					"name": "targetselect"
 				},
 				{
@@ -86,9 +83,6 @@
 					"name": "alterRow"
 				},
 				{
-					"name": "targetexists"
-				},
-				{
 					"name": "derivedColmns"
 				},
 				{
@@ -96,6 +90,21 @@
 				},
 				{
 					"name": "alterRowupdate"
+				},
+				{
+					"name": "sourcehash"
+				},
+				{
+					"name": "targethash"
+				},
+				{
+					"name": "sourceexists"
+				},
+				{
+					"name": "tagetexists"
+				},
+				{
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
@@ -164,12 +173,10 @@
 				"     folderPath: ($SrcDir)) ~> silversource",
 				"silversource select(mapColumn(",
 				"          Currency_Identifier,",
-				"          Currency_Decription,",
+				"          Currency_Description = Currency_Decription,",
 				"          Effective_Date,",
 				"          Create_Date,",
-				"          TSInserted,",
-				"          sourcechecksum,",
-				"          nonkeysrcchecksum",
+				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
@@ -189,23 +196,18 @@
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
 				"surrogateKey derive(Currency_Key = add(Key,MaxValue)) ~> derivedcurrencykey",
-				"selectcolumns, targetselect exists(sourcechecksum==Tgt_sourcechecksum,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> sourceexists",
 				"targetsource select(mapColumn(",
-				"          Tgt_Currency_Identifier = Currency_Identifier,",
-				"          Currency_Decription,",
-				"          Effective_Date,",
-				"          Tgt_Create_Date = Create_Date,",
-				"          TSInserted,",
-				"          Tgt_sourcechecksum = sourcechecksum,",
-				"          Tgt_nonkeysrcchecksum = nonkeysrcchecksum,",
-				"          Record_Start_Date,",
-				"          Record_End_Date,",
-				"          Record_Current_Flag,",
-				"          System_Create_Date,",
-				"          Key,",
-				"          Currency_key",
+				"          gold_Currency_Identifier = Currency_Identifier,",
+				"          gold_Currency_Decription = Currency_Decription,",
+				"          gold_Effective_Date = Effective_Date,",
+				"          gold_Create_Date = Create_Date,",
+				"          gold_TSInserted = TSInserted,",
+				"          gold_Record_Start_Date = Record_Start_Date,",
+				"          gold_Record_End_Date = Record_End_Date,",
+				"          gold_Record_Current_Flag = Record_Current_Flag,",
+				"          gold_System_Create_Date = System_Create_Date,",
+				"          gold_Key = Key,",
+				"          gold_Currency_key = Currency_key",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> targetselect",
@@ -216,7 +218,7 @@
 				"     broadcast: 'auto')~> joinselectmax",
 				"derivedcurrencykey select(mapColumn(",
 				"          Currency_Identifier,",
-				"          Currency_Decription,",
+				"          Currency_Decription = Currency_Description,",
 				"          Effective_Date,",
 				"          Create_Date,",
 				"          TSInserted,",
@@ -233,20 +235,17 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectingcolumns",
 				"selectingcolumns alterRow(upsertIf(1==1)) ~> alterRow",
-				"targetselect, selectcolumns exists(Currency_Identifier==Tgt_Currency_Identifier && Create_Date == Tgt_Create_Date && sourcechecksum!=Tgt_sourcechecksum,",
-				"     negate:false,",
-				"     broadcast: 'auto')~> targetexists",
-				"targetexists derive(Tgt_Record_Start_Date = currentTimestamp(),",
+				"tagetexists derive(Tgt_Record_Start_Date = currentTimestamp(),",
 				"          Tgt_Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Tgt_Record_Current_Flag = 'N') ~> derivedColmns",
 				"derivedColmns select(mapColumn(",
-				"          Currency_Identifier = Tgt_Currency_Identifier,",
+				"          Currency_Identifier = gold_Currency_Identifier,",
 				"          Currency_Decription = Tgt_Currency_Decription,",
 				"          Effective_Date = Tgt_Effective_Date,",
-				"          Create_Date = Tgt_Create_Date,",
+				"          Create_Date = gold_Create_Date,",
 				"          TSInserted = Tgt_TSInserted,",
-				"          sourcechecksum = Tgt_sourcechecksum,",
-				"          nonkeysrcchecksum = Tgt_nonkeysrcchecksum,",
+				"          sourcechecksum = gold_sourcechecksum,",
+				"          nonkeysrcchecksum = gold_nonkeysrcchecksum,",
 				"          Record_Start_Date = Tgt_Record_Start_Date,",
 				"          Record_End_Date = Tgt_Record_End_Date,",
 				"          Record_Current_Flag = Tgt_Record_Current_Flag,",
@@ -257,6 +256,17 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectupdatecolumns",
 				"selectupdatecolumns alterRow(updateIf(1==1)) ~> alterRowupdate",
+				"selectcolumns derive(sourcechecksum = sha2(256, Currency_Identifier,Currency_Description,Effective_Date,Create_Date),",
+				"          nonkeysrcchecksum = sha2(256, Currency_Description,Effective_Date)) ~> sourcehash",
+				"targetselect derive(tgtsourcechecksum = sha2(256, gold_Currency_Identifier,gold_Currency_Decription,gold_Effective_Date,gold_Create_Date),",
+				"          tgtnonkeysrcchecksum = sha2(256, gold_Currency_Decription,gold_Effective_Date)) ~> targethash",
+				"sourcehash, targethash exists(sourcechecksum==tgtsourcechecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> sourceexists",
+				"filter1, sourcehash exists(gold_Currency_Identifier==Currency_Identifier && gold_Create_Date==Create_Date && sourcechecksum==tgtsourcechecksum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> tagetexists",
+				"targethash filter(gold_Record_Current_Flag=='Y') ~> filter1",
 				"alterRow sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
