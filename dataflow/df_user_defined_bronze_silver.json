@@ -22,6 +22,13 @@
 					},
 					"name": "adgbuserdefval",
 					"description": "Import data from ls_adls_bwk_dlake_encur"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtuserdefinecolumns"
 				}
 			],
 			"sinks": [
@@ -48,6 +55,15 @@
 				},
 				{
 					"name": "InputColumns"
+				},
+				{
+					"name": "tgtuserdefinedcolumns"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "exists"
 				}
 			],
 			"scriptLines": [
@@ -82,6 +98,23 @@
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: (concat($SourceDir, $Source1))) ~> adgbuserdefval",
+				"source(output(",
+				"          Rim_Number as integer,",
+				"          User_Defined_Identifier as integer,",
+				"          TSInserted as timestamp,",
+				"          User_Value_Identifier as integer,",
+				"          User_Value_Description as string,",
+				"          User_Value_Status_Description as string,",
+				"          Create_Date as timestamp,",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> tgtuserdefinecolumns",
 				"rmuserdefval select(mapColumn(",
 				"          Rim_Number,",
 				"          User_Defined_Identifier,",
@@ -103,22 +136,34 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join",
-				"join derive(sourcechecksum = sha2(256, selectrmuserdefval@User_Defined_Identifier,User_Value_Identifier,User_Value_Description,User_Value_Status_Description,Create_Date),",
+				"join derive(sourcechecksum = sha2(256, selectrmuserdefval@User_Defined_Identifier,User_Value_Identifier,User_Value_Description,User_Value_Status_Description,Create_Date,Rim_Number),",
 				"          nonkeysrcchecksum = sha2(256,User_Value_Description,User_Value_Status_Description)) ~> sourcehash",
-				"sourcehash select(mapColumn(",
+				"exists select(mapColumn(",
 				"          Rim_Number,",
 				"          User_Defined_Identifier = selectrmuserdefval@User_Defined_Identifier,",
-				"          TSInserted,",
 				"          User_Value_Identifier,",
 				"          User_Value_Description,",
 				"          User_Value_Status_Description,",
 				"          Create_Date,",
-				"          User_Defined_Identifier = selectadgbuserdefval@User_Defined_Identifier,",
-				"          sourcechecksum,",
-				"          nonkeysrcchecksum",
+				"          SourceChecksum = sourcechecksum,",
+				"          NonKeySrcCheckSum = nonkeysrcchecksum",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> InputColumns",
+				"tgtuserdefinecolumns select(mapColumn(",
+				"          User_Defined_Identifier,",
+				"          User_Value_Identifier,",
+				"          Rim_Number,",
+				"          User_Value_Description,",
+				"          User_Value_Status_Description,",
+				"          Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> tgtuserdefinedcolumns",
+				"tgtuserdefinedcolumns derive(tgtchecksum = sha2(256,User_Defined_Identifier,User_Value_Identifier,Rim_Number,User_Value_Description,User_Value_Status_Description,Create_Date)) ~> tgthash",
+				"sourcehash, tgthash exists(sourcechecksum == tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists",
 				"InputColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
