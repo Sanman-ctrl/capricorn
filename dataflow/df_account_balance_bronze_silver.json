@@ -20,6 +20,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "ovcontrol"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtaccountbalance"
 				}
 			],
 			"sinks": [
@@ -50,6 +57,15 @@
 				},
 				{
 					"name": "join"
+				},
+				{
+					"name": "selecttgtcolumns"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "exists"
 				}
 			],
 			"scriptLines": [
@@ -89,6 +105,21 @@
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: (concat($SourceDir, $Source2))) ~> ovcontrol",
+				"source(output(",
+				"          Account_Number as string,",
+				"          Current_Balance_Amount as decimal(21,6),",
+				"          Balance_From_Date as timestamp,",
+				"          Balance_To_Date as timestamp,",
+				"          Current_Process_Date as timestamp,",
+				"          SrcKeyCheckSum as string,",
+				"          SrcNonKeyCheckSum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> tgtaccountbalance",
 				"dpdisplay select(mapColumn(",
 				"          Account_Number,",
 				"          Current_Balance_Amount",
@@ -96,19 +127,19 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectdprequiredcolumns",
 				"join derive(each(match(type=='string'), $$ = trim($$))) ~> columntrim",
-				"sourcehash select(mapColumn(",
+				"exists select(mapColumn(",
 				"          Account_Number,",
 				"          Current_Balance_Amount,",
 				"          Balance_From_Date,",
 				"          Balance_To_Date,",
 				"          Current_Process_Date,",
-				"          SrcKeyCheckSum = srckeychecksum,",
+				"          SrcKeyCheckSum = srcchecksum,",
 				"          SrcNonKeyCheckSum = srcnonkeychecksum",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> requiredcolumnsselection",
-				"columntrim derive(srckeychecksum = sha2(256,Account_Number),",
-				"          srcnonkeychecksum = sha2(256,Account_Number,Current_Balance_Amount,Balance_From_Date,Balance_To_Date,Current_Process_Date)) ~> sourcehash",
+				"columntrim derive(srcchecksum = sha2(256,Account_Number,Current_Balance_Amount,Balance_From_Date,Balance_To_Date,Current_Process_Date),",
+				"          srcnonkeychecksum = sha2(256,Current_Balance_Amount,Balance_From_Date,Balance_To_Date,Current_Process_Date)) ~> sourcehash",
 				"ovcontrol select(mapColumn(",
 				"          Balance_From_Date,",
 				"          Balance_To_Date,",
@@ -121,6 +152,19 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join",
+				"tgtaccountbalance select(mapColumn(",
+				"          Account_Number,",
+				"          Current_Balance_Amount,",
+				"          Balance_From_Date,",
+				"          Balance_To_Date,",
+				"          Current_Process_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selecttgtcolumns",
+				"selecttgtcolumns derive(tgthash = sha2(256,Account_Number,Current_Balance_Amount,Balance_From_Date,Balance_To_Date,Current_Process_Date)) ~> tgthash",
+				"sourcehash, tgthash exists(srcchecksum == tgthash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists",
 				"requiredcolumnsselection sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
