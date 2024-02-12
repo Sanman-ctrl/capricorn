@@ -27,13 +27,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "MaxSurogetkey"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_raw",
-						"type": "LinkedServiceReference"
-					},
-					"name": "adrmrestict"
 				}
 			],
 			"sinks": [
@@ -114,12 +107,6 @@
 					"name": "derivedColumn2"
 				},
 				{
-					"name": "selecetadrmrestict"
-				},
-				{
-					"name": "joinadrmrestict"
-				},
-				{
 					"name": "selmax"
 				},
 				{
@@ -128,10 +115,11 @@
 			],
 			"scriptLines": [
 				"parameters{",
-				"     target as string ('DIM_EMPLOYEE'),",
-				"     source as string ('ad_gb_rsm'),",
-				"     jointable as string ('ad_rm_restrict'),",
-				"     sourecdir as string ('phoenix_bwk/dbo/')",
+				"     Target as string ('DIM_EMPLOYEE'),",
+				"     Source as string ('ad_gb_rsm'),",
+				"     SourecDir as string ('phoenix_bwk/dbo/'),",
+				"     SrcLayer as string ('silver'),",
+				"     TgtLayer as string",
 				"}",
 				"source(output(",
 				"          EMPLOYEE_ID as integer,",
@@ -269,25 +257,6 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: ($target)) ~> MaxSurogetkey",
-				"source(output(",
-				"          restrict_id as integer,",
-				"          effective_dt as timestamp,",
-				"          status_sort as integer,",
-				"          status as string,",
-				"          empl_id as integer,",
-				"          create_dt as timestamp,",
-				"          row_version as integer,",
-				"          ptid as integer,",
-				"          restrict_level as integer,",
-				"          memo_type as string,",
-				"          description as string",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: 'bronze',",
-				"     folderPath: (concat('phoenix_bwk/dbo/',$jointable))) ~> adrmrestict",
 				"adgbrsm select(mapColumn(",
 				"          EMPLOYEE_ID,",
 				"          NAME,",
@@ -337,7 +306,7 @@
 				"targetexists derive(silver_RECORD_CURRENT_FLAG = 'N',",
 				"          silver_RECORD_END_DATE = currentTimestamp()) ~> existingupd",
 				"targethash filter(silver_RECORD_CURRENT_FLAG=='Y') ~> filtercurrentflag",
-				"joinadrmrestict derive(sourcechecksum = md5(EMPLOYEE_ID,CREATE_DT,NAME,silver_restrict_id,silver_restrict_level,silver_description,silver_effective_dt),",
+				"Inputcoluns derive(sourcechecksum = md5(EMPLOYEE_ID,CREATE_DT,NAME,silver_restrict_id,silver_restrict_level,silver_description,silver_effective_dt),",
 				"          nonkeysrcchecksum = md5(NAME,silver_restrict_id,silver_restrict_level,silver_description,silver_effective_dt)) ~> sourcehash",
 				"silverdata derive(tgtchecksum = md5(silver_EMPLOYEE_IDENTIFIER,silver_CREATE_DATE,silver_EMPLOYEE_NAME,silver_Restrict_Identifier,silver_Restrict_Level,silver_Restrict_Description,silver_Effective_Date),",
 				"          nonkeytgtchecksum = md5(silver_EMPLOYEE_NAME,silver_Restrict_Identifier,silver_Restrict_Level,silver_Restrict_Description,silver_Effective_Date)) ~> targethash",
@@ -379,20 +348,6 @@
 				"selmax derive(dummy = 'dummy') ~> derivedColumn1",
 				"surrogateKey derive(EMPLPYEE_KEY = add(KEY,Maxvalue)) ~> genEMPLPYEEKEY",
 				"agg derive(maxvlaue = iifNull(dummy,0)) ~> derivedColumn2",
-				"adrmrestict select(mapColumn(",
-				"          silver_restrict_id = restrict_id,",
-				"          silver_effective_dt = effective_dt,",
-				"          silver_empl_id = empl_id,",
-				"          silver_restrict_level = restrict_level,",
-				"          silver_description = description",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selecetadrmrestict",
-				"Inputcoluns, selecetadrmrestict join(EMPLOYEE_ID == silver_empl_id,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinadrmrestict",
 				"MaxSurogetkey select(mapColumn(",
 				"          Employee_Key,",
 				"          Employee_Identifier,",
