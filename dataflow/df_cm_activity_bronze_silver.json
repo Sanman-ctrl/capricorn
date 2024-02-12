@@ -14,6 +14,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "activitylog"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "cmactivitysource"
 				}
 			],
 			"sinks": [
@@ -28,6 +35,18 @@
 			"transformations": [
 				{
 					"name": "selectrequiredcols"
+				},
+				{
+					"name": "srchash"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "newrecords"
+				},
+				{
+					"name": "selectfinalcolumns"
 				}
 			],
 			"scriptLines": [
@@ -55,8 +74,44 @@
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: (concat($SourceDir,$Source))) ~> activitylog",
+				"source(output(",
+				"          TSInserted as timestamp,",
+				"          User_Identifier as string,",
+				"          Activity_Name as string,",
+				"          Activity_Description as string,",
+				"          Activity_Created_Client as string,",
+				"          Created_Device_identifier as string,",
+				"          Created_Session_Identifier as string,",
+				"          Create_Date as timestamp,",
+				"          RIM_Number as string,",
+				"          AccountNumber as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> cmactivitysource",
 				"activitylog select(mapColumn(",
-				"          TSInserted,",
+				"          User_Identifier,",
+				"          Activity_Name,",
+				"          Activity_Description,",
+				"          Activity_Created_Client,",
+				"          Created_Device_identifier,",
+				"          Created_Session_Identifier,",
+				"          Create_Date,",
+				"          RIM_Number,",
+				"          AccountNumber,",
+				"          User_Identifier",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectrequiredcols",
+				"selectrequiredcols derive(srchash = sha2(256,User_Identifier,Activity_Name,Activity_Description,Activity_Created_Client,Created_Device_identifier,Created_Session_Identifier,Create_Date)) ~> srchash",
+				"cmactivitysource derive(tgthash = sha2(256, User_Identifier,Activity_Name,Activity_Description,Activity_Created_Client,Created_Device_identifier,Created_Session_Identifier,Create_Date)) ~> tgthash",
+				"srchash, tgthash exists(srchash == tgthash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> newrecords",
+				"newrecords select(mapColumn(",
 				"          User_Identifier,",
 				"          Activity_Name,",
 				"          Activity_Description,",
@@ -68,8 +123,8 @@
 				"          AccountNumber",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectrequiredcols",
-				"selectrequiredcols sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectfinalcolumns",
+				"selectfinalcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
