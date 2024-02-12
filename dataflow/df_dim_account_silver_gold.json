@@ -20,6 +20,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "srcdimaccount"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "dimaccount"
 				}
 			],
 			"sinks": [
@@ -55,6 +62,9 @@
 				},
 				{
 					"name": "derivedColumn2"
+				},
+				{
+					"name": "sourcehash"
 				}
 			],
 			"scriptLines": [
@@ -118,7 +128,13 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($TargetDir)) ~> srcdimaccount",
-				"filter1 select(mapColumn(",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TargetLayer),",
+				"     folderPath: ($TargetDir)) ~> dimaccount",
+				"sourcehash select(mapColumn(",
 				"          Account_Number,",
 				"          Account_Title,",
 				"          Account_Class_Code,",
@@ -174,6 +190,8 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join1",
 				"join1 derive(Account_Key = Account_Key+iifNull(maxsurrogatedval,0)) ~> derivedColumn2",
+				"filter1 derive(srckeychecksum = sha2(256, Account_Number,Customer_Number,Deposit_Loan,Create_Date),",
+				"          srcnonkeychecksum = sha2(256, Account_Title,Account_Class_Code,Account_Type,Account_Type_Description,Branch_Number,Risk_Reason_Code,Risk_Reason_Description,Overdraft_Payment_Code,Overlimit_Over_Day_Number,Overdraft_Limit_Amount,Overdraft_Limit_Date,Effective_Date)) ~> sourcehash",
 				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
