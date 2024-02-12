@@ -14,6 +14,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "dpcorrect"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srctransactioncorrection"
 				}
 			],
 			"sinks": [
@@ -28,6 +35,18 @@
 			"transformations": [
 				{
 					"name": "selectrequiredcolmns"
+				},
+				{
+					"name": "srchash"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "newrecords"
+				},
+				{
+					"name": "selectfinalcolumns"
 				}
 			],
 			"scriptLines": [
@@ -52,6 +71,20 @@
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: (concat($SourceDir,$Source))) ~> dpcorrect",
+				"source(output(",
+				"          Effective_Date as timestamp,",
+				"          Transaction_Unique_Identifier as decimal(12,0),",
+				"          Transaction_Amount as decimal(21,6),",
+				"          rim_no as integer,",
+				"          acct_no as string,",
+				"          branch_no as integer",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> srctransactioncorrection",
 				"dpcorrect select(mapColumn(",
 				"          Effective_Date,",
 				"          Transaction_Unique_Identifier,",
@@ -62,14 +95,28 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectrequiredcolmns",
-				"selectrequiredcolmns sink(allowSchemaDrift: true,",
+				"selectrequiredcolmns derive(srchash = sha2(256,Effective_Date,Transaction_Unique_Identifier,Transaction_Amount)) ~> srchash",
+				"srctransactioncorrection derive(tgthash = sha2(256,Effective_Date,Transaction_Unique_Identifier,Transaction_Amount)) ~> tgthash",
+				"srchash, tgthash exists(srchash == tgthash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> newrecords",
+				"newrecords select(mapColumn(",
+				"          Effective_Date,",
+				"          Transaction_Unique_Identifier,",
+				"          Transaction_Amount,",
+				"          rim_no,",
+				"          acct_no,",
+				"          branch_no",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectfinalcolumns",
+				"selectfinalcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: ($Target),",
-				"     deltaTruncate: true,",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
 				"     optimizedWrite: true,",
