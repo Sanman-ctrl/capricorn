@@ -27,6 +27,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "adgbrateindex"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtaccountrate"
 				}
 			],
 			"sinks": [
@@ -35,7 +42,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "INSACCOUNTRATE"
+					"name": "insaccountrate"
 				}
 			],
 			"transformations": [
@@ -61,7 +68,16 @@
 					"name": "srchash"
 				},
 				{
-					"name": "select1"
+					"name": "selectcol"
+				},
+				{
+					"name": "select2"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "exists"
 				}
 			],
 			"scriptLines": [
@@ -116,6 +132,29 @@
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: (concat($SourecDir,$Source3))) ~> adgbrateindex",
+				"source(output(",
+				"          Debit_Credit as string,",
+				"          Current_Rate as decimal(9,4),",
+				"          Tiered_Rate_Indicator as string,",
+				"          Tiered_Index_Indicator as string,",
+				"          Rate_Type as string,",
+				"          Index_Identifier as integer,",
+				"          Rate_Effective_Date as timestamp,",
+				"          Rate as decimal(9,4),",
+				"          Status_Sort_Number as integer,",
+				"          Margin_Rate as decimal(9,4),",
+				"          Lower_Balance_Tier as decimal(21,6),",
+				"          Upper_Balance_Tier as decimal(21,6),",
+				"          Create_Date as timestamp,",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> tgtaccountrate",
 				"dpacctintopt select(mapColumn(",
 				"          acct_no,",
 				"          Debit_Credit,",
@@ -180,9 +219,9 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selsource",
-				"selsource derive(sourcechecksum = md5(Debit_Credit,Create_Date,Current_Rate,Tiered_Rate_Indicator,Index_Identifier,Rate_Type,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier),",
-				"          nonkeysrcchecksum = md5(Current_Rate,Tiered_Rate_Indicator,Index_Identifier,Rate_Type,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier)) ~> srchash",
-				"srchash select(mapColumn(",
+				"selsource derive(sourcechecksum = sha2(256,Debit_Credit,Create_Date,Current_Rate,Tiered_Rate_Indicator,Index_Identifier,Rate_Type,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier),",
+				"          nonkeysrcchecksum = sha2(256,Current_Rate,Tiered_Rate_Indicator,Index_Identifier,Rate_Type,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier)) ~> srchash",
+				"exists select(mapColumn(",
 				"          Debit_Credit,",
 				"          Current_Rate,",
 				"          Tiered_Rate_Indicator,",
@@ -200,8 +239,31 @@
 				"          nonkeysrcchecksum",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"select1 sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcol",
+				"tgtaccountrate select(mapColumn(",
+				"          Debit_Credit,",
+				"          Current_Rate,",
+				"          Tiered_Rate_Indicator,",
+				"          Tiered_Index_Indicator,",
+				"          Rate_Type,",
+				"          Index_Identifier,",
+				"          Rate_Effective_Date,",
+				"          Rate,",
+				"          Status_Sort_Number,",
+				"          Margin_Rate,",
+				"          Lower_Balance_Tier,",
+				"          Upper_Balance_Tier,",
+				"          Create_Date,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select2",
+				"select2 derive(tgtchecksum = sha2(256,Debit_Credit,Create_Date,Current_Rate,Tiered_Rate_Indicator,Index_Identifier,Rate_Type,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier)) ~> tgthash",
+				"srchash, tgthash exists(srchash@sourcechecksum==tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists",
+				"selectcol sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -220,7 +282,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> INSACCOUNTRATE"
+				"     skipDuplicateMapOutputs: true) ~> insaccountrate"
 			]
 		}
 	}
