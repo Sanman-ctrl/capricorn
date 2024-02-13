@@ -1,5 +1,5 @@
 {
-	"name": "df_service_silver_gold",
+	"name": "df_dim_service_silver_gold",
 	"properties": {
 		"folder": {
 			"name": "gold_curated_data_load"
@@ -13,6 +13,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "Srcservice"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtservice"
 				}
 			],
 			"sinks": [],
@@ -22,6 +29,19 @@
 				},
 				{
 					"name": "srchash"
+				},
+				{
+					"name": "filterActiveRecords",
+					"description": "Filter Active Records"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "NewRecordsCheck"
+				},
+				{
+					"name": "RecordsStartDate"
 				}
 			],
 			"scriptLines": [
@@ -47,6 +67,23 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: (concat($SourceDir, $Source))) ~> Srcservice",
+				"source(output(",
+				"          Service_Identifier as integer,",
+				"          Service_Description as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Created_Date as timestamp,",
+				"          Service_Key as long",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> tgtservice",
 				"Srcservice select(mapColumn(",
 				"          Service_Identifier,",
 				"          Service_Description,",
@@ -56,7 +93,19 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
 				"selectcolumns derive(srcchecksum = sha2(256,Service_Identifier,Service_Description,Effective_Date,Create_Date),",
-				"          Srcnonkeychecksum = sha2(256,Service_Description,Effective_Date)) ~> srchash"
+				"          Srcnonkeychecksum = sha2(256,Service_Description,Effective_Date)) ~> srchash",
+				"tgtservice filter(Record_Current_Flag=='Y') ~> filterActiveRecords",
+				"filterActiveRecords derive(tgtCheckSum = sha2(256, Service_Identifier,Service_Description,Effective_Date,Create_Date),",
+				"          tgtnonKeyCheckSum = sha2(256,Service_Description,Effective_Date)) ~> tgthash",
+				"srchash, tgthash exists(srcchecksum == tgtCheckSum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> NewRecordsCheck",
+				"NewRecordsCheck, tgtservice join(selectcolumns@Service_Identifier == tgtservice@Service_Identifier",
+				"     && selectcolumns@Create_Date == tgtservice@Create_Date,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> RecordsStartDate"
 			]
 		}
 	}
