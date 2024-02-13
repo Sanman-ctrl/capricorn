@@ -2,15 +2,131 @@
 	"name": "DF_Dim_Account_Class_Bronze_Silver_temp",
 	"properties": {
 		"folder": {
-			"name": "DF_Dim_Employee_Bronze_Silver"
+			"name": "DF_Dim_Account_Class_Bronze_Silver"
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
-			"sources": [],
-			"sinks": [],
-			"transformations": [],
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcDIMACCOUNTCLASS"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "updDIMACCOUNTCLASS"
+				}
+			],
+			"transformations": [
+				{
+					"name": "seDIMACCOUNTCLASS"
+				},
+				{
+					"name": "filter1"
+				},
+				{
+					"name": "updauidtcol"
+				},
+				{
+					"name": "outputcol"
+				},
+				{
+					"name": "alterupd"
+				}
+			],
 			"scriptLines": [
-				""
+				"parameters{",
+				"     source1 as string ('ad_dp_cls'),",
+				"     target as string ('DIM_ACCOUNT_CLASS'),",
+				"     source2 as string ('ad_ln_cls'),",
+				"     sourecdir as string ('phoenix_bwk/dbo/')",
+				"}",
+				"source(output(",
+				"          Account_Class_Key as long,",
+				"          Account_Unique_Identifier as integer,",
+				"          Account_Class_Code as integer,",
+				"          Account_Type as string,",
+				"          Account_Class_Description as string,",
+				"          Currency_Identifier as integer,",
+				"          Account_Class_Status_Code as string,",
+				"          Deposit_Loan as string,",
+				"          Create_Date as timestamp,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Created_Date as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: ($target)) ~> srcDIMACCOUNTCLASS",
+				"srcDIMACCOUNTCLASS select(mapColumn(",
+				"          silver_Account_Class_Key = Account_Class_Key,",
+				"          silver_Account_Unique_Identifier = Account_Unique_Identifier,",
+				"          silver_Account_Class_Code = Account_Class_Code,",
+				"          silver_Account_Type = Account_Type,",
+				"          silver_Account_Class_Description = Account_Class_Description,",
+				"          silver_Currency_Identifier = Currency_Identifier,",
+				"          silver_Account_Class_Status_Code = Account_Class_Status_Code,",
+				"          silver_Deposit_Loan = Deposit_Loan,",
+				"          silver_Create_Date = Create_Date,",
+				"          silver_Record_Start_Date = Record_Start_Date,",
+				"          silver_Record_End_Date = Record_End_Date,",
+				"          silver_Record_Current_Flag = Record_Current_Flag,",
+				"          silver_System_Created_Date = System_Created_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> seDIMACCOUNTCLASS",
+				"seDIMACCOUNTCLASS filter(silver_Record_Current_Flag=='Y') ~> filter1",
+				"filter1 derive(silver_Account_Class_Description = 'NA') ~> updauidtcol",
+				"updauidtcol select(mapColumn(",
+				"          Account_Class_Key = silver_Account_Class_Key,",
+				"          Account_Unique_Identifier = silver_Account_Unique_Identifier,",
+				"          Account_Class_Code = silver_Account_Class_Code,",
+				"          Account_Type = silver_Account_Type,",
+				"          Account_Class_Description = silver_Account_Class_Description,",
+				"          Currency_Identifier = silver_Currency_Identifier,",
+				"          Account_Class_Status_Code = silver_Account_Class_Status_Code,",
+				"          Deposit_Loan = silver_Deposit_Loan,",
+				"          Create_Date = silver_Create_Date,",
+				"          Record_Start_Date = silver_Account_Class_Description,",
+				"          Record_End_Date = silver_Record_End_Date,",
+				"          Record_Current_Flag = silver_Record_Current_Flag,",
+				"          System_Created_Date = silver_System_Created_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> outputcol",
+				"outputcol alterRow(updateIf(true())) ~> alterupd",
+				"alterupd sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: 'silver',",
+				"     folderPath: ($target),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: true,",
+				"     upsertable: false,",
+				"     keys:['Account_Class_Key'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> updDIMACCOUNTCLASS"
 			]
 		}
 	}
