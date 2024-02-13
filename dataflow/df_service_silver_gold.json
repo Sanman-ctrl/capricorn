@@ -12,11 +12,18 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "service"
+					"name": "Srcservice"
 				}
 			],
 			"sinks": [],
-			"transformations": [],
+			"transformations": [
+				{
+					"name": "selectcolumns"
+				},
+				{
+					"name": "srchash"
+				}
+			],
 			"scriptLines": [
 				"parameters{",
 				"     SrcLayer as string ('silver'),",
@@ -39,7 +46,17 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: (concat($SourceDir, $Source))) ~> service"
+				"     folderPath: (concat($SourceDir, $Source))) ~> Srcservice",
+				"Srcservice select(mapColumn(",
+				"          Service_Identifier,",
+				"          Service_Description,",
+				"          Effective_Date,",
+				"          Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
+				"selectcolumns derive(srcchecksum = sha2(256,Service_Identifier,Service_Description,Effective_Date,Create_Date),",
+				"          Srcnonkeychecksum = sha2(256,Service_Description,Effective_Date)) ~> srchash"
 			]
 		}
 	}
