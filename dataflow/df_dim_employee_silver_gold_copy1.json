@@ -1,0 +1,142 @@
+{
+	"name": "df_dim_employee_silver_gold_copy1",
+	"properties": {
+		"folder": {
+			"name": "gold_curated_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcemployee"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "INSDIMEMPLOYEE"
+				}
+			],
+			"transformations": [
+				{
+					"name": "Inputcoluns"
+				},
+				{
+					"name": "derivedcol"
+				},
+				{
+					"name": "Outcolumn"
+				},
+				{
+					"name": "sourcehash"
+				},
+				{
+					"name": "ups"
+				},
+				{
+					"name": "genEMPLPYEEKEY"
+				},
+				{
+					"name": "surrogateKey1"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     Target as string ('dim_employee'),",
+				"     SrcLayer as string ('silver'),",
+				"     TgtLayer as string ('gold'),",
+				"     Source as string ('curated/employee')",
+				"}",
+				"source(output(",
+				"          Employee_Identifier as integer,",
+				"          Employee_Name as string,",
+				"          User_Name as string,",
+				"          Create_Date as timestamp,",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($Source)) ~> srcemployee",
+				"srcemployee select(mapColumn(",
+				"          Employee_Identifier,",
+				"          Employee_Name,",
+				"          User_Name,",
+				"          Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> Inputcoluns",
+				"sourcehash derive(RECORD_END_DATE = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          RECORD_CURRENT_FLAG = 'Y',",
+				"          SYSTEM_CREATED_DATE = currentDate('UTC'),",
+				"          RECORD_START_DATE = currentTimestamp()) ~> derivedcol",
+				"genEMPLPYEEKEY select(mapColumn(",
+				"          EMPLPYEE_KEY,",
+				"          Employee_Identifier,",
+				"          Employee_Name,",
+				"          User_Name,",
+				"          Create_Date,",
+				"          Record_Start_Date = RECORD_START_DATE,",
+				"          Record_End_Date = RECORD_END_DATE,",
+				"          Record_Current_Lag = RECORD_CURRENT_FLAG,",
+				"          System_Created_Date = SYSTEM_CREATED_DATE",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> Outcolumn",
+				"Inputcoluns derive(sourcechecksum = sha2(256,Employee_Identifier,Create_Date,Employee_Name,User_Name),",
+				"          nonkeysrcchecksum = sha2(256,Employee_Name,User_Name)) ~> sourcehash",
+				"Outcolumn alterRow(upsertIf(true())) ~> ups",
+				"surrogateKey1 derive(EMPLPYEE_KEY = key) ~> genEMPLPYEEKEY",
+				"derivedcol keyGenerate(output(key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey1",
+				"ups sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: false,",
+				"     upsertable: true,",
+				"     keys:['Employee_Key'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     saveOrder: 0,",
+				"     mapColumn(",
+				"          Employee_Key,",
+				"          Employee_Identifier,",
+				"          Employee_Name,",
+				"          Restrict_Identifier,",
+				"          Restrict_Level,",
+				"          Restrict_Description,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Created_Date",
+				"     )) ~> INSDIMEMPLOYEE"
+			]
+		}
+	}
+}
