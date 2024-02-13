@@ -1,0 +1,340 @@
+{
+	"name": "df_dim_currency_silver_gold_copy",
+	"properties": {
+		"folder": {
+			"name": "gold_curated_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "maxsurrogatekey"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "targetsource"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "silversource"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "goldsinkinsert"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "goldsinkupdate"
+				}
+			],
+			"transformations": [
+				{
+					"name": "selectcolumns"
+				},
+				{
+					"name": "dummycolumn"
+				},
+				{
+					"name": "aggregate"
+				},
+				{
+					"name": "derivedColumn"
+				},
+				{
+					"name": "selectmax"
+				},
+				{
+					"name": "derivedColumns"
+				},
+				{
+					"name": "derivedcurrencykey"
+				},
+				{
+					"name": "targetselect"
+				},
+				{
+					"name": "joinselectmax"
+				},
+				{
+					"name": "selectingcolumns"
+				},
+				{
+					"name": "alterRow"
+				},
+				{
+					"name": "derivedColmns"
+				},
+				{
+					"name": "selectupdatecolumns"
+				},
+				{
+					"name": "alterRowupdate"
+				},
+				{
+					"name": "sourcehash"
+				},
+				{
+					"name": "targethash"
+				},
+				{
+					"name": "tagetexists"
+				},
+				{
+					"name": "filter1"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "exists1"
+				},
+				{
+					"name": "surrogateKey1"
+				},
+				{
+					"name": "join1"
+				},
+				{
+					"name": "select1"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     SrcLayer as string ('silver'),",
+				"     TgtLayer as string ('gold'),",
+				"     SrcDir as string ('curated/currency'),",
+				"     TgtDir as string ('currency')",
+				"}",
+				"source(output(",
+				"          Currency_Identifier as integer,",
+				"          Currency_Decription as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          TSInserted as timestamp,",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Create_Date as timestamp,",
+				"          Key as long,",
+				"          Currency_key as long",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir)) ~> maxsurrogatekey",
+				"source(output(",
+				"          Currency_Identifier as integer,",
+				"          Currency_Decription as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          TSInserted as timestamp,",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Create_Date as timestamp,",
+				"          Key as long,",
+				"          Currency_key as long",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir)) ~> targetsource",
+				"source(output(",
+				"          Currency_Identifier as integer,",
+				"          Currency_Description as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          TSInserted as timestamp,",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($SrcDir)) ~> silversource",
+				"silversource select(mapColumn(",
+				"          Currency_Identifier,",
+				"          Currency_Description,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
+				"maxsurrogatekey derive(dummy = 'dummy') ~> dummycolumn",
+				"dummycolumn aggregate(dummy = max(Currency_key)) ~> aggregate",
+				"aggregate derive(dummy = iifNull(dummy, 0)) ~> derivedColumn",
+				"derivedColumn select(mapColumn(",
+				"          MaxValue = dummy",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectmax",
+				"select1 derive(Record_Start_Date = iif(isNull(gold_Record_Start_Date),Create_Date,currentTimestamp()),",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Current_Flag = 'Y',",
+				"          System_Create_Date = currentTimestamp()) ~> derivedColumns",
+				"surrogateKey1 derive(Currency_Key = add(Key,MaxValue)) ~> derivedcurrencykey",
+				"targetsource select(mapColumn(",
+				"          gold_Currency_Identifier = Currency_Identifier,",
+				"          gold_Currency_Decription = Currency_Decription,",
+				"          gold_Effective_Date = Effective_Date,",
+				"          gold_Create_Date = Create_Date,",
+				"          gold_TSInserted = TSInserted,",
+				"          gold_Record_Start_Date = Record_Start_Date,",
+				"          gold_Record_End_Date = Record_End_Date,",
+				"          gold_Record_Current_Flag = Record_Current_Flag,",
+				"          gold_System_Create_Date = System_Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> targetselect",
+				"derivedColumns, selectmax join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinselectmax",
+				"derivedcurrencykey select(mapColumn(",
+				"          Currency_Key,",
+				"          Currency_Identifier,",
+				"          Currency_Description = dummy,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          TSInserted,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectingcolumns",
+				"selectingcolumns alterRow(insertIf(1==1)) ~> alterRow",
+				"tagetexists derive(Tgt_Record_Start_Date = currentTimestamp(),",
+				"          Tgt_Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Tgt_Record_Current_Flag = 'N') ~> derivedColmns",
+				"derivedColmns select(mapColumn(",
+				"          Currency_Identifier = gold_Currency_Identifier,",
+				"          Currency_Decription = Tgt_Currency_Decription,",
+				"          Effective_Date = Tgt_Effective_Date,",
+				"          Create_Date = gold_Create_Date,",
+				"          TSInserted = Tgt_TSInserted,",
+				"          sourcechecksum = gold_sourcechecksum,",
+				"          nonkeysrcchecksum = gold_nonkeysrcchecksum,",
+				"          Record_Start_Date = Tgt_Record_Start_Date,",
+				"          Record_End_Date = Tgt_Record_End_Date,",
+				"          Record_Current_Flag = Tgt_Record_Current_Flag,",
+				"          System_Create_Date = Tgt_System_Create_Date,",
+				"          Key = Tgt_Key,",
+				"          Currency_key = Tgt_Currency_key",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectupdatecolumns",
+				"selectupdatecolumns alterRow(updateIf(1==1)) ~> alterRowupdate",
+				"derivedColumn1 derive(sourcechecksum = sha2(256, Currency_Identifier,Currency_Description,Effective_Date,Create_Date),",
+				"          nonkeysrcchecksum = sha2(256, Currency_Description,Effective_Date)) ~> sourcehash",
+				"targetselect derive(tgtsourcechecksum = sha2(256, gold_Currency_Identifier,gold_Currency_Decription,gold_Effective_Date,gold_Create_Date),",
+				"          tgtnonkeysrcchecksum = sha2(256, gold_Currency_Decription,gold_Effective_Date)) ~> targethash",
+				"targethash, sourcehash exists(gold_Currency_Identifier==Currency_Identifier && gold_Create_Date==Create_Date && sourcechecksum==tgtsourcechecksum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> tagetexists",
+				"selectcolumns filter(Currency_Identifier==24) ~> filter1",
+				"filter1 derive(dummy = 'Naresh') ~> derivedColumn1",
+				"sourcehash, targethash exists(sourcechecksum==tgtsourcechecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists1",
+				"joinselectmax keyGenerate(output(Key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey1",
+				"exists1, targetselect join(Currency_Identifier == gold_Currency_Identifier",
+				"     && Create_Date == gold_Create_Date,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"join1 select(mapColumn(",
+				"          Currency_Identifier,",
+				"          Currency_Description,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          TSInserted,",
+				"          dummy,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum,",
+				"          gold_Record_Start_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"alterRow sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: false,",
+				"     upsertable: true,",
+				"     keys:['Currency_Key'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> goldsinkinsert",
+				"alterRowupdate sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: true,",
+				"     upsertable: false,",
+				"     keys:['Currency_key'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> goldsinkupdate"
+			]
+		}
+	}
+}
