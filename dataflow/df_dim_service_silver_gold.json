@@ -22,7 +22,15 @@
 					"name": "tgtservice"
 				}
 			],
-			"sinks": [],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink"
+				}
+			],
 			"transformations": [
 				{
 					"name": "selectcolumns"
@@ -45,6 +53,15 @@
 				},
 				{
 					"name": "AuditColumns"
+				},
+				{
+					"name": "surrogateKey"
+				},
+				{
+					"name": "keyvalue"
+				},
+				{
+					"name": "RenameColumns"
 				}
 			],
 			"scriptLines": [
@@ -112,7 +129,42 @@
 				"RecordsStartDate derive(Record_Start_Date = iif(isNull(Record_Start_Date),selectcolumns@Create_Date,currentTimestamp()),",
 				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
-				"          System_Created_Date = currentTimestamp()) ~> AuditColumns"
+				"          System_Created_Date = currentTimestamp()) ~> AuditColumns",
+				"AuditColumns keyGenerate(output(Key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey",
+				"surrogateKey derive(Service_Key = Key) ~> keyvalue",
+				"keyvalue select(mapColumn(",
+				"          Service_Identifier = selectcolumns@Service_Identifier,",
+				"          Service_Description = selectcolumns@Service_Description,",
+				"          Effective_Date = selectcolumns@Effective_Date,",
+				"          Create_Date = selectcolumns@Create_Date,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Created_Date,",
+				"          Service_Key",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> RenameColumns",
+				"RenameColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink"
 			]
 		}
 	}
