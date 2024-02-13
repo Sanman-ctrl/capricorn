@@ -66,15 +66,6 @@
 					"name": "derivedcolumnstoupdateexisting"
 				},
 				{
-					"name": "noncheckvaluechanges"
-				},
-				{
-					"name": "derivedColumnsfornoncheck"
-				},
-				{
-					"name": "union1"
-				},
-				{
 					"name": "activerecordsfilter"
 				},
 				{
@@ -93,22 +84,22 @@
 					"name": "maxsurrogateval"
 				},
 				{
-					"name": "join1"
-				},
-				{
 					"name": "derivedColumn3"
 				},
 				{
 					"name": "alterRow1"
 				},
 				{
-					"name": "union2"
-				},
-				{
 					"name": "filter1"
 				},
 				{
 					"name": "derivedColumn4"
+				},
+				{
+					"name": "recordstartdatefetching"
+				},
+				{
+					"name": "maxvaluefetching"
 				}
 			],
 			"scriptLines": [
@@ -169,9 +160,9 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($TargetDir)) ~> dimbranch",
-				"derivedColumn4 derive(srcchecksum = sha2(256,Branch_Number,Create_Date),",
+				"derivedColumn4 derive(srcchecksum = sha2(256,Branch_Number,Branch_Name,Region_Name,Effective_Date,Create_Date),",
 				"          srcnonchecksum = sha2(256,Branch_Name,Region_Name,Effective_Date)) ~> srchash",
-				"join1 keyGenerate(output(key as long),",
+				"maxvaluefetching keyGenerate(output(key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
 				"derivedColumn3 select(mapColumn(",
@@ -188,11 +179,11 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectrequiredcolumns",
-				"newrecordscheckcondition derive(Record_Start_Date = Create_Date,",
+				"recordstartdatefetching derive(Record_Start_Date = iif(isNull(Record_Start_Date),stgdimbranch@Create_Date,currentTimestamp()),",
 				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp()) ~> addingnewcolumns",
-				"activerecordsfilter derive(trgtchecksum = sha2(256,Branch_Number,Create_Date),",
+				"activerecordsfilter derive(trgtchecksum = sha2(256,Branch_Number,Branch_Name,Region_Name,Effective_Date,Create_Date),",
 				"          trgtnonchecksum = sha2(256,Branch_Name,Region_Name,Effective_Date)) ~> desthash",
 				"srchash, desthash exists(srcchecksum == trgtchecksum,",
 				"     negate:true,",
@@ -202,14 +193,6 @@
 				"     broadcast: 'auto')~> existstingRecords",
 				"existstingRecords derive(Record_End_Date = currentTimestamp(),",
 				"          Record_Current_Flag = 'N') ~> derivedcolumnstoupdateexisting",
-				"srchash, desthash exists(srcchecksum==trgtchecksum&&srcnonchecksum!=trgtnonchecksum,",
-				"     negate:false,",
-				"     broadcast: 'left')~> noncheckvaluechanges",
-				"noncheckvaluechanges derive(Record_Start_Date = currentTimestamp(),",
-				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
-				"          Record_Current_Flag = 'Y',",
-				"          System_Created_Date = currentTimestamp()) ~> derivedColumnsfornoncheck",
-				"addingnewcolumns, derivedColumnsfornoncheck union(byName: true)~> union1",
 				"dimbranchsrc filter(Record_Current_Flag=='Y') ~> activerecordsfilter",
 				"derivedcolumnstoupdateexisting select(mapColumn(",
 				"          Branch_Key,",
@@ -230,17 +213,22 @@
 				"     skipDuplicateMapOutputs: true) ~> select2",
 				"derivedColumn2 aggregate(dummy = max(Branch_Key)) ~> aggregate1",
 				"aggregate1 derive(dummy = iifNull(dummy,0)) ~> maxsurrogateval",
-				"union1, maxsurrogateval join('1'=='1',",
+				"surrogateKey1 derive(Branch_Key = add(key,iifNull(dummy,0))) ~> derivedColumn3",
+				"select1 alterRow(updateIf(true())) ~> alterRow1",
+				"stgdimbranch filter(Branch_Number==10) ~> filter1",
+				"filter1 derive(name1 = 'dummy') ~> derivedColumn4",
+				"newrecordscheckcondition, dimbranchsrc join(stgdimbranch@Branch_Number == dimbranchsrc@Branch_Number",
+				"     && stgdimbranch@Create_Date == dimbranchsrc@Create_Date,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> recordstartdatefetching",
+				"addingnewcolumns, maxsurrogateval join('1'=='1',",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1",
-				"surrogateKey1 derive(Branch_Key = add(key,dummy)) ~> derivedColumn3",
-				"select1 alterRow(updateIf(true())) ~> alterRow1",
-				"selectrequiredcolumns, alterRow1 union(byName: true)~> union2",
-				"stgdimbranch filter(Branch_Number==10) ~> filter1",
-				"filter1 derive(name1 = 'dummy') ~> derivedColumn4",
-				"union2 sink(allowSchemaDrift: true,",
+				"     broadcast: 'auto')~> maxvaluefetching",
+				"selectrequiredcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
