@@ -12,13 +12,6 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "adgbrsm"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
 					"name": "adrmrestict"
 				},
 				{
@@ -26,7 +19,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "tgtemployee"
+					"name": "tgtrestrict"
 				}
 			],
 			"sinks": [
@@ -35,21 +28,15 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "employee"
+					"name": "restrict"
 				}
 			],
 			"transformations": [
-				{
-					"name": "Inputcoluns"
-				},
 				{
 					"name": "sourcehash"
 				},
 				{
 					"name": "selecetadrmrestict"
-				},
-				{
-					"name": "joinadrmrestict"
 				},
 				{
 					"name": "selectcol"
@@ -66,23 +53,12 @@
 			],
 			"scriptLines": [
 				"parameters{",
-				"     Target as string ('curated/employee'),",
+				"     Target as string ('curated/restrict'),",
 				"     Source1 as string ('ad_gb_rsm'),",
 				"     Source2 as string ('ad_rm_restrict'),",
 				"     SourecDir as string ('phoenix_bwk/dbo/'),",
 				"     Layer as string ('silver')",
 				"}",
-				"source(output(",
-				"          Employee_Identifier as integer,",
-				"          Employee_Name as string,",
-				"          Create_Date as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($Layer),",
-				"     folderPath: (concat($SourecDir,$Source1))) ~> adgbrsm",
 				"source(output(",
 				"          Employee_Identifier as integer,",
 				"          Restrict_Identifier as integer,",
@@ -96,32 +72,14 @@
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: (concat($SourecDir,$Source2))) ~> adrmrestict",
-				"source(output(",
-				"          Employee_Identifier as integer,",
-				"          Employee_Name as string,",
-				"          Restrict_Identifier as integer,",
-				"          Restrict_Level as integer,",
-				"          Restrict_Description as string,",
-				"          Effective_Date as timestamp,",
-				"          Create_Date as timestamp,",
-				"          sourcechecksum as string,",
-				"          nonkeysrcchecksum as string",
-				"     ),",
-				"     allowSchemaDrift: true,",
+				"source(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
-				"     folderPath: ($Target)) ~> tgtemployee",
-				"adgbrsm select(mapColumn(",
-				"          Employee_Identifier,",
-				"          Employee_Name,",
-				"          Create_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> Inputcoluns",
-				"joinadrmrestict derive(sourcechecksum = sha2(256,Inputcoluns@Employee_Identifier,Create_Date,Employee_Name,Restrict_Identifier,Restrict_Level,Restrict_Description,Effective_Date),",
-				"          nonkeysrcchecksum = sha2(256,Employee_Name,Restrict_Identifier,Restrict_Level,Restrict_Description,Effective_Date)) ~> sourcehash",
+				"     folderPath: ($Target)) ~> tgtrestrict",
+				"selecetadrmrestict derive(sourcechecksum = sha2(256,Restrict_Identifier,Restrict_Level,Restrict_Description,Effective_Date),",
+				"          nonkeysrcchecksum = sha2(256,Restrict_Level,Restrict_Description,Effective_Date)) ~> sourcehash",
 				"adrmrestict select(mapColumn(",
 				"          Employee_Identifier,",
 				"          Restrict_Identifier,",
@@ -131,27 +89,19 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selecetadrmrestict",
-				"Inputcoluns, selecetadrmrestict join(Inputcoluns@Employee_Identifier == selecetadrmrestict@Employee_Identifier,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinadrmrestict",
 				"exists1 select(mapColumn(",
-				"          Employee_Identifier = Inputcoluns@Employee_Identifier,",
-				"          Employee_Name,",
 				"          Restrict_Identifier,",
 				"          Restrict_Level,",
 				"          Restrict_Description,",
 				"          Effective_Date,",
-				"          Create_Date,",
 				"          sourcechecksum,",
 				"          nonkeysrcchecksum",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcol",
-				"tgtemployee select(skipDuplicateMapInputs: true,",
+				"tgtrestrict select(skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
-				"select2 derive(tgtchecksum = sha2(256,Employee_Identifier,Create_Date,Employee_Name,Restrict_Identifier,Restrict_Level,Restrict_Description,Effective_Date)) ~> tgthash",
+				"select2 derive(tgtchecksum = sha2(256,Restrict_Identifier,Restrict_Level,Restrict_Description,Effective_Date)) ~> tgthash",
 				"sourcehash, tgthash exists(sourcehash@sourcechecksum==tgtchecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists1",
@@ -174,7 +124,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> employee"
+				"     skipDuplicateMapOutputs: true) ~> restrict"
 			]
 		}
 	}
