@@ -29,6 +29,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sink"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "Updatesink"
 				}
 			],
 			"transformations": [
@@ -65,6 +72,15 @@
 				},
 				{
 					"name": "existingRecords"
+				},
+				{
+					"name": "ExistingAuditColumns"
+				},
+				{
+					"name": "selectRecords"
+				},
+				{
+					"name": "alterRow"
 				}
 			],
 			"scriptLines": [
@@ -153,6 +169,22 @@
 				"tgthash, srchash exists(selectcolumns@Service_Identifier==tgtService@Service_Identifier && selectcolumns@Create_Date==tgtService@Create_Date && Srcnonkeychecksum!=tgtnonKeyCheckSum,",
 				"     negate:false,",
 				"     broadcast: 'auto')~> existingRecords",
+				"existingRecords derive(Record_End_Date = currentTimestamp(),",
+				"          Record_Current_Flag = 'N') ~> ExistingAuditColumns",
+				"ExistingAuditColumns select(mapColumn(",
+				"          Service_Identifier,",
+				"          Service_Description,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Created_Date,",
+				"          Service_Key",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectRecords",
+				"selectRecords alterRow(updateIf(true())) ~> alterRow",
 				"RenameColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -170,7 +202,26 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink"
+				"     skipDuplicateMapOutputs: true) ~> sink",
+				"alterRow sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: true,",
+				"     upsertable: false,",
+				"     keys:['Service_Key'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> Updatesink"
 			]
 		}
 	}
