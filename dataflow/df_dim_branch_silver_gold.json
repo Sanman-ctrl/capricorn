@@ -37,6 +37,13 @@
 					},
 					"name": "sinkdimbranch",
 					"description": "Dim_Branch"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "updatesink"
 				}
 			],
 			"transformations": [
@@ -100,9 +107,6 @@
 				},
 				{
 					"name": "alterRow1"
-				},
-				{
-					"name": "union2"
 				},
 				{
 					"name": "derivedColumn4"
@@ -237,10 +241,9 @@
 				"     broadcast: 'auto')~> join1",
 				"surrogateKey1 derive(Branch_Key = add(key,dummy)) ~> derivedColumn3",
 				"select1 alterRow(updateIf(true())) ~> alterRow1",
-				"selectrequiredcolumns, alterRow1 union(byName: true)~> union2",
-				"filter1 derive(Branch_Name = 'rocket') ~> derivedColumn4",
-				"stgdimbranch filter(Branch_Number==10) ~> filter1",
-				"union2 sink(allowSchemaDrift: true,",
+				"filter1 derive(Branch_Name = Branch_Name) ~> derivedColumn4",
+				"stgdimbranch filter(Branch_Number==10 || Branch_Number==250) ~> filter1",
+				"selectrequiredcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -253,7 +256,7 @@
 				"     vacuum: 0,",
 				"     deletable: false,",
 				"     insertable: true,",
-				"     updateable: true,",
+				"     updateable: false,",
 				"     upsertable: false,",
 				"     keys:['Branch_Key'],",
 				"     umask: 0022,",
@@ -272,7 +275,28 @@
 				"          Record_End_Date,",
 				"          Record_Current_Flag,",
 				"          System_Created_Date",
-				"     )) ~> sinkdimbranch"
+				"     )) ~> sinkdimbranch",
+				"alterRow1 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($targetlayer),",
+				"     folderPath: '$targetdir',",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: true,",
+				"     upsertable: false,",
+				"     keys:['Branch_Key'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> updatesink"
 			]
 		}
 	}
