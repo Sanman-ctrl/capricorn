@@ -20,6 +20,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "tgtservice"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "dimService"
 				}
 			],
 			"sinks": [
@@ -81,6 +88,24 @@
 				},
 				{
 					"name": "alterRow"
+				},
+				{
+					"name": "selecttgtcolumns"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "aggregate"
+				},
+				{
+					"name": "maxSurrogateKeyValue"
+				},
+				{
+					"name": "fetchMaxValue"
+				},
+				{
+					"name": "selectAllColumns"
 				}
 			],
 			"scriptLines": [
@@ -123,6 +148,23 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> tgtservice",
+				"source(output(",
+				"          Service_Identifier as integer,",
+				"          Service_Description as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Created_Date as timestamp,",
+				"          Service_Key as long",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> dimService",
 				"Srcservice select(mapColumn(",
 				"          Service_Identifier,",
 				"          Service_Description,",
@@ -149,10 +191,10 @@
 				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp()) ~> AuditColumns",
-				"AuditColumns keyGenerate(output(Key as long),",
+				"selectAllColumns keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"surrogateKey derive(Service_Key = Key) ~> keyvalue",
+				"surrogateKey derive(Service_Key = add(Key,dummy)) ~> keyvalue",
 				"keyvalue select(mapColumn(",
 				"          Service_Identifier = selectcolumns@Service_Identifier,",
 				"          Service_Description = selectcolumns@Service_Description,",
@@ -185,6 +227,30 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectRecords",
 				"selectRecords alterRow(updateIf(true())) ~> alterRow",
+				"dimService select(skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selecttgtcolumns",
+				"selecttgtcolumns derive(dummy = 'dummy') ~> derivedColumn1",
+				"derivedColumn1 aggregate(dummy = max(Service_Key)) ~> aggregate",
+				"aggregate derive(dummy = iifNull(dummy,0)) ~> maxSurrogateKeyValue",
+				"AuditColumns, maxSurrogateKeyValue join('1'=='1',",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> fetchMaxValue",
+				"fetchMaxValue select(mapColumn(",
+				"          Service_Identifier = selectcolumns@Service_Identifier,",
+				"          Service_Description = selectcolumns@Service_Description,",
+				"          Effective_Date = selectcolumns@Effective_Date,",
+				"          Create_Date = selectcolumns@Create_Date,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Created_Date,",
+				"          Service_Key,",
+				"          dummy",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectAllColumns",
 				"RenameColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
