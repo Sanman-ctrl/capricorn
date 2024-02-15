@@ -86,6 +86,12 @@
 				},
 				{
 					"name": "existingRecords"
+				},
+				{
+					"name": "existingAuditColumns"
+				},
+				{
+					"name": "selectcolumns"
 				}
 			],
 			"scriptLines": [
@@ -175,8 +181,9 @@
 				"surrogateKeyjoin keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"surrogateKey derive(Service_Identifier = add(Key,dummy)) ~> keycolumn",
+				"surrogateKey derive(Service_Key = add(Key,dummy)) ~> keycolumn",
 				"keycolumn select(mapColumn(",
+				"          Service_Key,",
 				"          Service_Identifier,",
 				"          Service_Description,",
 				"          Effective_Date,",
@@ -191,6 +198,21 @@
 				"tgthash, srchash exists(srckeychecksum==tgtkeychecksum && srnonkeychecksum!=tgtnonkeychecksum,",
 				"     negate:false,",
 				"     broadcast: 'auto')~> existingRecords",
+				"existingRecords derive(Record_End_Date = currentTimestamp(),",
+				"          Record_Current_Flag = 'N') ~> existingAuditColumns",
+				"existingAuditColumns select(mapColumn(",
+				"          Service_Identifier,",
+				"          Service_Description,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Created_Date,",
+				"          Service_Key",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
 				"select sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
