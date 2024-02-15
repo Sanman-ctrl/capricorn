@@ -1,0 +1,272 @@
+{
+	"name": "df_dim_user_defined_silver_gold",
+	"properties": {
+		"folder": {
+			"name": "gold_curated_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcuserdefined"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgttransactionorigin"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "dimtransactionorigin"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "updatesink"
+				}
+			],
+			"transformations": [
+				{
+					"name": "srchash"
+				},
+				{
+					"name": "nonkeyvaluescheck"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "NewRecordscheck"
+				},
+				{
+					"name": "AuditColumns"
+				},
+				{
+					"name": "Newcolumns"
+				},
+				{
+					"name": "ActiveRecords"
+				},
+				{
+					"name": "union"
+				},
+				{
+					"name": "derivedColumn"
+				},
+				{
+					"name": "aggregate"
+				},
+				{
+					"name": "maxSurrogatekey"
+				},
+				{
+					"name": "surrogateKeyjoin"
+				},
+				{
+					"name": "surrogateKey"
+				},
+				{
+					"name": "keycolumn"
+				},
+				{
+					"name": "select"
+				},
+				{
+					"name": "existingRecords"
+				},
+				{
+					"name": "existingAuditColumns"
+				},
+				{
+					"name": "selectcolumns"
+				},
+				{
+					"name": "alterRow"
+				},
+				{
+					"name": "derivedCreatedDate"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     SrcLayer as string ('silver'),",
+				"     TgtLayer as string ('gold'),",
+				"     SourceDir as string ('curated/'),",
+				"     Source as string ('user_defined'),",
+				"     Target as string ('dim_user_defined')",
+				"}",
+				"source(output(",
+				"          Rim_Number as integer,",
+				"          User_Defined_Identifier as integer,",
+				"          TSInserted as timestamp,",
+				"          User_Value_Identifier as integer,",
+				"          User_Value_Description as string,",
+				"          User_Value_Status_Description as string,",
+				"          Create_Date as timestamp,",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: (concat($SourceDir,$Source))) ~> srcuserdefined",
+				"source(output(",
+				"          Transaction_Origin_Key as long,",
+				"          Origin_Identifier as integer,",
+				"          Origin_Description as string,",
+				"          Create_Date as timestamp,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Created_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> tgttransactionorigin",
+				"source(output(",
+				"          Transaction_Origin_Key as long,",
+				"          Origin_Identifier as integer,",
+				"          Origin_Description as string,",
+				"          Create_Date as timestamp,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Created_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> dimtransactionorigin",
+				"derivedCreatedDate derive(srckeychecksum = sha2(256,Origin_Identifier),",
+				"          srnonkeychecksum = sha2(256,Origin_Description)) ~> srchash",
+				"srchash, tgthash exists(srckeychecksum==tgtkeychecksum && srnonkeychecksum!=tgtnonkeychecksum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> nonkeyvaluescheck",
+				"ActiveRecords derive(tgtkeychecksum = sha2(256,Origin_Identifier),",
+				"          tgtnonkeychecksum = sha2(256,Origin_Description)) ~> tgthash",
+				"srchash, tgthash exists(srckeychecksum==tgtkeychecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> NewRecordscheck",
+				"nonkeyvaluescheck derive(Record_Start_Date = currentTimestamp(),",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Current_Flag = 'Y',",
+				"          System_Created_Date = currentTimestamp()) ~> AuditColumns",
+				"NewRecordscheck derive(Record_Start_Date = currentTimestamp(),",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Current_Flag = 'Y',",
+				"          System_Created_Date = currentTimestamp()) ~> Newcolumns",
+				"tgttransactionorigin filter(Record_Current_Flag=='Y') ~> ActiveRecords",
+				"Newcolumns, AuditColumns union(byName: true)~> union",
+				"dimtransactionorigin derive(dummy = 'dummy') ~> derivedColumn",
+				"derivedColumn aggregate(dummy = max(Transaction_Origin_Key)) ~> aggregate",
+				"aggregate derive(dummy = iifNull(dummy,0)) ~> maxSurrogatekey",
+				"union, maxSurrogatekey join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> surrogateKeyjoin",
+				"surrogateKeyjoin keyGenerate(output(Key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey",
+				"surrogateKey derive(Transaction_Origin_Key = add(Key,dummy)) ~> keycolumn",
+				"keycolumn select(mapColumn(",
+				"          Transaction_Origin_Key,",
+				"          Origin_Identifier,",
+				"          Origin_Description,",
+				"          Create_Date,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Created_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select",
+				"tgthash, srchash exists(srckeychecksum==tgtkeychecksum && srnonkeychecksum!=tgtnonkeychecksum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> existingRecords",
+				"existingRecords derive(Record_End_Date = currentTimestamp(),",
+				"          Record_Current_Flag = 'N') ~> existingAuditColumns",
+				"existingAuditColumns select(mapColumn(",
+				"          Transaction_Origin_Key,",
+				"          Origin_Identifier,",
+				"          Origin_Description,",
+				"          Create_Date,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Created_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
+				"selectcolumns alterRow(updateIf(true())) ~> alterRow",
+				"srcuserdefined derive(Create_Date = currentTimestamp()) ~> derivedCreatedDate",
+				"select sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0222,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink",
+				"alterRow sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: true,",
+				"     upsertable: false,",
+				"     keys:['Transaction_Origin_Key'],",
+				"     umask: 0222,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> updatesink"
+			]
+		}
+	}
+}
