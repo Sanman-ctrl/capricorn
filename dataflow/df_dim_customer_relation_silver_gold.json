@@ -12,20 +12,6 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "maxDIMCUSTOMERRELATION"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "tgtDIMCUSTOMERRELATION"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
 					"name": "source1"
 				},
 				{
@@ -34,6 +20,20 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "source2"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source3"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source4"
 				}
 			],
 			"sinks": [
@@ -42,14 +42,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "UPDDIMCUSTOMERRELATION"
+					"name": "insdimcustomerrelation"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "insdimcustomerrelation"
+					"name": "sink1"
 				}
 			],
 			"transformations": [
@@ -134,44 +134,6 @@
 				"     SrcLayer as string ('silver'),",
 				"     Target as string ('dim_customer_relation')",
 				"}",
-				"source(output(",
-				"          Customer_Relation_Key as long,",
-				"          Relation_Customer_Number as integer,",
-				"          Relation_Customer_Status_Description as string,",
-				"          Relationship_Identifier as integer,",
-				"          Customer_Relationship as string,",
-				"          Effective_Date as timestamp,",
-				"          Create_Date as timestamp,",
-				"          RECORD_START_DATE as timestamp,",
-				"          RECORD_END_DATE as timestamp,",
-				"          RECORD_CURRENT_FLAG as string,",
-				"          SYSTEM_CREATED_DATE as date",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'silver',",
-				"     folderPath: ($target)) ~> maxDIMCUSTOMERRELATION",
-				"source(output(",
-				"          Customer_Relation_Key as long,",
-				"          Relation_Customer_Number as integer,",
-				"          Relation_Customer_Status_Description as string,",
-				"          Relationship_Identifier as integer,",
-				"          Customer_Relationship as string,",
-				"          Effective_Date as timestamp,",
-				"          Create_Date as timestamp,",
-				"          RECORD_START_DATE as timestamp,",
-				"          RECORD_END_DATE as timestamp,",
-				"          RECORD_CURRENT_FLAG as string,",
-				"          SYSTEM_CREATED_DATE as date",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'silver',",
-				"     folderPath: ($target)) ~> tgtDIMCUSTOMERRELATION",
 				"source(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
@@ -184,6 +146,18 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Source1)) ~> source2",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> source3",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> source4",
 				"source1 select(mapColumn(",
 				"          rel_rim_no,",
 				"          status,",
@@ -246,7 +220,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
-				"maxDIMCUSTOMERRELATION select(mapColumn(",
+				"source3 select(mapColumn(",
 				"          Customer_Relation_Key,",
 				"          Relation_Customer_Number,",
 				"          Relation_Customer_Status_Description,",
@@ -270,7 +244,7 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinmaxvalue",
 				"surrogateKey1 derive(Customer_Relation_Key = add(key,dummy)) ~> derivedColumn1",
-				"tgtDIMCUSTOMERRELATION select(mapColumn(",
+				"source4 select(mapColumn(",
 				"          silver_Customer_Relation_Key = Customer_Relation_Key,",
 				"          silver_Relation_Customer_Number = Relation_Customer_Number,",
 				"          silver_Relation_Customer_Status_Description = Relation_Customer_Status_Description,",
@@ -319,24 +293,6 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join1",
-				"updexist sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'silver',",
-				"     folderPath: ($target),",
-				"     mergeSchema: false,",
-				"     autoCompact: false,",
-				"     optimizedWrite: false,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: true,",
-				"     updateable: false,",
-				"     upsertable: false,",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> UPDDIMCUSTOMERRELATION",
 				"upsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -345,8 +301,8 @@
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target),",
 				"     mergeSchema: false,",
-				"     autoCompact: false,",
-				"     optimizedWrite: false,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
 				"     vacuum: 0,",
 				"     deletable: false,",
 				"     insertable: false,",
@@ -357,7 +313,27 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> insdimcustomerrelation"
+				"     skipDuplicateMapOutputs: true) ~> insdimcustomerrelation",
+				"updexist sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: true,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink1"
 			]
 		}
 	}
