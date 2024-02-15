@@ -35,14 +35,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "sinkinsert"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink2"
+					"name": "sinkupdate"
 				}
 			],
 			"transformations": [
@@ -53,13 +53,13 @@
 					"name": "derivedColumn1"
 				},
 				{
-					"name": "surrogateKey1"
+					"name": "surrogateKey"
 				},
 				{
 					"name": "derivedColumn2"
 				},
 				{
-					"name": "select1"
+					"name": "selectingcolumns"
 				},
 				{
 					"name": "join1"
@@ -105,8 +105,8 @@
 				"parameters{",
 				"     SrcLayer as string ('silver'),",
 				"     TgtLayer as string ('gold'),",
-				"     SrcDir as string ('stg/customer_address'),",
-				"     TgtDir as string ('customer_address')",
+				"     SrcDir as string ('curated/customer_address'),",
+				"     TgtDir as string ('dim_customer_address')",
 				"}",
 				"source(output(",
 				"          Address_Identifier as integer,",
@@ -230,11 +230,11 @@
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
 				"exists1 derive(Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
-				"          System_Created_date = currentTimestamp()) ~> derivedColumn1",
+				"          System_Created_Date = currentTimestamp()) ~> derivedColumn1",
 				"join1 keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
-				"     stepValue: 1L) ~> surrogateKey1",
-				"surrogateKey1 derive(Customer_Address_key = add(Key,MaxValue),",
+				"     stepValue: 1L) ~> surrogateKey",
+				"surrogateKey derive(Customer_Address_key = add(Key,MaxValue),",
 				"          Record_Start_Date = iif(isNull(dummystartdate),Create_Date,currentTimestamp())) ~> derivedColumn2",
 				"derivedColumn2 select(mapColumn(",
 				"          Customer_Address_key,",
@@ -260,10 +260,10 @@
 				"          Record_Start_Date,",
 				"          Record_End_Date,",
 				"          Record_Current_Flag,",
-				"          System_Created_date",
+				"          System_Created_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
+				"     skipDuplicateMapOutputs: true) ~> selectingcolumns",
 				"derivedColumn1, selectmax join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
@@ -362,7 +362,7 @@
 				"sourcehash, targethash exists(sourcehash@sourcechecksum==tgtchecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists1",
-				"select1 sink(allowSchemaDrift: true,",
+				"selectingcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
@@ -379,7 +379,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1",
+				"     skipDuplicateMapOutputs: true) ~> sinkinsert",
 				"alterRowupdate sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -400,7 +400,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink2"
+				"     skipDuplicateMapOutputs: true) ~> sinkupdate"
 			]
 		}
 	}
