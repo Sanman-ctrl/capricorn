@@ -52,6 +52,15 @@
 				},
 				{
 					"name": "select"
+				},
+				{
+					"name": "srchash"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "dupliacteRecordscheck"
 				}
 			],
 			"scriptLines": [
@@ -93,10 +102,10 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> dimservice",
-				"dimservice derive(dummy = 'dummy') ~> derivedColumn",
+				"tgthash derive(dummy = 'dummy') ~> derivedColumn",
 				"derivedColumn aggregate(dummy = max(Service_Identifier)) ~> aggregate",
 				"aggregate derive(dummy = iifNull(dummy,0)) ~> maxSurrogatekey",
-				"srcservice, maxSurrogatekey join(1==1,",
+				"dupliacteRecordscheck, maxSurrogatekey join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -114,6 +123,11 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select",
+				"srcservice derive(srcchecksum = sha2(256,Service_Identifier,Service_Description,Effective_Date,Create_Date)) ~> srchash",
+				"dimservice derive(tgtchecksum = sha2(256,Service_Identifier,Service_Description,Effective_Date,Create_Date)) ~> tgthash",
+				"srchash, tgthash exists(srcchecksum == tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> dupliacteRecordscheck",
 				"select sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
