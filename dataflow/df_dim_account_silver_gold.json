@@ -26,13 +26,6 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "dimaccount"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
 					"name": "DimCurrency"
 				},
 				{
@@ -50,13 +43,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "snkdimaccount"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "sink1"
 				}
 			],
 			"transformations": [
@@ -85,9 +71,6 @@
 					"name": "sourcehash"
 				},
 				{
-					"name": "tgtchecksum"
-				},
-				{
 					"name": "newrecords"
 				},
 				{
@@ -112,9 +95,6 @@
 					"name": "dimemployeejoin"
 				},
 				{
-					"name": "exists1"
-				},
-				{
 					"name": "existrecordchange"
 				},
 				{
@@ -125,15 +105,6 @@
 				},
 				{
 					"name": "union1"
-				},
-				{
-					"name": "derivedColumn3"
-				},
-				{
-					"name": "select1"
-				},
-				{
-					"name": "alterRow1"
 				}
 			],
 			"scriptLines": [
@@ -201,40 +172,6 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($TargetDir)) ~> srcdimaccount",
-				"source(output(",
-				"          Account_Key as long,",
-				"          Account_Number as string,",
-				"          Account_Title as string,",
-				"          Account_Class_Code as integer,",
-				"          Account_Type as string,",
-				"          Account_Type_Description as string,",
-				"          Account_Status_Description as string,",
-				"          Customer_Number as integer,",
-				"          Branch_Number as integer,",
-				"          Risk_Reason_Code as integer,",
-				"          Risk_Reason_Description as string,",
-				"          Overdraft_Payment_Code as string,",
-				"          Overlimit_Over_Day_Number as integer,",
-				"          Overdraft_Limit_Amount as decimal(21,6),",
-				"          Deposit_Loan as string,",
-				"          Overdraft_Limit_Date as timestamp,",
-				"          Effective_Date as timestamp,",
-				"          Create_Date as timestamp,",
-				"          tgtkeychecksum as string,",
-				"          tgtnonkeychecksum as string,",
-				"          Record_End_Date as timestamp,",
-				"          Record_Current_Flag as string,",
-				"          Currency_Key as long,",
-				"          Employee_key as long,",
-				"          Record_Start_Date as timestamp,",
-				"          System_Created_Date as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($TargetLayer),",
-				"     folderPath: ($TargetDir)) ~> dimaccount",
 				"source(output(",
 				"          Currency_Key as long,",
 				"          Currency_Identifier as integer,",
@@ -311,9 +248,7 @@
 				"join1 derive(Account_Key = Account_Key+iifNull(maxsurrogatedval,0)) ~> derivedColumn2",
 				"filter1 derive(srckeychecksum = sha2(256, Account_Number,Customer_Number,Currency_Key,Deposit_Loan,Create_Date),",
 				"          srcnonkeychecksum = sha2(256, Account_Title,Account_Class_Code,Account_Type,Account_Type_Description,Account_Status_Description,Branch_Number,Risk_Reason_Code,Risk_Reason_Description,Overdraft_Payment_Code,Overlimit_Over_Day_Number,Overdraft_Limit_Amount,Employee_key,Overdraft_Limit_Date,Effective_Date,Create_Date)) ~> sourcehash",
-				"dimaccount derive(tgtkeychecksum = sha2(256, Account_Number,Customer_Number,Currency_Key,Deposit_Loan,Create_Date),",
-				"          tgtnonkeychecksum = sha2(256, Account_Title,Account_Class_Code,Account_Type,Account_Type_Description,Account_Status_Description,Branch_Number,Risk_Reason_Code,Risk_Reason_Description,Overdraft_Payment_Code,Overlimit_Over_Day_Number,Overdraft_Limit_Amount,Employee_key,Overdraft_Limit_Date,Effective_Date,Create_Date)) ~> tgtchecksum",
-				"sourcehash, tgtchecksum exists(srckeychecksum == tgtkeychecksum,",
+				"sourcehash exists(srckeychecksum == tgtkeychecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> newrecords",
 				"union1 select(mapColumn(",
@@ -367,10 +302,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> dimemployeejoin",
-				"tgtchecksum, sourcehash exists(srckeychecksum ==tgtkeychecksum && srcnonkeychecksum != tgtnonkeychecksum,",
-				"     negate:false,",
-				"     broadcast: 'auto')~> exists1",
-				"sourcehash, tgtchecksum exists(srckeychecksum ==tgtkeychecksum && srcnonkeychecksum != tgtnonkeychecksum,",
+				"sourcehash exists(srckeychecksum ==tgtkeychecksum && srcnonkeychecksum != tgtnonkeychecksum,",
 				"     negate:false,",
 				"     broadcast: 'auto')~> existrecordchange",
 				"dimemployeejoin derive(Record_Start_Date = Create_Date,",
@@ -380,37 +312,6 @@
 				"          Currency_Key = 2) ~> AuditColumnDerivation",
 				"existrecordchange derive(Record_Start_Date = currentTimestamp()) ~> updatingRecordstartdateval",
 				"newrecords, updatingRecordstartdateval union(byName: true)~> union1",
-				"exists1 derive(Record_End_Date = currentTimestamp(),",
-				"          Record_Current_Flag = 'N') ~> derivedColumn3",
-				"derivedColumn3 select(mapColumn(",
-				"          Account_Key,",
-				"          Account_Number,",
-				"          Account_Title,",
-				"          Account_Class_Code,",
-				"          Account_Type,",
-				"          Account_Type_Description,",
-				"          Account_Status_Description,",
-				"          Customer_Number,",
-				"          Branch_Number,",
-				"          Risk_Reason_Code,",
-				"          Risk_Reason_Description,",
-				"          Currency_Key,",
-				"          Overdraft_Payment_Code,",
-				"          Overlimit_Over_Day_Number,",
-				"          Overdraft_Limit_Amount,",
-				"          Deposit_Loan,",
-				"          Overdraft_Limit_Date,",
-				"          Effective_Date,",
-				"          Create_Date,",
-				"          tgtkeychecksum,",
-				"          tgtnonkeychecksum,",
-				"          Record_End_Date,",
-				"          Record_Current_Flag,",
-				"          System_Created_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"select1 alterRow(updateIf(true())) ~> alterRow1",
 				"selectFinalListofcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -430,28 +331,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> snkdimaccount",
-				"alterRow1 sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     compressionType: 'snappy',",
-				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($TargetLayer),",
-				"     folderPath: ($TargetDir),",
-				"     mergeSchema: true,",
-				"     autoCompact: true,",
-				"     optimizedWrite: true,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: false,",
-				"     updateable: true,",
-				"     upsertable: false,",
-				"     keys:['Account_Key'],",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"     skipDuplicateMapOutputs: true) ~> snkdimaccount"
 			]
 		}
 	}
