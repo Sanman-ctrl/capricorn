@@ -29,7 +29,15 @@
 					"name": "dimservice"
 				}
 			],
-			"sinks": [],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink"
+				}
+			],
 			"transformations": [
 				{
 					"name": "srchash"
@@ -63,6 +71,18 @@
 				},
 				{
 					"name": "maxSurrogatekey"
+				},
+				{
+					"name": "surrogateKeyjoin"
+				},
+				{
+					"name": "surrogateKey"
+				},
+				{
+					"name": "keycolumn"
+				},
+				{
+					"name": "select"
 				}
 			],
 			"scriptLines": [
@@ -143,7 +163,48 @@
 				"Newcolumns, AuditColumns union(byName: true)~> union",
 				"dimservice derive(dummy = 'dummy') ~> derivedColumn",
 				"derivedColumn aggregate(dummy = max(Service_Identifier)) ~> aggregate",
-				"aggregate derive(dummy = iifNull(dummy,0)) ~> maxSurrogatekey"
+				"aggregate derive(dummy = iifNull(dummy,0)) ~> maxSurrogatekey",
+				"union, maxSurrogatekey join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> surrogateKeyjoin",
+				"surrogateKeyjoin keyGenerate(output(Key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey",
+				"surrogateKey derive(Service_Identifier = add(Key,dummy)) ~> keycolumn",
+				"keycolumn select(mapColumn(",
+				"          Service_Identifier,",
+				"          Service_Description,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Created_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select",
+				"select sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0222,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink"
 			]
 		}
 	}
