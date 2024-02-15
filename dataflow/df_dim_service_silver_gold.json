@@ -61,6 +61,9 @@
 				},
 				{
 					"name": "dupliacteRecordscheck"
+				},
+				{
+					"name": "filter"
 				}
 			],
 			"scriptLines": [
@@ -85,7 +88,18 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: (concat($SourceDir,$Source))) ~> srcservice",
-				"source(allowSchemaDrift: true,",
+				"source(output(",
+				"          Service_Identifier as integer,",
+				"          Service_Description as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Created_Date as timestamp,",
+				"          Service_Key as long",
+				"     ),",
+				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
@@ -112,11 +126,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select",
-				"srcservice derive(srcchecksum = sha2(256,Service_Identifier,Service_Description,Effective_Date,Create_Date)) ~> srchash",
+				"filter derive(srcchecksum = sha2(256,Service_Identifier,Service_Description,Effective_Date,Create_Date)) ~> srchash",
 				"dimservice derive(tgtchecksum = sha2(256,Service_Identifier,Service_Description,Effective_Date,Create_Date)) ~> tgthash",
 				"srchash, tgthash exists(srcchecksum == tgtchecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> dupliacteRecordscheck",
+				"srcservice filter(Service_Identifier==1015 || Service_Identifier==1016||Service_Identifier==53) ~> filter",
 				"select sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
