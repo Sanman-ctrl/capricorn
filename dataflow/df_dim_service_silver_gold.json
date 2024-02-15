@@ -20,6 +20,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "tgtservice"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "dimservice"
 				}
 			],
 			"sinks": [],
@@ -47,6 +54,15 @@
 				},
 				{
 					"name": "union"
+				},
+				{
+					"name": "derivedColumn"
+				},
+				{
+					"name": "aggregate"
+				},
+				{
+					"name": "maxSurrogatekey"
 				}
 			],
 			"scriptLines": [
@@ -88,6 +104,23 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> tgtservice",
+				"source(output(",
+				"          Service_Identifier as integer,",
+				"          Service_Description as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Created_Date as timestamp,",
+				"          Service_Key as long",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> dimservice",
 				"srcservice derive(srckeychecksum = sha2(256,Service_Identifier,Create_Date),",
 				"          srnonkeychecksum = sha2(256,Service_Description,Effective_Date)) ~> srchash",
 				"srchash, tgthash exists(srckeychecksum==tgtkeychecksum && srnonkeychecksum!=tgtnonkeychecksum,",
@@ -107,7 +140,10 @@
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp()) ~> Newcolumns",
 				"tgtservice filter(Record_Current_Flag=='Y') ~> ActiveRecords",
-				"Newcolumns, AuditColumns union(byName: true)~> union"
+				"Newcolumns, AuditColumns union(byName: true)~> union",
+				"dimservice derive(dummy = 'dummy') ~> derivedColumn",
+				"derivedColumn aggregate(dummy = max(Service_Identifier)) ~> aggregate",
+				"aggregate derive(dummy = iifNull(dummy,0)) ~> maxSurrogatekey"
 			]
 		}
 	}
