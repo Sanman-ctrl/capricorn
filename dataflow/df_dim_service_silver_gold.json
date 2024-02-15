@@ -1,0 +1,92 @@
+{
+	"name": "df_dim_service_silver_gold",
+	"properties": {
+		"folder": {
+			"name": "gold_curated_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcservice"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtservice"
+				}
+			],
+			"sinks": [],
+			"transformations": [
+				{
+					"name": "srchash"
+				},
+				{
+					"name": "nonkeyvaluescheck"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "NewRecordscheck"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     SrcLayer as string ('silver'),",
+				"     TgtLayer as string ('gold'),",
+				"     SourceDir as string ('curated/'),",
+				"     Source as string ('service'),",
+				"     Target as string ('dim_service')",
+				"}",
+				"source(output(",
+				"          Service_Identifier as integer,",
+				"          Service_Description as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          SourceCheckSum as string,",
+				"          NonKeySrcCheckSum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: (concat($SourceDir,$Source))) ~> srcservice",
+				"source(output(",
+				"          Service_Identifier as integer,",
+				"          Service_Description as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Created_Date as timestamp,",
+				"          Service_Key as long",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> tgtservice",
+				"srcservice derive(srckeychecksum = sha2(256,Service_Identifier,Create_Date),",
+				"          srnonkeychecksum = sha2(256,Service_Description,Effective_Date)) ~> srchash",
+				"srchash, tgthash exists(srckeychecksum==tgtkeychecksum && srnonkeychecksum!=tgtnonkeychecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> nonkeyvaluescheck",
+				"tgtservice derive(tgtkeychecksum = sha2(256,Service_Identifier,Create_Date),",
+				"          tgtnonkeychecksum = sha2(256,Service_Description,Effective_Date)) ~> tgthash",
+				"srchash, tgthash exists(srckeychecksum==tgtkeychecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> NewRecordscheck"
+			]
+		}
+	}
+}
