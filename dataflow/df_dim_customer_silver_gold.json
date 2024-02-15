@@ -104,15 +104,6 @@
 					"name": "sourcehash"
 				},
 				{
-					"name": "exists1"
-				},
-				{
-					"name": "derivedColumn6"
-				},
-				{
-					"name": "union1"
-				},
-				{
 					"name": "targethash"
 				}
 			],
@@ -313,14 +304,14 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
-				"sourceexists derive(Record_Start_Date = Create_Date,",
-				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"sourceexists derive(Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
 				"          System_Create_Date = currentTimestamp()) ~> derivedColumns",
 				"joinselectmax keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"surrogateKey derive(Customer_Key = Key) ~> derivedColumn",
+				"surrogateKey derive(Customer_Key = add(Key,MaxValue),",
+				"          Record_Start_Date = iif(isNull(dummystartdate),Create_Date,currentTimestamp())) ~> derivedColumn",
 				"derivedColumn select(mapColumn(",
 				"          Customer_Number,",
 				"          Customer_Title_Identifier,",
@@ -369,10 +360,13 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectingcolumns",
-				"maxsurrogatekey derive(dummy = 'dummy') ~> deriveddummy",
-				"deriveddummy aggregate(dummy = max(Customer_Key)) ~> aggregate",
+				"maxsurrogatekey derive(dummy = 'dummy',",
+				"          dummystartdate = 'dummystartdate') ~> deriveddummy",
+				"deriveddummy aggregate(dummy = max(Customer_Key),",
+				"          dummystartdate = max(Record_Start_Date)) ~> aggregate",
 				"derivedcolmn select(mapColumn(",
-				"          dummy",
+				"          dummy,",
+				"          dummystartdate",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectmax",
@@ -483,7 +477,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select3",
 				"select3 alterRow(updateIf(1==1)) ~> alterRowupadte",
-				"union1, selectmax join(1==1,",
+				"derivedColumns, selectmax join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -492,11 +486,6 @@
 				"selectcolumns filter(Customer_Last_Name=='Paulus') ~> filter1",
 				"filter1 derive(sourcechecksum = sha2(256,Customer_Number,Create_Date),",
 				"          nonkeysrcchecksum = sha2(256,Customer_Title_Identifier,Customer_Title,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Class_Description,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Customer_Identifier,Customer_Unique_Identifier,Tax_Identification_Number,Standard_Industrail_Classification_Code,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Marital_Status_Description,Education_Identifier,Education_Description,Employement_Identifier,Employement_Description,Employement_Type_Description,Everest_Customer_Indicator,Effective_Date,Closed_Date)) ~> sourcehash",
-				"sourcehash exists(ERROR_FUNCTION('') == ERROR_FUNCTION(''),",
-				"     negate:false,",
-				"     broadcast: 'auto')~> exists1",
-				"exists1 derive() ~> derivedColumn6",
-				"derivedColumns, derivedColumn6 union(byName: true)~> union1",
 				"selecttarget derive(sourcechecksum = sha2(256,Customer_Number,Create_Date),",
 				"          nonkeysrcchecksum = sha2(256,Customer_Title_Identifier,Customer_Title,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Class_Description,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Customer_Identifier,Customer_Unique_Identifier,Tax_Identification_Number,Standard_Industrail_Classification_Code,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Marital_Status_Description,Education_Identifier,Education_Description,Employement_Identifier,Employement_Description,Employement_Type_Description,Everest_Customer_Indicator,Effective_Date,Closed_Date)) ~> targethash",
 				"alterRowinsert sink(allowSchemaDrift: true,",
