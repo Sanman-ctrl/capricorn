@@ -9,27 +9,6 @@
 			"sources": [
 				{
 					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_raw",
-						"type": "LinkedServiceReference"
-					},
-					"name": "rmrel"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_raw",
-						"type": "LinkedServiceReference"
-					},
-					"name": "adrmrel"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "DIMCUSTOMER"
-				},
-				{
-					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
@@ -41,6 +20,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "tgtDIMCUSTOMERRELATION"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source1"
 				}
 			],
 			"sinks": [
@@ -138,55 +124,9 @@
 				"     Source as string ('curated/customer_relation'),",
 				"     Source2 as string ('dim_customer'),",
 				"     TgtLayer as string ('gold'),",
-				"     SrceLayer as string ('silver'),",
+				"     SrcLayer as string ('silver'),",
 				"     Target as string ('dim_customer_relation')",
 				"}",
-				"source(output(",
-				"          rim_no as integer,",
-				"          rel_rim_no as integer,",
-				"          effective_dt as timestamp,",
-				"          status_sort as integer,",
-				"          status as string,",
-				"          empl_id as integer,",
-				"          create_dt as timestamp,",
-				"          row_version as integer,",
-				"          ptid as integer,",
-				"          memo_type as string,",
-				"          rel_id as integer,",
-				"          rel_rel_id as integer,",
-				"          rim_comb_stmt as string,",
-				"          rel_comb_stmt as string",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: 'bronze',",
-				"     folderPath: (concat($sourecdir,$source1))) ~> rmrel",
-				"source(output(",
-				"          rel_id as integer,",
-				"          effective_dt as timestamp,",
-				"          status_sort as integer,",
-				"          status as string,",
-				"          empl_id as integer,",
-				"          create_dt as timestamp,",
-				"          row_version as integer,",
-				"          ptid as integer,",
-				"          memo_type as string,",
-				"          relationship as string",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: 'bronze',",
-				"     folderPath: (concat($sourecdir,$Source2))) ~> adrmrel",
-				"source(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: 'silver',",
-				"     folderPath: ($Source3)) ~> DIMCUSTOMER",
 				"source(output(",
 				"          Customer_Relation_Key as long,",
 				"          Relation_Customer_Number as integer,",
@@ -225,7 +165,11 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: ($target)) ~> tgtDIMCUSTOMERRELATION",
-				"rmrel select(mapColumn(",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta') ~> source1",
+				"source1 select(mapColumn(",
 				"          rel_rim_no,",
 				"          status,",
 				"          rel_id,",
@@ -234,7 +178,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selrmrel",
-				"adrmrel select(mapColumn(",
+				" select(mapColumn(",
 				"          rel_id,",
 				"          relationship",
 				"     ),",
@@ -276,7 +220,7 @@
 				"          rel_id = selrmrel@rel_id,",
 				"          effective_dt,",
 				"          create_dt,",
-				"          rel_id = seladrmrel@rel_id,",
+				"          rel_id,",
 				"          relationship,",
 				"          sourcechecksum,",
 				"          nonkeysrcchecksum,",
