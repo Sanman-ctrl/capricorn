@@ -1,0 +1,269 @@
+{
+	"name": "df_dim_transaction_origin_silver_gold",
+	"properties": {
+		"folder": {
+			"name": "gold_curated_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcservice"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtservice"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "dimservice"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "updatesink"
+				}
+			],
+			"transformations": [
+				{
+					"name": "srchash"
+				},
+				{
+					"name": "nonkeyvaluescheck"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "NewRecordscheck"
+				},
+				{
+					"name": "AuditColumns"
+				},
+				{
+					"name": "Newcolumns"
+				},
+				{
+					"name": "ActiveRecords"
+				},
+				{
+					"name": "union"
+				},
+				{
+					"name": "derivedColumn"
+				},
+				{
+					"name": "aggregate"
+				},
+				{
+					"name": "maxSurrogatekey"
+				},
+				{
+					"name": "surrogateKeyjoin"
+				},
+				{
+					"name": "surrogateKey"
+				},
+				{
+					"name": "keycolumn"
+				},
+				{
+					"name": "select"
+				},
+				{
+					"name": "existingRecords"
+				},
+				{
+					"name": "existingAuditColumns"
+				},
+				{
+					"name": "selectcolumns"
+				},
+				{
+					"name": "alterRow"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     SrcLayer as string ('silver'),",
+				"     TgtLayer as string ('gold'),",
+				"     SourceDir as string ('curated/'),",
+				"     Source as string ('service'),",
+				"     Target as string ('dim_service')",
+				"}",
+				"source(output(",
+				"          Service_Identifier as integer,",
+				"          Service_Description as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          SourceCheckSum as string,",
+				"          NonKeySrcCheckSum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: (concat($SourceDir,$Source))) ~> srcservice",
+				"source(output(",
+				"          Service_Identifier as integer,",
+				"          Service_Description as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Created_Date as timestamp,",
+				"          Service_Key as long",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> tgtservice",
+				"source(output(",
+				"          Service_Identifier as integer,",
+				"          Service_Description as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Created_Date as timestamp,",
+				"          Service_Key as long",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> dimservice",
+				"srcservice derive(srckeychecksum = sha2(256,Service_Identifier,Create_Date),",
+				"          srnonkeychecksum = sha2(256,Service_Description,Effective_Date)) ~> srchash",
+				"srchash, tgthash exists(srckeychecksum==tgtkeychecksum && srnonkeychecksum!=tgtnonkeychecksum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> nonkeyvaluescheck",
+				"ActiveRecords derive(tgtkeychecksum = sha2(256,Service_Identifier,Create_Date),",
+				"          tgtnonkeychecksum = sha2(256,Service_Description,Effective_Date)) ~> tgthash",
+				"srchash, tgthash exists(srckeychecksum==tgtkeychecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> NewRecordscheck",
+				"nonkeyvaluescheck derive(Record_Start_Date = currentTimestamp(),",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Current_Flag = 'Y',",
+				"          System_Created_Date = currentTimestamp()) ~> AuditColumns",
+				"NewRecordscheck derive(Record_Start_Date = currentTimestamp(),",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Current_Flag = 'Y',",
+				"          System_Created_Date = currentTimestamp()) ~> Newcolumns",
+				"tgtservice filter(Record_Current_Flag=='Y') ~> ActiveRecords",
+				"Newcolumns, AuditColumns union(byName: true)~> union",
+				"dimservice derive(dummy = 'dummy') ~> derivedColumn",
+				"derivedColumn aggregate(dummy = max(Service_Identifier)) ~> aggregate",
+				"aggregate derive(dummy = iifNull(dummy,0)) ~> maxSurrogatekey",
+				"union, maxSurrogatekey join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> surrogateKeyjoin",
+				"surrogateKeyjoin keyGenerate(output(Key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey",
+				"surrogateKey derive(Service_Key = add(Key,dummy)) ~> keycolumn",
+				"keycolumn select(mapColumn(",
+				"          Service_Key,",
+				"          Service_Identifier,",
+				"          Service_Description,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Created_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select",
+				"tgthash, srchash exists(srckeychecksum==tgtkeychecksum && srnonkeychecksum!=tgtnonkeychecksum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> existingRecords",
+				"existingRecords derive(Record_End_Date = currentTimestamp(),",
+				"          Record_Current_Flag = 'N') ~> existingAuditColumns",
+				"existingAuditColumns select(mapColumn(",
+				"          Service_Identifier,",
+				"          Service_Description,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Created_Date,",
+				"          Service_Key",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
+				"selectcolumns alterRow(updateIf(true())) ~> alterRow",
+				"select sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0222,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink",
+				"alterRow sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: true,",
+				"     upsertable: false,",
+				"     keys:['Service_Key'],",
+				"     umask: 0222,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> updatesink"
+			]
+		}
+	}
+}
