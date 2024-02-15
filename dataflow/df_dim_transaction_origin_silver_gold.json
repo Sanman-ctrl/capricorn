@@ -12,14 +12,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcservice"
+					"name": "srctransactionorigin"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "tgtservice"
+					"name": "tgttransactionorigin"
 				},
 				{
 					"linkedService": {
@@ -102,6 +102,9 @@
 				},
 				{
 					"name": "alterRow"
+				},
+				{
+					"name": "derivedCreatedDate"
 				}
 			],
 			"scriptLines": [
@@ -124,24 +127,13 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: (concat($SourceDir,$Source))) ~> srcservice",
-				"source(output(",
-				"          Service_Identifier as integer,",
-				"          Service_Description as string,",
-				"          Effective_Date as timestamp,",
-				"          Create_Date as timestamp,",
-				"          Record_Start_Date as timestamp,",
-				"          Record_End_Date as timestamp,",
-				"          Record_Current_Flag as string,",
-				"          System_Created_Date as timestamp,",
-				"          Service_Key as long",
-				"     ),",
-				"     allowSchemaDrift: true,",
+				"     folderPath: (concat($SourceDir,$Source))) ~> srctransactionorigin",
+				"source(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> tgtservice",
+				"     folderPath: ($Target)) ~> tgttransactionorigin",
 				"source(output(",
 				"          Service_Identifier as integer,",
 				"          Service_Description as string,",
@@ -159,8 +151,8 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> dimservice",
-				"srcservice derive(srckeychecksum = sha2(256,Service_Identifier,Create_Date),",
-				"          srnonkeychecksum = sha2(256,Service_Description,Effective_Date)) ~> srchash",
+				"derivedCreatedDate derive(srckeychecksum = sha2(256,Origin_Identifier,Create_Date),",
+				"          srnonkeychecksum = sha2(256,Origin_Description)) ~> srchash",
 				"srchash, tgthash exists(srckeychecksum==tgtkeychecksum && srnonkeychecksum!=tgtnonkeychecksum,",
 				"     negate:false,",
 				"     broadcast: 'auto')~> nonkeyvaluescheck",
@@ -177,7 +169,7 @@
 				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp()) ~> Newcolumns",
-				"tgtservice filter(Record_Current_Flag=='Y') ~> ActiveRecords",
+				"tgttransactionorigin filter(Record_Current_Flag=='Y') ~> ActiveRecords",
 				"Newcolumns, AuditColumns union(byName: true)~> union",
 				"dimservice derive(dummy = 'dummy') ~> derivedColumn",
 				"derivedColumn aggregate(dummy = max(Service_Identifier)) ~> aggregate",
@@ -223,6 +215,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
 				"selectcolumns alterRow(updateIf(true())) ~> alterRow",
+				"srctransactionorigin derive(Create_Date = currentTimestamp()) ~> derivedCreatedDate",
 				"select sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
