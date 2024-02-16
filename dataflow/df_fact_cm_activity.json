@@ -29,7 +29,15 @@
 					"name": "srcDimAccount"
 				}
 			],
-			"sinks": [],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sinkFactCMActivity"
+				}
+			],
 			"transformations": [
 				{
 					"name": "sourcehash"
@@ -59,7 +67,10 @@
 					"name": "derivedColumn1"
 				},
 				{
-					"name": "select1"
+					"name": "selectRequiredColumns"
+				},
+				{
+					"name": "selectFinalList"
 				}
 			],
 			"scriptLines": [
@@ -170,7 +181,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($Source3)) ~> srcDimAccount",
-				"select1 derive() ~> sourcehash",
+				"selectRequiredColumns derive(checksum = sha2(256,CM_Activity_Identifier,Customer_Key,Account_Key,User_Identifier,Device_User_Identifier,Activity_Name,Activity_Description,Activity_Created_Client,Created_Device_identifier,Created_Session_Identifier,Create_Date)) ~> sourcehash",
 				"srcDimCustomer filter(Record_Current_Flag == 'Y') ~> activeDimCustomer",
 				"activeDimCustomer select(mapColumn(",
 				"          Customer_Key,",
@@ -201,25 +212,57 @@
 				"     broadcast: 'auto')~> DimAccountjoin",
 				"DimAccountjoin derive(Customer_Key = iifNull(Customer_Key, -9999),",
 				"          Account_Key = iifNull(Account_Key, -9999),",
-				"          Device_User_Identifier = iif(Activity_Name == 'Device Blacklisted', User_Identifier, false_expr)) ~> derivedColumn1",
+				"          Device_User_Identifier = iif(Activity_Name == 'Device Blacklisted', User_Identifier, User_Identifier)) ~> derivedColumn1",
 				"derivedColumn1 select(mapColumn(",
 				"          CM_Activity_Identifier,",
 				"          Customer_Key,",
 				"          Account_Key,",
 				"          User_Identifier,",
+				"          Device_User_Identifier,",
 				"          Activity_Name,",
 				"          Activity_Description,",
 				"          Activity_Created_Client,",
 				"          Created_Device_identifier,",
 				"          Created_Session_Identifier,",
-				"          Create_Date,",
-				"          RIM_Number,",
-				"          AccountNumber,",
-				"          Customer_Number,",
-				"          Account_Number",
+				"          Create_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1"
+				"     skipDuplicateMapOutputs: true) ~> selectRequiredColumns",
+				"sourcehash select(mapColumn(",
+				"          CM_Activity_Identifier,",
+				"          Customer_Key,",
+				"          Account_Key,",
+				"          User_Identifier,",
+				"          Device_User_Identifier,",
+				"          Activity_Name,",
+				"          Activity_Description,",
+				"          Activity_Created_Client,",
+				"          Created_Device_identifier,",
+				"          Created_Session_Identifier,",
+				"          Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalList",
+				"selectFinalList sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TargetLayer),",
+				"     folderPath: ($TargetDir),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sinkFactCMActivity"
 			]
 		}
 	}
