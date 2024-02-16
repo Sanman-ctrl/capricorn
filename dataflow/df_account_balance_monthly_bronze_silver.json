@@ -1,0 +1,129 @@
+{
+	"name": "df_account_balance_monthly_bronze_silver",
+	"properties": {
+		"folder": {
+			"name": "silver_curated_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcgbprofithistory"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtaccountbalancemonthly"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtgbprofithistory"
+				}
+			],
+			"transformations": [
+				{
+					"name": "select1"
+				},
+				{
+					"name": "srchash"
+				},
+				{
+					"name": "selectcol"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "exists"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     Source1 as string ('gb_profit_history'),",
+				"     Target as string ('curated/account_balance_monthly'),",
+				"     SourecDir as string ('phoenix_bwk/dbo/'),",
+				"     Layer as string ('silver')",
+				"}",
+				"source(output(",
+				"          AccountNumber as string,",
+				"          Transaction_Unique_Identifier as decimal(12,0),",
+				"          Month_End_Date as timestamp,",
+				"          Average_Balance_Amount as decimal(21,6),",
+				"          Credit_Amount as decimal(21,6),",
+				"          Debit_Amount as decimal(21,6),",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourecDir,$Source1))) ~> srcgbprofithistory",
+				"source(output(",
+				"          AccountNumber as string,",
+				"          Transaction_Unique_Identifier as decimal(12,0),",
+				"          Month_End_Date as timestamp,",
+				"          Average_Balance_Amount as decimal(21,6),",
+				"          Credit_Amount as decimal(21,6),",
+				"          Debit_Amount as decimal(21,6),",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> tgtaccountbalancemonthly",
+				"srcgbprofithistory select(skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 derive(sourcechecksum = sha2(256,Transaction_Unique_Identifier,Month_End_Date,Average_Balance_Amount,Credit_Amount,Debit_Amount)) ~> srchash",
+				"tgtaccountbalancemonthly select(mapColumn(",
+				"          AccountNumber,",
+				"          Transaction_Unique_Identifier,",
+				"          Month_End_Date,",
+				"          Average_Balance_Amount,",
+				"          Credit_Amount,",
+				"          Debit_Amount,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcol",
+				"selectcol derive(tgtchecksum = sha2(256,Transaction_Unique_Identifier,Month_End_Date,Average_Balance_Amount,Credit_Amount,Debit_Amount)) ~> tgthash",
+				"srchash, tgthash exists(sourcechecksum==tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists",
+				"exists sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> tgtgbprofithistory"
+			]
+		}
+	}
+}

@@ -12,7 +12,7 @@
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
-					"name": "BronzeSilver"
+					"name": "adgbrsm"
 				}
 			],
 			"sinks": [
@@ -21,7 +21,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "adgbrsmsink"
 				}
 			],
 			"transformations": [
@@ -45,10 +45,10 @@
 			],
 			"scriptLines": [
 				"parameters{",
-				"     srclayer as string ('testbronze'),",
-				"     source as string ('phoenix_bwk/dbo/ad_gb_rsm'),",
-				"     tgtlayer as string ('silver'),",
-				"     target as string ('phoenix_bwk/dbo/ad_gb_rsm')",
+				"     SrcLayer as string ('bronze'),",
+				"     Source as string ('phoenix_bwk/dbo/ad_gb_rsm'),",
+				"     TgtLayer as string ('silver'),",
+				"     Target as string ('phoenix_bwk/dbo/ad_gb_rsm')",
 				"}",
 				"source(output(",
 				"          EMPLOYEE_ID as integer,",
@@ -146,12 +146,12 @@
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($srclayer),",
-				"     folderPath: ($source)) ~> BronzeSilver",
-				"BronzeSilver aggregate(groupBy(TablePrimaryKey),",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($Source)) ~> adgbrsm",
+				"adgbrsm aggregate(groupBy(TablePrimaryKey),",
 				"     TSInserted = max(TSInserted)) ~> LatestRecordAggregate",
-				"BronzeSilver, LatestRecordAggregate join(BronzeSilver@TablePrimaryKey == LatestRecordAggregate@TablePrimaryKey",
-				"     && BronzeSilver@TSInserted == LatestRecordAggregate@TSInserted,",
+				"adgbrsm, LatestRecordAggregate join(adgbrsm@TablePrimaryKey == LatestRecordAggregate@TablePrimaryKey",
+				"     && adgbrsm@TSInserted == LatestRecordAggregate@TSInserted,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -159,7 +159,8 @@
 				"joinLatest select(mapColumn(",
 				"          EMPLOYEE_ID,",
 				"          NAME,",
-				"          CREATE_DT",
+				"          CREATE_DT,",
+				"          USER_NAME",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectRequiredColumns",
@@ -167,7 +168,8 @@
 				"DataqualityChecks select(mapColumn(",
 				"          Employee_Identifier = EMPLOYEE_ID,",
 				"          Employee_Name = NAME,",
-				"          Create_Date = CREATE_DT",
+				"          Create_Date = CREATE_DT,",
+				"          user_name = USER_NAME",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
@@ -176,8 +178,8 @@
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($tgtlayer),",
-				"     folderPath: ($target),",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
 				"     deltaTruncate: true,",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
@@ -191,7 +193,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"     skipDuplicateMapOutputs: true) ~> adgbrsmsink"
 			]
 		}
 	}

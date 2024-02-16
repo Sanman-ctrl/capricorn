@@ -1,8 +1,8 @@
 {
-	"name": "df_stg_dim_service_bronze_silver",
+	"name": "df_service_bronze_silver",
 	"properties": {
 		"folder": {
-			"name": "stg_data_load"
+			"name": "silver_curated_data_load"
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
@@ -14,6 +14,13 @@
 					},
 					"name": "adxpsvcs",
 					"description": "Import data from ls_adls_bwk_dlake_encur"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtservice"
 				}
 			],
 			"sinks": [
@@ -22,7 +29,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "stgdimservice"
+					"name": "service"
 				}
 			],
 			"transformations": [
@@ -34,14 +41,23 @@
 				},
 				{
 					"name": "InputColumns"
+				},
+				{
+					"name": "selecttgtcolumns"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "exists"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
-				"     target as string ('stg/stg_dim_service'),",
-				"     source as string ('ad_xp_svcs'),",
-				"     sourcedir as string ('phoenix_bwk/dbo/'),",
-				"     layer as string ('silver')",
+				"     Target as string ('curated/service'),",
+				"     Source as string ('ad_xp_svcs'),",
+				"     SourceDir as string ('phoenix_bwk/dbo/'),",
+				"     Layer as string ('silver')",
 				"}",
 				"source(output(",
 				"          Service_Identifier as integer,",
@@ -54,37 +70,62 @@
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($layer),",
-				"     folderPath: (concat($sourcedir, $source))) ~> adxpsvcs",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourceDir, $Source))) ~> adxpsvcs",
+				"source(output(",
+				"          Service_Identifier as integer,",
+				"          Service_Description as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          TSInserted as timestamp,",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> tgtservice",
 				"adxpsvcs select(mapColumn(",
 				"          Service_Identifier,",
 				"          Service_Description,",
 				"          Effective_Date,",
-				"          Create_Date,",
-				"          TSInserted",
+				"          Create_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectadxpsvcs",
 				"selectadxpsvcs derive(sourcechecksum = sha2(256,Service_Identifier,Service_Description,Effective_Date,Create_Date),",
 				"          nonkeysrcchecksum = sha2(256,Service_Description,Effective_Date)) ~> sourcehash",
-				"sourcehash select(mapColumn(",
+				"exists select(mapColumn(",
 				"          Service_Identifier,",
 				"          Service_Description,",
 				"          Effective_Date,",
 				"          Create_Date,",
-				"          TSInserted,",
-				"          sourcechecksum,",
-				"          nonkeysrcchecksum",
+				"          SourceCheckSum = sourcechecksum,",
+				"          NonKeySrcCheckSum = nonkeysrcchecksum",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> InputColumns",
+				"tgtservice select(mapColumn(",
+				"          Service_Identifier,",
+				"          Service_Description,",
+				"          Effective_Date,",
+				"          Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selecttgtcolumns",
+				"selecttgtcolumns derive(tgtchecksum = sha2(256,Service_Identifier,Service_Description,Effective_Date,Create_Date)) ~> tgthash",
+				"sourcehash, tgthash exists(sourcechecksum == tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists",
 				"InputColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($layer),",
-				"     folderPath: ($target),",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target),",
 				"     mergeSchema: false,",
 				"     autoCompact: false,",
 				"     optimizedWrite: false,",
@@ -97,7 +138,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> stgdimservice"
+				"     skipDuplicateMapOutputs: true) ~> service"
 			]
 		}
 	}

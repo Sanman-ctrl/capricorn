@@ -1,8 +1,8 @@
 {
-	"name": "df_stg_fact_transaction_everest_bronze_silver",
+	"name": "df_transaction_everest_bronze_silver",
 	"properties": {
 		"folder": {
-			"name": "stg_data_load"
+			"name": "silver_curated_data_load"
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
@@ -22,6 +22,13 @@
 					},
 					"name": "trantype",
 					"description": "Import data from ls_adls_bwk_dlake_encur"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgteverest"
 				}
 			],
 			"sinks": [
@@ -48,15 +55,24 @@
 				},
 				{
 					"name": "InputColumns"
+				},
+				{
+					"name": "selecttgtcolumns"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "exists"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
-				"     target as string ('stg/df_stg_fact_transaction_everest'),",
-				"     source as string ('everesttransactions'),",
-				"     jointable as string ('tran_type'),",
-				"     sourcedir as string ('everest/everest/'),",
-				"     layer as string ('silver')",
+				"     Target as string ('curated/transaction_everest'),",
+				"     Source as string ('everesttransactions'),",
+				"     Source1 as string ('tran_type'),",
+				"     SourceDir as string ('everest/everest/'),",
+				"     Layer as string ('silver')",
 				"}",
 				"source(output(",
 				"          Transaction_Identifier as string,",
@@ -75,8 +91,8 @@
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($layer),",
-				"     folderPath: (concat($sourcedir, $source))) ~> everesttransactions",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourceDir, $Source))) ~> everesttransactions",
 				"source(output(",
 				"          TranCode_ID as string,",
 				"          Transaction_Type_Description as string,",
@@ -86,8 +102,30 @@
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($layer),",
-				"     folderPath: (concat($sourcedir, $jointable))) ~> trantype",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourceDir, $Source1))) ~> trantype",
+				"source(output(",
+				"          Transaction_Identifier as string,",
+				"          Sender_Account_Number as string,",
+				"          Transaction_Type as integer,",
+				"          Transaction_Type_Description as string,",
+				"          Receiver_Account_Number as string,",
+				"          Receiver_Branch_Number as string,",
+				"          Transaction_Amount as decimal(21,6),",
+				"          Transaction_Charge as decimal(21,6),",
+				"          Transaction_Reference_Number as string,",
+				"          Transaction_Medium_Name as string,",
+				"          Transaction_Date as timestamp,",
+				"          TSInserted as timestamp,",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> tgteverest",
 				"everesttransactions select(mapColumn(",
 				"          Transaction_Identifier,",
 				"          Sender_Account_Number,",
@@ -117,7 +155,7 @@
 				"     broadcast: 'auto')~> join",
 				"join derive(sourcechecksum = sha2(256, Transaction_Identifier,Transaction_Type,Receiver_Account_Number,Receiver_Branch_Number,Transaction_Amount,Transaction_Charge,Transaction_Reference_Number,Transaction_Medium_Name,Transaction_Date),",
 				"          nonkeysrcchecksum = sha2(256,Transaction_Type,Receiver_Account_Number,Receiver_Branch_Number,Transaction_Amount,Transaction_Charge,Transaction_Reference_Number,Transaction_Medium_Name,Transaction_Date)) ~> sourcehash",
-				"sourcehash select(mapColumn(",
+				"exists select(mapColumn(",
 				"          Transaction_Identifier,",
 				"          Sender_Account_Number,",
 				"          Transaction_Type,",
@@ -129,19 +167,39 @@
 				"          Transaction_Reference_Number,",
 				"          Transaction_Medium_Name,",
 				"          Transaction_Date,",
-				"          TSInserted = selecteveresttransactions@TSInserted,",
+				"          SourceCheckSum = sourcechecksum,",
+				"          NonKeySrcCheckSum = nonkeysrcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> InputColumns",
+				"tgteverest select(mapColumn(",
+				"          Transaction_Identifier,",
+				"          Sender_Account_Number,",
+				"          Transaction_Type,",
+				"          Transaction_Type_Description,",
+				"          Receiver_Account_Number,",
+				"          Receiver_Branch_Number,",
+				"          Transaction_Amount,",
+				"          Transaction_Charge,",
+				"          Transaction_Reference_Number,",
+				"          Transaction_Medium_Name,",
+				"          Transaction_Date,",
 				"          sourcechecksum,",
 				"          nonkeysrcchecksum",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> InputColumns",
+				"     skipDuplicateMapOutputs: true) ~> selecttgtcolumns",
+				"selecttgtcolumns derive(tgtchecksum = sha2(256,Transaction_Identifier,Sender_Account_Number,Transaction_Type,Transaction_Type_Description,Receiver_Account_Number,Receiver_Branch_Number,Transaction_Amount,Transaction_Charge,Transaction_Reference_Number,Transaction_Medium_Name,Transaction_Date)) ~> tgthash",
+				"sourcehash, tgthash exists(sourcehash@sourcechecksum == tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists",
 				"InputColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($layer),",
-				"     folderPath: ($target),",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target),",
 				"     mergeSchema: false,",
 				"     autoCompact: false,",
 				"     optimizedWrite: false,",

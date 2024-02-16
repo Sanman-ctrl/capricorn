@@ -1,8 +1,8 @@
 {
-	"name": "df_stg_fact_transaction_bronze_silver",
+	"name": "df_transaction_bronze_silver",
 	"properties": {
 		"folder": {
-			"name": "stg_data_load"
+			"name": "silver_curated_data_load"
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
@@ -20,6 +20,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "lnhistory"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "transaction"
 				}
 			],
 			"sinks": [
@@ -49,15 +56,21 @@
 				},
 				{
 					"name": "union"
+				},
+				{
+					"name": "tgtderivedColumn"
+				},
+				{
+					"name": "recordexists"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
-				"     target as string ('stg/stg_fact_transaction'),",
-				"     source as string ('dp_history'),",
-				"     layer as string ('silver'),",
-				"     sourcedir as string ('phoenix_bwk/dbo/'),",
-				"     Join1 as string ('ln_history')",
+				"     Target as string ('curated/transaction'),",
+				"     Source as string ('dp_history'),",
+				"     SourceDir as string ('phoenix_bwk/dbo/'),",
+				"     Source1 as string ('ln_history'),",
+				"     Layer as string ('silver')",
 				"}",
 				"source(output(",
 				"          effective_dt as timestamp,",
@@ -71,8 +84,8 @@
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($layer),",
-				"     folderPath: (concat($sourcedir, $source))) ~> dphistory",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourceDir, $Source))) ~> dphistory",
 				"source(output(",
 				"          Effective_Date as timestamp,",
 				"          Transaction_Unique_Identifier as decimal(12,0),",
@@ -85,8 +98,24 @@
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($layer),",
-				"     folderPath: (concat($sourcedir, $Join1))) ~> lnhistory",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourceDir, $Source1))) ~> lnhistory",
+				"source(output(",
+				"          Effective_Date as timestamp,",
+				"          Transaction_Unique_Identifier as decimal(12,0),",
+				"          Reversal_Code as integer,",
+				"          Transaction_Code as integer,",
+				"          Transaction_Amount as decimal(21,6),",
+				"          TSInserted as timestamp,",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> transaction",
 				"dphistory select(mapColumn(",
 				"          Effective_Date = effective_dt,",
 				"          Transaction_Unique_Identifier,",
@@ -109,7 +138,7 @@
 				"     skipDuplicateMapOutputs: true) ~> selectlncolumns",
 				"selectcolumns derive(sourcechecksum = sha2(256,Effective_Date,Transaction_Unique_Identifier,Reversal_Code,Transaction_Code,Transaction_Amount),",
 				"          nonkeysrcchecksum = sha2(256,Transaction_Unique_Identifier,Reversal_Code,Transaction_Code,Transaction_Amount)) ~> derivedcolumn",
-				"derivedcolumn select(mapColumn(",
+				"recordexists select(mapColumn(",
 				"          Effective_Date,",
 				"          Transaction_Unique_Identifier,",
 				"          Reversal_Code,",
@@ -132,14 +161,17 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
 				"selectdpcolumns, selectlncolumns union(byName: true)~> union",
+				"transaction derive(tgtsourcechecksum = sha2(256,Effective_Date,Transaction_Unique_Identifier,Reversal_Code,Transaction_Code,Transaction_Amount)) ~> tgtderivedColumn",
+				"derivedcolumn, tgtderivedColumn exists(derivedcolumn@sourcechecksum==tgtsourcechecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> recordexists",
 				"selectingcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($layer),",
-				"     folderPath: ($target),",
-				"     deltaTruncate: true,",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target),",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
 				"     optimizedWrite: true,",

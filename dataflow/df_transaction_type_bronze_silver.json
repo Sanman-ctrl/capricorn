@@ -1,8 +1,8 @@
 {
-	"name": "df_stg_dim_transaction_type_bronze_silver",
+	"name": "df_transaction_type_bronze_silver",
 	"properties": {
 		"folder": {
-			"name": "stg_data_load"
+			"name": "silver_curated_data_load"
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
@@ -20,6 +20,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "adgbcc"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgttransactiontype"
 				}
 			],
 			"sinks": [
@@ -28,7 +35,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "INSDIMTRANSACTIONTYPE"
+					"name": "INSTRANSACTIONTYPE"
 				}
 			],
 			"transformations": [
@@ -58,15 +65,24 @@
 				},
 				{
 					"name": "outcolumns"
+				},
+				{
+					"name": "selectcol"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "exists"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
-				"     source1 as string ('ad_gb_tc'),",
-				"     target as string ('stg/stg_dim_transaction_type'),",
-				"     source2 as string ('ad_gb_cc'),",
-				"     dir as string ('phoenix_bwk/dbo/'),",
-				"     layer as string ('silver')",
+				"     Source1 as string ('ad_gb_tc'),",
+				"     Target as string ('curated/transaction_type'),",
+				"     Source2 as string ('ad_gb_cc'),",
+				"     SourecDir as string ('phoenix_bwk/dbo/'),",
+				"     Layer as string ('silver')",
 				"}",
 				"source(output(",
 				"          Transaction_Type as integer,",
@@ -82,8 +98,8 @@
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($layer),",
-				"     folderPath: (concat($dir,$source1))) ~> adgbtc",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourecDir,$Source1))) ~> adgbtc",
 				"source(output(",
 				"          Transaction_Type as integer,",
 				"          Transaction_Type_Description as string,",
@@ -97,8 +113,25 @@
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($layer),",
-				"     folderPath: (concat($dir,$source2))) ~> adgbcc",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourecDir,$Source2))) ~> adgbcc",
+				"source(output(",
+				"          Transaction_Type as integer,",
+				"          Transaction_Type_Description as string,",
+				"          Transaction_Teller_Indicator as string,",
+				"          Debit_Credit_Indicator as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Transaction_Charge as string,",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> tgttransactiontype",
 				"adgbtc select(mapColumn(",
 				"          Transaction_Type,",
 				"          Transaction_Type_Description,",
@@ -147,7 +180,7 @@
 				"seladgbtccol, seladgbcccol union(byName: true)~> union",
 				"union derive(sourcechecksum = sha2(256,Transaction_Type,Create_Date,Transaction_Type_Description,Transaction_Teller_Indicator,Effective_Date),",
 				"          nonkeysrcchecksum = sha2(256,Transaction_Type_Description,Transaction_Teller_Indicator,Effective_Date)) ~> sourcehash",
-				"sourcehash select(mapColumn(",
+				"exists select(mapColumn(",
 				"          Transaction_Type,",
 				"          Transaction_Type_Description,",
 				"          Transaction_Teller_Indicator,",
@@ -160,14 +193,19 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> outcolumns",
+				"tgttransactiontype select(skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcol",
+				"selectcol derive(tgtchecksum = sha2(256,Transaction_Type,Create_Date,Transaction_Type_Description,Transaction_Teller_Indicator,Effective_Date)) ~> tgthash",
+				"sourcehash, tgthash exists(selectcol@sourcechecksum==tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists",
 				"outcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($layer),",
-				"     folderPath: ($target),",
-				"     deltaTruncate: true,",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target),",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
 				"     optimizedWrite: true,",
@@ -180,7 +218,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> INSDIMTRANSACTIONTYPE"
+				"     skipDuplicateMapOutputs: true) ~> INSTRANSACTIONTYPE"
 			]
 		}
 	}
