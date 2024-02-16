@@ -2,15 +2,124 @@
 	"name": "DF_DIM_Customer_Relation_Bronze_Silver_test_data_preparation",
 	"properties": {
 		"folder": {
-			"name": "gold_curated_data_load"
+			"name": "DF_DIM_Customer_Relation_Bronze_Silver"
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
-			"sources": [],
-			"sinks": [],
-			"transformations": [],
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtDIMCUSTOMERRELATION"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "UPDDIMCUSTOMERRELATION"
+				}
+			],
+			"transformations": [
+				{
+					"name": "selecttgt"
+				},
+				{
+					"name": "RECORDCURRENTFLAG"
+				},
+				{
+					"name": "existingupd"
+				},
+				{
+					"name": "selectoutputcol"
+				},
+				{
+					"name": "updexist"
+				}
+			],
 			"scriptLines": [
-				""
+				"parameters{",
+				"     source1 as string ('rm_rel'),",
+				"     target as string ('DIM_CUSTOMER_RELATION'),",
+				"     sourecdir as string ('phoenix_bwk/dbo/'),",
+				"     Source2 as string ('ad_rm_rel'),",
+				"     Source3 as string ('DIM_CUSTOMER')",
+				"}",
+				"source(output(",
+				"          Customer_Relation_Key as long,",
+				"          Relation_Customer_Number as integer,",
+				"          Relation_Customer_Status_Description as string,",
+				"          Relationship_Identifier as integer,",
+				"          Customer_Relationship as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          RECORD_START_DATE as timestamp,",
+				"          RECORD_END_DATE as timestamp,",
+				"          RECORD_CURRENT_FLAG as string,",
+				"          SYSTEM_CREATED_DATE as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: ($target)) ~> tgtDIMCUSTOMERRELATION",
+				"tgtDIMCUSTOMERRELATION select(mapColumn(",
+				"          silver_Customer_Relation_Key = Customer_Relation_Key,",
+				"          silver_Relation_Customer_Number = Relation_Customer_Number,",
+				"          silver_Relation_Customer_Status_Description = Relation_Customer_Status_Description,",
+				"          silver_Relationship_Identifier = Relationship_Identifier,",
+				"          silver_Customer_Relationship = Customer_Relationship,",
+				"          silver_Effective_Date = Effective_Date,",
+				"          silver_Create_Date = Create_Date,",
+				"          silver_RECORD_START_DATE = RECORD_START_DATE,",
+				"          silver_RECORD_END_DATE = RECORD_END_DATE,",
+				"          silver_RECORD_CURRENT_FLAG = RECORD_CURRENT_FLAG,",
+				"          silver_SYSTEM_CREATED_DATE = SYSTEM_CREATED_DATE",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selecttgt",
+				"selecttgt filter(silver_RECORD_CURRENT_FLAG=='Y') ~> RECORDCURRENTFLAG",
+				"RECORDCURRENTFLAG derive(silver_Relation_Customer_Status_Description = 'NA',",
+				"          silver_Customer_Relationship = 'NA') ~> existingupd",
+				"existingupd select(mapColumn(",
+				"          silver_Customer_Relation_Key,",
+				"          silver_Relation_Customer_Number,",
+				"          silver_Relation_Customer_Status_Description,",
+				"          silver_Relationship_Identifier,",
+				"          silver_Customer_Relationship,",
+				"          silver_Effective_Date,",
+				"          silver_Create_Date,",
+				"          silver_RECORD_START_DATE,",
+				"          silver_RECORD_END_DATE,",
+				"          silver_RECORD_CURRENT_FLAG = silver_Relation_Customer_Status_Description,",
+				"          silver_SYSTEM_CREATED_DATE",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectoutputcol",
+				"selectoutputcol alterRow(updateIf(true())) ~> updexist",
+				"updexist sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: ($target),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> UPDDIMCUSTOMERRELATION"
 			]
 		}
 	}
