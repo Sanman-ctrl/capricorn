@@ -1,8 +1,8 @@
 {
-	"name": "df_stg_dim_currency_bronze_silver",
+	"name": "df_currency_bronze_silver",
 	"properties": {
 		"folder": {
-			"name": "stg_data_load"
+			"name": "silver_curated_data_load"
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
@@ -13,6 +13,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "adgbcrncy"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "currency"
 				}
 			],
 			"sinks": [
@@ -34,14 +41,20 @@
 				},
 				{
 					"name": "selectcolumns"
+				},
+				{
+					"name": "tgtderivedColumn"
+				},
+				{
+					"name": "recordexists"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
-				"     target as string ('stg/stg_dim_currency'),",
-				"     source as string ('ad_gb_crncy'),",
-				"     layer as string ('silver'),",
-				"     sourcedir as string ('phoenix_bwk/dbo/')",
+				"     Target as string ('curated/currency'),",
+				"     Source as string ('ad_gb_crncy'),",
+				"     SourceDir as string ('phoenix_bwk/dbo/'),",
+				"     Layer as string ('silver')",
 				"}",
 				"source(output(",
 				"          Currency_Identifier as integer,",
@@ -54,22 +67,37 @@
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($layer),",
-				"     folderPath: (concat($sourcedir, $source))) ~> adgbcrncy",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourceDir, $Source))) ~> adgbcrncy",
+				"source(output(",
+				"          Currency_Identifier as integer,",
+				"          Currency_Description as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          TSInserted as timestamp,",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> currency",
 				"adgbcrncy select(mapColumn(",
 				"          Currency_Identifier,",
-				"          Currency_Decription,",
+				"          Currency_Description = Currency_Decription,",
 				"          Effective_Date,",
 				"          Create_Date,",
 				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> inputcolumn",
-				"inputcolumn derive(sourcechecksum = sha2(256, Currency_Identifier,Currency_Decription,Effective_Date,Create_Date),",
-				"          nonkeysrcchecksum = sha2(256, Currency_Decription,Effective_Date)) ~> sourcehash",
-				"sourcehash select(mapColumn(",
+				"inputcolumn derive(sourcechecksum = sha2(256, Currency_Identifier,Currency_Description,Effective_Date,Create_Date),",
+				"          nonkeysrcchecksum = sha2(256, Currency_Description,Effective_Date)) ~> sourcehash",
+				"recordexists select(mapColumn(",
 				"          Currency_Identifier,",
-				"          Currency_Decription,",
+				"          Currency_Description,",
 				"          Effective_Date,",
 				"          Create_Date,",
 				"          TSInserted,",
@@ -78,14 +106,17 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
+				"currency derive(tgtsourcechecksum = sha2(256, Currency_Identifier,Currency_Description,Effective_Date,Create_Date)) ~> tgtderivedColumn",
+				"sourcehash, tgtderivedColumn exists(sourcehash@sourcechecksum==tgtsourcechecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> recordexists",
 				"selectcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($layer),",
-				"     folderPath: ($target),",
-				"     deltaTruncate: true,",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target),",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
 				"     optimizedWrite: true,",

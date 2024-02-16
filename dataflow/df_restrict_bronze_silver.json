@@ -1,8 +1,8 @@
 {
-	"name": "df_stg_dim_employee_bronze_silver",
+	"name": "df_restrict_bronze_silver",
 	"properties": {
 		"folder": {
-			"name": "stg_data_load"
+			"name": "silver_curated_data_load"
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
@@ -12,14 +12,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "adgbrsm"
+					"name": "adrmrestict"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "adrmrestict"
+					"name": "source1"
 				}
 			],
 			"sinks": [
@@ -28,13 +28,10 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "stgdimemployee"
+					"name": "insrestrict"
 				}
 			],
 			"transformations": [
-				{
-					"name": "Inputcoluns"
-				},
 				{
 					"name": "sourcehash"
 				},
@@ -42,31 +39,25 @@
 					"name": "selecetadrmrestict"
 				},
 				{
-					"name": "joinadrmrestict"
+					"name": "selectcol"
 				},
 				{
-					"name": "select1"
+					"name": "select2"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "exists1"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
-				"     target as string ('stg/stg_dim_employee'),",
-				"     source as string ('ad_gb_rsm'),",
-				"     jointable as string ('ad_rm_restrict'),",
-				"     sourecdir as string ('phoenix_bwk/dbo/'),",
-				"     layer as string ('silver')",
+				"     Target as string ('curated/restrict'),",
+				"     Source as string ('ad_rm_restrict'),",
+				"     SourecDir as string ('phoenix_bwk/dbo/'),",
+				"     Layer as string ('silver')",
 				"}",
-				"source(output(",
-				"          Employee_Identifier as integer,",
-				"          Employee_Name as string,",
-				"          Create_Date as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($layer),",
-				"     folderPath: (concat($sourecdir,$source))) ~> adgbrsm",
 				"source(output(",
 				"          Employee_Identifier as integer,",
 				"          Restrict_Identifier as integer,",
@@ -78,17 +69,24 @@
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($layer),",
-				"     folderPath: (concat($sourecdir,$jointable))) ~> adrmrestict",
-				"adgbrsm select(mapColumn(",
-				"          Employee_Identifier,",
-				"          Employee_Name,",
-				"          Create_Date",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourecDir,$Source))) ~> adrmrestict",
+				"source(output(",
+				"          Restrict_Identifier as integer,",
+				"          Restrict_Level as integer,",
+				"          Restrict_Description as string,",
+				"          Effective_Date as timestamp,",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string",
 				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> Inputcoluns",
-				"joinadrmrestict derive(sourcechecksum = sha2(256,Inputcoluns@Employee_Identifier,Create_Date,Employee_Name,Restrict_Identifier,Restrict_Level,Restrict_Description,Effective_Date),",
-				"          nonkeysrcchecksum = sha2(256,Employee_Name,Restrict_Identifier,Restrict_Level,Restrict_Description,Effective_Date)) ~> sourcehash",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> source1",
+				"selecetadrmrestict derive(sourcechecksum = sha2(256,Restrict_Identifier,Restrict_Level,Restrict_Description,Effective_Date),",
+				"          nonkeysrcchecksum = sha2(256,Restrict_Level,Restrict_Description,Effective_Date)) ~> sourcehash",
 				"adrmrestict select(mapColumn(",
 				"          Employee_Identifier,",
 				"          Restrict_Identifier,",
@@ -98,32 +96,37 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selecetadrmrestict",
-				"Inputcoluns, selecetadrmrestict join(Inputcoluns@Employee_Identifier == selecetadrmrestict@Employee_Identifier,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinadrmrestict",
-				"sourcehash select(mapColumn(",
-				"          Employee_Identifier = Inputcoluns@Employee_Identifier,",
-				"          Employee_Name,",
+				"exists1 select(mapColumn(",
 				"          Restrict_Identifier,",
 				"          Restrict_Level,",
 				"          Restrict_Description,",
 				"          Effective_Date,",
-				"          Create_Date,",
 				"          sourcechecksum,",
 				"          nonkeysrcchecksum",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"select1 sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcol",
+				"source1 select(mapColumn(",
+				"          Restrict_Identifier,",
+				"          Restrict_Level,",
+				"          Restrict_Description,",
+				"          Effective_Date,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select2",
+				"select2 derive(tgtchecksum = sha2(256,Restrict_Identifier,Restrict_Level,Restrict_Description,Effective_Date)) ~> tgthash",
+				"sourcehash, tgthash exists(sourcehash@sourcechecksum==tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists1",
+				"selectcol sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($layer),",
-				"     folderPath: ($target),",
-				"     deltaTruncate: true,",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target),",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
 				"     optimizedWrite: true,",
@@ -136,7 +139,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> stgdimemployee"
+				"     skipDuplicateMapOutputs: true) ~> insrestrict"
 			]
 		}
 	}

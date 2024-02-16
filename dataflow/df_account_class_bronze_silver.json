@@ -1,8 +1,8 @@
 {
-	"name": "df_stg_dim_account_class_bronze_silver",
+	"name": "df_account_class_bronze_silver",
 	"properties": {
 		"folder": {
-			"name": "stg_data_load"
+			"name": "silver_curated_data_load"
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
@@ -20,6 +20,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "adlncls"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtaccountclass"
 				}
 			],
 			"sinks": [
@@ -28,7 +35,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "INSDIMACCOUNTCLASS"
+					"name": "INSACCOUNTCLASS"
 				}
 			],
 			"transformations": [
@@ -46,15 +53,24 @@
 				},
 				{
 					"name": "outputcoloumn"
+				},
+				{
+					"name": "selectcol"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "exists"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
-				"     source1 as string ('ad_dp_cls'),",
-				"     target as string ('stg/stg_dim_account_class'),",
-				"     source2 as string ('ad_ln_cls'),",
-				"     sourecdir as string ('phoenix_bwk/dbo/'),",
-				"     layer as string ('silver')",
+				"     Source1 as string ('ad_dp_cls'),",
+				"     Target as string ('curated/account_class'),",
+				"     Source2 as string ('ad_ln_cls'),",
+				"     SourecDir as string ('phoenix_bwk/dbo/'),",
+				"     Layer as string ('silver')",
 				"}",
 				"source(output(",
 				"          Account_Unique_Identifier as integer,",
@@ -73,8 +89,8 @@
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($layer),",
-				"     folderPath: (concat($sourecdir,$source1))) ~> addpcls",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourecDir,$Source1))) ~> addpcls",
 				"source(output(",
 				"          Account_Unique_Identifier as integer,",
 				"          Account_Class_Code as integer,",
@@ -92,8 +108,26 @@
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($layer),",
-				"     folderPath: (concat($sourecdir,$source2))) ~> adlncls",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourecDir,$Source2))) ~> adlncls",
+				"source(output(",
+				"          Account_Unique_Identifier as integer,",
+				"          Account_Class_Code as integer,",
+				"          Account_Class_Description as string,",
+				"          Account_Type as string,",
+				"          Currency_Identifier as integer,",
+				"          Account_Class_Status_Code as string,",
+				"          Deposit_Loan as string,",
+				"          Create_Date as timestamp,",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> tgtaccountclass",
 				"addpcls select(mapColumn(",
 				"          Account_Unique_Identifier,",
 				"          Account_Class_Code,",
@@ -123,7 +157,7 @@
 				"seladdpcls, seladlncls union(byName: false)~> srcunion",
 				"srcunion derive(sourcechecksum = sha2(256,Account_Unique_Identifier,Account_Class_Code,Create_Date,Account_Class_Description,Account_Class_Status_Code),",
 				"          nonkeysrcchecksum = sha2(256,Account_Class_Description,Account_Class_Status_Code)) ~> srchash",
-				"srchash select(mapColumn(",
+				"exists select(mapColumn(",
 				"          Account_Unique_Identifier,",
 				"          Account_Class_Code,",
 				"          Account_Class_Description,",
@@ -137,14 +171,19 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> outputcoloumn",
+				"tgtaccountclass select(skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcol",
+				"selectcol derive(tgtchecksum = sha2(256,Account_Unique_Identifier,Account_Class_Code,Create_Date,Account_Class_Description,Account_Class_Status_Code)) ~> tgthash",
+				"srchash, tgthash exists(srchash@sourcechecksum==tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists",
 				"outputcoloumn sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($layer),",
-				"     folderPath: ($target),",
-				"     deltaTruncate: true,",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target),",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
 				"     optimizedWrite: true,",
@@ -158,7 +197,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> INSDIMACCOUNTCLASS"
+				"     skipDuplicateMapOutputs: true) ~> INSACCOUNTCLASS"
 			]
 		}
 	}
