@@ -42,7 +42,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink2"
+					"name": "dimemployee"
 				}
 			],
 			"transformations": [
@@ -69,9 +69,6 @@
 				},
 				{
 					"name": "sourceexists"
-				},
-				{
-					"name": "ups"
 				},
 				{
 					"name": "upd"
@@ -108,6 +105,9 @@
 				},
 				{
 					"name": "select4"
+				},
+				{
+					"name": "alterRow1"
 				}
 			],
 			"scriptLines": [
@@ -201,7 +201,6 @@
 				"sourcehash, targethash exists(sourcechecksum==tgtchecksum,",
 				"     negate:true,",
 				"     broadcast: 'off')~> sourceexists",
-				"select3 alterRow(upsertIf(true())) ~> ups",
 				"select4 alterRow(updateIf(true())) ~> upd",
 				"derivedColumn1 aggregate(dummy = max(Employee_key),",
 				"          dummystartdate = max(Record_Start_Date)) ~> agg",
@@ -276,6 +275,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select4",
+				"select3 alterRow(upsertIf(true())) ~> alterRow1",
 				"upd sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -289,16 +289,27 @@
 				"     vacuum: 0,",
 				"     deletable: false,",
 				"     insertable: false,",
-				"     updateable: false,",
-				"     upsertable: true,",
+				"     updateable: true,",
+				"     upsertable: false,",
 				"     keys:['Employee_key'],",
 				"     umask: 0022,",
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 2) ~> sink1",
-				"ups sink(allowSchemaDrift: true,",
+				"     saveOrder: 2,",
+				"     mapColumn(",
+				"          Employee_key,",
+				"          Employee_Identifier,",
+				"          Employee_Name,",
+				"          User_Name,",
+				"          Create_Date,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Created_Date",
+				"     )) ~> sink1",
+				"alterRow1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -330,7 +341,7 @@
 				"          Record_End_Date,",
 				"          Record_Current_Flag,",
 				"          System_Created_Date",
-				"     )) ~> sink2"
+				"     )) ~> dimemployee"
 			]
 		}
 	}
