@@ -27,6 +27,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "srcDimAccount"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcfactcmactivity"
 				}
 			],
 			"sinks": [
@@ -71,6 +78,12 @@
 				},
 				{
 					"name": "selectFinalList"
+				},
+				{
+					"name": "TargetHash"
+				},
+				{
+					"name": "newrecords"
 				}
 			],
 			"scriptLines": [
@@ -181,6 +194,25 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($Source3)) ~> srcDimAccount",
+				"source(output(",
+				"          CM_Activity_Identifier as integer,",
+				"          Customer_Key as long,",
+				"          Account_Key as long,",
+				"          User_Identifier as string,",
+				"          Device_User_Identifier as string,",
+				"          Activity_Name as string,",
+				"          Activity_Description as string,",
+				"          Activity_Created_Client as string,",
+				"          Created_Device_identifier as string,",
+				"          Created_Session_Identifier as string,",
+				"          Create_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TargetLayer),",
+				"     folderPath: ($TargetDir)) ~> srcfactcmactivity",
 				"selectRequiredColumns derive(checksum = sha2(256,CM_Activity_Identifier,Customer_Key,Account_Key,User_Identifier,Device_User_Identifier,Activity_Name,Activity_Description,Activity_Created_Client,Created_Device_identifier,Created_Session_Identifier,Create_Date)) ~> sourcehash",
 				"srcDimCustomer filter(Record_Current_Flag == 'Y') ~> activeDimCustomer",
 				"activeDimCustomer select(mapColumn(",
@@ -228,7 +260,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectRequiredColumns",
-				"sourcehash select(mapColumn(",
+				"newrecords select(mapColumn(",
 				"          CM_Activity_Identifier,",
 				"          Customer_Key,",
 				"          Account_Key,",
@@ -243,6 +275,10 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalList",
+				"srcfactcmactivity derive(tgtchecksum = sha2(256, CM_Activity_Identifier,Customer_Key,Account_Key,User_Identifier,Device_User_Identifier,Activity_Name,Activity_Description,Activity_Created_Client,Created_Device_identifier,Created_Session_Identifier,Create_Date)) ~> TargetHash",
+				"sourcehash, TargetHash exists(checksum == tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> newrecords",
 				"selectFinalList sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
