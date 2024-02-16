@@ -6,9 +6,40 @@
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
-			"sources": [],
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcCMactivity"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcDimCustomer"
+				}
+			],
 			"sinks": [],
-			"transformations": [],
+			"transformations": [
+				{
+					"name": "sourcehash"
+				},
+				{
+					"name": "activeDimCustomer"
+				},
+				{
+					"name": "selectDimCustomerRequiredColumns"
+				},
+				{
+					"name": "DimCustomerJoin"
+				},
+				{
+					"name": "cast1"
+				}
+			],
 			"scriptLines": [
 				"parameters{",
 				"     SrcLayer as string ('silver'),",
@@ -17,7 +48,91 @@
 				"     Source3 as string ('dim_account'),",
 				"     TargetLayer as string ('gold'),",
 				"     TargetDir as string ('fact_cm_activity')",
-				"}"
+				"}",
+				"source(output(",
+				"          User_Identifier as string,",
+				"          Activity_Name as string,",
+				"          Activity_Description as string,",
+				"          Activity_Created_Client as string,",
+				"          Created_Device_identifier as string,",
+				"          Created_Session_Identifier as string,",
+				"          Create_Date as timestamp,",
+				"          RIM_Number as string,",
+				"          AccountNumber as string,",
+				"          CM_Activity_Identifier as integer",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($Source1)) ~> srcCMactivity",
+				"source(output(",
+				"          Customer_Key as long,",
+				"          Customer_Number as integer,",
+				"          Customer_Title_Identifier as integer,",
+				"          Customer_First_Name as string,",
+				"          Customer_Last_Name as string,",
+				"          Customer_Status_Description as string,",
+				"          Customer_Branch_Number as integer,",
+				"          Customer_Class_Code as integer,",
+				"          Customer_Type as string,",
+				"          Customer_Gender_Type as string,",
+				"          Birth_Date as timestamp,",
+				"          Citizenship_Country_Code as string,",
+				"          Birth_Country_Name as string,",
+				"          Birth_City_Name as string,",
+				"          Customer_Identifier as string,",
+				"          Customer_Unique_Identifier as integer,",
+				"          Tax_Identification_Number as string,",
+				"          Standard_Industrail_Classification_Code as integer,",
+				"          Closing_Reason_Identifier as integer,",
+				"          Opening_Reason_Identifier as integer,",
+				"          Country_Code as string,",
+				"          Identity_Issue_Country_Code as string,",
+				"          Customer_Residency_Indicator as string,",
+				"          Restrict_Identifier as integer,",
+				"          Effective_Date as timestamp,",
+				"          Closed_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Customer_Title as string,",
+				"          Customer_Class_Description as string,",
+				"          Marital_Status_Description as string,",
+				"          Education_Identifier as integer,",
+				"          Employement_Identifier as integer,",
+				"          Education_Description as string,",
+				"          Employement_Description as string,",
+				"          Employement_Type_Description as string,",
+				"          Everest_Customer_Indicator as string,",
+				"          Employee_Identifier as integer,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Created_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TargetLayer),",
+				"     folderPath: ($Source2)) ~> srcDimCustomer",
+				"DimCustomerJoin derive() ~> sourcehash",
+				"srcDimCustomer filter(Record_Current_Flag == 'Y') ~> activeDimCustomer",
+				"activeDimCustomer select(mapColumn(",
+				"          Customer_Key,",
+				"          Customer_Number",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectDimCustomerRequiredColumns",
+				"srcCMactivity, cast1 join(RIM_Number == Customer_Number,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> DimCustomerJoin",
+				"selectDimCustomerRequiredColumns cast(output(",
+				"          Customer_Number as string",
+				"     ),",
+				"     errors: true) ~> cast1"
 			]
 		}
 	}
