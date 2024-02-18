@@ -27,6 +27,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "dimtransactionorigin"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "dimcustomer"
 				}
 			],
 			"sinks": [
@@ -102,6 +109,12 @@
 				},
 				{
 					"name": "alterRow"
+				},
+				{
+					"name": "ActiveCustomerRecords"
+				},
+				{
+					"name": "selectRequiredcolumns"
 				}
 			],
 			"scriptLines": [
@@ -110,7 +123,8 @@
 				"     TgtLayer as string ('gold'),",
 				"     SourceDir as string ('curated/'),",
 				"     Source as string ('user_defined'),",
-				"     Target as string ('dim_user_defined')",
+				"     Target as string ('dim_user_defined'),",
+				"     Source2 as string ('dim_customer')",
 				"}",
 				"source(output(",
 				"          Rim_Number as integer,",
@@ -161,6 +175,55 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> dimtransactionorigin",
+				"source(output(",
+				"          Customer_Key as long,",
+				"          Customer_Number as integer,",
+				"          Customer_Title_Identifier as integer,",
+				"          Customer_First_Name as string,",
+				"          Customer_Last_Name as string,",
+				"          Customer_Status_Description as string,",
+				"          Customer_Branch_Number as integer,",
+				"          Customer_Class_Code as integer,",
+				"          Customer_Type as string,",
+				"          Customer_Gender_Type as string,",
+				"          Birth_Date as timestamp,",
+				"          Citizenship_Country_Code as string,",
+				"          Birth_Country_Name as string,",
+				"          Birth_City_Name as string,",
+				"          Customer_Identifier as string,",
+				"          Customer_Unique_Identifier as integer,",
+				"          Tax_Identification_Number as string,",
+				"          Standard_Industrail_Classification_Code as integer,",
+				"          Closing_Reason_Identifier as integer,",
+				"          Opening_Reason_Identifier as integer,",
+				"          Country_Code as string,",
+				"          Identity_Issue_Country_Code as string,",
+				"          Customer_Residency_Indicator as string,",
+				"          Restrict_Identifier as integer,",
+				"          Effective_Date as timestamp,",
+				"          Closed_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Customer_Title as string,",
+				"          Customer_Class_Description as string,",
+				"          Marital_Status_Description as string,",
+				"          Education_Identifier as integer,",
+				"          Employement_Identifier as integer,",
+				"          Education_Description as string,",
+				"          Employement_Description as string,",
+				"          Employement_Type_Description as string,",
+				"          Everest_Customer_Indicator as string,",
+				"          Employee_Identifier as integer,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Created_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Source2)) ~> dimcustomer",
 				"srcuserdefined derive(srckeychecksum = sha2(256,Origin_Identifier),",
 				"          srnonkeychecksum = sha2(256,Origin_Description)) ~> srchash",
 				"srchash, tgthash exists(srckeychecksum==tgtkeychecksum && srnonkeychecksum!=tgtnonkeychecksum,",
@@ -223,6 +286,13 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
 				"selectcolumns alterRow(updateIf(true())) ~> alterRow",
+				"dimcustomer filter(Record_Current_Flag=='Y') ~> ActiveCustomerRecords",
+				"ActiveCustomerRecords select(mapColumn(",
+				"          Customer_Key,",
+				"          Customer_Number",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectRequiredcolumns",
 				"select sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
