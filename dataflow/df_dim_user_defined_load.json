@@ -25,10 +25,19 @@
 			"sinks": [],
 			"transformations": [
 				{
-					"name": "select1"
+					"name": "join1"
 				},
 				{
-					"name": "join1"
+					"name": "Auditcolumns"
+				},
+				{
+					"name": "surrogateKey1"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "select1"
 				}
 			],
 			"scriptLines": [
@@ -49,19 +58,74 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: 'curated/user_defined') ~> source1",
-				"source(allowSchemaDrift: true,",
+				"source(output(",
+				"          Customer_Key as long,",
+				"          Customer_Number as integer,",
+				"          Customer_Title_Identifier as integer,",
+				"          Customer_First_Name as string,",
+				"          Customer_Last_Name as string,",
+				"          Customer_Status_Description as string,",
+				"          Customer_Branch_Number as integer,",
+				"          Customer_Class_Code as integer,",
+				"          Customer_Type as string,",
+				"          Customer_Gender_Type as string,",
+				"          Birth_Date as timestamp,",
+				"          Citizenship_Country_Code as string,",
+				"          Birth_Country_Name as string,",
+				"          Birth_City_Name as string,",
+				"          Customer_Identifier as string,",
+				"          Customer_Unique_Identifier as integer,",
+				"          Tax_Identification_Number as string,",
+				"          Standard_Industrail_Classification_Code as integer,",
+				"          Closing_Reason_Identifier as integer,",
+				"          Opening_Reason_Identifier as integer,",
+				"          Country_Code as string,",
+				"          Identity_Issue_Country_Code as string,",
+				"          Customer_Residency_Indicator as string,",
+				"          Restrict_Identifier as integer,",
+				"          Effective_Date as timestamp,",
+				"          Closed_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Customer_Title as string,",
+				"          Customer_Class_Description as string,",
+				"          Marital_Status_Description as string,",
+				"          Education_Identifier as integer,",
+				"          Employement_Identifier as integer,",
+				"          Education_Description as string,",
+				"          Employement_Description as string,",
+				"          Employement_Type_Description as string,",
+				"          Everest_Customer_Indicator as string,",
+				"          Employee_Identifier as integer,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Created_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: 'silver',",
-				"     folderPath: 'curated/customer') ~> source2",
-				"source2 select(skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"source1, select1 join(Rim_Number == ERROR_FUNCTION(''),",
+				"     fileSystem: 'gold',",
+				"     folderPath: 'dim_customer') ~> source2",
+				"source1, select1 join(Rim_Number == Customer_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1"
+				"     broadcast: 'auto')~> join1",
+				"join1 derive(Record_Start_Date = source1@Create_Date,",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Current_Flag = 'Y',",
+				"          System_Created_Date = currentTimestamp()) ~> Auditcolumns",
+				"Auditcolumns keyGenerate(output(Key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey1",
+				"surrogateKey1 derive(User_Defined_Key = Key) ~> derivedColumn1",
+				"source2 select(mapColumn(",
+				"          Customer_Number,",
+				"          Customer_Key",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1"
 			]
 		}
 	}
