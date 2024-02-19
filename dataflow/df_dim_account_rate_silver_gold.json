@@ -95,6 +95,12 @@
 				},
 				{
 					"name": "tgthash"
+				},
+				{
+					"name": "exists1"
+				},
+				{
+					"name": "existssrc"
 				}
 			],
 			"scriptLines": [
@@ -308,7 +314,7 @@
 				"derivedColumn2 aggregate(dummy = max(Account_Rate_Key),",
 				"          dummystartdate = max(Create_Date)) ~> aggmax",
 				"aggmax derive(dummy = iifNull(dummy,0)) ~> derivedmax",
-				"srchash select(mapColumn(",
+				"existssrc select(mapColumn(",
 				"          Account_Key,",
 				"          Debit_Credit,",
 				"          Current_Rate,",
@@ -362,6 +368,12 @@
 				"tgtcol filter(Record_Current_Flag=='Y') ~> activerecords",
 				"activerecords derive(tgtchecksum = sha2(256,Account_Key,Debit_Credit,Create_Date,Tier_Identifier,Current_Rate,Tiered_Rate_Indicator,Tiered_Index_Indicator,Rate_Type,Index_Identifier,Rate_Effective_Date,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier),",
 				"          tgtnonkeychecksum = sha2(256,Current_Rate,Tiered_Rate_Indicator,Tiered_Index_Indicator,Rate_Type,Index_Identifier,Rate_Effective_Date,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier)) ~> tgthash",
+				"tgthash, srchash exists(tgtnonkeychecksum!=nonkeysrcchecksum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> exists1",
+				"srchash, tgthash exists(sourcechecksum==tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> existssrc",
 				"alterRow1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
