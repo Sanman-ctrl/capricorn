@@ -79,7 +79,13 @@
 					"name": "aggmax"
 				},
 				{
-					"name": "derivedColumn3"
+					"name": "derivedmax"
+				},
+				{
+					"name": "select2"
+				},
+				{
+					"name": "join2"
 				}
 			],
 			"scriptLines": [
@@ -218,7 +224,7 @@
 				"     skipDuplicateMapOutputs: true) ~> selsource",
 				"selsource derive(sourcechecksum = sha2(256,Account_Key,Debit_Credit,Create_Date,Tier_Identifier,Current_Rate,Tiered_Rate_Indicator,Tiered_Index_Indicator,Rate_Type,Index_Identifier,Rate_Effective_Date,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier),",
 				"          nonkeysrcchecksum = sha2(256,Current_Rate,Tiered_Rate_Indicator,Tiered_Index_Indicator,Rate_Type,Index_Identifier,Rate_Effective_Date,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier)) ~> srchash",
-				"surrogateKey1 derive(Record_Start_Date = currentTimestamp(),",
+				"surrogateKey1 derive(Record_Start_Date = iif(isNull(dummystartdate),Create_Date,currentTimestamp()),",
 				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp()) ~> derivedColumn1",
@@ -259,7 +265,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
-				"srchash keyGenerate(output(key as long),",
+				"join2 keyGenerate(output(key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
 				"select1 alterRow(upsertIf(true())) ~> alterRow1",
@@ -291,7 +297,34 @@
 				"          dummystartdate = 'dummystartdate') ~> derivedColumn2",
 				"derivedColumn2 aggregate(dummy = max(Account_Rate_Key),",
 				"          dummystartdate = max(Create_Date)) ~> aggmax",
-				"aggmax derive(dummy = iifNull(dummy,0)) ~> derivedColumn3",
+				"aggmax derive(dummy = iifNull(dummy,0)) ~> derivedmax",
+				"srchash select(mapColumn(",
+				"          Account_Key,",
+				"          Debit_Credit,",
+				"          Current_Rate,",
+				"          Tiered_Rate_Indicator,",
+				"          Tiered_Index_Indicator,",
+				"          Rate_Type,",
+				"          Index_Identifier,",
+				"          Rate_Effective_Date,",
+				"          Rate,",
+				"          Tier_Identifier,",
+				"          Status_Sort_Number,",
+				"          Margin_Rate,",
+				"          Lower_Balance_Tier,",
+				"          Upper_Balance_Tier,",
+				"          Create_Date,",
+				"          acct_no,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select2",
+				"select2, derivedmax join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join2",
 				"alterRow1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
