@@ -28,9 +28,6 @@
 					"name": "seldpacctintopt"
 				},
 				{
-					"name": "joindpacctinttierl"
-				},
-				{
 					"name": "selsource"
 				},
 				{
@@ -44,6 +41,9 @@
 				},
 				{
 					"name": "accountactive"
+				},
+				{
+					"name": "join1"
 				}
 			],
 			"scriptLines": [
@@ -63,6 +63,7 @@
 				"          Index_Identifier as integer,",
 				"          Rate_Effective_Date as timestamp,",
 				"          Rate as decimal(9,4),",
+				"          Tier_Identifier as integer,",
 				"          Status_Sort_Number as integer,",
 				"          Margin_Rate as decimal(9,4),",
 				"          Lower_Balance_Tier as decimal(21,6),",
@@ -119,37 +120,39 @@
 				"          Index_Identifier,",
 				"          Rate_Effective_Date,",
 				"          Rate,",
+				"          Tier_Identifier,",
 				"          Status_Sort_Number,",
 				"          Margin_Rate,",
 				"          Lower_Balance_Tier,",
 				"          Upper_Balance_Tier,",
-				"          Create_Date",
+				"          Create_Date,",
+				"          acct_no,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> seldpacctintopt",
-				"seldpacctintopt join(seldpacctintopt@acct_no == seldpacctinttierl@acct_no,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joindpacctinttierl",
-				"joindpacctinttierl select(mapColumn(",
-				"          debit_credit,",
-				"          current_rate,",
-				"          tiered_rate,",
-				"          tiered_index,",
-				"          rate_type,",
-				"          index_id,",
-				"          rate_effective_dt,",
-				"          rate,",
-				"          status_sort,",
-				"          margin,",
-				"          from_bal,",
-				"          to_bal,",
-				"          create_dt",
+				"join1 select(mapColumn(",
+				"          Account_Key,",
+				"          Debit_Credit,",
+				"          Current_Rate,",
+				"          Tiered_Rate_Indicator,",
+				"          Tiered_Index_Indicator,",
+				"          Rate_Type,",
+				"          Index_Identifier,",
+				"          Rate_Effective_Date,",
+				"          Rate,",
+				"          Tier_Identifier,",
+				"          Status_Sort_Number,",
+				"          Margin_Rate,",
+				"          Lower_Balance_Tier,",
+				"          Upper_Balance_Tier,",
+				"          Create_Date,",
+				"          acct_no",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selsource",
-				"selsource derive(sourcechecksum = md5(debit_credit,create_dt,current_rate,tiered_rate,tiered_index,rate_type,index_id,rate,status_sort,margin,from_bal,to_bal),",
+				"selsource derive(sourcechecksum = sha2(256,Account_Key,Debit_Credit,create_dt,current_rate,tiered_rate,tiered_index,rate_type,index_id,rate,status_sort,margin,from_bal,to_bal),",
 				"          nonkeysrcchecksum = md5(current_rate,tiered_rate,tiered_index,rate_type,index_id,rate,status_sort,margin,from_bal,to_bal)) ~> srchash",
 				"srchash derive() ~> derivedColumn1",
 				"srcdiimaccount select(mapColumn(",
@@ -159,7 +162,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> joinaccount",
-				"joinaccount filter(Record_Current_Flag=='Y') ~> accountactive"
+				"joinaccount filter(Record_Current_Flag=='Y') ~> accountactive",
+				"seldpacctintopt, accountactive join(acct_no == Account_Number,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1"
 			]
 		}
 	}
