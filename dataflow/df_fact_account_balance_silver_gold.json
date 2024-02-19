@@ -41,6 +41,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "dimcurrency"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtfactaactbalance"
 				}
 			],
 			"sinks": [
@@ -94,6 +101,15 @@
 				},
 				{
 					"name": "derivedColumn1"
+				},
+				{
+					"name": "srchash"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "newrecordscheck"
 				}
 			],
 			"scriptLines": [
@@ -239,6 +255,22 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Source5)) ~> dimcurrency",
+				"source(output(",
+				"          Account_Key as long,",
+				"          Customer_Key as long,",
+				"          Branch_Key as long,",
+				"          Currency_Key as long,",
+				"          Balance_From_Date as timestamp,",
+				"          Balance_To_Date as timestamp,",
+				"          Current_Process_Date as timestamp,",
+				"          Current_Balance_Amount as decimal(21,6)",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> tgtfactaactbalance",
 				"srcaccountbalance, selectacctrecords join(srcaccountbalance@Account_Number == selectacctrecords@Account_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
@@ -306,7 +338,12 @@
 				"          Customer_Key = iifNull(Customer_Key,-9999),",
 				"          Branch_Key = iifNull(Branch_Key,-9999),",
 				"          Currency_Key = iifNull(selectcurrency@Currency_Key,-9999)) ~> derivedColumn1",
-				"selectReqColumns sink(allowSchemaDrift: true,",
+				"selectReqColumns derive(srcchecksum = sha2(256,Account_Key,Customer_Key,Branch_Key,Currency_Key,Balance_From_Date,Balance_To_Date,Current_Process_Date,Current_Balance_Amount)) ~> srchash",
+				"tgtfactaactbalance derive(tgtchecksum = sha2(256,Account_Key,Customer_Key,Branch_Key,Currency_Key,Balance_From_Date,Balance_To_Date,Current_Process_Date,Current_Balance_Amount)) ~> tgthash",
+				"srchash, tgthash exists(srcchecksum==tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> newrecordscheck",
+				"newrecordscheck sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
