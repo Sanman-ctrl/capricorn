@@ -62,6 +62,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sourceaccountclass"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgttransaction"
 				}
 			],
 			"sinks": [
@@ -132,7 +139,7 @@
 					"name": "jointransactionorigin"
 				},
 				{
-					"name": "select1"
+					"name": "selectingcolumns"
 				},
 				{
 					"name": "filter7"
@@ -148,6 +155,12 @@
 				},
 				{
 					"name": "finalselect"
+				},
+				{
+					"name": "targethash"
+				},
+				{
+					"name": "exists1"
 				}
 			],
 			"scriptLines": [
@@ -358,6 +371,31 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($TgtDir7)) ~> sourceaccountclass",
+				"source(output(",
+				"          Account_Key as long,",
+				"          Customer_Key as long,",
+				"          Account_Class_Key as long,",
+				"          Branch_Key as long,",
+				"          Currency_Key as integer,",
+				"          Transaction_Type_Key as long,",
+				"          Transaction_Origin_Key as long,",
+				"          Deposit_Date as timestamp,",
+				"          Deposit_Amount as decimal(21,6),",
+				"          Closed_Date as timestamp,",
+				"          Effective_Date as timestamp,",
+				"          Transaction_Unique_Identifier as decimal(12,0),",
+				"          Transaction_Identifier as string,",
+				"          Reversal_Code as integer,",
+				"          Transaction_Code as integer,",
+				"          Transaction_Amount as decimal(21,6),",
+				"          Hashkey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir)) ~> tgttransaction",
 				"sourcetransaction select(mapColumn(",
 				"          Effective_Date,",
 				"          Transaction_Unique_Identifier,",
@@ -469,7 +507,7 @@
 				"          Transaction_Amount",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
+				"     skipDuplicateMapOutputs: true) ~> selectingcolumns",
 				"sourceaccountclass filter(Record_Current_Flag=='Y') ~> filter7",
 				"filter7 select(mapColumn(",
 				"          Account_Class_Key,",
@@ -482,8 +520,8 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinaccountclass",
-				"select1 derive(Hashkey = sha2(256, Account_Key,Customer_Key,Account_Class_Key,Branch_Key,Currency_Key,Transaction_Type_Key,Transaction_Origin_Key,Deposit_Date,Deposit_Amount,Closed_Date,Effective_Date,Transaction_Unique_Identifier,Transaction_Identifier,Reversal_Code,Transaction_Code,Transaction_Amount)) ~> sourcehash",
-				"sourcehash select(mapColumn(",
+				"selectingcolumns derive(Srchashkey = sha2(256, Account_Key,Customer_Key,Account_Class_Key,Branch_Key,Currency_Key,Transaction_Type_Key,Transaction_Origin_Key,Deposit_Date,Deposit_Amount,Closed_Date,Effective_Date,Transaction_Unique_Identifier,Transaction_Identifier,Reversal_Code,Transaction_Code,Transaction_Amount)) ~> sourcehash",
+				"exists1 select(mapColumn(",
 				"          Account_Key,",
 				"          Customer_Key,",
 				"          Account_Class_Key,",
@@ -500,10 +538,14 @@
 				"          Reversal_Code,",
 				"          Transaction_Code,",
 				"          Transaction_Amount,",
-				"          Hashkey",
+				"          Srchashkey",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> finalselect",
+				"tgttransaction derive(Tgthashkey = sha2(256, Account_Key,Customer_Key,Account_Class_Key,Branch_Key,Currency_Key,Transaction_Type_Key,Transaction_Origin_Key,Deposit_Date,Deposit_Amount,Closed_Date,Effective_Date,Transaction_Unique_Identifier,Transaction_Identifier,Reversal_Code,Transaction_Code,Transaction_Amount)) ~> targethash",
+				"sourcehash, targethash exists(Srchashkey==Tgthashkey,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists1",
 				"finalselect sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
