@@ -62,6 +62,12 @@
 				},
 				{
 					"name": "filter1"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "NewRecordscheck"
 				}
 			],
 			"scriptLines": [
@@ -176,7 +182,7 @@
 				"     skipDuplicateMapOutputs: true) ~> selectReqColumns",
 				"dimaccountjoin derive(Account_Key = iifNull(Account_Key,-9999)) ~> derivedColumn1",
 				"selectReqColumns derive(srcchecksum = sha2(256,Transaction_Identifier,Sender_Account_Key,Transaction_Type,Transaction_Type_Description,Receiver_Account_Number,Receiver_Branch_Number,Transaction_Amount,Transaction_Charge,Transaction_Reference_Number,Transaction_Medium_Name,Transaction_Date)) ~> srchash",
-				"srchash select(mapColumn(",
+				"NewRecordscheck select(mapColumn(",
 				"          Transaction_Identifier,",
 				"          Sender_Account_Key,",
 				"          Transaction_Type,",
@@ -192,6 +198,10 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectfinalcolumns",
 				"srctransactioneverest filter(Transaction_Identifier=='2mmtsWczYNv') ~> filter1",
+				"tgtfacttraneverest derive(tgtchecksum = sha2(256,Transaction_Identifier,Sender_Account_Key,Transaction_Type,Transaction_Type_Description,Receiver_Account_Number,Receiver_Branch_Number,Transaction_Amount,Transaction_Charge,Transaction_Reference_Number,Transaction_Medium_Name,Transaction_Date)) ~> tgthash",
+				"srchash, tgthash exists(srcchecksum==tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> NewRecordscheck",
 				"selectfinalcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
