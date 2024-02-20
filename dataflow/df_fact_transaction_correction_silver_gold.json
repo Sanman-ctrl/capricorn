@@ -41,6 +41,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "srcDimTransactionOrigin"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcFactTransactionCorrection"
 				}
 			],
 			"sinks": [
@@ -91,6 +98,15 @@
 				},
 				{
 					"name": "select1"
+				},
+				{
+					"name": "tgthashgeneration"
+				},
+				{
+					"name": "sourcehash"
+				},
+				{
+					"name": "newrecords"
 				}
 			],
 			"scriptLines": [
@@ -242,6 +258,28 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($Source5)) ~> srcDimTransactionOrigin",
+				"source(output(",
+				"          Transaction_Identifier as decimal(12,0),",
+				"          Account_Key as long,",
+				"          Customer_Key as long,",
+				"          Branch_Key as long,",
+				"          Transaction_Origin_Key as long,",
+				"          Transaction_Description as string,",
+				"          Check_Number as decimal(20,0),",
+				"          Transaction_Unique_Identifier as decimal(12,0),",
+				"          Transaction_Code as integer,",
+				"          Transaction_Correction_Status_Code as integer,",
+				"          Process_Status_Code as integer,",
+				"          Transaction_Amount as decimal(21,6),",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TargetLayer),",
+				"     folderPath: ($TargetDir)) ~> srcFactTransactionCorrection",
 				"srcDimAccount filter(Record_Current_Flag=='Y') ~> filter1",
 				"srcDimCustomer filter(Record_Current_Flag=='Y') ~> filter2",
 				"srcDimBranch filter(Record_Current_Flag=='Y') ~> filter3",
@@ -290,7 +328,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinTransactionOrigin",
-				"joinTransactionOrigin select(mapColumn(",
+				"newrecords select(mapColumn(",
 				"          Transaction_Identifier,",
 				"          Account_Key,",
 				"          Customer_Key,",
@@ -308,6 +346,11 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
+				"srcFactTransactionCorrection derive(tgthashkey = sha2(256,Transaction_Identifier,Account_Key,Customer_Key,Branch_Key,Transaction_Origin_Key,Transaction_Description,Check_Number,Transaction_Unique_Identifier,Transaction_Code,Transaction_Correction_Status_Code,Process_Status_Code,Transaction_Amount,Effective_Date,Create_Date)) ~> tgthashgeneration",
+				"joinTransactionOrigin derive(srchashkey = sha2(256,Transaction_Identifier,Account_Key,Customer_Key,Branch_Key,Transaction_Origin_Key,Transaction_Description,Check_Number,Transaction_Unique_Identifier,Transaction_Code,Transaction_Correction_Status_Code,Process_Status_Code,Transaction_Amount,Effective_Date,Create_Date)) ~> sourcehash",
+				"sourcehash, tgthashgeneration exists(srchashkey == tgthashkey,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> newrecords",
 				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
