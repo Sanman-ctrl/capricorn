@@ -6,11 +6,101 @@
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
-			"sources": [],
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source1"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcaccount"
+				}
+			],
 			"sinks": [],
-			"transformations": [],
+			"transformations": [
+				{
+					"name": "select1"
+				},
+				{
+					"name": "filter1"
+				},
+				{
+					"name": "select2"
+				}
+			],
 			"scriptLines": [
-				""
+				"source(output(",
+				"          AccountNumber as string,",
+				"          Transaction_Unique_Identifier as decimal(12,0),",
+				"          Month_End_Date as timestamp,",
+				"          Average_Balance_Amount as decimal(21,6),",
+				"          Credit_Amount as decimal(21,6),",
+				"          Debit_Amount as decimal(21,6),",
+				"          sourcechecksum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'curated/account_balance_monthly') ~> source1",
+				"source(output(",
+				"          Account_Key as long,",
+				"          Account_Number as string,",
+				"          Account_Title as string,",
+				"          Account_Class_Code as integer,",
+				"          Account_Type as string,",
+				"          Account_Type_Description as string,",
+				"          Account_Status_Description as string,",
+				"          Customer_Number as integer,",
+				"          Branch_Number as integer,",
+				"          Risk_Reason_Code as integer,",
+				"          Risk_Reason_Description as string,",
+				"          Currency_Key as integer,",
+				"          Overdraft_Payment_Code as string,",
+				"          Overlimit_Over_Day_Number as integer,",
+				"          Overdraft_Limit_Amount as decimal(21,6),",
+				"          Deposit_Loan as string,",
+				"          Employee_key as long,",
+				"          Overdraft_Limit_Date as timestamp,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Created_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: 'dim_account') ~> srcaccount",
+				"source1 select(mapColumn(",
+				"          AccountNumber,",
+				"          Transaction_Unique_Identifier,",
+				"          Month_End_Date,",
+				"          Average_Balance_Amount,",
+				"          Credit_Amount,",
+				"          Debit_Amount,",
+				"          sourcechecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"srcaccount filter(Record_Current_Flag=='Y') ~> filter1",
+				"filter1 select(mapColumn(",
+				"          Account_Key,",
+				"          Account_Number,",
+				"          Record_Current_Flag",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select2"
 			]
 		}
 	}
