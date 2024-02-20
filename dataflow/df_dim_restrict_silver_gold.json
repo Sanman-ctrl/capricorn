@@ -1,0 +1,119 @@
+{
+	"name": "df_dim_restrict_silver_gold",
+	"properties": {
+		"folder": {
+			"name": "gold_curated_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "silversource"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sinkinsert"
+				}
+			],
+			"transformations": [
+				{
+					"name": "select1"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "surrogateKey"
+				},
+				{
+					"name": "derivedColumn2"
+				},
+				{
+					"name": "selectingcolumns"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     SrcLayer as string ('silver'),",
+				"     SrcDir as string ('curated/restrict'),",
+				"     TgtLayer as string ('gold'),",
+				"     TgtDir as string ('dim_restrict')",
+				"}",
+				"source(output(",
+				"          Restrict_Identifier as integer,",
+				"          Restrict_Level as integer,",
+				"          Restrict_Description as string,",
+				"          Effective_Date as timestamp,",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($SrcDir)) ~> silversource",
+				"silversource select(mapColumn(",
+				"          Restrict_Identifier,",
+				"          Restrict_Level,",
+				"          Restrict_Description,",
+				"          Effective_Date,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 derive(System_Created_Date = currentTimestamp(),",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Start_Date = Effective_Date,",
+				"          Record_Current_Flag = 'Y') ~> derivedColumn1",
+				"derivedColumn1 keyGenerate(output(Key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey",
+				"surrogateKey derive(Restrict_Key = Key) ~> derivedColumn2",
+				"derivedColumn2 select(mapColumn(",
+				"          Restrict_Key,",
+				"          Restrict_Identifier,",
+				"          Restrict_Level,",
+				"          Restrict_Description,",
+				"          Effective_Date,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Created_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectingcolumns",
+				"selectingcolumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sinkinsert"
+			]
+		}
+	}
+}
