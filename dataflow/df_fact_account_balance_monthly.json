@@ -12,7 +12,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "source1"
+					"name": "srcaccountbalancemonthly"
 				},
 				{
 					"linkedService": {
@@ -25,13 +25,19 @@
 			"sinks": [],
 			"transformations": [
 				{
-					"name": "select1"
+					"name": "sesrcaccountbalancemonthly"
 				},
 				{
 					"name": "filter1"
 				},
 				{
-					"name": "select2"
+					"name": "selaccount"
+				},
+				{
+					"name": "joinaccount"
+				},
+				{
+					"name": "select1"
 				}
 			],
 			"scriptLines": [
@@ -49,7 +55,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
-				"     folderPath: 'curated/account_balance_monthly') ~> source1",
+				"     folderPath: 'curated/account_balance_monthly') ~> srcaccountbalancemonthly",
 				"source(output(",
 				"          Account_Key as long,",
 				"          Account_Number as string,",
@@ -82,7 +88,7 @@
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
 				"     folderPath: 'dim_account') ~> srcaccount",
-				"source1 select(mapColumn(",
+				"srcaccountbalancemonthly select(mapColumn(",
 				"          AccountNumber,",
 				"          Transaction_Unique_Identifier,",
 				"          Month_End_Date,",
@@ -92,7 +98,7 @@
 				"          sourcechecksum",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
+				"     skipDuplicateMapOutputs: true) ~> sesrcaccountbalancemonthly",
 				"srcaccount filter(Record_Current_Flag=='Y') ~> filter1",
 				"filter1 select(mapColumn(",
 				"          Account_Key,",
@@ -100,7 +106,22 @@
 				"          Record_Current_Flag",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select2"
+				"     skipDuplicateMapOutputs: true) ~> selaccount",
+				"selaccount, sesrcaccountbalancemonthly join(Account_Number == AccountNumber,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinaccount",
+				"joinaccount select(mapColumn(",
+				"          Account_Key,",
+				"          Transaction_Unique_Identifier,",
+				"          Month_End_Date,",
+				"          Average_Balance_Amount,",
+				"          Credit_Amount,",
+				"          Debit_Amount",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1"
 			]
 		}
 	}
