@@ -20,6 +20,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "srcaccount"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcfactmonthlyacccountblance"
 				}
 			],
 			"sinks": [
@@ -28,7 +35,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "tgtfactmonthlyaccountbalance"
 				}
 			],
 			"transformations": [
@@ -46,6 +53,18 @@
 				},
 				{
 					"name": "selcol"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "srchash"
+				},
+				{
+					"name": "existstgt"
 				}
 			],
 			"scriptLines": [
@@ -100,6 +119,23 @@
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
 				"     folderPath: 'dim_account') ~> srcaccount",
+				"source(output(",
+				"          Account_Key as long,",
+				"          Transaction_Unique_Identifier as decimal(12,0),",
+				"          Month_End_Date as timestamp,",
+				"          Average_Balance_Amount as decimal(21,6),",
+				"          Interest_Earn_Amount as decimal(21,6),",
+				"          Interest_Paid_Amount as decimal(21,6),",
+				"          Interest_Expense_Amount as decimal(21,6),",
+				"          Credit_Amount as decimal(21,6),",
+				"          Debit_Amount as decimal(21,6)",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: 'fact_account_balance_monthly') ~> srcfactmonthlyacccountblance",
 				"srcaccountbalancemonthly select(mapColumn(",
 				"          AccountNumber,",
 				"          Transaction_Unique_Identifier,",
@@ -141,9 +177,29 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selcol",
-				"selcol sink(allowSchemaDrift: true,",
+				"srcfactmonthlyacccountblance select(mapColumn(",
+				"          Account_Key,",
+				"          Transaction_Unique_Identifier,",
+				"          Month_End_Date,",
+				"          Average_Balance_Amount,",
+				"          Interest_Earn_Amount,",
+				"          Interest_Paid_Amount,",
+				"          Interest_Expense_Amount,",
+				"          Credit_Amount,",
+				"          Debit_Amount",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 derive(tgtchecksum = sha2(256,Account_Key,Transaction_Unique_Identifier,Month_End_Date)) ~> tgthash",
+				"selcol derive(srcchecksum = sha2(256,Account_Key,Transaction_Unique_Identifier,Month_End_Date)) ~> srchash",
+				"srchash, tgthash exists(srcchecksum==tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> existstgt",
+				"existstgt sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
 				"     fileSystem: 'gold',",
 				"     folderPath: 'fact_account_balance_monthly',",
 				"     mergeSchema: false,",
@@ -169,7 +225,7 @@
 				"          Interest_Expense_Amount,",
 				"          Credit_Amount,",
 				"          Debit_Amount",
-				"     )) ~> sink1"
+				"     )) ~> tgtfactmonthlyaccountbalance"
 			]
 		}
 	}
