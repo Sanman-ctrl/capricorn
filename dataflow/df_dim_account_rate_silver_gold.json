@@ -20,13 +20,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "srcdiimaccount"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "tgtdimaccountrate"
 				}
 			],
 			"sinks": [
@@ -75,18 +68,6 @@
 				},
 				{
 					"name": "alterRow1"
-				},
-				{
-					"name": "selectmax"
-				},
-				{
-					"name": "derivedColumn2"
-				},
-				{
-					"name": "aggmax"
-				},
-				{
-					"name": "derivedmax"
 				},
 				{
 					"name": "select2"
@@ -184,34 +165,6 @@
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
 				"     folderPath: 'dim_account') ~> srcdiimaccount",
-				"source(output(",
-				"          Account_Rate_Key as long,",
-				"          Account_Key as long,",
-				"          Debit_Credit as string,",
-				"          Current_Rate as decimal(9,4),",
-				"          Tiered_Rate_Indicator as string,",
-				"          Tiered_Index_Indicator as string,",
-				"          Rate_Type as string,",
-				"          Index_Identifier as integer,",
-				"          Rate_Effective_Date as timestamp,",
-				"          Rate as decimal(9,4),",
-				"          Tier_Identifier as integer,",
-				"          Status_Sort_Number as integer,",
-				"          Margin_Rate as decimal(9,4),",
-				"          Lower_Balance_Tier as decimal(21,6),",
-				"          Upper_Balance_Tier as decimal(21,6),",
-				"          Create_Date as timestamp,",
-				"          Record_Start_Date as timestamp,",
-				"          Record_End_Date as timestamp,",
-				"          Record_Current_Flag as string,",
-				"          System_Created_Date as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> tgtdimaccountrate",
 				"srcaccountrate select(mapColumn(",
 				"          Debit_Credit,",
 				"          Current_Rate,",
@@ -255,7 +208,7 @@
 				"     skipDuplicateMapOutputs: true) ~> selsource",
 				"selsource derive(sourcechecksum = sha2(256,Account_Key,Debit_Credit,Create_Date,Tier_Identifier,Current_Rate,Tiered_Rate_Indicator,Tiered_Index_Indicator,Rate_Type,Index_Identifier,Rate_Effective_Date,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier),",
 				"          nonkeysrcchecksum = sha2(256,Current_Rate,Tiered_Rate_Indicator,Tiered_Index_Indicator,Rate_Type,Index_Identifier,Rate_Effective_Date,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier)) ~> srchash",
-				"surrogateKey1 derive(Record_Start_Date = iif(isNull(dummystartdate),Create_Date,currentTimestamp()),",
+				"surrogateKey1 derive(Record_Start_Date = iif(isNull(dummystartdate),select2@Create_Date,currentTimestamp()),",
 				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp(),",
@@ -301,35 +254,6 @@
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
 				"select1 alterRow(upsertIf(true())) ~> alterRow1",
-				"tgtdimaccountrate select(mapColumn(",
-				"          Account_Rate_Key,",
-				"          Account_Key,",
-				"          Debit_Credit,",
-				"          Current_Rate,",
-				"          Tiered_Rate_Indicator,",
-				"          Tiered_Index_Indicator,",
-				"          Rate_Type,",
-				"          Index_Identifier,",
-				"          Rate_Effective_Date,",
-				"          Rate,",
-				"          Tier_Identifier,",
-				"          Status_Sort_Number,",
-				"          Margin_Rate,",
-				"          Lower_Balance_Tier,",
-				"          Upper_Balance_Tier,",
-				"          Create_Date,",
-				"          Record_Start_Date,",
-				"          Record_End_Date,",
-				"          Record_Current_Flag,",
-				"          System_Created_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectmax",
-				"selectmax derive(dummy = 'dummy',",
-				"          dummystartdate = 'dummystartdate') ~> derivedColumn2",
-				"derivedColumn2 aggregate(dummy = max(Account_Rate_Key),",
-				"          dummystartdate = max(Create_Date)) ~> aggmax",
-				"aggmax derive(dummy = iifNull(dummy,0)) ~> derivedmax",
 				"existssrc select(mapColumn(",
 				"          Account_Key,",
 				"          Debit_Credit,",
@@ -352,12 +276,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
-				"select2, derivedmax join(1==1,",
+				"select2 join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join2",
-				"tgtdimaccountrate select(mapColumn(",
+				" select(mapColumn(",
 				"          Account_Rate_Key,",
 				"          Account_Key,",
 				"          Debit_Credit,",
