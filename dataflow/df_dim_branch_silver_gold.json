@@ -35,15 +35,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sinkdimbranch",
-					"description": "Dim_Branch"
+					"name": "sinkDimBranch"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "updatesink"
+					"name": "sinkDimBranchupdate"
 				}
 			],
 			"transformations": [
@@ -107,12 +106,6 @@
 				},
 				{
 					"name": "alterRow1"
-				},
-				{
-					"name": "derivedColumn4"
-				},
-				{
-					"name": "filter1"
 				}
 			],
 			"scriptLines": [
@@ -173,7 +166,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($TargetDir)) ~> dimbranch",
-				"derivedColumn4 derive(srcchecksum = sha2(256,Branch_Number,Create_Date),",
+				"stgdimbranch derive(srcchecksum = sha2(256,Branch_Number,Create_Date),",
 				"          srcnonchecksum = sha2(256,Branch_Name,Region_Name,Effective_Date)) ~> srchash",
 				"join1 keyGenerate(output(key as long),",
 				"     startAt: 1L,",
@@ -241,8 +234,6 @@
 				"     broadcast: 'auto')~> join1",
 				"surrogateKey1 derive(Branch_Key = add(key,dummy)) ~> derivedColumn3",
 				"select1 alterRow(updateIf(true())) ~> alterRow1",
-				"filter1 derive(Branch_Name = 'car') ~> derivedColumn4",
-				"stgdimbranch filter(Branch_Number==10) ~> filter1",
 				"selectrequiredcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -258,31 +249,16 @@
 				"     insertable: true,",
 				"     updateable: false,",
 				"     upsertable: false,",
-				"     keys:['Branch_Key'],",
 				"     umask: 0022,",
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true,",
-				"     mapColumn(",
-				"          Branch_Key,",
-				"          Branch_Number,",
-				"          Branch_Name,",
-				"          Region_Name,",
-				"          Effective_Date,",
-				"          Create_Date,",
-				"          Record_Start_Date,",
-				"          Record_End_Date,",
-				"          Record_Current_Flag,",
-				"          System_Created_Date",
-				"     )) ~> sinkdimbranch",
+				"     skipDuplicateMapOutputs: true) ~> sinkDimBranch",
 				"alterRow1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
-				"     compressionType: 'snappy',",
-				"     compressionLevel: 'Fastest',",
 				"     fileSystem: ($TargetLayer),",
-				"     folderPath: '$TargetDir',",
+				"     folderPath: ($TargetDir),",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
 				"     optimizedWrite: true,",
@@ -296,7 +272,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> updatesink"
+				"     skipDuplicateMapOutputs: true) ~> sinkDimBranchupdate"
 			]
 		}
 	}
