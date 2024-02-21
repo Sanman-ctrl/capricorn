@@ -26,7 +26,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "tgtdimaccountrate"
+					"name": "source1"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source2"
 				}
 			],
 			"sinks": [
@@ -35,14 +42,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "sink2"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "upddimaccountrate"
+					"name": "sink3"
 				}
 			],
 			"transformations": [
@@ -77,18 +84,6 @@
 					"name": "alterRow1"
 				},
 				{
-					"name": "selectmax"
-				},
-				{
-					"name": "derivedColumn2"
-				},
-				{
-					"name": "aggmax"
-				},
-				{
-					"name": "derivedmax"
-				},
-				{
 					"name": "select2"
 				},
 				{
@@ -104,9 +99,6 @@
 					"name": "tgthash"
 				},
 				{
-					"name": "exists1"
-				},
-				{
 					"name": "existssrc"
 				},
 				{
@@ -117,6 +109,24 @@
 				},
 				{
 					"name": "upd"
+				},
+				{
+					"name": "existstgt"
+				},
+				{
+					"name": "select4"
+				},
+				{
+					"name": "derivedColumn2"
+				},
+				{
+					"name": "aggregate1"
+				},
+				{
+					"name": "derivedmax"
+				},
+				{
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
@@ -210,8 +220,36 @@
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> tgtdimaccountrate",
+				"     fileSystem: 'gold',",
+				"     folderPath: 'dim_account_rate') ~> source1",
+				"source(output(",
+				"          Account_Rate_Key as long,",
+				"          Account_Key as long,",
+				"          Debit_Credit as string,",
+				"          Current_Rate as decimal(9,4),",
+				"          Tiered_Rate_Indicator as string,",
+				"          Tiered_Index_Indicator as string,",
+				"          Rate_Type as string,",
+				"          Index_Identifier as integer,",
+				"          Rate_Effective_Date as timestamp,",
+				"          Rate as decimal(9,4),",
+				"          Tier_Identifier as integer,",
+				"          Status_Sort_Number as integer,",
+				"          Margin_Rate as decimal(9,4),",
+				"          Lower_Balance_Tier as decimal(21,6),",
+				"          Upper_Balance_Tier as decimal(21,6),",
+				"          Create_Date as timestamp,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Created_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: 'dim_account_rate') ~> source2",
 				"srcaccountrate select(mapColumn(",
 				"          Debit_Credit,",
 				"          Current_Rate,",
@@ -269,7 +307,7 @@
 				"     skipDuplicateMapOutputs: true) ~> joinaccount",
 				"joinaccount filter(Record_Current_Flag=='Y') ~> accountactive",
 				"seldpacctintopt, accountactive join(acct_no == Account_Number,",
-				"     joinType:'left',",
+				"     joinType:'right',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join1",
@@ -300,36 +338,7 @@
 				"join2 keyGenerate(output(key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
-				"select1 alterRow(upsertIf(true())) ~> alterRow1",
-				"tgtdimaccountrate select(mapColumn(",
-				"          Account_Rate_Key,",
-				"          Account_Key,",
-				"          Debit_Credit,",
-				"          Current_Rate,",
-				"          Tiered_Rate_Indicator,",
-				"          Tiered_Index_Indicator,",
-				"          Rate_Type,",
-				"          Index_Identifier,",
-				"          Rate_Effective_Date,",
-				"          Rate,",
-				"          Tier_Identifier,",
-				"          Status_Sort_Number,",
-				"          Margin_Rate,",
-				"          Lower_Balance_Tier,",
-				"          Upper_Balance_Tier,",
-				"          Create_Date,",
-				"          Record_Start_Date,",
-				"          Record_End_Date,",
-				"          Record_Current_Flag,",
-				"          System_Created_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectmax",
-				"selectmax derive(dummy = 'dummy',",
-				"          dummystartdate = 'dummystartdate') ~> derivedColumn2",
-				"derivedColumn2 aggregate(dummy = max(Account_Rate_Key),",
-				"          dummystartdate = max(Create_Date)) ~> aggmax",
-				"aggmax derive(dummy = iifNull(dummy,0)) ~> derivedmax",
+				"filter1 alterRow(upsertIf(true())) ~> alterRow1",
 				"existssrc select(mapColumn(",
 				"          Account_Key,",
 				"          Debit_Credit,",
@@ -357,7 +366,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join2",
-				"tgtdimaccountrate select(mapColumn(",
+				"source1 select(mapColumn(",
 				"          Account_Rate_Key,",
 				"          Account_Key,",
 				"          Debit_Credit,",
@@ -381,17 +390,13 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> tgtcol",
-				"tgtcol filter(Record_Current_Flag=='Y' && ",
-				"Account_Key==2223707) ~> activerecords",
+				"tgtcol filter(Record_Current_Flag=='Y') ~> activerecords",
 				"activerecords derive(tgtchecksum = sha2(256,Account_Key,Debit_Credit,Create_Date,Tier_Identifier,Current_Rate,Tiered_Rate_Indicator,Tiered_Index_Indicator,Rate_Type,Index_Identifier,Rate_Effective_Date,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier),",
 				"          tgtnonkeychecksum = sha2(256,Current_Rate,Tiered_Rate_Indicator,Tiered_Index_Indicator,Rate_Type,Index_Identifier,Rate_Effective_Date,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier)) ~> tgthash",
-				"tgthash, srchash exists(tgtnonkeychecksum!=nonkeysrcchecksum && tgtcol@Debit_Credit==selsource@Debit_Credit && tgtcol@Tier_Identifier==selsource@Tier_Identifier && tgtcol@Create_Date==selsource@Create_Date,",
-				"     negate:false,",
-				"     broadcast: 'auto')~> exists1",
 				"srchash, tgthash exists(sourcechecksum==tgtchecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> existssrc",
-				"exists1 derive(Record_End_Date = currentTimestamp(),",
+				"existstgt derive(Record_End_Date = currentTimestamp(),",
 				"          Record_Current_Flag = 'N',",
 				"          System_Created_Date = currentTimestamp()) ~> auditcol",
 				"auditcol select(mapColumn(",
@@ -419,34 +424,46 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select3",
 				"select3 alterRow(upsertIf(true())) ~> upd",
-				"alterRow1 sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     compressionType: 'snappy',",
-				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target),",
-				"     mergeSchema: true,",
-				"     autoCompact: true,",
-				"     optimizedWrite: true,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: false,",
-				"     updateable: false,",
-				"     upsertable: true,",
-				"     keys:['Account_Rate_Key'],",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
+				"tgthash, srchash exists(tgtnonkeychecksum!=nonkeysrcchecksum && tgtcol@Account_Key==selsource@Account_Key && selsource@Create_Date==tgtcol@Create_Date,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> existstgt",
+				"source2 select(mapColumn(",
+				"          Account_Rate_Key,",
+				"          Account_Key,",
+				"          Debit_Credit,",
+				"          Current_Rate,",
+				"          Tiered_Rate_Indicator,",
+				"          Tiered_Index_Indicator,",
+				"          Rate_Type,",
+				"          Index_Identifier,",
+				"          Rate_Effective_Date,",
+				"          Rate,",
+				"          Tier_Identifier,",
+				"          Status_Sort_Number,",
+				"          Margin_Rate,",
+				"          Lower_Balance_Tier,",
+				"          Upper_Balance_Tier,",
+				"          Create_Date,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Created_Date",
+				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1",
+				"     skipDuplicateMapOutputs: true) ~> select4",
+				"select4 derive(dummy = 'dummy',",
+				"          dummystartdate = 'dummystartdate') ~> derivedColumn2",
+				"derivedColumn2 aggregate(dummy = max(Account_Rate_Key),",
+				"          dummystartdate = max(Create_Date)) ~> aggregate1",
+				"aggregate1 derive(dummy = iifNull(dummy,0)) ~> derivedmax",
+				"select1 filter(!isNull(Tier_Identifier) && !isNull(Create_Date)) ~> filter1",
 				"upd sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target),",
+				"     fileSystem: (gold),",
+				"     folderPath: (dim_account_rate),",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
 				"     optimizedWrite: true,",
@@ -461,6 +478,29 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
+				"     saveOrder: 2) ~> sink2",
+				"alterRow1 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: 'gold',",
+				"     folderPath: 'dim_account_rate',",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: false,",
+				"     upsertable: true,",
+				"     keys:['Account_Rate_Key'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     saveOrder: 1,",
 				"     mapColumn(",
 				"          Account_Rate_Key,",
 				"          Account_Key,",
@@ -482,7 +522,7 @@
 				"          Record_End_Date,",
 				"          Record_Current_Flag,",
 				"          System_Created_Date",
-				"     )) ~> upddimaccountrate"
+				"     )) ~> sink3"
 			]
 		}
 	}
