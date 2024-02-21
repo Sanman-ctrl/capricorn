@@ -12,13 +12,6 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcdiimaccount"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
 					"name": "source1"
 				}
 			],
@@ -33,19 +26,10 @@
 			],
 			"transformations": [
 				{
-					"name": "joinaccount"
-				},
-				{
-					"name": "accountactive"
-				},
-				{
 					"name": "tgtcol"
 				},
 				{
 					"name": "activerecords"
-				},
-				{
-					"name": "tgthash"
 				},
 				{
 					"name": "auditcol"
@@ -55,9 +39,6 @@
 				},
 				{
 					"name": "upd"
-				},
-				{
-					"name": "existstgt"
 				}
 			],
 			"scriptLines": [
@@ -68,38 +49,6 @@
 				"     TgtLayer as string ('gold'),",
 				"     Target as string ('dim_account_rate')",
 				"}",
-				"source(output(",
-				"          Account_Key as long,",
-				"          Account_Number as string,",
-				"          Account_Title as string,",
-				"          Account_Class_Code as integer,",
-				"          Account_Type as string,",
-				"          Account_Type_Description as string,",
-				"          Account_Status_Description as string,",
-				"          Customer_Number as integer,",
-				"          Branch_Number as integer,",
-				"          Risk_Reason_Code as integer,",
-				"          Risk_Reason_Description as string,",
-				"          Currency_Key as integer,",
-				"          Overdraft_Payment_Code as string,",
-				"          Overlimit_Over_Day_Number as integer,",
-				"          Overdraft_Limit_Amount as decimal(21,6),",
-				"          Deposit_Loan as string,",
-				"          Employee_key as long,",
-				"          Overdraft_Limit_Date as timestamp,",
-				"          Effective_Date as timestamp,",
-				"          Create_Date as timestamp,",
-				"          Record_Start_Date as timestamp,",
-				"          Record_End_Date as timestamp,",
-				"          Record_Current_Flag as string,",
-				"          System_Created_Date as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Source2)) ~> srcdiimaccount",
 				"source(output(",
 				"          Account_Rate_Key as long,",
 				"          Account_Key as long,",
@@ -128,14 +77,6 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> source1",
-				"srcdiimaccount select(mapColumn(",
-				"          Account_Key,",
-				"          Account_Number,",
-				"          Record_Current_Flag",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> joinaccount",
-				"joinaccount filter(Record_Current_Flag=='Y') ~> accountactive",
 				"source1 select(mapColumn(",
 				"          Account_Rate_Key,",
 				"          Account_Key,",
@@ -161,12 +102,10 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> tgtcol",
 				"tgtcol filter(Record_Current_Flag=='Y' && Account_Key==578852) ~> activerecords",
-				"activerecords derive(tgtchecksum = sha2(256,Account_Key,Debit_Credit,Create_Date,Tier_Identifier,Current_Rate,Tiered_Rate_Indicator,Tiered_Index_Indicator,Rate_Type,Index_Identifier,Rate_Effective_Date,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier),",
-				"          tgtkeychecksum = sha2(256,Account_Key,Debit_Credit,Create_Date,Tier_Identifier),",
-				"          tgtnonkeychecksum = sha2(256,Current_Rate,Tiered_Rate_Indicator,Tiered_Index_Indicator,Rate_Type,Index_Identifier,Rate_Effective_Date,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier)) ~> tgthash",
-				"existstgt derive(Record_End_Date = currentTimestamp(),",
+				"activerecords derive(Record_End_Date = currentTimestamp(),",
 				"          Record_Current_Flag = 'N',",
-				"          System_Created_Date = currentTimestamp()) ~> auditcol",
+				"          System_Created_Date = currentTimestamp(),",
+				"          Rate_Type = 'new') ~> auditcol",
 				"auditcol select(mapColumn(",
 				"          Account_Rate_Key,",
 				"          Account_Key,",
@@ -192,9 +131,6 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select3",
 				"select3 alterRow(updateIf(true())) ~> upd",
-				"tgthash, accountactive exists(tgtnonkeychecksum!=nonkeysrcchecksum && tgtcol@Account_Key==selsource@Account_Key && selsource@Create_Date==tgtcol@Create_Date,",
-				"     negate:false,",
-				"     broadcast: 'both')~> existstgt",
 				"upd sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
