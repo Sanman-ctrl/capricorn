@@ -126,9 +126,6 @@
 					"name": "derivedmax"
 				},
 				{
-					"name": "filter"
-				},
-				{
 					"name": "existsrecords"
 				},
 				{
@@ -142,6 +139,9 @@
 				},
 				{
 					"name": "unionsrc"
+				},
+				{
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
@@ -306,7 +306,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selsource",
-				"selsource derive(sourcechecksum = sha2(256,Account_Key,Debit_Credit,Create_Date,Tier_Identifier,Current_Rate,Tiered_Rate_Indicator,Tiered_Index_Indicator,Rate_Type,Index_Identifier,Rate_Effective_Date,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier),",
+				"filter1 derive(sourcechecksum = sha2(256,Account_Key,Debit_Credit,Create_Date,Tier_Identifier,Current_Rate,Tiered_Rate_Indicator,Tiered_Index_Indicator,Rate_Type,Index_Identifier,Rate_Effective_Date,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier),",
 				"          srckeychecksum = sha2(256,Account_Key,Debit_Credit,Create_Date,Tier_Identifier),",
 				"          nonkeysrcchecksum = sha2(256,Current_Rate,Tiered_Rate_Indicator,Tiered_Index_Indicator,Rate_Type,Index_Identifier,Rate_Effective_Date,Rate,Status_Sort_Number,Margin_Rate,Lower_Balance_Tier,Upper_Balance_Tier)) ~> srchash",
 				"surrogateKey1 derive(Account_Rate_Key = add(dummy,key)) ~> derivedkey",
@@ -350,7 +350,7 @@
 				"join2 keyGenerate(output(key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
-				"filter alterRow(upsertIf(true())) ~> alterRow1",
+				"select1 alterRow(upsertIf(true())) ~> alterRow1",
 				"derivedColumn4 select(mapColumn(",
 				"          Account_Key,",
 				"          Debit_Credit,",
@@ -469,7 +469,6 @@
 				"select4 derive(dummy = 'dummy') ~> derivedColumn2",
 				"derivedColumn2 aggregate(dummy = max(Account_Rate_Key)) ~> aggregate1",
 				"aggregate1 derive(dummy = iifNull(dummy,0)) ~> derivedmax",
-				"select1 filter(!isNull(Tier_Identifier) && !isNull(Create_Date)) ~> filter",
 				"srchash, tgthash exists(srckeychecksum==tgtkeychecksum &&\r",
 				"nonkeysrcchecksum!=tgtnonkeychecksum,",
 				"     negate:false,",
@@ -506,6 +505,7 @@
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp()) ~> derivedColumn4",
 				"selectun, selectunion union(byName: true)~> unionsrc",
+				"selsource filter(!isNull(Tier_Identifier) && !isNull(Create_Date) && !isNull(Debit_Credit) && !isNull(Account_Key)) ~> filter1",
 				"alterRow1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
