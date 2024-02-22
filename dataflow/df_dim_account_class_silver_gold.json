@@ -92,9 +92,6 @@
 					"name": "tgtexists"
 				},
 				{
-					"name": "filter1"
-				},
-				{
 					"name": "srcexists"
 				},
 				{
@@ -111,6 +108,12 @@
 				},
 				{
 					"name": "recordstartdate"
+				},
+				{
+					"name": "existsrecords"
+				},
+				{
+					"name": "activerecords"
 				}
 			],
 			"scriptLines": [
@@ -265,14 +268,13 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> seDIMACCOUNTCLASS",
-				"seDIMACCOUNTCLASS derive(tgtchecksum = sha2(256,gold_Account_Unique_Identifier,gold_Create_Date,gold_Account_Class_Code,gold_Account_Type,gold_Account_Class_Description,gold_Account_Class_Status_Code,gold_Deposit_Loan),",
+				"activerecords derive(tgtchecksum = sha2(256,gold_Account_Unique_Identifier,gold_Create_Date,gold_Account_Class_Code,gold_Account_Type,gold_Account_Class_Description,gold_Account_Class_Status_Code,gold_Deposit_Loan),",
 				"          tgtkeychecksum = sha2(256,gold_Account_Unique_Identifier,gold_Create_Date,gold_Account_Class_Code),",
 				"          nonkeytgtchecksum = sha2(256,gold_Account_Type,gold_Account_Class_Description,gold_Account_Class_Status_Code,gold_Deposit_Loan)) ~> tgthash",
-				"filter1, srchash exists(nonkeytgtchecksum!=nonkeysrcchecksum && tgtkeychecksum==sourcekeychecksum,",
+				"tgthash, srchash exists(nonkeytgtchecksum!=nonkeysrcchecksum && tgtkeychecksum==sourcekeychecksum,",
 				"     negate:false,",
 				"     broadcast: 'auto')~> tgtexists",
-				"tgthash filter(gold_Record_Current_Flag=='Y') ~> filter1",
-				"srchash, tgthash exists(sourcechecksum==tgtchecksum,",
+				"srchash, tgthash exists(sourcekeychecksum==tgtkeychecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> srcexists",
 				"tgtexists derive(gold_Record_Current_Flag = 'N',",
@@ -316,6 +318,10 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
 				"joinmaxvalue derive(RECORD_START_DATE = iif(isNull(dummystartdate),Create_Date,currentTimestamp())) ~> recordstartdate",
+				"srchash, tgthash exists(nonkeytgtchecksum!=nonkeysrcchecksum && tgtkeychecksum==sourcekeychecksum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> existsrecords",
+				"seDIMACCOUNTCLASS filter(gold_Record_Current_Flag=='Y') ~> activerecords",
 				"alterupd sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
