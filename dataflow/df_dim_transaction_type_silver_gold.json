@@ -42,7 +42,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "updtransactiontype"
 				}
 			],
 			"transformations": [
@@ -111,6 +111,15 @@
 				},
 				{
 					"name": "derivedColumn4"
+				},
+				{
+					"name": "exists1"
+				},
+				{
+					"name": "derivedexisting"
+				},
+				{
+					"name": "union1"
 				}
 			],
 			"scriptLines": [
@@ -195,10 +204,12 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> adgbtccol",
 				"adgbtccol derive(sourcechecksum = sha2(256,Transaction_Type,Create_Date,Transaction_Type_Description,Transaction_Teller_Indicator,Debit_Credit_Indicator,Effective_Date,Transaction_Charge),",
+				"          srckeychecksum = sha2(256,Transaction_Type,Create_Date),",
 				"          nonkeysrcchecksum = sha2(256,Transaction_Type_Description,Transaction_Teller_Indicator,Debit_Credit_Indicator,Effective_Date,Transaction_Charge)) ~> sourcehash",
-				"srcexists derive(RECORD_END_DATE = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
-				"          RECORD_CURRENT_FLAG = 'Y',",
-				"          SYSTEM_CREATED_DATE = currentTimestamp()) ~> derivedColumn1",
+				"srcexists derive(Record_Start_Date = Create_Date,",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Current_Flag = 'Y',",
+				"          System_Created_Date = currentTimestamp()) ~> derivedColumn1",
 				"derivedColumn3 select(mapColumn(",
 				"          Transaction_Type_Key,",
 				"          Transaction_Type,",
@@ -208,10 +219,10 @@
 				"          Effective_Date,",
 				"          Create_Date,",
 				"          Transaction_Charge,",
-				"          Record_Start_Date = RECORD_START_DATE,",
-				"          Record_End_Date = RECORD_END_DATE,",
-				"          Record_Current_Flag = RECORD_CURRENT_FLAG,",
-				"          System_Created_Date = SYSTEM_CREATED_DATE",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Created_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> outcolumns",
@@ -233,33 +244,30 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> golddata",
 				"golddata derive(tgtchecksum = sha2(256,gold_Transaction_Type,gold_Create_Date,gold_Transaction_Type_Description,gold_Transaction_Teller_Indicator,gold_Debit_Credit_Indicator,gold_Effective_Date,gold_Transaction_Charge),",
+				"          tgtckeychecksum = sha2(256,gold_Transaction_Type,gold_Create_Date),",
 				"          nonkeytgtchecksum = sha2(256,gold_Transaction_Type_Description,gold_Transaction_Teller_Indicator,gold_Debit_Credit_Indicator,gold_Effective_Date,gold_Transaction_Charge)) ~> tgthash",
 				"tgthash filter(gold_Record_Current_Flag=='Y') ~> filtercurrentflag",
-				"sourcehash, tgthash exists(sourcechecksum==tgtchecksum,",
+				"sourcehash, tgthash exists(srckeychecksum==tgtckeychecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> srcexists",
 				"select1 alterRow(updateIf(true())) ~> upd",
-				"selecmax derive(dummy = 'dummy',",
-				"          dummystarteddate = 'dummystarteddate') ~> derivedmaxvalue",
+				"selecmax derive(dummy = 'dummy') ~> derivedmaxvalue",
 				"joinmaxkey keyGenerate(output(key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"derivedmaxvalue aggregate(dummy = max(Transaction_Type_Key),",
-				"          dummystarteddate = max(Create_Date)) ~> aggregate1",
+				"derivedmaxvalue aggregate(dummy = max(Transaction_Type_Key)) ~> aggregate1",
 				"aggregate1 derive(maxvalue = iifNull(dummy,0)) ~> derivedColumn2",
-				"derivedColumn1, selectmaxkey join(1==1,",
+				"union1, selectmaxkey join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinmaxkey",
 				"derivedColumn2 select(mapColumn(",
-				"          maxvalue,",
-				"          dummystarteddate",
+				"          maxvalue",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectmaxkey",
-				"surrogateKey derive(Transaction_Type_Key = add(maxvalue,key),",
-				"          RECORD_START_DATE = iif(isNull(dummystarteddate),Create_Date,currentTimestamp())) ~> derivedColumn3",
+				"surrogateKey derive(Transaction_Type_Key = add(maxvalue,key)) ~> derivedColumn3",
 				"MaxSurogetkey select(mapColumn(",
 				"          Transaction_Type_Key,",
 				"          Transaction_Type,",
@@ -276,7 +284,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selecmax",
-				"filtercurrentflag, sourcehash exists(nonkeytgtchecksum!=nonkeysrcchecksum && gold_Transaction_Type==Transaction_Type && gold_Create_Date==Create_Date,",
+				"filtercurrentflag, sourcehash exists(srckeychecksum==tgtckeychecksum && nonkeytgtchecksum!=nonkeysrcchecksum,",
 				"     negate:false,",
 				"     broadcast: 'auto')~> tgtexists",
 				"derivedColumn4 select(mapColumn(",
@@ -316,6 +324,14 @@
 				"select2 derive(gold_Record_Current_Flag = 'N',",
 				"          gold_Record_End_Date = currentTimestamp(),",
 				"          gold_System_Created_Date = currentTimestamp()) ~> derivedColumn4",
+				"sourcehash, tgthash exists(srckeychecksum==tgtckeychecksum && nonkeytgtchecksum!=nonkeysrcchecksum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> exists1",
+				"exists1 derive(Record_Start_Date = currentTimestamp(),",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Current_Flag = 'Y',",
+				"          System_Created_Date = currentTimestamp()) ~> derivedexisting",
+				"derivedColumn1, derivedexisting union(byName: true)~> union1",
 				"insertupd sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -387,7 +403,7 @@
 				"          Record_End_Date,",
 				"          Record_Current_Flag,",
 				"          System_Created_Date",
-				"     )) ~> sink1"
+				"     )) ~> updtransactiontype"
 			]
 		}
 	}

@@ -42,14 +42,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "updcustrel"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink2"
+					"name": "insdcustrel"
 				}
 			],
 			"transformations": [
@@ -66,16 +66,13 @@
 					"name": "srchash"
 				},
 				{
-					"name": "seloutcol"
-				},
-				{
 					"name": "upsert"
 				},
 				{
 					"name": "surrogateKey1"
 				},
 				{
-					"name": "select1"
+					"name": "selectfresh"
 				},
 				{
 					"name": "selectmax"
@@ -102,9 +99,6 @@
 					"name": "tgthash"
 				},
 				{
-					"name": "RECORDCURRENTFLAG"
-				},
-				{
 					"name": "srcexists"
 				},
 				{
@@ -121,6 +115,33 @@
 				},
 				{
 					"name": "alterRow1"
+				},
+				{
+					"name": "exists2"
+				},
+				{
+					"name": "derivedexistingrecords"
+				},
+				{
+					"name": "derivedColumn3"
+				},
+				{
+					"name": "selectexistrecord"
+				},
+				{
+					"name": "unionexisting"
+				},
+				{
+					"name": "RECORDCURRENTFLAG"
+				},
+				{
+					"name": "filter1"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "select2"
 				}
 			],
 			"scriptLines": [
@@ -261,41 +282,29 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> srcjoin",
-				"srcjoin derive(sourcechecksum = sha2(256,Customer_Key,Create_Date,Relation_Customer_Number,Customer_Number,Relation_Customer_Status_Description,Relationship_Identifier,Customer_Relationship,Effective_Date),",
+				"filter1 derive(sourcechecksum = sha2(256,Customer_Key,Create_Date,Relation_Customer_Number,Customer_Number,Relation_Customer_Status_Description,Relationship_Identifier,Customer_Relationship,Effective_Date),",
+				"          srckeychecksum = sha2(256,Customer_Key,Create_Date,Relation_Customer_Number),",
 				"          nonkeysrcchecksum = sha2(256,Customer_Number,Relation_Customer_Status_Description,Relationship_Identifier,Customer_Relationship,Effective_Date)) ~> srchash",
-				"derivedColumn1 select(mapColumn(",
-				"          Customer_Relation_Key,",
-				"          Customer_Key,",
-				"          Customer_Number,",
+				"select2 alterRow(upsertIf(true())) ~> upsert",
+				"joinmaxvalue keyGenerate(output(key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey1",
+				"derivedColumn3 select(mapColumn(",
 				"          Relation_Customer_Number,",
 				"          Relation_Customer_Status_Description,",
 				"          Relationship_Identifier,",
 				"          Customer_Relationship,",
 				"          Effective_Date,",
 				"          Create_Date,",
+				"          Customer_Key,",
+				"          Customer_Number,",
 				"          Record_Start_Date,",
 				"          Record_End_Date,",
 				"          Record_Current_Flag,",
 				"          System_Created_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> seloutcol",
-				"seloutcol alterRow(upsertIf(true())) ~> upsert",
-				"joinmaxvalue keyGenerate(output(key as long),",
-				"     startAt: 1L,",
-				"     stepValue: 1L) ~> surrogateKey1",
-				"srcexists select(mapColumn(",
-				"          Customer_Key,",
-				"          Customer_Number,",
-				"          Relation_Customer_Number,",
-				"          Relation_Customer_Status_Description,",
-				"          Relationship_Identifier,",
-				"          Customer_Relationship,",
-				"          Effective_Date,",
-				"          Create_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
+				"     skipDuplicateMapOutputs: true) ~> selectfresh",
 				"tgtmaxvalue select(mapColumn(",
 				"          Customer_Relation_Key,",
 				"          Customer_Key,",
@@ -313,21 +322,15 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectmax",
-				"selectmax derive(dummy = 'dummy',",
-				"          dummystartdate = 'dummystartdate') ~> dummy",
-				"dummy aggregate(dummy = max(Customer_Relation_Key),",
-				"          dummystartdate = max(Record_Start_Date)) ~> maxvalue",
+				"selectmax derive(dummy = 'dummy') ~> dummy",
+				"dummy aggregate(dummy = max(Customer_Relation_Key)) ~> maxvalue",
 				"maxvalue derive(dummy = iifNull(dummy,0)) ~> dermaxvalue",
 				"select1, dermaxvalue join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinmaxvalue",
-				"surrogateKey1 derive(Customer_Relation_Key = add(key,dummy),",
-				"          Record_Start_Date = iif(isNull(dummystartdate),Create_Date,currentTimestamp()),",
-				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
-				"          Record_Current_Flag = 'Y',",
-				"          System_Created_Date = currentTimestamp()) ~> derivedColumn1",
+				"surrogateKey1 derive(Customer_Relation_Key = add(key,dummy)) ~> derivedColumn1",
 				"tgtcustomerreation select(mapColumn(",
 				"          Customer_Relation_Key,",
 				"          Customer_Key,",
@@ -345,10 +348,10 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selecttgt",
-				"selecttgt derive(tgtchecksum = sha2(256,Customer_Key,Create_Date,Relation_Customer_Number,Customer_Number,Relation_Customer_Status_Description,Relationship_Identifier,Customer_Relationship,Effective_Date),",
+				"RECORDCURRENTFLAG derive(tgtchecksum = sha2(256,Customer_Key,Create_Date,Relation_Customer_Number,Customer_Number,Relation_Customer_Status_Description,Relationship_Identifier,Customer_Relationship,Effective_Date),",
+				"          tgtkeychecksum = sha2(256,Customer_Key,Create_Date,Relation_Customer_Number),",
 				"          nonkeytgtchecksum = sha2(256,Customer_Number,Relation_Customer_Status_Description,Relationship_Identifier,Customer_Relationship,Effective_Date)) ~> tgthash",
-				"tgthash filter(Record_Current_Flag=='Y') ~> RECORDCURRENTFLAG",
-				"srchash, tgthash exists(sourcechecksum==tgtchecksum,",
+				"srchash, tgthash exists(srckeychecksum==tgtkeychecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> srcexists",
 				"exists1 derive(Record_Current_Flag = 'N',",
@@ -372,12 +375,73 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectoutputcol",
 				"selcustomer filter(Record_Current_Flag=='Y') ~> activerecords",
-				"RECORDCURRENTFLAG, srchash exists(nonkeytgtchecksum!=nonkeysrcchecksum && selcustomer@Customer_Key==selecttgt@Customer_Key &&\r",
-				"selecttgt@Relation_Customer_Number==selcustomerrel@Relation_Customer_Number &&\r",
-				"selecttgt@Create_Date==selcustomerrel@Create_Date,",
+				"tgthash, srchash exists(srckeychecksum==tgtkeychecksum && nonkeytgtchecksum!=nonkeysrcchecksum,",
 				"     negate:false,",
 				"     broadcast: 'auto')~> exists1",
 				"selectoutputcol alterRow(updateIf(true())) ~> alterRow1",
+				"srchash, tgthash exists(srckeychecksum==tgtkeychecksum && nonkeytgtchecksum!=nonkeysrcchecksum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> exists2",
+				"exists2 derive(Record_Start_Date = currentTimestamp(),",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Current_Flag = 'Y',",
+				"          System_Created_Date = currentTimestamp()) ~> derivedexistingrecords",
+				"srcexists derive(Record_Start_Date = Create_Date,",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Current_Flag = 'Y',",
+				"          System_Created_Date = currentTimestamp()) ~> derivedColumn3",
+				"derivedexistingrecords select(mapColumn(",
+				"          Relation_Customer_Number,",
+				"          Relation_Customer_Status_Description,",
+				"          Relationship_Identifier,",
+				"          Customer_Relationship,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          Customer_Key,",
+				"          Customer_Number,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Created_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectexistrecord",
+				"selectfresh, selectexistrecord union(byName: true)~> unionexisting",
+				"selecttgt filter(Record_Current_Flag=='Y') ~> RECORDCURRENTFLAG",
+				"srcjoin filter(!isNull(Customer_Key) && !isNull(Relation_Customer_Number) && !isNull(Create_Date)) ~> filter1",
+				"unionexisting select(mapColumn(",
+				"          Customer_Key,",
+				"          Customer_Number,",
+				"          Relation_Customer_Number,",
+				"          Relation_Customer_Status_Description,",
+				"          Relationship_Identifier,",
+				"          Customer_Relationship,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Created_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"derivedColumn1 select(mapColumn(",
+				"          Customer_Relation_Key,",
+				"          Customer_Key,",
+				"          Customer_Number,",
+				"          Relation_Customer_Number,",
+				"          Relation_Customer_Status_Description,",
+				"          Relationship_Identifier,",
+				"          Customer_Relationship,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Created_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select2",
 				"alterRow1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -399,7 +463,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 1,",
+				"     saveOrder: 2,",
 				"     mapColumn(",
 				"          Customer_Relation_Key,",
 				"          Customer_Key,",
@@ -414,7 +478,7 @@
 				"          Record_End_Date,",
 				"          Record_Current_Flag,",
 				"          System_Created_Date",
-				"     )) ~> sink1",
+				"     )) ~> updcustrel",
 				"upsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -436,7 +500,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 2,",
+				"     saveOrder: 1,",
 				"     mapColumn(",
 				"          Customer_Relation_Key,",
 				"          Customer_Key,",
@@ -451,7 +515,7 @@
 				"          Record_End_Date,",
 				"          Record_Current_Flag,",
 				"          System_Created_Date",
-				"     )) ~> sink2"
+				"     )) ~> insdcustrel"
 			]
 		}
 	}
