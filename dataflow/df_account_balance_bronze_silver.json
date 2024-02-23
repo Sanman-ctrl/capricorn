@@ -27,6 +27,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "tgtaccountbalance"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "lndisplay"
 				}
 			],
 			"sinks": [
@@ -66,6 +73,12 @@
 				},
 				{
 					"name": "exists"
+				},
+				{
+					"name": "selectlncolumns"
+				},
+				{
+					"name": "union"
 				}
 			],
 			"scriptLines": [
@@ -74,7 +87,8 @@
 				"     Source1 as string ('dp_display'),",
 				"     SourceDir as string ('phoenix_bwk/dbo/'),",
 				"     Layer as string ('silver'),",
-				"     Source2 as string ('ov_control')",
+				"     Source2 as string ('ov_control'),",
+				"     Source3 as string ('ln_display')",
 				"}",
 				"source(output(",
 				"          Account_Number as string,",
@@ -120,6 +134,22 @@
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: ($Target)) ~> tgtaccountbalance",
+				"source(output(",
+				"          Account_Number as string,",
+				"          Overdraft_Limit_Date as timestamp,",
+				"          Current_Balance_Amount as decimal(21,6),",
+				"          CRNCY_ID as integer,",
+				"          ACCT_NO as string,",
+				"          ovlimit_dt as timestamp,",
+				"          CUR_BAL as decimal(21,6),",
+				"          CLOSED_DT as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourceDir,$Source3))) ~> lndisplay",
 				"dpdisplay select(mapColumn(",
 				"          Account_Number,",
 				"          Current_Balance_Amount",
@@ -147,7 +177,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectovrequiredcolumns",
-				"selectdprequiredcolumns, selectovrequiredcolumns join(1==1,",
+				"union, selectovrequiredcolumns join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -165,6 +195,13 @@
 				"sourcehash, tgthash exists(srcchecksum == tgthash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists",
+				"lndisplay select(mapColumn(",
+				"          Account_Number,",
+				"          Current_Balance_Amount",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectlncolumns",
+				"selectdprequiredcolumns, selectlncolumns union(byName: true)~> union",
 				"requiredcolumnsselection sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
