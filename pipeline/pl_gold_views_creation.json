@@ -1,0 +1,138 @@
+{
+	"name": "pl_gold_views_creation",
+	"properties": {
+		"activities": [
+			{
+				"name": "Lookup",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "SELECT [RowID]\n      ,[EntityName]\n  FROM [dbo].[Dim_Fact_Entities]\n\n ",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas",
+						"type": "DatasetReference",
+						"parameters": {
+							"ServerName": {
+								"value": "@pipeline().parameters.ServerName",
+								"type": "Expression"
+							},
+							"DBName": {
+								"value": "@pipeline().parameters.DatabaseName",
+								"type": "Expression"
+							},
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "ForEach1",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Lookup",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Lookup').output.value",
+						"type": "Expression"
+					},
+					"activities": [
+						{
+							"name": "ScriptCreateServerlessViews",
+							"type": "Script",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"linkedServiceName": {
+								"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+								"type": "LinkedServiceReference",
+								"parameters": {
+									"ServerName": {
+										"value": "@pipeline().parameters.SynapseServerName",
+										"type": "Expression"
+									},
+									"DBName": {
+										"value": "@pipeline().parameters.ContainerName",
+										"type": "Expression"
+									}
+								}
+							},
+							"typeProperties": {
+								"scripts": [
+									{
+										"type": "Query",
+										"text": {
+											"value": "CREATE OR ALTER VIEW [@{pipeline().parameters.Schema}].[@{item().EntityName}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://@{pipeline().parameters.StorageAccountName}.dfs.core.windows.net/@{pipeline().parameters.ContainerName}/@{item().EntityName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
+											"type": "Expression"
+										}
+									}
+								],
+								"scriptBlockExecutionTimeout": "02:00:00"
+							}
+						}
+					]
+				}
+			}
+		],
+		"parameters": {
+			"SynapseServerName": {
+				"type": "string",
+				"defaultValue": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net"
+			},
+			"DatabaseName": {
+				"type": "string",
+				"defaultValue": "AdfMetastoreDb"
+			},
+			"ContainerName": {
+				"type": "string",
+				"defaultValue": "gold"
+			},
+			"Schema": {
+				"type": "string",
+				"defaultValue": "dbo"
+			},
+			"StorageAccountName": {
+				"type": "string",
+				"defaultValue": "dlsbwkdlakeencurdev001"
+			},
+			"ServerName": {
+				"type": "string",
+				"defaultValue": "sql-bwk-edas-dev-001.database.windows.net"
+			}
+		},
+		"folder": {
+			"name": "pl_bronze_silver"
+		},
+		"annotations": []
+	}
+}
