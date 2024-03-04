@@ -99,25 +99,37 @@
 					"name": "targethash"
 				},
 				{
-					"name": "join2"
+					"name": "joincustomer"
 				},
 				{
-					"name": "select1"
+					"name": "selectcustomer"
 				},
 				{
 					"name": "filter1"
 				},
 				{
-					"name": "select2"
-				},
-				{
-					"name": "sourceexists"
-				},
-				{
-					"name": "exists1"
+					"name": "select"
 				},
 				{
 					"name": "filter3"
+				},
+				{
+					"name": "exists2"
+				},
+				{
+					"name": "AuditColumns"
+				},
+				{
+					"name": "union"
+				},
+				{
+					"name": "derivedColumn5"
+				},
+				{
+					"name": "sourceexits"
+				},
+				{
+					"name": "targetexists"
 				}
 			],
 			"scriptLines": [
@@ -276,8 +288,8 @@
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: 'gold',",
-				"     folderPath: 'dim_customer') ~> source1",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir2)) ~> source1",
 				"silversource select(mapColumn(",
 				"          Customer_Number = Rim_Number,",
 				"          Address_Identifier,",
@@ -303,11 +315,7 @@
 				"join1 keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"surrogateKey derive(Customer_Address_Key = add(Key,MaxValue),",
-				"          Record_Start_Date = iif(isNull(dummystartdate),Create_Date,currentTimestamp()),",
-				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
-				"          Record_Current_Flag = 'Y',",
-				"          System_Created_Date = currentTimestamp()) ~> derivedColumn2",
+				"surrogateKey derive(Customer_Address_Key = add(Key,MaxValue)) ~> derivedColumn2",
 				"derivedColumn2 select(mapColumn(",
 				"          Customer_Address_Key,",
 				"          Customer_Key,",
@@ -328,14 +336,14 @@
 				"          CM_Email_Address,",
 				"          Effective_Date,",
 				"          Create_Date,",
-				"          Record_Start_Date,",
-				"          Record_End_Date,",
-				"          Record_Current_Flag,",
-				"          System_Created_Date",
+				"          Record_Start_Date = union@Record_Start_Date,",
+				"          Record_End_Date = union@Record_End_Date,",
+				"          Record_Current_Flag = union@Record_Current_Flag,",
+				"          System_Created_Date = union@System_Created_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectingcolumns",
-				"sourceexists, selectmax join(1==1,",
+				"union, selectmax join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -379,7 +387,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> targetselect",
-				"exists1 derive(Tgt_Record_End_Date = currentTimestamp(),",
+				"targetexists derive(Tgt_Record_End_Date = currentTimestamp(),",
 				"          Tgt_Record_Current_Flag = 'N') ~> derivedColumn",
 				"derivedColumn select(mapColumn(",
 				"          Customer_Address_Key,",
@@ -409,23 +417,23 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectupdatecolumns",
 				"selectupdatecolumns alterRow(updateIf(1==1)) ~> alterRowupdate",
-				"select2 derive(sourcechecksum = sha2(256,Customer_Key,Customer_Number,Address_Identifier,Address_Type_Identifier,Address_Type_Description,Address_Line_1,Address_Line_2,Address_Line_3,City_Name,Region_Name,Country_Code,Country_Name,Zip_Code,Address_Status_Description,Phoenix_Email_Address,Effective_Date,Create_Date),",
-				"          nonkeysrcchecksum = sha2(256,Address_Type_Identifier,Address_Type_Description,Address_Line_1,Address_Line_2,Address_Line_3,City_Name,Region_Name,Country_Code,Country_Name,Zip_Code,Address_Status_Description,Phoenix_Email_Address,Effective_Date)) ~> sourcehash",
-				"filter3 derive(tgtchecksum = sha2(256,Customer_Key,Customer_Number,Address_Identifier,Address_Type_Identifier,Address_Type_Description,Address_Line_1,Address_Line_2,Address_Line_3,City_Name,Region_Name,Country_Code,Country_Name,Zip_Code,Address_Status_Description,Phoenix_Email_Address,Effective_Date,Create_Date),",
-				"          nonkeytgtchecksum = sha2(256,Address_Type_Identifier,Address_Type_Description,Address_Line_1,Address_Line_2,Address_Line_3,City_Name,Region_Name,Country_Code,Country_Name,Zip_Code,Address_Status_Description,Phoenix_Email_Address,Effective_Date)) ~> targethash",
-				"selectcolumns, select1 join(selectcolumns@Customer_Number == select1@Customer_Number,",
+				"select derive(srckeychecksum = sha2(256,Customer_Key,Customer_Number,Address_Identifier,Address_Type_Identifier,Address_Type_Description,Create_Date),",
+				"          nonsrckeychecksum = sha2(256,Address_Line_1,Address_Line_2,Address_Line_3,City_Name,Region_Name,Country_Code,Country_Name,Zip_Code,Address_Status_Description,Phoenix_Email_Address,CM_Email_Address,Effective_Date)) ~> sourcehash",
+				"filter3 derive(tgtkeychecksum = sha2(256,Customer_Key,Customer_Number,Address_Identifier,Address_Type_Identifier,Address_Type_Description,Create_Date),",
+				"          nontgtkeychecksum = sha2(256,Address_Line_1,Address_Line_2,Address_Line_3,City_Name,Region_Name,Country_Code,Country_Name,Zip_Code,Address_Status_Description,Phoenix_Email_Address,CM_Email_Address,Effective_Date)) ~> targethash",
+				"selectcolumns, selectcustomer join(selectcolumns@Customer_Number == selectcustomer@Customer_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join2",
+				"     broadcast: 'auto')~> joincustomer",
 				"filter1 select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
+				"     skipDuplicateMapOutputs: true) ~> selectcustomer",
 				"source1 filter(Record_Current_Flag=='Y') ~> filter1",
-				"join2 select(mapColumn(",
+				"joincustomer select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number = selectcolumns@Customer_Number,",
 				"          Address_Identifier,",
@@ -447,14 +455,26 @@
 				"          Rim",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select2",
-				"sourcehash, targethash exists(sourcechecksum==tgtchecksum,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> sourceexists",
-				"targethash, sourcehash exists(targetselect@Address_Identifier==select2@Address_Identifier && select2@Create_Date==targetselect@Create_Date && nonkeytgtchecksum!=nonkeysrcchecksum,",
-				"     negate:false,",
-				"     broadcast: 'auto')~> exists1",
+				"     skipDuplicateMapOutputs: true) ~> select",
 				"targetselect filter(Record_Current_Flag=='Y') ~> filter3",
+				"sourcehash, targethash exists(srckeychecksum==tgtkeychecksum && nonsrckeychecksum!=nontgtkeychecksum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> exists2",
+				"exists2 derive(Record_Start_Date = currentTimestamp(),",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Current_Flag = 'Y',",
+				"          System_Created_Date = currentTimestamp()) ~> AuditColumns",
+				"derivedColumn5, AuditColumns union(byName: true)~> union",
+				"sourceexits derive(Record_Start_Date = Create_Date,",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Current_Flag = 'Y',",
+				"          System_Created_Date = currentTimestamp()) ~> derivedColumn5",
+				"sourcehash, targethash exists(srckeychecksum==tgtkeychecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> sourceexits",
+				"targethash, sourcehash exists(tgtkeychecksum==srckeychecksum && nontgtkeychecksum!=nonsrckeychecksum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> targetexists",
 				"selectingcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
