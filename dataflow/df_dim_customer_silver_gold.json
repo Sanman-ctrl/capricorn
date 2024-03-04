@@ -57,9 +57,6 @@
 					"name": "selectcolumns"
 				},
 				{
-					"name": "derivedColumns"
-				},
-				{
 					"name": "surrogateKey"
 				},
 				{
@@ -84,7 +81,7 @@
 					"name": "selecttarget"
 				},
 				{
-					"name": "derivedColumn5"
+					"name": "existingauditColumns"
 				},
 				{
 					"name": "select"
@@ -96,22 +93,10 @@
 					"name": "joinselectmax"
 				},
 				{
-					"name": "alterRowinsert"
-				},
-				{
 					"name": "sourcehash"
 				},
 				{
 					"name": "targethash"
-				},
-				{
-					"name": "targetexists"
-				},
-				{
-					"name": "exists1"
-				},
-				{
-					"name": "filter1"
 				},
 				{
 					"name": "employeeselect"
@@ -124,6 +109,27 @@
 				},
 				{
 					"name": "filter3"
+				},
+				{
+					"name": "nonkeyvaluescheck"
+				},
+				{
+					"name": "Auditcolumns"
+				},
+				{
+					"name": "union"
+				},
+				{
+					"name": "filter4"
+				},
+				{
+					"name": "targetexists"
+				},
+				{
+					"name": "NewRecordscheck"
+				},
+				{
+					"name": "derivedColumn1"
 				}
 			],
 			"scriptLines": [
@@ -340,14 +346,10 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
-				"exists1 derive(Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
-				"          Record_Current_Flag = 'Y',",
-				"          System_Created_Date = currentTimestamp()) ~> derivedColumns",
 				"joinselectmax keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"surrogateKey derive(Customer_Key = add(Key,MaxValue),",
-				"          Record_Start_Date = iif(isNull(dummystartdate),Create_Date,currentTimestamp())) ~> derivedColumn",
+				"surrogateKey derive(Customer_Key = add(Key,MaxValue)) ~> derivedColumn",
 				"derivedColumn select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number,",
@@ -386,20 +388,17 @@
 				"          Employement_Type_Description,",
 				"          Everest_Customer_Indicator,",
 				"          Employee_Identifier,",
-				"          Record_Start_Date,",
+				"          Record_Start_Date = union@Record_Start_Date,",
 				"          Record_End_Date,",
 				"          Record_Current_Flag,",
 				"          System_Created_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectingcolumns",
-				"maxsurrogatekey derive(dummy = 'dummy',",
-				"          dummystartdate = 'dummystartdate') ~> deriveddummy",
-				"deriveddummy aggregate(dummy = max(Customer_Key),",
-				"          dummystartdate = max(Record_Start_Date)) ~> aggregate",
+				"maxsurrogatekey derive(dummy = 'dummy') ~> deriveddummy",
+				"deriveddummy aggregate(dummy = max(Customer_Key)) ~> aggregate",
 				"derivedcolmn select(mapColumn(",
-				"          MaxValue = dummy,",
-				"          dummystartdate",
+				"          MaxValue = dummy",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectmax",
@@ -449,9 +448,9 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selecttarget",
-				"targetexists derive(Tgt_Record_End_Date = currentTimestamp(),",
-				"          Tgt_Record_Current_Flag = 'N') ~> derivedColumn5",
-				"derivedColumn5 select(mapColumn(",
+				"targetexists derive(Record_End_Date = currentTimestamp(),",
+				"          Record_Current_Flag = 'N') ~> existingauditColumns",
+				"existingauditColumns select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number,",
 				"          Customer_Title_Identifier,",
@@ -490,30 +489,22 @@
 				"          Closed_Date,",
 				"          Create_Date,",
 				"          Record_Start_Date,",
-				"          Record_End_Date = Tgt_Record_End_Date,",
-				"          Record_Current_Flag = Tgt_Record_Current_Flag,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
 				"          System_Created_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select",
-				"select alterRow(updateIf(1==1)) ~> alterRowupadte",
-				"derivedColumns, selectmax join(1==1,",
+				"select alterRow(updateIf(true())) ~> alterRowupadte",
+				"union, selectmax join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinselectmax",
-				"selectingcolumns alterRow(insertIf(1==1)) ~> alterRowinsert",
-				"select1 derive(sourcechecksum = sha2(256,Customer_Number,Customer_Title_Identifier,Customer_Title,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Class_Description,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Customer_Identifier,Customer_Unique_Identifier,Tax_Identification_Number,Standard_Industrail_Classification_Code,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Marital_Status_Description,Education_Identifier,Education_Description,Employement_Identifier,Employement_Description,Employement_Type_Description,Everest_Customer_Indicator,Employee_Key,Effective_Date,Closed_Date,Create_Date),",
-				"          nonkeysrcchecksum = sha2(256,Customer_Title_Identifier,Customer_Title,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Class_Description,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Customer_Identifier,Customer_Unique_Identifier,Tax_Identification_Number,Standard_Industrail_Classification_Code,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Marital_Status_Description,Education_Identifier,Education_Description,Employement_Identifier,Employement_Description,Employement_Type_Description,Everest_Customer_Indicator,Employee_Key,Effective_Date,Closed_Date)) ~> sourcehash",
-				"selecttarget derive(sourcechecksum = sha2(256,Customer_Number,Customer_Title_Identifier,Customer_Title,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Class_Description,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Customer_Identifier,Customer_Unique_Identifier,Tax_Identification_Number,Standard_Industrail_Classification_Code,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Marital_Status_Description,Education_Identifier,Education_Description,Employement_Identifier,Employement_Description,Employement_Type_Description,Everest_Customer_Indicator,Employee_Key,Effective_Date,Closed_Date,Create_Date),",
-				"          nonkeysrcchecksum = sha2(256,Customer_Title_Identifier,Customer_Title,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Class_Description,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Customer_Identifier,Customer_Unique_Identifier,Tax_Identification_Number,Standard_Industrail_Classification_Code,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Marital_Status_Description,Education_Identifier,Education_Description,Employement_Identifier,Employement_Description,Employement_Type_Description,Everest_Customer_Indicator,Employee_Key,Effective_Date,Closed_Date)) ~> targethash",
-				"filter1, sourcehash exists(targethash@nonkeysrcchecksum!=sourcehash@nonkeysrcchecksum && selecttarget@Customer_Number==select1@Customer_Number && selecttarget@Create_Date==select1@Create_Date,",
-				"     negate:false,",
-				"     broadcast: 'auto')~> targetexists",
-				"sourcehash, targethash exists(sourcehash@sourcechecksum==targethash@sourcechecksum,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> exists1",
-				"targethash filter(Record_Current_Flag=='Y') ~> filter1",
+				"select1 derive(srckeychecksum = sha2(256,Customer_Number,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Tax_Identification_Number,Standard_Industrail_Classification_Code,Closed_Date,Create_Date),",
+				"          srnonkeychecksum = sha2(256, Customer_Title_Identifier,Customer_Title,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Class_Description,Customer_Type,Customer_Identifier,Customer_Unique_Identifier,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Marital_Status_Description,Education_Identifier,Education_Description,Employement_Identifier,Employement_Description,Employement_Type_Description,Everest_Customer_Indicator,Employee_Key,Effective_Date)) ~> sourcehash",
+				"filter4 derive(tgtkeychecksum = sha2(256,Customer_Number,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Tax_Identification_Number,Standard_Industrail_Classification_Code,Closed_Date,Create_Date),",
+				"          tgtnonkeychecksum = sha2(256, Customer_Title_Identifier,Customer_Title,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Class_Description,Customer_Type,Customer_Identifier,Customer_Unique_Identifier,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Marital_Status_Description,Education_Identifier,Education_Description,Employement_Identifier,Employement_Description,Employement_Type_Description,Everest_Customer_Indicator,Employee_Key,Effective_Date)) ~> targethash",
 				"filter3 select(mapColumn(",
 				"          Employee_Identifier,",
 				"          Employee_Key",
@@ -568,6 +559,25 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
 				"employeesource filter(Record_Current_Flag=='Y') ~> filter3",
+				"sourcehash, targethash exists(srckeychecksum==tgtkeychecksum && srnonkeychecksum!=tgtnonkeychecksum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> nonkeyvaluescheck",
+				"nonkeyvaluescheck derive(Record_Start_Date = currentTimestamp(),",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Current_Flag = 'Y',",
+				"          System_Created_Date = currentTimestamp()) ~> Auditcolumns",
+				"derivedColumn1, Auditcolumns union(byName: true)~> union",
+				"selecttarget filter(Record_Current_Flag=='Y') ~> filter4",
+				"targethash, sourcehash exists(srckeychecksum==tgtkeychecksum && srnonkeychecksum!=tgtnonkeychecksum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> targetexists",
+				"sourcehash, targethash exists(srckeychecksum==tgtkeychecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> NewRecordscheck",
+				"NewRecordscheck derive(Record_Start_Date = Create_Date,",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Current_Flag = 'Y',",
+				"          System_Created_Date = currentTimestamp()) ~> derivedColumn1",
 				"alterRowupadte sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -631,7 +641,7 @@
 				"          Record_Current_Flag,",
 				"          System_Created_Date",
 				"     )) ~> sink1",
-				"alterRowinsert sink(allowSchemaDrift: true,",
+				"selectingcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -643,9 +653,9 @@
 				"     optimizedWrite: true,",
 				"     vacuum: 0,",
 				"     deletable: false,",
-				"     insertable: false,",
+				"     insertable: true,",
 				"     updateable: false,",
-				"     upsertable: true,",
+				"     upsertable: false,",
 				"     keys:['Customer_Key'],",
 				"     umask: 0022,",
 				"     preCommands: [],",
