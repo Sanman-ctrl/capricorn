@@ -41,9 +41,24 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "DimTransactionType"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "DimTransactionOrigin"
 				}
 			],
-			"sinks": [],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink1"
+				}
+			],
 			"transformations": [
 				{
 					"name": "select2"
@@ -80,6 +95,21 @@
 				},
 				{
 					"name": "joinTranType"
+				},
+				{
+					"name": "filter5"
+				},
+				{
+					"name": "selectOriginColumns"
+				},
+				{
+					"name": "joinorigin"
+				},
+				{
+					"name": "join1"
+				},
+				{
+					"name": "selectFinalListColumns"
 				}
 			],
 			"scriptLines": [
@@ -93,7 +123,8 @@
 				"     Source4 as string ('dim_branch'),",
 				"     Source5 as string ('dim_currency'),",
 				"     Source6 as string ('dim_transaction_type'),",
-				"     Source7 as string ('dim_transaction_origin')",
+				"     Source7 as string ('dim_transaction_origin'),",
+				"     Target as string ('fact_transaction')",
 				"}",
 				"source(output(",
 				"          Account_Number as string,",
@@ -240,6 +271,22 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($Source6)) ~> DimTransactionType",
+				"source(output(",
+				"          Transaction_Origin_Key as long,",
+				"          Origin_Identifier as integer,",
+				"          Origin_Description as string,",
+				"          Create_Date as timestamp,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Created_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TargetLayer),",
+				"     folderPath: ($Source7)) ~> DimTransactionOrigin",
 				"filter4 select(mapColumn(",
 				"          Account_Key,",
 				"          Account_Number,",
@@ -294,7 +341,65 @@
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinTranType"
+				"     broadcast: 'auto')~> joinTranType",
+				"DimTransactionOrigin filter(Record_Current_Flag=='Y') ~> filter5",
+				"filter5 select(mapColumn(",
+				"          Transaction_Origin_Key,",
+				"          Origin_Identifier",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectOriginColumns",
+				"joinTranType, selectOriginColumns join(Origin_Id == Origin_Identifier,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinorigin",
+				"joinorigin, selectdimacctcolumns join(srcTransaction@Account_Number == selectdimacctcolumns@Account_Number,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"join1 select(mapColumn(",
+				"          Account_Key,",
+				"          Customer_Key,",
+				"          Branch_Key,",
+				"          Currency_Key,",
+				"          Transaction_Type_Key,",
+				"          Transaction_Origin_Key,",
+				"          Deposit_Date,",
+				"          Deposit_Amount,",
+				"          Closed_Date,",
+				"          Effective_Date,",
+				"          Transaction_Unique_Identifier,",
+				"          Origin_Tracer_Number,",
+				"          Receiver_Account_Number,",
+				"          Receiver_Account_Type,",
+				"          Reversal_Code,",
+				"          Transaction_Code,",
+				"          Transaction_Amount",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalListColumns",
+				"selectFinalListColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TargetLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink1"
 			]
 		}
 	}
