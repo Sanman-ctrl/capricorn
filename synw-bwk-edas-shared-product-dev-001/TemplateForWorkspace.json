@@ -12,6 +12,15 @@
 			"metadata": "Secure string for 'connectionString' of 'ls_AzureSqlDatabase_bwk_edas'",
 			"defaultValue": "Integrated Security=False;Encrypt=True;Connection Timeout=30;Data Source=@{linkedService().ServerName};Initial Catalog=@{linkedService().DBName}"
 		},
+		"ls_SqlServerDatabase_bwk_edas_connectionString": {
+			"type": "secureString",
+			"metadata": "Secure string for 'connectionString' of 'ls_SqlServerDatabase_bwk_edas'",
+			"defaultValue": "Integrated Security=True;Data Source=@{linkedService().ServerName};Initial Catalog=@{linkedService().DBName}"
+		},
+		"ls_SqlServerDatabase_bwk_edas_password": {
+			"type": "secureString",
+			"metadata": "Secure string for 'password' of 'ls_SqlServerDatabase_bwk_edas'"
+		},
 		"ls_serverless_sql_pool_bwk_edas_shared_product_connectionString": {
 			"type": "secureString",
 			"metadata": "Secure string for 'connectionString' of 'ls_serverless_sql_pool_bwk_edas_shared_product'",
@@ -21,6 +30,14 @@
 			"type": "secureString",
 			"metadata": "Secure string for 'connectionString' of 'synw-bwk-edas-shared-product-dev-001-WorkspaceDefaultSqlServer'",
 			"defaultValue": "Integrated Security=False;Encrypt=True;Connection Timeout=30;Data Source=tcp:synw-bwk-edas-shared-product-dev-001.sql.azuresynapse.net,1433;Initial Catalog=@{linkedService().DBName}"
+		},
+		"ls_AzureKeyVault_bwk_edas_properties_typeProperties_baseUrl": {
+			"type": "string",
+			"defaultValue": "https://kv-bwk-edas-dev-001.vault.azure.net/"
+		},
+		"ls_SqlServerDatabase_bwk_edas_properties_typeProperties_userName": {
+			"type": "string",
+			"defaultValue": "@{linkedService().UserName}"
 		},
 		"ls_adls_bwk_dlake_encur_properties_typeProperties_url": {
 			"type": "string",
@@ -4662,6 +4679,20 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/ls_AzureKeyVault_bwk_edas')]",
+			"type": "Microsoft.Synapse/workspaces/linkedServices",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Bank Windhoek Key Vault",
+				"annotations": [],
+				"type": "AzureKeyVault",
+				"typeProperties": {
+					"baseUrl": "[parameters('ls_AzureKeyVault_bwk_edas_properties_typeProperties_baseUrl')]"
+				}
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/ls_AzureSqlDatabase_bwk_edas')]",
 			"type": "Microsoft.Synapse/workspaces/linkedServices",
 			"apiVersion": "2019-06-01-preview",
@@ -4689,6 +4720,49 @@
 			},
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Small002')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/ls_SqlServerDatabase_bwk_edas')]",
+			"type": "Microsoft.Synapse/workspaces/linkedServices",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "BWK EDAS SQL Database",
+				"parameters": {
+					"ServerName": {
+						"type": "string",
+						"defaultValue": "default"
+					},
+					"DBName": {
+						"type": "string",
+						"defaultValue": "default"
+					},
+					"UserName": {
+						"type": "string",
+						"defaultValue": "default"
+					},
+					"SecretName": {
+						"type": "string",
+						"defaultValue": "default"
+					}
+				},
+				"annotations": [],
+				"type": "SqlServer",
+				"typeProperties": {
+					"connectionString": "[parameters('ls_SqlServerDatabase_bwk_edas_connectionString')]",
+					"userName": "[parameters('ls_SqlServerDatabase_bwk_edas_properties_typeProperties_userName')]",
+					"password": {
+						"type": "SecureString",
+						"value": "[parameters('ls_SqlServerDatabase_bwk_edas_password')]"
+					}
+				},
+				"connectVia": {
+					"referenceName": "ir-Auto-VNET-Mediuml001",
+					"type": "IntegrationRuntimeReference"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Mediuml001')]"
 			]
 		},
 		{
@@ -4817,6 +4891,38 @@
 							"computeType": "General",
 							"coreCount": 8,
 							"timeToLive": 0
+						}
+					}
+				},
+				"managedVirtualNetwork": {
+					"type": "ManagedVirtualNetworkReference",
+					"referenceName": "default"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/managedVirtualNetworks/default')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/ir-Auto-VNET-Mediuml001')]",
+			"type": "Microsoft.Synapse/workspaces/integrationRuntimes",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"type": "Managed",
+				"typeProperties": {
+					"computeProperties": {
+						"location": "AutoResolve",
+						"dataFlowProperties": {
+							"computeType": "General",
+							"coreCount": 8,
+							"timeToLive": 10,
+							"cleanup": false,
+							"customProperties": []
+						},
+						"pipelineExternalComputeScaleProperties": {
+							"timeToLive": 60,
+							"numberOfPipelineNodes": 1,
+							"numberOfExternalNodes": 1
 						}
 					}
 				},
