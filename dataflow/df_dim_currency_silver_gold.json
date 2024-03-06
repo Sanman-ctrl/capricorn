@@ -77,9 +77,6 @@
 					"name": "selectingcolumns"
 				},
 				{
-					"name": "alterRow"
-				},
-				{
 					"name": "derivedColmns"
 				},
 				{
@@ -95,19 +92,25 @@
 					"name": "targethash"
 				},
 				{
-					"name": "exists1"
-				},
-				{
 					"name": "surrogateKey"
-				},
-				{
-					"name": "select1"
 				},
 				{
 					"name": "filter2"
 				},
 				{
-					"name": "exists2"
+					"name": "exists3"
+				},
+				{
+					"name": "Auditcolumns"
+				},
+				{
+					"name": "union"
+				},
+				{
+					"name": "sourceexists"
+				},
+				{
+					"name": "targetexists"
 				}
 			],
 			"scriptLines": [
@@ -187,11 +190,11 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectmax",
-				"select1 derive(Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"sourceexists derive(Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
-				"          System_Created_Date = currentTimestamp()) ~> derivedColumns",
-				"surrogateKey derive(Currency_Key = add(Key,MaxValue),",
-				"          Record_Start_Date = iif(isNull(dummystartdate),Create_Date,currentTimestamp())) ~> derivedcurrencykey",
+				"          System_Created_Date = currentTimestamp(),",
+				"          Record_Start_Date = Create_Date) ~> derivedColumns",
+				"surrogateKey derive(Currency_Key = add(Key,MaxValue)) ~> derivedcurrencykey",
 				"targetsource select(mapColumn(",
 				"          Currency_Key,",
 				"          Currency_Identifier,",
@@ -205,7 +208,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> targetselect",
-				"derivedColumns, selectmax join(1==1,",
+				"union, selectmax join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -216,15 +219,14 @@
 				"          Currency_Description,",
 				"          Effective_Date,",
 				"          Create_Date,",
-				"          Record_Start_Date,",
 				"          Record_End_Date,",
 				"          Record_Current_Flag,",
-				"          System_Created_Date",
+				"          System_Created_Date,",
+				"          Record_Start_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectingcolumns",
-				"selectingcolumns alterRow(insertIf(1==1)) ~> alterRow",
-				"exists2 derive(NRecord_End_Date = currentTimestamp(),",
+				"targetexists derive(NRecord_End_Date = currentTimestamp(),",
 				"          NRecord_Current_Flag = 'N') ~> derivedColmns",
 				"derivedColmns select(mapColumn(",
 				"          Currency_Key,",
@@ -240,32 +242,29 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectupdatecolumns",
 				"selectupdatecolumns alterRow(updateIf(1==1)) ~> alterRowupdate",
-				"selectcolumns derive(sourcechecksum = sha2(256, Currency_Identifier,Currency_Description,Effective_Date,Create_Date),",
-				"          nonkeysrcchecksum = sha2(256, Currency_Description,Effective_Date)) ~> sourcehash",
-				"filter2 derive(tgtsourcechecksum = sha2(256, Currency_Identifier,Currency_Description,Effective_Date,Create_Date),",
-				"          tgtnonkeysrcchecksum = sha2(256, Currency_Description,Effective_Date)) ~> targethash",
-				"sourcehash, targethash exists(sourcechecksum==tgtsourcechecksum,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> exists1",
+				"selectcolumns derive(srckeychecksum = sha2(256, Currency_Identifier,Create_Date),",
+				"          nonsrckeychecksum = sha2(256, Currency_Description,Effective_Date)) ~> sourcehash",
+				"filter2 derive(tgtkeychecksum = sha2(256, Currency_Identifier,Create_Date),",
+				"          nontgtkeychecksum = sha2(256, Currency_Description,Effective_Date)) ~> targethash",
 				"joinselectmax keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"exists1 select(mapColumn(",
-				"          Currency_Identifier,",
-				"          Currency_Description,",
-				"          Effective_Date,",
-				"          Create_Date,",
-				"          TSInserted,",
-				"          sourcechecksum,",
-				"          nonkeysrcchecksum",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
 				"targetselect filter(Record_Current_Flag=='Y') ~> filter2",
-				"targethash, sourcehash exists(targetselect@Currency_Identifier==selectcolumns@Currency_Identifier && targetselect@Create_Date==selectcolumns@Create_Date && tgtnonkeysrcchecksum!=nonkeysrcchecksum,",
+				"sourcehash, targethash exists(srckeychecksum==tgtkeychecksum && nonsrckeychecksum!=nontgtkeychecksum,",
 				"     negate:false,",
-				"     broadcast: 'auto')~> exists2",
-				"alterRow sink(allowSchemaDrift: true,",
+				"     broadcast: 'auto')~> exists3",
+				"exists3 derive(Record_Start_Date = currentTimestamp(),",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Current_Flag = 'Y',",
+				"          System_Created_Date = currentTimestamp()) ~> Auditcolumns",
+				"derivedColumns, Auditcolumns union(byName: true)~> union",
+				"sourcehash, targethash exists(srckeychecksum==tgtkeychecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> sourceexists",
+				"targethash, sourcehash exists(tgtkeychecksum==srckeychecksum && nontgtkeychecksum!=nonsrckeychecksum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> targetexists",
+				"selectingcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -277,9 +276,9 @@
 				"     optimizedWrite: true,",
 				"     vacuum: 0,",
 				"     deletable: false,",
-				"     insertable: false,",
+				"     insertable: true,",
 				"     updateable: false,",
-				"     upsertable: true,",
+				"     upsertable: false,",
 				"     keys:['Currency_Key'],",
 				"     umask: 0022,",
 				"     preCommands: [],",
