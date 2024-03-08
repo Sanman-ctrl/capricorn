@@ -12,6 +12,11 @@
 			"metadata": "Secure string for 'connectionString' of 'ls_AzureSqlDatabase_bwk_edas'",
 			"defaultValue": "Integrated Security=False;Encrypt=True;Connection Timeout=30;Data Source=@{linkedService().ServerName};Initial Catalog=@{linkedService().DBName}"
 		},
+		"ls_SqlServerDatabase_AzureRunTime_bwk_edas_connectionString": {
+			"type": "secureString",
+			"metadata": "Secure string for 'connectionString' of 'ls_SqlServerDatabase_AzureRunTime_bwk_edas'",
+			"defaultValue": "Integrated Security=True;Data Source=@{linkedService().ServerName};Initial Catalog=@{linkedService().DBName}"
+		},
 		"ls_SqlServerDatabase_bwk_edas_connectionString": {
 			"type": "secureString",
 			"metadata": "Secure string for 'connectionString' of 'ls_SqlServerDatabase_bwk_edas'",
@@ -34,6 +39,10 @@
 		"ls_AzureKeyVault_bwk_edas_properties_typeProperties_baseUrl": {
 			"type": "string",
 			"defaultValue": "https://kv-bwk-edas-dev-001.vault.azure.net/"
+		},
+		"ls_SqlServerDatabase_AzureRunTime_bwk_edas_properties_typeProperties_userName": {
+			"type": "string",
+			"defaultValue": "@{linkedService().UserName}"
 		},
 		"ls_SqlServerDatabase_bwk_edas_properties_typeProperties_userName": {
 			"type": "string",
@@ -4624,6 +4633,78 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/ds_SqlServerTable_bwk_edas')]",
+			"type": "Microsoft.Synapse/workspaces/datasets",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "SQL Server Table Using Azure runtime",
+				"linkedServiceName": {
+					"referenceName": "ls_SqlServerDatabase_AzureRunTime_bwk_edas",
+					"type": "LinkedServiceReference",
+					"parameters": {
+						"ServerName": {
+							"value": "@dataset().ServerName",
+							"type": "Expression"
+						},
+						"DBName": {
+							"value": "@dataset().DBName",
+							"type": "Expression"
+						},
+						"UserName": {
+							"value": "@dataset().UserName",
+							"type": "Expression"
+						},
+						"SecretName": {
+							"value": "@dataset().SecretName",
+							"type": "Expression"
+						}
+					}
+				},
+				"parameters": {
+					"ServerName": {
+						"type": "string",
+						"defaultValue": "default"
+					},
+					"DBName": {
+						"type": "string",
+						"defaultValue": "default"
+					},
+					"UserName": {
+						"type": "string",
+						"defaultValue": "default"
+					},
+					"SecretName": {
+						"type": "string",
+						"defaultValue": "default"
+					},
+					"SchemaName": {
+						"type": "string",
+						"defaultValue": "default"
+					},
+					"TableName": {
+						"type": "string",
+						"defaultValue": "default"
+					}
+				},
+				"annotations": [],
+				"type": "SqlServerTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": {
+						"value": "@dataset().SchemaName",
+						"type": "Expression"
+					},
+					"table": {
+						"value": "@dataset().TableName",
+						"type": "Expression"
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_SqlServerDatabase_AzureRunTime_bwk_edas')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/ds_SynapseSqlTable_bwk_edas')]",
 			"type": "Microsoft.Synapse/workspaces/datasets",
 			"apiVersion": "2019-06-01-preview",
@@ -4720,6 +4801,56 @@
 			},
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Mediuml001')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/ls_SqlServerDatabase_AzureRunTime_bwk_edas')]",
+			"type": "Microsoft.Synapse/workspaces/linkedServices",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"parameters": {
+					"ServerName": {
+						"type": "string",
+						"defaultValue": "default"
+					},
+					"DBName": {
+						"type": "string",
+						"defaultValue": "default"
+					},
+					"UserName": {
+						"type": "string",
+						"defaultValue": "default"
+					},
+					"SecretName": {
+						"type": "string",
+						"defaultValue": "default"
+					}
+				},
+				"annotations": [],
+				"type": "SqlServer",
+				"typeProperties": {
+					"connectionString": "[parameters('ls_SqlServerDatabase_AzureRunTime_bwk_edas_connectionString')]",
+					"userName": "[parameters('ls_SqlServerDatabase_AzureRunTime_bwk_edas_properties_typeProperties_userName')]",
+					"password": {
+						"type": "AzureKeyVaultSecret",
+						"store": {
+							"referenceName": "ls_AzureKeyVault_bwk_edas",
+							"type": "LinkedServiceReference"
+						},
+						"secretName": {
+							"value": "@linkedService().SecretName",
+							"type": "Expression"
+						}
+					}
+				},
+				"connectVia": {
+					"referenceName": "ir-Auto-VNET-Mediuml001",
+					"type": "IntegrationRuntimeReference"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Mediuml001')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureKeyVault_bwk_edas')]"
 			]
 		},
 		{
@@ -28012,6 +28143,21 @@
 			"properties": {
 				"privateLinkResourceId": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-metadata-ingestion-dev-001/providers/Microsoft.Sql/servers/sql-bwk-edas-dev-001",
 				"groupId": "sqlServer"
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/managedVirtualNetworks/default')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/default/PrivateLinkService_lb_bwk_edas')]",
+			"type": "Microsoft.Synapse/workspaces/managedVirtualNetworks/managedPrivateEndpoints",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"privateLinkResourceId": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Network/privateLinkServices/lb_bwk_edas_dev_001",
+				"groupId": "",
+				"fqdns": [
+					"NAMWHKDEVEDA03.NAM.CGP.LOCAL"
+				]
 			},
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/managedVirtualNetworks/default')]"
