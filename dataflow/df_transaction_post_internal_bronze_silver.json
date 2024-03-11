@@ -27,6 +27,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "atm"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "transactionpostinternal"
 				}
 			],
 			"sinks": [
@@ -59,6 +66,9 @@
 				},
 				{
 					"name": "sourcehash"
+				},
+				{
+					"name": "TgtderivedColumn"
 				}
 			],
 			"scriptLines": [
@@ -124,6 +134,39 @@
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: (concat($SourceDir1, $Source3))) ~> atm",
+				"source(output(",
+				"          Post_Transaction_Identifier as long,",
+				"          Post_Customer_Number as long,",
+				"          Receiver_Account_Number as string,",
+				"          Message_Type_Code as string,",
+				"          Card_Status_Indicator as string,",
+				"          Sink_Node_Name as string,",
+				"          Source_Node_Name as string,",
+				"          Transaction_Origin_Indicator as decimal(1,0),",
+				"          Retrieval_Reference_Number as string,",
+				"          Card_acceptor_Location_Description as string,",
+				"          Transaction_Type_Code as string,",
+				"          Structured_Data_Request as string,",
+				"          Settle_Impact_Amount as decimal(16,0),",
+				"          Merchant_Type_Code as string,",
+				"          Transaction_Number as long,",
+				"          Card_Product_Description as string,",
+				"          Transaction_Currency_Code as string,",
+				"          Pos_Entry_Code as string,",
+				"          Transaction_Amount as decimal(16,0),",
+				"          Transaction_Date as timestamp,",
+				"          from_account_id as string,",
+				"          rsp_code_rsp as string,",
+				"          Description as string,",
+				"          Terminal_Activity_Name as string,",
+				"          sourcehashkey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> transactionpostinternal",
 				"posttranleginternal select(mapColumn(",
 				"          Post_Transaction_Identifier,",
 				"          Post_Customer_Number,",
@@ -205,7 +248,7 @@
 				"          Source_Node_Name,",
 				"          Transaction_Origin_Indicator,",
 				"          Retrieval_Reference_Number = select@Retrieval_Reference_Number,",
-				"          Card_acceptor_Location_Description,",
+				"          Card_Acceptor_Location_Description = Card_acceptor_Location_Description,",
 				"          Transaction_Type_Code,",
 				"          Structured_Data_Request,",
 				"          Settle_Impact_Amount,",
@@ -223,7 +266,8 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
-				"selectcolumns derive(sourcehashkey = sha2(256, Post_Transaction_Identifier,Post_Customer_Number,Receiver_Account_Number,Message_Type_Code,Card_Status_Indicator,Sink_Node_Name,Source_Node_Name,Transaction_Origin_Indicator,Retrieval_Reference_Number,Card_acceptor_Location_Description,Transaction_Type_Code,Structured_Data_Request,Settle_Impact_Amount,Merchant_Type_Code,Transaction_Number,Card_Product_Description,Transaction_Currency_Code,Pos_Entry_Code,Transaction_Amount,Transaction_Date,Description,Terminal_Activity_Name)) ~> sourcehash",
+				"selectcolumns derive(sourcehashkey = sha2(256, Post_Transaction_Identifier,Post_Customer_Number,Receiver_Account_Number,Message_Type_Code,Card_Status_Indicator,Sink_Node_Name,Source_Node_Name,Transaction_Origin_Indicator,Retrieval_Reference_Number,Card_Acceptor_Location_Description,Transaction_Type_Code,Structured_Data_Request,Settle_Impact_Amount,Merchant_Type_Code,Transaction_Number,Card_Product_Description,Transaction_Currency_Code,Pos_Entry_Code,Transaction_Amount,Transaction_Date,Description,Terminal_Activity_Name)) ~> sourcehash",
+				"transactionpostinternal derive(tgtsourcechecksum = sha2(256, Post_Transaction_Identifier,Post_Customer_Number,Receiver_Account_Number,Message_Type_Code,Card_Status_Indicator,Sink_Node_Name,Source_Node_Name,Transaction_Origin_Indicator,Retrieval_Reference_Number,Card_acceptor_Location_Description,Transaction_Type_Code,Structured_Data_Request,Settle_Impact_Amount,Merchant_Type_Code,Transaction_Number,Card_Product_Description,Transaction_Currency_Code,Pos_Entry_Code,Transaction_Amount,Transaction_Date,Description,Terminal_Activity_Name)) ~> TgtderivedColumn",
 				"sourcehash sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
