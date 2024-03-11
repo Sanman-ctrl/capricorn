@@ -13,14 +13,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "agbbranch"
+					"name": "srchistoricescore"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "branchsource"
+					"name": "srcriskprofile"
 				}
 			],
 			"sinks": [
@@ -29,7 +29,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "branch"
+					"name": "tgtriskprofile"
 				}
 			],
 			"transformations": [
@@ -48,17 +48,19 @@
 			],
 			"scriptLines": [
 				"parameters{",
-				"     Target as string ('curated/branch'),",
-				"     Source as string ('ad_gb_branch'),",
-				"     SourceDir as string ('phoenix_bwk/dbo/'),",
+				"     Target as string ('curated/risk_profile'),",
+				"     Source as string ('historic_escore'),",
+				"     SourceDir as string ('ifris/dbo/'),",
 				"     Layer as string ('silver')",
 				"}",
 				"source(output(",
-				"          Branch_Number as integer,",
-				"          Branch_Name as string,",
-				"          Region_Name as string,",
-				"          Effective_Date as timestamp,",
-				"          Create_Date as timestamp,",
+				"          Risk_Profile_Identifier as string,",
+				"          rim_no as long,",
+				"          Empirica_Credit_Score as long,",
+				"          Capricorn_Credit_Score as string,",
+				"          Fiscal_Year as integer,",
+				"          Fiscal_Quarter as string,",
+				"          Batch_Load_Date as timestamp,",
 				"          TSInserted as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
@@ -66,7 +68,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
-				"     folderPath: (concat($SourceDir,$Source))) ~> agbbranch",
+				"     folderPath: (concat($SourceDir,$Source))) ~> srchistoricescore",
 				"source(output(",
 				"          Branch_Number as integer,",
 				"          Branch_Name as string,",
@@ -79,17 +81,20 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
-				"     folderPath: ($Target)) ~> branchsource",
-				"agbbranch select(mapColumn(",
-				"          Branch_Number,",
-				"          Branch_Name,",
-				"          Region_Name,",
-				"          Effective_Date,",
-				"          Create_Date",
+				"     folderPath: ($Target)) ~> srcriskprofile",
+				"srchistoricescore select(mapColumn(",
+				"          Risk_Profile_Identifier,",
+				"          rim_no,",
+				"          Empirica_Credit_Score,",
+				"          Capricorn_Credit_Score,",
+				"          Fiscal_Year,",
+				"          Fiscal_Quarter,",
+				"          Batch_Load_Date,",
+				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
-				"branchsource derive(tgtchecksum = sha2(256,Branch_Number,Branch_Name,Region_Name,Effective_Date,Create_Date)) ~> tgtchecksum",
+				"srcriskprofile derive(tgtchecksum = sha2(256,Branch_Number,Branch_Name,Region_Name,Effective_Date,Create_Date)) ~> tgtchecksum",
 				"selectcolumns derive(srcchecksum = sha2(256,Branch_Number,Branch_Name,Region_Name,Effective_Date,Create_Date)) ~> srcchecksum",
 				"srcchecksum, tgtchecksum exists(srcchecksum == tgtchecksum,",
 				"     negate:true,",
@@ -113,7 +118,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> branch"
+				"     skipDuplicateMapOutputs: true) ~> tgtriskprofile"
 			]
 		}
 	}
