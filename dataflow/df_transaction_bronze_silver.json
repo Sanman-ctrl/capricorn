@@ -1,0 +1,331 @@
+{
+	"name": "df_transaction_bronze_silver",
+	"properties": {
+		"folder": {
+			"name": "silver_curated_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "dphistory"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "lnhistory"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "transaction"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "dpdisplay"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "lndisplay"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "stgfacttransaction"
+				}
+			],
+			"transformations": [
+				{
+					"name": "selectdpcolumns"
+				},
+				{
+					"name": "selectlncolumns"
+				},
+				{
+					"name": "derivedcolumn"
+				},
+				{
+					"name": "selectingcolumns"
+				},
+				{
+					"name": "selectcolumns"
+				},
+				{
+					"name": "union"
+				},
+				{
+					"name": "tgtderivedColumn"
+				},
+				{
+					"name": "recordexists"
+				},
+				{
+					"name": "selectDPdisplay"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "selectLNdisplay"
+				},
+				{
+					"name": "joindpdisplay"
+				},
+				{
+					"name": "join1"
+				},
+				{
+					"name": "derivedColumn2"
+				},
+				{
+					"name": "derivedColumn3"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     Target as string ('curated/transaction'),",
+				"     Source as string ('dp_history'),",
+				"     SourceDir as string ('phoenix_bwk/dbo/'),",
+				"     Source1 as string ('ln_history'),",
+				"     Layer as string ('silver'),",
+				"     Source2 as string ('dp_display'),",
+				"     Source3 as string ('ln_display')",
+				"}",
+				"source(output(",
+				"          Account_Number as string,",
+				"          Transaction_Unique_Identifier as decimal(12,0),",
+				"          Reversal_Code as integer,",
+				"          Transaction_Code as integer,",
+				"          Transaction_Amount as decimal(21,6),",
+				"          Origin_Id as integer,",
+				"          Origin_Tracer_Number as string,",
+				"          Receiver_Account_Number as string,",
+				"          Receiver_Account_Type as string,",
+				"          TSInserted as timestamp,",
+				"          Effective_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourceDir, $Source))) ~> dphistory",
+				"source(output(",
+				"          Account_Number as string,",
+				"          Effective_Date as timestamp,",
+				"          Origin_Id as integer,",
+				"          Transaction_Identifier as string,",
+				"          Transaction_Unique_Identifier as decimal(12,0),",
+				"          Reversal_Code as integer,",
+				"          Transaction_Code as integer,",
+				"          Transaction_Amount as decimal(21,6),",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourceDir, $Source1))) ~> lnhistory",
+				"source(output(",
+				"          Effective_Date as timestamp,",
+				"          Transaction_Unique_Identifier as decimal(12,0),",
+				"          Reversal_Code as integer,",
+				"          Transaction_Code as integer,",
+				"          Transaction_Amount as decimal(21,6),",
+				"          TSInserted as timestamp,",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> transaction",
+				"source(output(",
+				"          Account_Number as string,",
+				"          Overdraft_Payment_Code as string,",
+				"          Overlimit_Over_Day_Number as integer,",
+				"          Overdraft_Limit_Amount as decimal(21,6),",
+				"          Overdraft_Limit_Date as timestamp,",
+				"          Current_Balance_Amount as decimal(21,6),",
+				"          Deposit_Date as timestamp,",
+				"          Effective_Date as timestamp,",
+				"          Closed_Date as timestamp,",
+				"          Deposit_Amount as decimal(21,6),",
+				"          Currency_Identifier as integer",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($SourceDir+$Source2)) ~> dpdisplay",
+				"source(output(",
+				"          Account_Number as string,",
+				"          Overdraft_Limit_Date as timestamp,",
+				"          Current_Balance_Amount as decimal(21,6),",
+				"          crncy_id as integer,",
+				"          Closed_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($SourceDir+$Source3)) ~> lndisplay",
+				"derivedColumn2 select(mapColumn(",
+				"          Account_Number = dphistory@Account_Number,",
+				"          Deposit_Loan,",
+				"          Transaction_Unique_Identifier,",
+				"          Reversal_Code,",
+				"          Transaction_Code,",
+				"          Transaction_Amount,",
+				"          Origin_Id,",
+				"          TSInserted,",
+				"          Effective_Date = dphistory@Effective_Date,",
+				"          Deposit_Date,",
+				"          Deposit_Amount,",
+				"          Closed_Date,",
+				"          Receiver_Account_Number,",
+				"          Receiver_Account_Type,",
+				"          Effective_Date = dphistory@Effective_Date,",
+				"          Origin_Tracer_Number",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectdpcolumns",
+				"derivedColumn3 select(mapColumn(",
+				"          Account_Number = lnhistory@Account_Number,",
+				"          Deposit_Loan,",
+				"          Effective_Date,",
+				"          Origin_Id,",
+				"          Transaction_Identifier,",
+				"          Transaction_Unique_Identifier,",
+				"          Reversal_Code,",
+				"          Transaction_Code,",
+				"          Transaction_Amount,",
+				"          TSInserted,",
+				"          Effective_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectlncolumns",
+				"selectcolumns derive(sourcechecksum = sha2(256,Effective_Date,Transaction_Unique_Identifier,Reversal_Code,Transaction_Code,Transaction_Amount),",
+				"          nonkeysrcchecksum = sha2(256,Transaction_Unique_Identifier,Reversal_Code,Transaction_Code,Transaction_Amount)) ~> derivedcolumn",
+				"recordexists select(mapColumn(",
+				"          Account_Number,",
+				"          Deposit_Loan,",
+				"          Transaction_Unique_Identifier,",
+				"          Reversal_Code,",
+				"          Transaction_Code,",
+				"          Transaction_Amount,",
+				"          Origin_Id,",
+				"          TSInserted,",
+				"          Effective_Date,",
+				"          Deposit_Date,",
+				"          Deposit_Amount,",
+				"          Closed_Date,",
+				"          Receiver_Account_Number,",
+				"          Receiver_Account_Type,",
+				"          Origin_Tracer_Number,",
+				"          Transaction_Identifier,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectingcolumns",
+				"union select(mapColumn(",
+				"          Account_Number,",
+				"          Deposit_Loan,",
+				"          Transaction_Unique_Identifier,",
+				"          Reversal_Code,",
+				"          Transaction_Code,",
+				"          Transaction_Amount,",
+				"          Origin_Id,",
+				"          TSInserted,",
+				"          Effective_Date,",
+				"          Deposit_Date,",
+				"          Deposit_Amount,",
+				"          Closed_Date,",
+				"          Receiver_Account_Number,",
+				"          Receiver_Account_Type,",
+				"          Origin_Tracer_Number,",
+				"          Transaction_Identifier",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
+				"selectdpcolumns, selectlncolumns union(byName: true)~> union",
+				"transaction derive(tgtsourcechecksum = sha2(256,Effective_Date,Transaction_Unique_Identifier,Reversal_Code,Transaction_Code,Transaction_Amount)) ~> tgtderivedColumn",
+				"derivedcolumn, tgtderivedColumn exists(derivedcolumn@sourcechecksum==tgtsourcechecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> recordexists",
+				"dpdisplay select(mapColumn(",
+				"          Account_Number,",
+				"          Deposit_Date,",
+				"          Closed_Date,",
+				"          Deposit_Amount",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectDPdisplay",
+				"lndisplay derive(Deposit_Date = toDate(null()),",
+				"          Deposit_Amount = toDecimal(null())) ~> derivedColumn1",
+				"derivedColumn1 select(mapColumn(",
+				"          Account_Number,",
+				"          Closed_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectLNdisplay",
+				"dphistory, dpdisplay join(dphistory@Account_Number == dpdisplay@Account_Number,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joindpdisplay",
+				"lnhistory, lndisplay join(lnhistory@Account_Number == lndisplay@Account_Number,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"joindpdisplay derive(Deposit_Loan = 'DP') ~> derivedColumn2",
+				"join1 derive(Deposit_Loan = 'LN') ~> derivedColumn3",
+				"selectingcolumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> stgfacttransaction"
+			]
+		}
+	}
+}

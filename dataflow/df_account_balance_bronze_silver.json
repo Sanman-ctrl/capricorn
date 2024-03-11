@@ -1,0 +1,221 @@
+{
+	"name": "df_account_balance_bronze_silver",
+	"properties": {
+		"folder": {
+			"name": "silver_curated_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "dpdisplay"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "ovcontrol"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtaccountbalance"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "lndisplay"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "accountbalance"
+				}
+			],
+			"transformations": [
+				{
+					"name": "selectdprequiredcolumns"
+				},
+				{
+					"name": "columntrim",
+					"description": "trim string columns"
+				},
+				{
+					"name": "requiredcolumnsselection"
+				},
+				{
+					"name": "sourcehash"
+				},
+				{
+					"name": "selectovrequiredcolumns"
+				},
+				{
+					"name": "join"
+				},
+				{
+					"name": "selecttgtcolumns"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "exists"
+				},
+				{
+					"name": "selectlncolumns"
+				},
+				{
+					"name": "union"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     Target as string ('curated/account_balance'),",
+				"     Source1 as string ('dp_display'),",
+				"     SourceDir as string ('phoenix_bwk/dbo/'),",
+				"     Layer as string ('silver'),",
+				"     Source2 as string ('ov_control'),",
+				"     Source3 as string ('ln_display')",
+				"}",
+				"source(output(",
+				"          Account_Number as string,",
+				"          Overdraft_Payment_Code as string,",
+				"          Overlimit_Over_Day_Number as integer,",
+				"          Overdraft_Limit_Amount as decimal(21,6),",
+				"          Overdraft_Limit_Date as timestamp,",
+				"          Current_Balance_Amount as decimal(21,6),",
+				"          Last_Deposit_Date as timestamp,",
+				"          Effective_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourceDir,$Source1))) ~> dpdisplay",
+				"source(output(",
+				"          Transaction_Unique_Identifier as integer,",
+				"          Current_Process_Date as timestamp,",
+				"          TSInserted as timestamp,",
+				"          Balance_From_Date as timestamp,",
+				"          Balance_To_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourceDir, $Source2))) ~> ovcontrol",
+				"source(output(",
+				"          Account_Number as string,",
+				"          Current_Balance_Amount as decimal(21,6),",
+				"          Balance_From_Date as timestamp,",
+				"          Balance_To_Date as timestamp,",
+				"          Current_Process_Date as timestamp,",
+				"          SrcKeyCheckSum as string,",
+				"          SrcNonKeyCheckSum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> tgtaccountbalance",
+				"source(output(",
+				"          Account_Number as string,",
+				"          Overdraft_Limit_Date as timestamp,",
+				"          Current_Balance_Amount as decimal(21,6)",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourceDir,$Source3))) ~> lndisplay",
+				"dpdisplay select(mapColumn(",
+				"          Account_Number,",
+				"          Current_Balance_Amount",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectdprequiredcolumns",
+				"join derive(each(match(type=='string'), $$ = trim($$))) ~> columntrim",
+				"exists select(mapColumn(",
+				"          Account_Number,",
+				"          Current_Balance_Amount,",
+				"          Balance_From_Date,",
+				"          Balance_To_Date,",
+				"          Current_Process_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> requiredcolumnsselection",
+				"columntrim derive(srcchecksum = sha2(256,Account_Number,Current_Balance_Amount,Balance_From_Date,Balance_To_Date,Current_Process_Date),",
+				"          srcnonkeychecksum = sha2(256,Current_Balance_Amount,Balance_From_Date,Balance_To_Date,Current_Process_Date)) ~> sourcehash",
+				"ovcontrol select(mapColumn(",
+				"          Balance_From_Date,",
+				"          Balance_To_Date,",
+				"          Current_Process_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectovrequiredcolumns",
+				"union, selectovrequiredcolumns join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join",
+				"tgtaccountbalance select(mapColumn(",
+				"          Account_Number,",
+				"          Current_Balance_Amount,",
+				"          Balance_From_Date,",
+				"          Balance_To_Date,",
+				"          Current_Process_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selecttgtcolumns",
+				"selecttgtcolumns derive(tgthash = sha2(256,Account_Number,Current_Balance_Amount,Balance_From_Date,Balance_To_Date,Current_Process_Date)) ~> tgthash",
+				"sourcehash, tgthash exists(srcchecksum == tgthash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists",
+				"lndisplay select(mapColumn(",
+				"          Account_Number,",
+				"          Current_Balance_Amount",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectlncolumns",
+				"selectdprequiredcolumns, selectlncolumns union(byName: true)~> union",
+				"requiredcolumnsselection sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> accountbalance"
+			]
+		}
+	}
+}

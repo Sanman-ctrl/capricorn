@@ -1,0 +1,204 @@
+{
+	"name": "df_account_class_bronze_silver",
+	"properties": {
+		"folder": {
+			"name": "silver_curated_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "addpcls"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "adlncls"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtaccountclass"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "INSACCOUNTCLASS"
+				}
+			],
+			"transformations": [
+				{
+					"name": "seladdpcls"
+				},
+				{
+					"name": "seladlncls"
+				},
+				{
+					"name": "srcunion"
+				},
+				{
+					"name": "srchash"
+				},
+				{
+					"name": "outputcoloumn"
+				},
+				{
+					"name": "selectcol"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "exists"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     Source1 as string ('ad_dp_cls'),",
+				"     Target as string ('curated/account_class'),",
+				"     Source2 as string ('ad_ln_cls'),",
+				"     SourecDir as string ('phoenix_bwk/dbo/'),",
+				"     Layer as string ('silver')",
+				"}",
+				"source(output(",
+				"          Account_Unique_Identifier as integer,",
+				"          Account_Class_Code as integer,",
+				"          Account_Class_Description as string,",
+				"          Account_Type as string,",
+				"          Currency_Identifier as integer,",
+				"          Account_Class_Status_Code as string,",
+				"          Deposit_Loan as string,",
+				"          Create_Date as timestamp,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourecDir,$Source1))) ~> addpcls",
+				"source(output(",
+				"          Account_Unique_Identifier as integer,",
+				"          Account_Class_Code as integer,",
+				"          Account_Class_Description as string,",
+				"          Account_Type as string,",
+				"          Currency_Identifier as integer,",
+				"          Account_Class_Status_Code as string,",
+				"          Deposit_Loan as string,",
+				"          Create_Date as timestamp,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourecDir,$Source2))) ~> adlncls",
+				"source(output(",
+				"          Account_Unique_Identifier as integer,",
+				"          Account_Class_Code as integer,",
+				"          Account_Class_Description as string,",
+				"          Account_Type as string,",
+				"          Currency_Identifier as integer,",
+				"          Account_Class_Status_Code as string,",
+				"          Deposit_Loan as string,",
+				"          Create_Date as timestamp,",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> tgtaccountclass",
+				"addpcls select(mapColumn(",
+				"          Account_Unique_Identifier,",
+				"          Account_Class_Code,",
+				"          Account_Class_Description,",
+				"          Account_Type,",
+				"          Currency_Identifier,",
+				"          Account_Class_Status_Code,",
+				"          Deposit_Loan,",
+				"          Create_Date,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> seladdpcls",
+				"adlncls select(mapColumn(",
+				"          Account_Unique_Identifier,",
+				"          Account_Class_Code,",
+				"          Account_Class_Description,",
+				"          Account_Type,",
+				"          Currency_Identifier,",
+				"          Account_Class_Status_Code,",
+				"          Deposit_Loan,",
+				"          Create_Date,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> seladlncls",
+				"seladdpcls, seladlncls union(byName: false)~> srcunion",
+				"srcunion derive(sourcechecksum = sha2(256,Account_Unique_Identifier,Account_Class_Code,Create_Date,Account_Class_Description,Account_Class_Status_Code),",
+				"          nonkeysrcchecksum = sha2(256,Account_Class_Description,Account_Class_Status_Code)) ~> srchash",
+				"exists select(mapColumn(",
+				"          Account_Unique_Identifier,",
+				"          Account_Class_Code,",
+				"          Account_Class_Description,",
+				"          Account_Type,",
+				"          Currency_Identifier,",
+				"          Account_Class_Status_Code,",
+				"          Deposit_Loan,",
+				"          Create_Date,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> outputcoloumn",
+				"tgtaccountclass select(skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcol",
+				"selectcol derive(tgtchecksum = sha2(256,Account_Unique_Identifier,Account_Class_Code,Create_Date,Account_Class_Description,Account_Class_Status_Code)) ~> tgthash",
+				"srchash, tgthash exists(srchash@sourcechecksum==tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists",
+				"outputcoloumn sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     keys:['Account_Class_Key'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> INSACCOUNTCLASS"
+			]
+		}
+	}
+}
