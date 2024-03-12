@@ -123,7 +123,10 @@
 					"name": "customeractiverecords"
 				},
 				{
-					"name": "select1"
+					"name": "selectcustomer"
+				},
+				{
+					"name": "joincustomer"
 				}
 			],
 			"scriptLines": [
@@ -276,7 +279,7 @@
 				"sourceexists derive(Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp(),",
-				"          Record_Start_Date = Create_Date) ~> derivedColumns",
+				"          Record_Start_Date = selectcolumns@Create_Date) ~> derivedColumns",
 				"surrogateKey derive(Currency_Key = add(Key,MaxValue)) ~> derivedcurrencykey",
 				"targetsource select(mapColumn(",
 				"          Currency_Key,",
@@ -325,7 +328,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectupdatecolumns",
 				"selectupdatecolumns alterRow(updateIf(1==1)) ~> alterRowupdate",
-				"selectcolumns derive(srckeychecksum = sha2(256, Currency_Identifier,Create_Date),",
+				"joincustomer derive(srckeychecksum = sha2(256, Currency_Identifier,selectcolumns@Create_Date),",
 				"          nonsrckeychecksum = sha2(256, Currency_Description,Effective_Date)) ~> sourcehash",
 				"filter2 derive(tgtkeychecksum = sha2(256, Currency_Identifier,Create_Date),",
 				"          nontgtkeychecksum = sha2(256, Currency_Description,Effective_Date)) ~> targethash",
@@ -353,7 +356,14 @@
 				"          Customer_Number",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
+				"     skipDuplicateMapOutputs: true) ~> selectcustomer",
+				"selectcolumns, selectcustomer join(selectcolumns@Customer_Number == ERROR_FUNCTION('')",
+				"     && ERROR_FUNCTION('') == ERROR_FUNCTION('')",
+				"     && ERROR_FUNCTION('') == ERROR_FUNCTION(''),",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joincustomer",
 				"selectingcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
