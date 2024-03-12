@@ -12,14 +12,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "addpcls"
+					"name": "srcrmaddress"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "adlncls"
+					"name": "srccustomernew"
 				},
 				{
 					"linkedService": {
@@ -40,13 +40,10 @@
 			],
 			"transformations": [
 				{
-					"name": "seladdpcls"
+					"name": "selrmaddress"
 				},
 				{
-					"name": "seladlncls"
-				},
-				{
-					"name": "srcunion"
+					"name": "selcustomernew"
 				},
 				{
 					"name": "srchash"
@@ -62,25 +59,37 @@
 				},
 				{
 					"name": "exists"
+				},
+				{
+					"name": "joincustomernew"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
-				"     Source1 as string ('ad_dp_cls'),",
-				"     Target as string ('curated/account_class'),",
-				"     Source2 as string ('ad_ln_cls'),",
+				"     Source1 as string ('rm_address'),",
+				"     Target as string ('curated/customer_contact'),",
+				"     Source2 as string ('everest/everest/customer_new'),",
 				"     SourecDir as string ('phoenix_bwk/dbo/'),",
 				"     Layer as string ('silver')",
 				"}",
 				"source(output(",
-				"          Account_Unique_Identifier as integer,",
-				"          Account_Class_Code as integer,",
-				"          Account_Class_Description as string,",
-				"          Account_Type as string,",
-				"          Currency_Identifier as integer,",
-				"          Account_Class_Status_Code as string,",
-				"          Deposit_Loan as string,",
+				"          Rim_Number as integer,",
+				"          Address_Identifier as integer,",
+				"          Address_Type_Identifier as integer,",
+				"          Address_Line_1 as string,",
+				"          Address_Line_2 as string,",
+				"          Address_Line_3 as string,",
+				"          City_Name as string,",
+				"          Region_Name as string,",
+				"          Country_Code as string,",
+				"          Zip_Code as string,",
+				"          Address_Status_Description as string,",
+				"          Phoenix_Email_Address as string,",
+				"          Effective_Date as timestamp,",
 				"          Create_Date as timestamp,",
+				"          Phoenix_Contact_Number_1 as string,",
+				"          Phoenix_Contact_Number_2 as string,",
+				"          Phoenix_Contact_Number_3 as string,",
 				"          TSInserted as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
@@ -90,7 +99,7 @@
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
 				"     fileSystem: ($Layer),",
-				"     folderPath: (concat($SourecDir,$Source1))) ~> addpcls",
+				"     folderPath: (concat($SourecDir,$Source1))) ~> srcrmaddress",
 				"source(output(",
 				"          Account_Unique_Identifier as integer,",
 				"          Account_Class_Code as integer,",
@@ -109,7 +118,7 @@
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
 				"     fileSystem: ($Layer),",
-				"     folderPath: (concat($SourecDir,$Source2))) ~> adlncls",
+				"     folderPath: ($Source2)) ~> srccustomernew",
 				"source(output(",
 				"          Account_Unique_Identifier as integer,",
 				"          Account_Class_Code as integer,",
@@ -128,7 +137,18 @@
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: ($Target)) ~> tgtaccountclass",
-				"addpcls select(mapColumn(",
+				"srcrmaddress select(mapColumn(",
+				"          Customer_Number = Rim_Number,",
+				"          Address_Identifier,",
+				"          Phoenix_Contact_Number_1,",
+				"          Phoenix_Contact_Number_2,",
+				"          Phoenix_Contact_Number_3,",
+				"          Create_Date,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selrmaddress",
+				"srccustomernew select(mapColumn(",
 				"          Account_Unique_Identifier,",
 				"          Account_Class_Code,",
 				"          Account_Class_Description,",
@@ -140,22 +160,8 @@
 				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> seladdpcls",
-				"adlncls select(mapColumn(",
-				"          Account_Unique_Identifier,",
-				"          Account_Class_Code,",
-				"          Account_Class_Description,",
-				"          Account_Type,",
-				"          Currency_Identifier,",
-				"          Account_Class_Status_Code,",
-				"          Deposit_Loan,",
-				"          Create_Date,",
-				"          TSInserted",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> seladlncls",
-				"seladdpcls, seladlncls union(byName: false)~> srcunion",
-				"srcunion derive(sourcechecksum = sha2(256,Account_Unique_Identifier,Account_Class_Code,Create_Date,Account_Class_Description,Account_Class_Status_Code),",
+				"     skipDuplicateMapOutputs: true) ~> selcustomernew",
+				"joincustomernew derive(sourcechecksum = sha2(256,Account_Unique_Identifier,Account_Class_Code,Create_Date,Account_Class_Description,Account_Class_Status_Code),",
 				"          nonkeysrcchecksum = sha2(256,Account_Class_Description,Account_Class_Status_Code)) ~> srchash",
 				"exists select(mapColumn(",
 				"          Account_Unique_Identifier,",
@@ -177,6 +183,11 @@
 				"srchash, tgthash exists(srchash@sourcechecksum==tgtchecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists",
+				"selrmaddress join(ERROR_FUNCTION('') == ERROR_FUNCTION(''),",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joincustomernew",
 				"outputcoloumn sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
