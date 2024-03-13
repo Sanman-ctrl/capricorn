@@ -141,7 +141,10 @@
 					"name": "tgtderivedColumn"
 				},
 				{
-					"name": "recordexists"
+					"name": "newrecords"
+				},
+				{
+					"name": "addingTypeCorrection"
 				}
 			],
 			"scriptLines": [
@@ -511,7 +514,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> personalinfo",
 				"joineverest derive(Everest_Customer_Indicator = iif(Joinselectrmcls@Customer_Number==everestcustomer@Customer_Identifier,'Y','N')) ~> Indicator",
-				"recordexists select(mapColumn(",
+				"newrecords select(mapColumn(",
 				"          Customer_Number,",
 				"          Customer_Title_Identifier,",
 				"          Customer_First_Name,",
@@ -605,11 +608,13 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> orderedcol",
 				"orderedcol derive(sourcechecksum = sha2(256,Customer_Number,Customer_Title_Identifier,Customer_Title,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Class_Description,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Customer_Identifier,Customer_Unique_Identifier,Tax_Identification_Number,Standard_Industrial_Classification_Code,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Marital_Status_Description,Education_Identifier,Education_Description,Employement_Identifier,Employement_Description,Employement_Type_Description,Everest_Customer_Indicator,Effective_Date,Closed_Date,Create_Date),",
-				"          nonkeysrcchecksum = sha2(256,Customer_Title_Identifier,Customer_Title,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Class_Description,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Customer_Identifier,Customer_Unique_Identifier,Tax_Identification_Number,Standard_Industrial_Classification_Code,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Marital_Status_Description,Education_Identifier,Education_Description,Employement_Identifier,Employement_Description,Employement_Type_Description,Everest_Customer_Indicator,Effective_Date,Closed_Date)) ~> sourcehash",
+				"          nonkeysrcchecksum = sha2(256,Customer_Title_Identifier,Customer_Title,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Class_Description,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Customer_Identifier,Customer_Unique_Identifier,Tax_Identification_Number,Standard_Industrial_Classification_Code,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Marital_Status_Description,Education_Identifier,Education_Description,Employement_Identifier,Employement_Description,Employement_Type_Description,Everest_Customer_Indicator,Effective_Date,Closed_Date),",
+				"          Full_Name = coalesce(Customer_First_Name,'')+coalesce(Customer_Last_Name,'')) ~> sourcehash",
 				"tgtcustomer derive(tgtsourcechecksum = sha2(256,Customer_Number,Customer_Title_Identifier,Customer_Title,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Class_Description,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Customer_Identifier,Customer_Unique_Identifier,Tax_Identification_Number,Standard_Industrial_Classification_Code,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Marital_Status_Description,Education_Identifier,Education_Description,Employement_Identifier,Employement_Description,Employement_Type_Description,Everest_Customer_Indicator,Effective_Date,Closed_Date,Create_Date)) ~> tgtderivedColumn",
-				"sourcehash, tgtderivedColumn exists(sourcehash@sourcechecksum==tgtsourcechecksum,",
+				"addingTypeCorrection, tgtderivedColumn exists(sourcehash@sourcechecksum==tgtsourcechecksum,",
 				"     negate:true,",
-				"     broadcast: 'auto')~> recordexists",
+				"     broadcast: 'auto')~> newrecords",
+				"sourcehash derive(Type_Correction = case( like(Full_Name, '% t /a %') || like(Full_Name, '% t/ a %') || like(Full_Name, '% t/ a') || like(Full_Name, '% t / a %') || like(Full_Name, '% t/a %') || like(Full_Name, '%t/a %') || like(Full_Name, 't/a%') || like(Full_Name, '%t/a,%')  || like(Full_Name, '%t/ a %') || like(Full_Name, '% t/a%')  || like(Full_Name, '% trading as %') || like(Full_Name, '% t\\\\a%') ,'Personal (T/A)','Type')) ~> addingTypeCorrection",
 				"selectcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
