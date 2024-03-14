@@ -68,9 +68,6 @@
 					"name": "existstgt"
 				},
 				{
-					"name": "filternotnullcol"
-				},
-				{
 					"name": "activeaccount"
 				},
 				{
@@ -81,6 +78,12 @@
 				},
 				{
 					"name": "select2"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
@@ -243,13 +246,11 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
 				"select1 derive(tgtchecksum = 'NA') ~> tgthash",
-				"filternotnullcol derive(srcchecksum = sha2(256,Risk_Profile_Identifier,Customer_Key),",
-				"          History_load_Date = currentTimestamp(),",
-				"          System_Created_Date = currentTimestamp()) ~> srchash",
+				"filter1 derive(srcchecksum = sha2(256,Risk_Profile_Identifier,Customer_Key,System_Created_Date),",
+				"          History_load_Date = currentTimestamp()) ~> srchash",
 				"srchash, tgthash exists(1!=1,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> existstgt",
-				"joincustomer filter(1==1) ~> filternotnullcol",
 				"srcaccount filter(Record_Current_Flag=='Y') ~> activeaccount",
 				"activeaccount select(mapColumn(",
 				"          Account_Key,",
@@ -278,6 +279,8 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
+				"joincustomer derive(System_Created_Date = currentTimestamp()) ~> derivedColumn1",
+				"derivedColumn1 filter(!isNull(Customer_Key) && !isNull(Risk_Profile_Identifier) && !isNull(System_Created_Date) ) ~> filter1",
 				"select2 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
