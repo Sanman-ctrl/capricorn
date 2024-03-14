@@ -33,6 +33,12 @@
 				},
 				{
 					"name": "selectcolumns"
+				},
+				{
+					"name": "aggmax"
+				},
+				{
+					"name": "join1"
 				}
 			],
 			"scriptLines": [
@@ -43,9 +49,10 @@
 				"     Tgtlayer as string ('silver')",
 				"}",
 				"source(output(",
-				"          {S:No:} as short,",
+				"          {S:No:} as string,",
 				"          Response_Code as string,",
-				"          Response_Description as string",
+				"          Response_Description as string,",
+				"          TSInserted as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -53,7 +60,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source)) ~> srcresponsecode",
-				"srcresponsecode select(mapColumn(",
+				"join1 select(mapColumn(",
 				"          {S:No:},",
 				"          Response_Code,",
 				"          Response_Description",
@@ -68,6 +75,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
+				"srcresponsecode aggregate(TSInserted = max(TSInserted)) ~> aggmax",
+				"srcresponsecode, aggmax join(srcresponsecode@TSInserted == aggmax@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
 				"selectcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
