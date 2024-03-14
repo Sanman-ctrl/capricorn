@@ -12,7 +12,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcaccountbalancemonthly"
+					"name": "srcriskprofile"
 				},
 				{
 					"linkedService": {
@@ -47,19 +47,13 @@
 			],
 			"transformations": [
 				{
-					"name": "sesrcaccountbalancemonthly"
+					"name": "selriskprofile"
 				},
 				{
 					"name": "activerecords"
 				},
 				{
 					"name": "selacustomer"
-				},
-				{
-					"name": "joinaccount"
-				},
-				{
-					"name": "selcol"
 				},
 				{
 					"name": "select1"
@@ -96,14 +90,15 @@
 				"     Source1 as string ('dim_customer')",
 				"}",
 				"source(output(",
-				"          Column_Name as string,",
-				"          Table_Name as string,",
-				"          Previous_Value as string,",
-				"          Current_Value as string,",
-				"          Source_Name as string,",
-				"          Effective_Date as timestamp,",
-				"          Create_Date as timestamp,",
-				"          acct_no as string,",
+				"          Risk_Profile_Identifier as string,",
+				"          Empirica_Credit_Score as long,",
+				"          Capricorn_Credit_Score as string,",
+				"          Fiscal_Year as integer,",
+				"          Fiscal_Quarter as string,",
+				"          Credit_Score_Date as string,",
+				"          Credit_Score_Modified_Date as string,",
+				"          Batch_Load_Date as timestamp,",
+				"          rim_no as long,",
 				"          TSInserted as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
@@ -111,7 +106,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($ScrLayer),",
-				"     folderPath: ($Sourec2)) ~> srcaccountbalancemonthly",
+				"     folderPath: ($Source2)) ~> srcriskprofile",
 				"source(output(",
 				"          Customer_Key as long,",
 				"          Customer_Number as integer,",
@@ -210,19 +205,20 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Source3)) ~> srcaccount",
-				"srcaccountbalancemonthly select(mapColumn(",
-				"          Column_Name,",
-				"          Table_Name,",
-				"          Previous_Value,",
-				"          Current_Value,",
-				"          Source_Name,",
-				"          Effective_Date,",
-				"          Create_Date,",
-				"          acct_no,",
+				"srcriskprofile select(mapColumn(",
+				"          Risk_Profile_Identifier,",
+				"          Empirica_Credit_Score,",
+				"          Capricorn_Credit_Score,",
+				"          Fiscal_Year,",
+				"          Fiscal_Quarter,",
+				"          Credit_Score_Date,",
+				"          Credit_Score_Modified_Date,",
+				"          Batch_Load_Date,",
+				"          rim_no,",
 				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sesrcaccountbalancemonthly",
+				"     skipDuplicateMapOutputs: true) ~> selriskprofile",
 				"srccustomer filter(Record_Current_Flag=='Y') ~> activerecords",
 				"activerecords select(mapColumn(",
 				"          Customer_Key,",
@@ -230,17 +226,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selacustomer",
-				"selacustomer, selectaccount join(selacustomer@Customer_Number == selectaccount@Customer_Number,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinaccount",
-				"joinaccount select(mapColumn(",
-				"          Customer_Key,",
-				"          Account_Number",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selcol",
 				"srcfactmonthlyacccountblance select(mapColumn(",
 				"          Customer_Key,",
 				"          Account_Key,",
@@ -268,7 +253,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectaccount",
-				"selcol, selectaccount join(selcol@Customer_Number == selectaccount@Customer_Number,",
+				"selacustomer, selriskprofile join(Customer_Number == rim_no,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
