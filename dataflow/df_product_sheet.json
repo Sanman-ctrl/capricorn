@@ -1,0 +1,119 @@
+{
+	"name": "df_product_sheet",
+	"properties": {
+		"folder": {
+			"name": "silver_incremental_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcproduct"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sinksilverdata"
+				}
+			],
+			"transformations": [
+				{
+					"name": "select"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "selectcolumns"
+				},
+				{
+					"name": "aggmax"
+				},
+				{
+					"name": "joinincremental"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     Source as string ('lookup/product'),",
+				"     SrcLayer as string ('bronze'),",
+				"     Target as string ('lookup/product'),",
+				"     Tgtlayer as string ('silver')",
+				"}",
+				"source(output(",
+				"          Month as string,",
+				"          Balance_Sheet as string,",
+				"          BS_Category as string,",
+				"          Lookup_Category as string,",
+				"          FTP_Rate as string,",
+				"          Number_Days as string,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($Source)) ~> srcproduct",
+				"joinincremental select(mapColumn(",
+				"          Month,",
+				"          Balance_Sheet,",
+				"          BS_Category,",
+				"          Lookup_Category,",
+				"          FTP_Rate,",
+				"          Number_Days,",
+				"          TSInserted = aggmax@TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select",
+				"select derive(each(match(type=='string'), $$ = trim($$))) ~> derivedColumn1",
+				"derivedColumn1 select(mapColumn(",
+				"          Period_End_Date = Month,",
+				"          Balance_Sheet_Description = Balance_Sheet,",
+				"          Balance_Sheet_Category_Description = BS_Category,",
+				"          Balance_Sheet_Sub_Category_Description = Lookup_Category,",
+				"          Fund_Trnafer_Pricing_Rate = FTP_Rate,",
+				"          Month_Day_Number = Number_Days,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
+				"srcproduct aggregate(TSInserted = max(TSInserted)) ~> aggmax",
+				"srcproduct, aggmax join(srcproduct@TSInserted == aggmax@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinincremental",
+				"selectcolumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($Tgtlayer),",
+				"     folderPath: ($Target),",
+				"     deltaTruncate: true,",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sinksilverdata"
+			]
+		}
+	}
+}
