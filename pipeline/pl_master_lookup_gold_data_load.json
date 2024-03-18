@@ -1,0 +1,333 @@
+{
+	"name": "pl_master_lookup_gold_data_load",
+	"properties": {
+		"activities": [
+			{
+				"name": "df_fact_cm_activity_silver_gold",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_fact_cm_activity_silver_gold",
+						"type": "DataFlowReference",
+						"parameters": {
+							"SrcLayer": "'silver'",
+							"Source1": "'curated/cm_activity'",
+							"Source2": "'dim_customer'",
+							"Source3": "'dim_account'",
+							"TargetLayer": "'gold'",
+							"TargetDir": "'fact_cm_activity'"
+						}
+					},
+					"compute": {
+						"coreCount": 32,
+						"computeType": "MemoryOptimized"
+					},
+					"traceLevel": "Coarse",
+					"runConcurrently": true
+				}
+			},
+			{
+				"name": "df_fact_transaction_correction_silver_gold",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [
+					{
+						"activity": "df_fact_cm_activity_silver_gold",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_fact_transaction_correction_silver_gold",
+						"type": "DataFlowReference",
+						"parameters": {
+							"SrcLayer": "'silver'",
+							"Source1": "'curated/transaction_correction'",
+							"Source2": "'dim_account'",
+							"Source3": "'dim_customer'",
+							"Source4": "'dim_branch'",
+							"Source5": "'dim_transaction_origin'",
+							"TargetLayer": "'gold'",
+							"TargetDir": "'fact_transaction_correction'"
+						}
+					},
+					"compute": {
+						"coreCount": 32,
+						"computeType": "MemoryOptimized"
+					},
+					"traceLevel": "Coarse",
+					"runConcurrently": true
+				}
+			},
+			{
+				"name": "df_fact_account_balance_silver_gold",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [
+					{
+						"activity": "df_fact_transaction_correction_silver_gold",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_fact_account_balance_silver_gold",
+						"type": "DataFlowReference",
+						"parameters": {
+							"SrcLayer": "'silver'",
+							"SourceDir": "'curated/'",
+							"Source1": "'account_balance'",
+							"Source2": "'dim_account'",
+							"Source3": "'dim_customer'",
+							"Source4": "'dim_branch'",
+							"Source5": "'dim_currency'",
+							"TgtLayer": "'gold'",
+							"Target": "'fact_account_balance'"
+						}
+					},
+					"compute": {
+						"coreCount": 32,
+						"computeType": "MemoryOptimized"
+					},
+					"traceLevel": "Coarse",
+					"runConcurrently": true
+				}
+			},
+			{
+				"name": "df_fact_account_collateral_silver_gold",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [
+					{
+						"activity": "df_fact_account_balance_silver_gold",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_fact_account_collateral_silver_gold",
+						"type": "DataFlowReference",
+						"parameters": {
+							"SrcLayer": "'silver'",
+							"SourceDir": "'curated/'",
+							"Source1": "'account_collateral'",
+							"Source2": "'dim_account'",
+							"Source3": "'dim_customer'",
+							"TgtLayer": "'gold'",
+							"Target": "'fact_account_collateral'"
+						}
+					},
+					"compute": {
+						"coreCount": 32,
+						"computeType": "MemoryOptimized"
+					},
+					"traceLevel": "Coarse",
+					"runConcurrently": true
+				}
+			},
+			{
+				"name": "df_fact_transaction_everest_silver_gold",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [
+					{
+						"activity": "df_fact_account_collateral_silver_gold",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_fact_transaction_everest_silver_gold",
+						"type": "DataFlowReference",
+						"parameters": {
+							"SrcLayer": "'silver'",
+							"SourceDir": "'curated/'",
+							"Source1": "'transaction_everest'",
+							"Source2": "'dim_account'",
+							"TgtLayer": "'gold'",
+							"Target": "'fact_transaction_everest'"
+						}
+					},
+					"compute": {
+						"coreCount": 32,
+						"computeType": "MemoryOptimized"
+					},
+					"traceLevel": "Coarse",
+					"runConcurrently": true
+				}
+			},
+			{
+				"name": "df_fact_transaction_silver_gold",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [
+					{
+						"activity": "df_fact_transaction_everest_silver_gold",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_fact_transaction_silver_gold",
+						"type": "DataFlowReference",
+						"parameters": {
+							"SrcLayer": "'silver'",
+							"SrcDir": "'curated/transaction'",
+							"TgtLayer": "'gold'",
+							"TgtDir": "'fact_transaction'",
+							"TgtDir1": "'dim_account'",
+							"TgtDir2": "'dim_customer'",
+							"TgtDir3": "'dim_branch'",
+							"TgtDir4": "'dim_currency'",
+							"TgtDir5": "'dim_transaction_type'",
+							"TgtDir6": "'dim_transaction_origin'",
+							"TgtDir7": "'dim_account_class'"
+						}
+					},
+					"compute": {
+						"coreCount": 32,
+						"computeType": "MemoryOptimized"
+					},
+					"traceLevel": "Coarse",
+					"runConcurrently": true
+				}
+			},
+			{
+				"name": "df_fact_account_balance_monthly_silver_gold",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [
+					{
+						"activity": "df_fact_transaction_silver_gold",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_fact_account_balance_monthly_silver_gold",
+						"type": "DataFlowReference",
+						"parameters": {
+							"ScrLayer": "'silver'",
+							"TgtLayer": "'gold'",
+							"Source1": "'dim_account'",
+							"Sourec2": "'curated/account_balance_monthly'",
+							"Target": "'fact_account_balance_monthly'"
+						}
+					},
+					"compute": {
+						"coreCount": 32,
+						"computeType": "MemoryOptimized"
+					},
+					"traceLevel": "Coarse",
+					"runConcurrently": true
+				}
+			},
+			{
+				"name": "df_dim_account_rate_silver_gold",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [
+					{
+						"activity": "df_fact_account_balance_monthly_silver_gold",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_dim_account_rate_silver_gold",
+						"type": "DataFlowReference",
+						"parameters": {
+							"Source1": "'curated/account_rate'",
+							"Source2": "'dim_account'",
+							"SrcLayer": "'silver'",
+							"TgtLayer": "'gold'",
+							"Target": "'dim_account_rate'"
+						}
+					},
+					"compute": {
+						"coreCount": 32,
+						"computeType": "MemoryOptimized"
+					},
+					"traceLevel": "Coarse",
+					"runConcurrently": true
+				}
+			}
+		],
+		"folder": {
+			"name": "gold_data_load"
+		},
+		"annotations": []
+	}
+}
