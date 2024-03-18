@@ -20,6 +20,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "DimAccount"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "customersegmentation"
 				}
 			],
 			"sinks": [],
@@ -34,14 +41,22 @@
 					"name": "filterActiveRecords"
 				},
 				{
+					"name": "selectAccountColumns"
+				},
+				{
+					"name": "join1"
+				},
+				{
 					"name": "select1"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
-				"     ScrLayer as string ('gold'),",
+				"     ScrLayer as string ('silver'),",
 				"     Source1 as string ('dim_customer'),",
-				"     Source2 as string ('dim_account')",
+				"     Source2 as string ('dim_account'),",
+				"     TgtLayer as string ('gold'),",
+				"     Source3 as string ('curated/customersegmentation')",
 				"}",
 				"source(output(",
 				"          Customer_Key as long,",
@@ -91,7 +106,7 @@
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($ScrLayer),",
+				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Source1)) ~> DimCustomer",
 				"source(output(",
 				"          Account_Key as long,",
@@ -123,8 +138,20 @@
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($ScrLayer),",
+				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Source2)) ~> DimAccount",
+				"source(output(",
+				"          Account_Number as string,",
+				"          Loan_Deposit as string,",
+				"          create_dt as timestamp,",
+				"          LastMonthEndDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($ScrLayer),",
+				"     folderPath: ($Source3)) ~> customersegmentation",
 				"FilterActiveCustomerRecords select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number,",
@@ -141,6 +168,23 @@
 				"          Account_Type,",
 				"          Customer_Number,",
 				"          Deposit_Loan",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectAccountColumns",
+				"selectAccountColumns, customersegmentation join(selectAccountColumns@Account_Number == customersegmentation@Account_Number",
+				"     && Deposit_Loan == Loan_Deposit,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"join1 select(mapColumn(",
+				"          Account_Key,",
+				"          Account_Number = selectAccountColumns@Account_Number,",
+				"          Account_Class_Code,",
+				"          Account_Type,",
+				"          Customer_Number,",
+				"          Deposit_Loan,",
+				"          LastMonthEndDate",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1"
