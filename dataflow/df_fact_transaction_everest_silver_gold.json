@@ -52,9 +52,6 @@
 					"name": "selectReqColumns"
 				},
 				{
-					"name": "derivedColumn1"
-				},
-				{
 					"name": "srchash"
 				},
 				{
@@ -67,7 +64,25 @@
 					"name": "NewRecordscheck"
 				},
 				{
-					"name": "surrogateKey1"
+					"name": "surrogateKey"
+				},
+				{
+					"name": "filter1"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "aggregate1"
+				},
+				{
+					"name": "maxsurrogatekey"
+				},
+				{
+					"name": "surrogatejoin"
+				},
+				{
+					"name": "keyColumn"
 				}
 			],
 			"scriptLines": [
@@ -144,7 +159,8 @@
 				"          Transaction_Charge as decimal(21,6),",
 				"          Transaction_Reference_Number as string,",
 				"          Transaction_Medium_Name as string,",
-				"          Transaction_Date as timestamp",
+				"          Transaction_Date as timestamp,",
+				"          FACT_TRANSACTION_EVEREST_Key as long",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -165,7 +181,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectacctrecords",
-				"derivedColumn1 select(mapColumn(",
+				"dimaccountjoin select(mapColumn(",
 				"          Transaction_Identifier,",
 				"          Sender_Account_Key = Account_Key,",
 				"          Transaction_Type,",
@@ -180,9 +196,8 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectReqColumns",
-				"dimaccountjoin derive(Account_Key = iifNull(Account_Key,-9999)) ~> derivedColumn1",
-				"selectReqColumns derive(srcchecksum = sha2(256,Transaction_Identifier,Sender_Account_Key,Transaction_Type,Transaction_Type_Description,Receiver_Account_Number,Receiver_Branch_Number,Transaction_Amount,Transaction_Charge,Transaction_Reference_Number,Transaction_Medium_Name,Transaction_Date)) ~> srchash",
-				"surrogateKey1 select(mapColumn(",
+				"filter1 derive(srcchecksum = sha2(256,Transaction_Identifier,Sender_Account_Key,Transaction_Type,Transaction_Type_Description,Receiver_Account_Number,Receiver_Branch_Number,Transaction_Amount,Transaction_Charge,Transaction_Reference_Number,Transaction_Medium_Name,Transaction_Date)) ~> srchash",
+				"keyColumn select(mapColumn(",
 				"          Transaction_Identifier,",
 				"          Sender_Account_Key,",
 				"          Transaction_Type,",
@@ -194,7 +209,7 @@
 				"          Transaction_Reference_Number,",
 				"          Transaction_Medium_Name,",
 				"          Transaction_Date,",
-				"          FACT_TRANSACTION_EVEREST_Key = Key",
+				"          FACT_TRANSACTION_EVEREST_Key",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectfinalcolumns",
@@ -202,9 +217,20 @@
 				"srchash, tgthash exists(srcchecksum==tgtchecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> NewRecordscheck",
-				"NewRecordscheck keyGenerate(output(Key as long),",
+				"surrogatejoin keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
-				"     stepValue: 1L) ~> surrogateKey1",
+				"     stepValue: 1L) ~> surrogateKey",
+				"selectReqColumns filter(!isNull(Transaction_Identifier) && !isNull(Sender_Account_Key) &&",
+				"!isNull(Transaction_Date)) ~> filter1",
+				"tgthash derive(dummy = 'dummy') ~> derivedColumn1",
+				"derivedColumn1 aggregate(dummy = max(FACT_TRANSACTION_EVEREST_Key)) ~> aggregate1",
+				"aggregate1 derive(dummy = iifNull(dummy,0)) ~> maxsurrogatekey",
+				"NewRecordscheck, maxsurrogatekey join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> surrogatejoin",
+				"surrogateKey derive(FACT_TRANSACTION_EVEREST_Key = add(Key, dummy)) ~> keyColumn",
 				"selectfinalcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
