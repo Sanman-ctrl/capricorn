@@ -122,6 +122,18 @@
 				},
 				{
 					"name": "derivedkey"
+				},
+				{
+					"name": "aggregate1"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "selectmax"
+				},
+				{
+					"name": "join1"
 				}
 			],
 			"scriptLines": [
@@ -268,10 +280,11 @@
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Source5)) ~> dimcurrency",
 				"source(output(",
+				"          Fact_Account_Balance_key as long,",
 				"          Account_Key as long,",
 				"          Customer_Key as long,",
 				"          Branch_Key as long,",
-				"          Currency_Key as long,",
+				"          Currency_Key as integer,",
 				"          Balance_From_Date as timestamp,",
 				"          Balance_To_Date as timestamp,",
 				"          Current_Process_Date as timestamp,",
@@ -366,10 +379,22 @@
 				"     skipDuplicateMapOutputs: true) ~> selectfinalcolumns",
 				"selectReqColumns filter(!isNull(Account_Key) && !isNull(Customer_Key) && !isNull(Branch_Key) && !isNull(Currency_Key) && !isNull(Current_Process_Date)) ~> filternotnullcolumns",
 				"tgthash derive(dummy = 'dummy') ~> deriveddummy",
-				"newrecordscheck keyGenerate(output(key as long),",
+				"join1 keyGenerate(output(key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
-				"surrogateKey1 derive(Fact_Account_Balance_key = key) ~> derivedkey",
+				"surrogateKey1 derive(Fact_Account_Balance_key = add(dummy,key)) ~> derivedkey",
+				"deriveddummy aggregate(dummy = max(Fact_Account_Balance_key)) ~> aggregate1",
+				"aggregate1 derive(dummy = iifNull(dummy,0)) ~> derivedColumn1",
+				"derivedColumn1 select(mapColumn(",
+				"          dummy",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectmax",
+				"newrecordscheck, selectmax join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
 				"selectfinalcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
