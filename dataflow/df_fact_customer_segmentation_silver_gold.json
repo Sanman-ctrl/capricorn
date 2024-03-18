@@ -27,6 +27,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "customersegmentation"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "DimAccountClasssrc"
 				}
 			],
 			"sinks": [],
@@ -48,6 +55,12 @@
 				},
 				{
 					"name": "select1"
+				},
+				{
+					"name": "selectAccountClassRequiredColumns"
+				},
+				{
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
@@ -56,7 +69,8 @@
 				"     Source1 as string ('dim_customer'),",
 				"     Source2 as string ('dim_account'),",
 				"     TgtLayer as string ('gold'),",
-				"     Source3 as string ('curated/customersegmentation')",
+				"     Source3 as string ('curated/customersegmentation'),",
+				"     Source4 as string ('dim_account_class')",
 				"}",
 				"source(output(",
 				"          Customer_Key as long,",
@@ -142,8 +156,9 @@
 				"     folderPath: ($Source2)) ~> DimAccount",
 				"source(output(",
 				"          Account_Number as string,",
-				"          Loan_Deposit as string,",
+				"          Deposit_Loan as string,",
 				"          create_dt as timestamp,",
+				"          Current_Balance_Amount as decimal(21,6),",
 				"          LastMonthEndDate as date",
 				"     ),",
 				"     allowSchemaDrift: true,",
@@ -152,6 +167,33 @@
 				"     format: 'delta',",
 				"     fileSystem: ($ScrLayer),",
 				"     folderPath: ($Source3)) ~> customersegmentation",
+				"source(output(",
+				"          Account_Class_Key as long,",
+				"          Account_Unique_Identifier as integer,",
+				"          Account_Class_Code as integer,",
+				"          Account_Class_Description as string,",
+				"          Account_Type as string,",
+				"          Currency_Identifier as integer,",
+				"          Account_Class_Status_Code as string,",
+				"          Deposit_Loan as string,",
+				"          TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator as string,",
+				"          Class_Level as string,",
+				"          product_no as string,",
+				"          Is_Internal_Product as integer,",
+				"          Is_OldMutual as integer,",
+				"          is_Transactional as integer,",
+				"          Create_Date as timestamp,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Created_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Source4)) ~> DimAccountClasssrc",
 				"FilterActiveCustomerRecords select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number,",
@@ -172,7 +214,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectAccountColumns",
 				"selectAccountColumns, customersegmentation join(selectAccountColumns@Account_Number == customersegmentation@Account_Number",
-				"     && Deposit_Loan == Loan_Deposit,",
+				"     && selectAccountColumns@Deposit_Loan == customersegmentation@Deposit_Loan,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -183,11 +225,26 @@
 				"          Account_Class_Code,",
 				"          Account_Type,",
 				"          Customer_Number,",
-				"          Deposit_Loan,",
+				"          Deposit_Loan = selectAccountColumns@Deposit_Loan,",
+				"          Current_Balance_Amount,",
 				"          LastMonthEndDate",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1"
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"filter1 select(mapColumn(",
+				"          Account_Class_Code,",
+				"          Account_Type,",
+				"          Deposit_Loan,",
+				"          TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator,",
+				"          Class_Level,",
+				"          product_no,",
+				"          Is_Internal_Product,",
+				"          Is_OldMutual,",
+				"          is_Transactional",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectAccountClassRequiredColumns",
+				"DimAccountClasssrc filter(Record_Current_Flag == 'Y' && Account_Class_Status_Code == 'Active') ~> filter1"
 			]
 		}
 	}
