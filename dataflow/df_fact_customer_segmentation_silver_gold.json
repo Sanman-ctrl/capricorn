@@ -34,6 +34,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "DimAccountClasssrc"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "FactAccountBalanceMonthly"
 				}
 			],
 			"sinks": [],
@@ -70,6 +77,15 @@
 				},
 				{
 					"name": "dimAccountAnddimAccountClass"
+				},
+				{
+					"name": "selectFactAccountBalanceColumns"
+				},
+				{
+					"name": "join2"
+				},
+				{
+					"name": "select3"
 				}
 			],
 			"scriptLines": [
@@ -79,7 +95,8 @@
 				"     Source2 as string ('dim_account'),",
 				"     TgtLayer as string ('gold'),",
 				"     Source3 as string ('curated/customersegmentation'),",
-				"     Source4 as string ('dim_account_class')",
+				"     Source4 as string ('dim_account_class'),",
+				"     Source5 as string ('fact_account_balance_monthly')",
 				"}",
 				"source(output(",
 				"          Customer_Key as long,",
@@ -203,6 +220,24 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Source4)) ~> DimAccountClasssrc",
+				"source(output(",
+				"          Fact_Account_Balance_Monthly_Key as long,",
+				"          Account_Key as long,",
+				"          Transaction_Unique_Identifier as decimal(12,0),",
+				"          Month_End_Date as timestamp,",
+				"          Average_Balance_Amount as decimal(21,6),",
+				"          Interest_Earn_Amount as decimal(21,6),",
+				"          Interest_Paid_Amount as decimal(21,6),",
+				"          Interest_Expense_Amount as decimal(21,6),",
+				"          Credit_Amount as decimal(21,6),",
+				"          Debit_Amount as decimal(21,6)",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Source5)) ~> FactAccountBalanceMonthly",
 				"FilterActiveCustomerRecords select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number,",
@@ -282,7 +317,40 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
-				"select2 filter((Branch_Number != 40 || Branch_Number != 630) && Is_Internal_Product == 0 && Is_OldMutual == 0 && product_no != 'DPCHK135' && (Account_Type != 'CFC'  || Account_Type != 'OFC' )) ~> dimAccountAnddimAccountClass"
+				"select2 filter((Branch_Number != 40 || Branch_Number != 630) && Is_Internal_Product == 0 && Is_OldMutual == 0 && product_no != 'DPCHK135' && (Account_Type != 'CFC'  || Account_Type != 'OFC' )) ~> dimAccountAnddimAccountClass",
+				"FactAccountBalanceMonthly select(mapColumn(",
+				"          Account_Key,",
+				"          Month_End_Date,",
+				"          Average_Balance_Amount",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFactAccountBalanceColumns",
+				"dimAccountAnddimAccountClass, selectFactAccountBalanceColumns join(select2@Account_Key == selectFactAccountBalanceColumns@Account_Key",
+				"     && Date_Key == Month_End_Date,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join2",
+				"join2 select(mapColumn(",
+				"          Account_Key = select2@Account_Key,",
+				"          Account_Number,",
+				"          Account_Class_Code,",
+				"          Account_Type,",
+				"          Customer_Number,",
+				"          Deposit_Loan,",
+				"          Current_Balance_Amount,",
+				"          Date_Key,",
+				"          TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator,",
+				"          Class_Level,",
+				"          product_no,",
+				"          Is_Internal_Product,",
+				"          Is_OldMutual,",
+				"          is_Transactional,",
+				"          Branch_Number,",
+				"          Average_Balance_Amount",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select3"
 			]
 		}
 	}
