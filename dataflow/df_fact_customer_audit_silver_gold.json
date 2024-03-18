@@ -86,16 +86,31 @@
 					"name": "joincustomer"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "derivedkey"
 				},
 				{
-					"name": "select2"
+					"name": "selectreqcol"
 				},
 				{
 					"name": "surrogateKey1"
 				},
 				{
 					"name": "select3"
+				},
+				{
+					"name": "deriveddummy"
+				},
+				{
+					"name": "aggmax"
+				},
+				{
+					"name": "derivedmax"
+				},
+				{
+					"name": "joinmax"
+				},
+				{
+					"name": "selectmax"
 				}
 			],
 			"scriptLines": [
@@ -157,6 +172,7 @@
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Source1)) ~> srcaccount",
 				"source(output(",
+				"          Fact_Customer_Audit_Key as long,",
 				"          Customer_Key as long,",
 				"          Account_Key as long,",
 				"          Column_Name as string,",
@@ -262,6 +278,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selcol",
 				"srcfactcustomeraudit select(mapColumn(",
+				"          Fact_Customer_Audit_Key,",
 				"          Customer_Key,",
 				"          Account_Key,",
 				"          Column_Name,",
@@ -292,8 +309,8 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joincustomer",
-				"surrogateKey1 derive(Fact_Customer_Audit_Key = key) ~> derivedColumn1",
-				"derivedColumn1 select(mapColumn(",
+				"surrogateKey1 derive(Fact_Customer_Audit_Key = add(dummy,key)) ~> derivedkey",
+				"derivedkey select(mapColumn(",
 				"          Fact_Customer_Audit_Key,",
 				"          Customer_Key,",
 				"          Account_Key,",
@@ -306,8 +323,8 @@
 				"          Create_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select2",
-				"select3 keyGenerate(output(key as long),",
+				"     skipDuplicateMapOutputs: true) ~> selectreqcol",
+				"joinmax keyGenerate(output(key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
 				"existstgt select(mapColumn(",
@@ -325,7 +342,20 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select3",
-				"select2 sink(allowSchemaDrift: true,",
+				"tgthash derive(dummy = 'dummy') ~> deriveddummy",
+				"deriveddummy aggregate(dummy = max(Fact_Customer_Audit_Key)) ~> aggmax",
+				"aggmax derive(dummy = iifNull(dummy,0)) ~> derivedmax",
+				"select3, selectmax join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinmax",
+				"derivedmax select(mapColumn(",
+				"          dummy",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectmax",
+				"selectreqcol sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
