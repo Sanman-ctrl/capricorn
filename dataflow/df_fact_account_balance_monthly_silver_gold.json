@@ -82,7 +82,13 @@
 					"name": "aggmax"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "derivedmax"
+				},
+				{
+					"name": "select2"
+				},
+				{
+					"name": "join1"
 				}
 			],
 			"scriptLines": [
@@ -225,7 +231,7 @@
 				"existstgt keyGenerate(output(key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"surrogateKey derive(fact_account_balance_monthly_key = key) ~> derivedkey",
+				"join1 derive(fact_account_balance_monthly_key = add(maxvalue,key)) ~> derivedkey",
 				"derivedkey select(mapColumn(",
 				"          Fact_Account_Balance_Monthly_Key = fact_account_balance_monthly_key,",
 				"          Account_Key,",
@@ -241,7 +247,27 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcol",
 				"tgthash aggregate(maxvalue = max(Fact_Account_Balance_Monthly_Key)) ~> aggmax",
-				"aggmax derive(maxvalue = iifNull(maxvalue,0)) ~> derivedColumn1",
+				"aggmax derive(maxvalue = iifNull(maxvalue,0)) ~> derivedmax",
+				"surrogateKey select(mapColumn(",
+				"          Account_Key,",
+				"          Transaction_Unique_Identifier,",
+				"          Month_End_Date,",
+				"          Average_Balance_Amount,",
+				"          Interest_Earn_Amount,",
+				"          Interest_Paid_Amount,",
+				"          Interest_Expense_Amount,",
+				"          Credit_Amount,",
+				"          Debit_Amount,",
+				"          srcchecksum,",
+				"          key",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select2",
+				"select2, derivedmax join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
 				"selectcol sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
