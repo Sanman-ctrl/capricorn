@@ -148,6 +148,24 @@
 				},
 				{
 					"name": "filter7"
+				},
+				{
+					"name": "surrogateKey1"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "aggregate1"
+				},
+				{
+					"name": "maxsurrogatekey"
+				},
+				{
+					"name": "surrogatejoin"
+				},
+				{
+					"name": "surrogatekeyvalue"
 				}
 			],
 			"scriptLines": [
@@ -344,10 +362,11 @@
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($TgtDir6)) ~> sourcetransactionor",
 				"source(output(",
+				"          Fact_Transaction_Key as long,",
 				"          Account_Key as long,",
 				"          Customer_Key as long,",
 				"          Branch_Key as long,",
-				"          Currency_Key as integer,",
+				"          Currency_Key as long,",
 				"          Transaction_Type_Key as long,",
 				"          Transaction_Origin_Key as long,",
 				"          Deposit_Date as timestamp,",
@@ -488,7 +507,8 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectingcolumns",
 				"filter7 derive(Srchashkey = sha2(256, Account_Key,Customer_Key,Branch_Key,Currency_Key,Transaction_Type_Key,Transaction_Origin_Key,Deposit_Date,Deposit_Amount,Closed_Date,Effective_Date,Transaction_Unique_Identifier,Origin_Tracer_Number,Receiver_Account_Number,Receiver_Account_Type,Reversal_Code,Transaction_Code,Transaction_Amount)) ~> sourcehash",
-				"sourceexists select(mapColumn(",
+				"surrogatekeyvalue select(mapColumn(",
+				"          Fact_Transaction_Key,",
 				"          Account_Key,",
 				"          Customer_Key,",
 				"          Branch_Key,",
@@ -517,6 +537,18 @@
 				"!isNull(Branch_Key) && !isNull(Currency_Key) && ",
 				"!isNull(Transaction_Type_Key) && ",
 				"!isNull(Transaction_Origin_Key)) ~> filter7",
+				"surrogatejoin keyGenerate(output(Key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey1",
+				"targethash derive(dummy = 'dummy') ~> derivedColumn1",
+				"derivedColumn1 aggregate(dummy = max(Fact_Transaction_Key)) ~> aggregate1",
+				"aggregate1 derive(dummy = iifNull(dummy,0)) ~> maxsurrogatekey",
+				"sourceexists, maxsurrogatekey join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> surrogatejoin",
+				"surrogateKey1 derive(Fact_Transaction_Key = add(Key, dummy)) ~> surrogatekeyvalue",
 				"finalselect sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
