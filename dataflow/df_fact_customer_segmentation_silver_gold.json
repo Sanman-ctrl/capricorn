@@ -63,10 +63,13 @@
 					"name": "filter1"
 				},
 				{
-					"name": "join2"
+					"name": "joinDimAccountClass"
 				},
 				{
 					"name": "select2"
+				},
+				{
+					"name": "dimAccountAnddimAccountClass"
 				}
 			],
 			"scriptLines": [
@@ -215,7 +218,8 @@
 				"          Account_Class_Code,",
 				"          Account_Type,",
 				"          Customer_Number,",
-				"          Deposit_Loan",
+				"          Deposit_Loan,",
+				"          Branch_Number",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectAccountColumns",
@@ -233,7 +237,8 @@
 				"          Customer_Number,",
 				"          Deposit_Loan = selectAccountColumns@Deposit_Loan,",
 				"          Current_Balance_Amount,",
-				"          Date_Key = LastMonthEndDate",
+				"          Date_Key = LastMonthEndDate,",
+				"          Branch_Number",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
@@ -254,11 +259,11 @@
 				"select1, selectAccountClassRequiredColumns join(select1@Account_Class_Code == selectAccountClassRequiredColumns@Account_Class_Code",
 				"     && select1@Deposit_Loan == selectAccountClassRequiredColumns@Deposit_Loan",
 				"     && select1@Account_Type == selectAccountClassRequiredColumns@Account_Type,",
-				"     joinType:'left',",
+				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join2",
-				"join2 select(mapColumn(",
+				"     broadcast: 'auto')~> joinDimAccountClass",
+				"joinDimAccountClass select(mapColumn(",
 				"          Account_Key,",
 				"          Account_Number,",
 				"          Account_Class_Code = select1@Account_Class_Code,",
@@ -272,10 +277,12 @@
 				"          product_no,",
 				"          Is_Internal_Product,",
 				"          Is_OldMutual,",
-				"          is_Transactional",
+				"          is_Transactional,",
+				"          Branch_Number",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select2"
+				"     skipDuplicateMapOutputs: true) ~> select2",
+				"select2 filter((Branch_Number != 40 || Branch_Number != 630) && Is_Internal_Product == 0 && Is_OldMutual == 0 && product_no != 'DPCHK135' && (Account_Type != 'CFC'  || Account_Type != 'OFC' )) ~> dimAccountAnddimAccountClass"
 			]
 		}
 	}
