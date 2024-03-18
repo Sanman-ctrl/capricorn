@@ -92,6 +92,12 @@
 				},
 				{
 					"name": "filter3"
+				},
+				{
+					"name": "join3"
+				},
+				{
+					"name": "TopTransactionAccount"
 				}
 			],
 			"scriptLines": [
@@ -358,8 +364,20 @@
 				"     skipDuplicateMapOutputs: true) ~> selectAccountAndJoinTableRequiredColumns",
 				"DimCustomer filter(Customer_Class_Code != 400  && Record_Current_Flag == 'Y') ~> filter2",
 				"filter3 aggregate(groupBy(Customer_Number),",
-				"     Top_Transactional_Account_Profile_Key = min(Class_Level)) ~> aggregate1",
-				"select2 filter(Class_Level != '-1') ~> filter3"
+				"     MinClassLevel = min(Class_Level)) ~> aggregate1",
+				"select2 filter(Class_Level != '-1') ~> filter3",
+				"aggregate1, select2 join(aggregate1@Customer_Number == select2@Customer_Number",
+				"     && MinClassLevel == Class_Level,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join3",
+				"join3 select(mapColumn(",
+				"          Customer_Number = aggregate1@Customer_Number,",
+				"          Top_Transactional_Account_Profile_Key = Account_Key",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> TopTransactionAccount"
 			]
 		}
 	}
