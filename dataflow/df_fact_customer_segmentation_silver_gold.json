@@ -46,10 +46,7 @@
 			"sinks": [],
 			"transformations": [
 				{
-					"name": "selectRequiredColumns"
-				},
-				{
-					"name": "FilterActiveCustomerRecords"
+					"name": "selectRequiredCustomerColumns"
 				},
 				{
 					"name": "filterActiveRecords"
@@ -86,6 +83,12 @@
 				},
 				{
 					"name": "select3"
+				},
+				{
+					"name": "filter2"
+				},
+				{
+					"name": "join3"
 				}
 			],
 			"scriptLines": [
@@ -238,14 +241,13 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Source5)) ~> FactAccountBalanceMonthly",
-				"FilterActiveCustomerRecords select(mapColumn(",
+				"filter2 select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number,",
 				"          Type_Correction",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectRequiredColumns",
-				"DimCustomer derive(Record_Current_Flag = 'Y') ~> FilterActiveCustomerRecords",
+				"     skipDuplicateMapOutputs: true) ~> selectRequiredCustomerColumns",
 				"DimAccount filter(Record_Current_Flag == 'Y') ~> filterActiveRecords",
 				"filterActiveRecords select(mapColumn(",
 				"          Account_Key,",
@@ -350,7 +352,13 @@
 				"          Average_Balance_Amount",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select3"
+				"     skipDuplicateMapOutputs: true) ~> select3",
+				"DimCustomer filter(Customer_Class_Code != 400  && Record_Current_Flag == 'Y') ~> filter2",
+				"select3, selectRequiredCustomerColumns join(select3@Customer_Number == selectRequiredCustomerColumns@Customer_Number,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join3"
 			]
 		}
 	}
