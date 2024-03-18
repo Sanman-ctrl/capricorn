@@ -8,11 +8,35 @@
 		"typeProperties": {
 			"sources": [
 				{
-					"name": "DpAcct"
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "DpDisplay"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "LnDisplay"
 				}
 			],
 			"sinks": [],
-			"transformations": [],
+			"transformations": [
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "derivedColumn2"
+				},
+				{
+					"name": "filterActiveDpDisplayRecords"
+				},
+				{
+					"name": "filterActiveLnDisplayRecords"
+				}
+			],
 			"scriptLines": [
 				"parameters{",
 				"     SourceDir as string ('phoenix_bwk/dbo/'),",
@@ -21,8 +45,46 @@
 				"     Target as string ('curated/customersegmentation'),",
 				"     Layer as string ('silver')",
 				"}",
-				"source(allowSchemaDrift: true,",
-				"     validateSchema: false) ~> DpAcct"
+				"source(output(",
+				"          Account_Number as string,",
+				"          Overdraft_Payment_Code as string,",
+				"          Overlimit_Over_Day_Number as integer,",
+				"          Overdraft_Limit_Amount as decimal(21,6),",
+				"          Overdraft_Limit_Date as timestamp,",
+				"          Current_Balance_Amount as decimal(21,6),",
+				"          Deposit_Date as timestamp,",
+				"          Effective_Date as timestamp,",
+				"          Closed_Date as timestamp,",
+				"          Deposit_Amount as decimal(21,6),",
+				"          Currency_Identifier as integer,",
+				"          create_dt as timestamp,",
+				"          status as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($SourceDir + $Source1)) ~> DpDisplay",
+				"source(output(",
+				"          Account_Number as string,",
+				"          Overdraft_Limit_Date as timestamp,",
+				"          Current_Balance_Amount as decimal(21,6),",
+				"          crncy_id as integer,",
+				"          Closed_Date as timestamp,",
+				"          create_dt as timestamp,",
+				"          status as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($SourceDir+$Source2)) ~> LnDisplay",
+				"filterActiveDpDisplayRecords derive(Loan_Deposit = 'DP') ~> derivedColumn1",
+				"filterActiveLnDisplayRecords derive(Loan_Deposit = 'LN') ~> derivedColumn2",
+				"DpDisplay filter(status != 'Closed') ~> filterActiveDpDisplayRecords",
+				"LnDisplay filter(status != 'Closed') ~> filterActiveLnDisplayRecords"
 			]
 		}
 	}
