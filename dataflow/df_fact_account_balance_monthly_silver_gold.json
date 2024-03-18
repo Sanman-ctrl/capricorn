@@ -88,7 +88,13 @@
 					"name": "select2"
 				},
 				{
-					"name": "join1"
+					"name": "deriveddummy"
+				},
+				{
+					"name": "joinmax"
+				},
+				{
+					"name": "selectmax"
 				}
 			],
 			"scriptLines": [
@@ -228,10 +234,10 @@
 				"     negate:true,",
 				"     broadcast: 'auto')~> existstgt",
 				"selcol filter(!isNull(Account_Key) && !isNull(Transaction_Unique_Identifier) && !isNull(Month_End_Date)) ~> filtermonthly",
-				"existstgt keyGenerate(output(key as long),",
+				"joinmax keyGenerate(output(key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"join1 derive(fact_account_balance_monthly_key = add(maxvalue,key)) ~> derivedkey",
+				"select2 derive(fact_account_balance_monthly_key = add(dummy,key)) ~> derivedkey",
 				"derivedkey select(mapColumn(",
 				"          Fact_Account_Balance_Monthly_Key = fact_account_balance_monthly_key,",
 				"          Account_Key,",
@@ -246,8 +252,8 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcol",
-				"tgthash aggregate(maxvalue = max(Fact_Account_Balance_Monthly_Key)) ~> aggmax",
-				"aggmax derive(maxvalue = iifNull(maxvalue,0)) ~> derivedmax",
+				"deriveddummy aggregate(dummy = max(Fact_Account_Balance_Monthly_Key)) ~> aggmax",
+				"aggmax derive(dummy = iifNull(dummy,0)) ~> derivedmax",
 				"surrogateKey select(mapColumn(",
 				"          Account_Key,",
 				"          Transaction_Unique_Identifier,",
@@ -258,16 +264,22 @@
 				"          Interest_Expense_Amount,",
 				"          Credit_Amount,",
 				"          Debit_Amount,",
-				"          srcchecksum,",
-				"          key",
+				"          key,",
+				"          dummy",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
-				"select2, derivedmax join(1==1,",
+				"tgthash derive(dummy = 'dummy') ~> deriveddummy",
+				"existstgt, selectmax join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1",
+				"     broadcast: 'auto')~> joinmax",
+				"derivedmax select(mapColumn(",
+				"          dummy",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectmax",
 				"selectcol sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
