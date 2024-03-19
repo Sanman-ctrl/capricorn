@@ -30,6 +30,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "cardrate"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink1"
 				}
 			],
 			"transformations": [
@@ -44,6 +51,9 @@
 				},
 				{
 					"name": "exists1"
+				},
+				{
+					"name": "select1"
 				}
 			],
 			"scriptLines": [
@@ -105,7 +115,21 @@
 				"srcchecksum, tgtchecksum exists(tgtchecksum==srcchecksum@srcchecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists1",
-				"exists1 sink(allowSchemaDrift: true,",
+				"exists1 select(mapColumn(",
+				"          Card_Rate_Identifer,",
+				"          Income_Type,",
+				"          Card_Product_Alternative,",
+				"          Card_Orphan_Indicator,",
+				"          Current_Rate,",
+				"          Domestic_Rate,",
+				"          International_Rate,",
+				"          Create_Date,",
+				"          TSInserted,",
+				"          srcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -124,7 +148,25 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> cardrate"
+				"     skipDuplicateMapOutputs: true) ~> cardrate",
+				"select1 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     deltaTruncate: true,",
+				"     mergeSchema: false,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink1"
 			]
 		}
 	}
