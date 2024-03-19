@@ -13,13 +13,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "churnlikelihood"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "tgtchurnlikelihood"
 				}
 			],
 			"sinks": [
@@ -40,9 +33,6 @@
 				},
 				{
 					"name": "selectcolumns"
-				},
-				{
-					"name": "Tgthash"
 				}
 			],
 			"scriptLines": [
@@ -52,24 +42,38 @@
 				"     SourceDir as string ('lookup/'),",
 				"     Target as string ('curated/churn_percentage')",
 				"}",
-				"source(allowSchemaDrift: true,",
+				"source(output(",
+				"          Month_End_Date as string,",
+				"          Customer_Number as string,",
+				"          Churn_Percentage as string,",
+				"          Customer_Segment as string,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: (concat($SourceDir, $Source))) ~> churnlikelihood",
-				"source(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($Layer),",
-				"     folderPath: ($Target)) ~> tgtchurnlikelihood",
-				"churnlikelihood select(skipDuplicateMapInputs: true,",
+				"churnlikelihood select(mapColumn(",
+				"          Month_End_Date,",
+				"          Customer_Number,",
+				"          Churn_Percentage,",
+				"          Customer_Segment,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select",
-				"select derive() ~> sourcehash",
-				"sourcehash select(skipDuplicateMapInputs: true,",
+				"select derive(srchash = sha2(256,Month_End_Date,Churn_Percentage,Customer_Segment)) ~> sourcehash",
+				"sourcehash select(mapColumn(",
+				"          Month_End_Date,",
+				"          Customer_Number,",
+				"          Churn_Percentage,",
+				"          Customer_Segment,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
-				"tgtchurnlikelihood derive() ~> Tgthash",
 				"selectcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
