@@ -1,0 +1,154 @@
+{
+	"name": "df_customer_audit_bronze_silver_poc",
+	"properties": {
+		"description": "Loading ad_gb_branch data ",
+		"folder": {
+			"name": "silver_curated_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "gbaudit"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtcustomeraudit"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "customeraudit"
+				}
+			],
+			"transformations": [
+				{
+					"name": "selectrequiredcols"
+				},
+				{
+					"name": "srchash"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "newrecords"
+				},
+				{
+					"name": "selectfinalcolumns"
+				},
+				{
+					"name": "derivedColumn1"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     Target as string ('curated/customer_audit'),",
+				"     Source as string ('gb_audit'),",
+				"     SourceDir as string ('phoenix_bwk/dbo/'),",
+				"     Layer as string ('silver')",
+				"}",
+				"source(output(",
+				"          Column_Name as string,",
+				"          Table_Name as string,",
+				"          Previous_Value as string,",
+				"          Current_Value as string,",
+				"          Source_Name as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          acct_no as string,",
+				"          Description as string,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourceDir,$Source))) ~> gbaudit",
+				"source(output(",
+				"          Column_Name as string,",
+				"          Table_Name as string,",
+				"          Previous_Value as string,",
+				"          Current_Value as string,",
+				"          Source_Name as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          acct_no as string,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> tgtcustomeraudit",
+				"gbaudit select(mapColumn(",
+				"          Column_Name,",
+				"          Table_Name,",
+				"          Previous_Value,",
+				"          Current_Value,",
+				"          Source_Name,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          acct_no,",
+				"          Description,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectrequiredcols",
+				"derivedColumn1 derive(srchash = sha2(256,acct_no,Column_Name,Create_Date,Table_Name,Previous_Value,Current_Value,Source_Name,Effective_Date)) ~> srchash",
+				"tgtcustomeraudit derive(tgthash = sha2(256,acct_no,Column_Name,Create_Date,Table_Name,Previous_Value,Current_Value,Source_Name,Effective_Date)) ~> tgthash",
+				"srchash, tgthash exists(srchash==tgthash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> newrecords",
+				"newrecords select(mapColumn(",
+				"          Column_Name,",
+				"          Table_Name,",
+				"          Previous_Value,",
+				"          Current_Value,",
+				"          Source_Name,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          acct_no,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectfinalcolumns",
+				"selectrequiredcols derive(acct_no_real = iif(isNull(acct_no),Description,acct_no),",
+				"          acct_no = acct_no) ~> derivedColumn1",
+				"selectfinalcolumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> customeraudit"
+			]
+		}
+	}
+}
