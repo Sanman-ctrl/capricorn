@@ -67,7 +67,25 @@
 					"name": "surrogateKey1"
 				},
 				{
-					"name": "derivedColumn2"
+					"name": "tgthash"
+				},
+				{
+					"name": "derivedColumn3"
+				},
+				{
+					"name": "aggregate1"
+				},
+				{
+					"name": "maxsurrogatekey"
+				},
+				{
+					"name": "NewRecords"
+				},
+				{
+					"name": "maxsurrogatejoin"
+				},
+				{
+					"name": "surrogatekeyvalue"
 				}
 			],
 			"scriptLines": [
@@ -140,7 +158,15 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($TgtDir1)) ~> dimcustomer",
-				"source(allowSchemaDrift: true,",
+				"source(output(",
+				"          Customer_Key as long,",
+				"          Month_End_Date as string,",
+				"          Churn_Percentage as string,",
+				"          Customer_Segment as string,",
+				"          System_Created_Date as timestamp,",
+				"          Fact_Churn_Percentage_Key as long",
+				"     ),",
+				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
@@ -168,13 +194,13 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
-				"surrogateKey1 select(mapColumn(",
+				"surrogatekeyvalue select(mapColumn(",
 				"          Customer_Key,",
 				"          Month_End_Date,",
 				"          Churn_Percentage,",
 				"          Customer_Segment,",
 				"          System_Created_Date,",
-				"          Fact_Churn_Percentage_Key = Key",
+				"          Fact_Churn_Percentage_Key",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select3",
@@ -186,10 +212,22 @@
 				"     skipDuplicateMapOutputs: true) ~> select4",
 				"dimcustomer filter(Record_Current_Flag=='Y') ~> filter1",
 				"select2 derive(System_Created_Date = currentUTC()) ~> derivedColumn1",
-				"sourcehash keyGenerate(output(Key as long),",
+				"NewRecords keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
-				"tgtchurn derive() ~> derivedColumn2",
+				"tgtchurn derive(tgtchecksum = sha2(256,Customer_Key,Month_End_Date,Churn_Percentage,Customer_Segment,System_Created_Date)) ~> tgthash",
+				"tgthash derive(dummy = 'dummy') ~> derivedColumn3",
+				"derivedColumn3 aggregate(dummy = max(Fact_Churn_Percentage_Key)) ~> aggregate1",
+				"aggregate1 derive(dummy = iifNull(dummy,0)) ~> maxsurrogatekey",
+				"sourcehash, tgthash exists(srcchecksum==tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> NewRecords",
+				"surrogateKey1, maxsurrogatekey join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> maxsurrogatejoin",
+				"maxsurrogatejoin derive(Fact_Churn_Percentage_Key = add(Key, dummy)) ~> surrogatekeyvalue",
 				"select3 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
