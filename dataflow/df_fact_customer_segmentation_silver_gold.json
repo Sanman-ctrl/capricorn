@@ -55,6 +55,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "CuratedCustomer"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "CuratedAccountClass"
 				}
 			],
 			"sinks": [],
@@ -148,6 +155,9 @@
 				},
 				{
 					"name": "select4"
+				},
+				{
+					"name": "CuratedAccountClassColumns"
 				}
 			],
 			"scriptLines": [
@@ -161,7 +171,8 @@
 				"     Source5 as string ('fact_account_balance_monthly'),",
 				"     Target as string ('fact_customer_segmentation'),",
 				"     Source6 as string ('dim_employee'),",
-				"     Source7 as string ('curated/customer')",
+				"     Source7 as string ('curated/customer'),",
+				"     Source8 as string ('curated/account_class')",
 				"}",
 				"source(output(",
 				"          Customer_Key as long,",
@@ -204,8 +215,7 @@
 				"          Record_Start_Date as timestamp,",
 				"          Record_End_Date as timestamp,",
 				"          Record_Current_Flag as string,",
-				"          System_Created_Date as timestamp,",
-				"          Type_Correction as string",
+				"          System_Created_Date as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -369,6 +379,30 @@
 				"     format: 'delta',",
 				"     fileSystem: ($ScrLayer),",
 				"     folderPath: ($Source7)) ~> CuratedCustomer",
+				"source(output(",
+				"          Account_Unique_Identifier as integer,",
+				"          Account_Class_Code as integer,",
+				"          Account_Class_Description as string,",
+				"          Account_Type as string,",
+				"          Currency_Identifier as integer,",
+				"          Account_Class_Status_Code as string,",
+				"          Deposit_Loan as string,",
+				"          Create_Date as timestamp,",
+				"          sourcechecksum as string,",
+				"          nonkeysrcchecksum as string,",
+				"          TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator as string,",
+				"          Class_Level as string,",
+				"          product_no as string,",
+				"          Is_Internal_Product as integer,",
+				"          Is_OldMutual as integer,",
+				"          is_Transactional as integer",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($ScrLayer),",
+				"     folderPath: ($Source8)) ~> CuratedAccountClass",
 				"filter2 select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number,",
@@ -584,7 +618,18 @@
 				"          Type_Correction",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select4"
+				"     skipDuplicateMapOutputs: true) ~> select4",
+				"CuratedAccountClass select(mapColumn(",
+				"          Account_Class_Code,",
+				"          TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator,",
+				"          Class_Level,",
+				"          product_no,",
+				"          Is_Internal_Product,",
+				"          Is_OldMutual,",
+				"          is_Transactional",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> CuratedAccountClassColumns"
 			]
 		}
 	}
