@@ -41,6 +41,16 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "FactAccountBalanceMonthly"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "DimEmployee"
+				},
+				{
+					"name": "source1"
 				}
 			],
 			"sinks": [],
@@ -55,7 +65,7 @@
 					"name": "selectAccountColumns"
 				},
 				{
-					"name": "join1"
+					"name": "joinCustomerSegmentation"
 				},
 				{
 					"name": "select1"
@@ -116,6 +126,15 @@
 				},
 				{
 					"name": "derivedColumn1"
+				},
+				{
+					"name": "filterDimEmployeeActive"
+				},
+				{
+					"name": "DimEmployeeRequiredColumns"
+				},
+				{
+					"name": "joinDimEmployee"
 				}
 			],
 			"scriptLines": [
@@ -127,7 +146,8 @@
 				"     Source3 as string ('curated/customersegmentation'),",
 				"     Source4 as string ('dim_account_class'),",
 				"     Source5 as string ('fact_account_balance_monthly'),",
-				"     Target as string ('fact_customer_segmentation')",
+				"     Target as string ('fact_customer_segmentation'),",
+				"     Source6 as string ('dim_employee')",
 				"}",
 				"source(output(",
 				"          Customer_Key as long,",
@@ -269,6 +289,26 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Source5)) ~> FactAccountBalanceMonthly",
+				"source(output(",
+				"          Employee_Key as long,",
+				"          Employee_Identifier as integer,",
+				"          Employee_Name as string,",
+				"          Restrict_Identifier as integer,",
+				"          User_Name as string,",
+				"          Create_Date as timestamp,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Created_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Source6)) ~> DimEmployee",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false) ~> source1",
 				"filter2 select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number,",
@@ -286,17 +326,18 @@
 				"          Account_Type,",
 				"          Customer_Number,",
 				"          Deposit_Loan,",
-				"          Branch_Number",
+				"          Branch_Number,",
+				"          Employee_key",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectAccountColumns",
-				"selectAccountColumns, customersegmentation join(selectAccountColumns@Account_Number == customersegmentation@Account_Number",
+				"joinDimEmployee, customersegmentation join(selectAccountColumns@Account_Number == customersegmentation@Account_Number",
 				"     && selectAccountColumns@Deposit_Loan == customersegmentation@Deposit_Loan,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1",
-				"join1 select(mapColumn(",
+				"     broadcast: 'auto')~> joinCustomerSegmentation",
+				"joinCustomerSegmentation select(mapColumn(",
 				"          Account_Key,",
 				"          Account_Number = selectAccountColumns@Account_Number,",
 				"          Account_Class_Code,",
@@ -305,7 +346,8 @@
 				"          Deposit_Loan = selectAccountColumns@Deposit_Loan,",
 				"          Current_Balance_Amount,",
 				"          Date_Key = LastMonthEndDate,",
-				"          Branch_Number",
+				"          Branch_Number,",
+				"          Employee_Name",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
@@ -345,7 +387,8 @@
 				"          Is_Internal_Product,",
 				"          Is_OldMutual,",
 				"          is_Transactional,",
-				"          Branch_Number",
+				"          Branch_Number,",
+				"          Employee_Name",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
@@ -379,7 +422,8 @@
 				"          Is_OldMutual,",
 				"          is_Transactional,",
 				"          Branch_Number,",
-				"          Average_Balance_Amount",
+				"          Average_Balance_Amount,",
+				"          Employee_Name",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectAccountAndJoinTableRequiredColumns",
@@ -411,7 +455,8 @@
 				"join4 aggregate(groupBy(selectRequiredCustomerColumns@Customer_Number,",
 				"          Date_Key,",
 				"          Customer_Branch_Number,",
-				"          Customer_Class_Code),",
+				"          Customer_Class_Code,",
+				"          Employee_Name),",
 				"     SAV_Average_Balance = sum(case(TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator == 'SAV' || product_no == 'DPSAV220' || product_no == 'DPSAV200',Average_Balance_Amount , toDecimal(0))),",
 				"          INV_Average_Balance = sum(case(TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator == 'INV' ,Average_Balance_Amount , toDecimal(0))),",
 				"          ML_Average_Balance = sum(case(TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator == 'ML' ,1 , 0)),",
@@ -439,11 +484,24 @@
 				"          IL_Average_Balance,",
 				"          CC_Average_Balance,",
 				"          TRN_Average_Balance,",
-				"          Top_Transactional_Account_Profile_Key",
+				"          Top_Transactional_Account_Profile_Key,",
+				"          Employee_Name",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select3",
-				"join5 derive(Customer_Derived_Segment = 'Unknown') ~> derivedColumn1"
+				"join5 derive(Customer_Derived_Segment = 'Unknown') ~> derivedColumn1",
+				"DimEmployee filter(Record_Current_Flag == 'Y') ~> filterDimEmployeeActive",
+				"filterDimEmployeeActive select(mapColumn(",
+				"          Employee_Key,",
+				"          Employee_Name",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> DimEmployeeRequiredColumns",
+				"selectAccountColumns, DimEmployeeRequiredColumns join(selectAccountColumns@Employee_key == DimEmployeeRequiredColumns@Employee_Key,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinDimEmployee"
 			]
 		}
 	}
