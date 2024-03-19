@@ -13,6 +13,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "churnlikelihood"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtchurn"
 				}
 			],
 			"sinks": [
@@ -33,6 +40,12 @@
 				},
 				{
 					"name": "selectcolumns"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "derivedColumn2"
 				}
 			],
 			"scriptLines": [
@@ -55,6 +68,19 @@
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: (concat($SourceDir, $Source))) ~> churnlikelihood",
+				"source(output(",
+				"          Month_End_Date as string,",
+				"          Customer_Number as string,",
+				"          Churn_Percentage as string,",
+				"          Customer_Segment as string,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> tgtchurn",
 				"churnlikelihood select(mapColumn(",
 				"          Month_End_Date,",
 				"          Customer_Number,",
@@ -74,6 +100,8 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
+				"derivedColumn2 derive() ~> derivedColumn1",
+				"tgtchurn derive() ~> derivedColumn2",
 				"selectcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
