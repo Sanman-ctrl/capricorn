@@ -30,6 +30,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "commisonrate"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "freshcommssion"
 				}
 			],
 			"transformations": [
@@ -44,13 +51,17 @@
 				},
 				{
 					"name": "exists1"
+				},
+				{
+					"name": "select1"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
 				"     Target as string ('curated/commison_rate'),",
 				"     Source as string ('lookup/commison_rate'),",
-				"     Layer as string ('silver')",
+				"     Layer as string ('silver'),",
+				"     Target1 as string ('curated/processed/commison_rate')",
 				"}",
 				"source(output(",
 				"          Commission_Rate_Identifer as string,",
@@ -126,7 +137,28 @@
 				"srcchecksum, tgtchecksum exists(srcchecksum@srcchecksum==tgtchecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists1",
-				"exists1 sink(allowSchemaDrift: true,",
+				"exists1 select(mapColumn(",
+				"          Commission_Rate_Identifer,",
+				"          Commission_Name,",
+				"          Commission_Type_Description,",
+				"          Commission_Rate_Type,",
+				"          Commission_Lower_Transaction_Value,",
+				"          Commission_Upper_Transaction_Value,",
+				"          Commission_Rate,",
+				"          Rate_Indicator,",
+				"          Transaction_Code_Identifier,",
+				"          Transaction_Code_Description,",
+				"          Transaction_Description,",
+				"          Commision_Rate_Status_Indicator,",
+				"          Create_Date,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          TSInserted,",
+				"          srcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -145,7 +177,28 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> commisonrate"
+				"     skipDuplicateMapOutputs: true) ~> commisonrate",
+				"select1 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target1),",
+				"     deltaTruncate: true,",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> freshcommssion"
 			]
 		}
 	}
