@@ -43,15 +43,7 @@
 					"name": "FactAccountBalanceMonthly"
 				}
 			],
-			"sinks": [
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "sink1"
-				}
-			],
+			"sinks": [],
 			"transformations": [
 				{
 					"name": "selectRequiredCustomerColumns"
@@ -115,6 +107,12 @@
 				},
 				{
 					"name": "aggregate2"
+				},
+				{
+					"name": "join5"
+				},
+				{
+					"name": "select3"
 				}
 			],
 			"scriptLines": [
@@ -415,26 +413,26 @@
 				"          IL_Average_Balance = sum(case(TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator == 'IL' ,1 , 0)),",
 				"          CC_Average_Balance = sum(case(TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator == 'CC' ,Average_Balance_Amount , toDecimal(0))),",
 				"          TRN_Average_Balance = sum(case(TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator == 'TRN' || product_no == 'DPSAV220' || product_no == 'DPSAV200',Average_Balance_Amount , toDecimal(0)))) ~> aggregate2",
-				"aggregate2 sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     compressionType: 'snappy',",
-				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target),",
-				"     mergeSchema: false,",
-				"     autoCompact: false,",
-				"     optimizedWrite: false,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: true,",
-				"     updateable: false,",
-				"     upsertable: false,",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
+				"aggregate2, TopTransactionAccount join(aggregate2@Customer_Number == TopTransactionAccount@Customer_Number,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join5",
+				"join5 select(mapColumn(",
+				"          Customer_Number = aggregate2@Customer_Number,",
+				"          Date_Key,",
+				"          SAV_Average_Balance,",
+				"          INV_Average_Balance,",
+				"          ML_Average_Balance,",
+				"          AF_Average_Balance,",
+				"          CL_Average_Balance,",
+				"          IL_Average_Balance,",
+				"          CC_Average_Balance,",
+				"          TRN_Average_Balance,",
+				"          Top_Transactional_Account_Profile_Key",
+				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"     skipDuplicateMapOutputs: true) ~> select3"
 			]
 		}
 	}
