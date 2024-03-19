@@ -107,6 +107,21 @@
 				},
 				{
 					"name": "select2"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "aggregate1"
+				},
+				{
+					"name": "maxsurrogatekey"
+				},
+				{
+					"name": "maxsurrogatejoin"
+				},
+				{
+					"name": "derivedColumn2"
 				}
 			],
 			"scriptLines": [
@@ -246,6 +261,7 @@
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($Source5)) ~> srcDimCurrency",
 				"source(output(",
+				"          Fact_Transaction_Xp_Key as long,",
 				"          Transaction_Unique_Identifier as decimal(12,0),",
 				"          Customer_Key as long,",
 				"          Branch_Key as long,",
@@ -344,8 +360,8 @@
 				"select1 keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
-				"surrogateKey1 select(mapColumn(",
-				"          Fact_Transaction_Xp_Key = Key,",
+				"derivedColumn2 select(mapColumn(",
+				"          Fact_Transaction_Xp_Key,",
 				"          Transaction_Unique_Identifier,",
 				"          Customer_Key,",
 				"          Branch_Key,",
@@ -368,6 +384,15 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
+				"targethash derive(dummy = 'dummy') ~> derivedColumn1",
+				"derivedColumn1 aggregate(dummy = max(Fact_Transaction_Xp_Key)) ~> aggregate1",
+				"aggregate1 derive(dummy = iifNull(dummy,0)) ~> maxsurrogatekey",
+				"surrogateKey1, maxsurrogatekey join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> maxsurrogatejoin",
+				"maxsurrogatejoin derive(Fact_Transaction_Xp_Key = add(Key, dummy)) ~> derivedColumn2",
 				"select2 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
