@@ -30,6 +30,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "balancesheet"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "freshbalancesheet"
 				}
 			],
 			"transformations": [
@@ -44,13 +51,17 @@
 				},
 				{
 					"name": "exists1"
+				},
+				{
+					"name": "select1"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
 				"     Target as string ('curated/balance_sheet'),",
 				"     Source as string ('lookup/balance_sheet'),",
-				"     Layer as string ('silver')",
+				"     Layer as string ('silver'),",
+				"     Target2 as string ('curated/processed/balance_sheet')",
 				"}",
 				"source(output(",
 				"          Period_End_Date as string,",
@@ -99,7 +110,19 @@
 				"srcchecksum, tgtchecksum exists(srcchecksum@srcchecksum==tgtchecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists1",
-				"exists1 sink(allowSchemaDrift: true,",
+				"exists1 select(mapColumn(",
+				"          Period_End_Date,",
+				"          Balance_Sheet_Description,",
+				"          Balance_Sheet_Category_Description,",
+				"          Balance_Sheet_Sub_Category_Description,",
+				"          Fund_Trnafer_Pricing_Rate,",
+				"          Month_Day_Number,",
+				"          TSInserted,",
+				"          srcchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -118,7 +141,27 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> balancesheet"
+				"     skipDuplicateMapOutputs: true) ~> balancesheet",
+				"select1 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target2),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> freshbalancesheet"
 			]
 		}
 	}
