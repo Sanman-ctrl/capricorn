@@ -84,6 +84,27 @@
 				},
 				{
 					"name": "filternotnullcolumns"
+				},
+				{
+					"name": "surrogateKey1"
+				},
+				{
+					"name": "derivedkey"
+				},
+				{
+					"name": "deriveddummy"
+				},
+				{
+					"name": "aggmax"
+				},
+				{
+					"name": "derivedmax"
+				},
+				{
+					"name": "selectmax"
+				},
+				{
+					"name": "joinmax"
 				}
 			],
 			"scriptLines": [
@@ -193,6 +214,7 @@
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Source3)) ~> dimcustomer",
 				"source(output(",
+				"          Fact_Account_Collateral_Key as long,",
 				"          Account_Key as long,",
 				"          Customer_Key as long,",
 				"          Collateral_Identifier as integer,",
@@ -247,7 +269,8 @@
 				"srchash, tgthash exists(srcchecksum==tgtchecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> NewRecordscheck",
-				"NewRecordscheck select(mapColumn(",
+				"derivedkey select(mapColumn(",
+				"          Fact_Account_Collateral_Key,",
 				"          Account_Key,",
 				"          Customer_Key,",
 				"          Collateral_Identifier,",
@@ -258,6 +281,23 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectfinalcolumns",
 				"selectReqColumns filter(!isNull(Account_Key) && !isNull(Customer_Key) && !isNull(Collateral_Identifier) && !isNull(Create_Date)) ~> filternotnullcolumns",
+				"joinmax keyGenerate(output(key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey1",
+				"surrogateKey1 derive(Fact_Account_Collateral_Key = add(dummy,key)) ~> derivedkey",
+				"tgthash derive(dummy = 'dummy') ~> deriveddummy",
+				"deriveddummy aggregate(dummy = max(Fact_Account_Collateral_Key)) ~> aggmax",
+				"aggmax derive(dummy = iifNull(dummy,0)) ~> derivedmax",
+				"derivedmax select(mapColumn(",
+				"          dummy",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectmax",
+				"NewRecordscheck, selectmax join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinmax",
 				"selectfinalcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
