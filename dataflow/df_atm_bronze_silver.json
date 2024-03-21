@@ -39,6 +39,12 @@
 				},
 				{
 					"name": "selectcolumns"
+				},
+				{
+					"name": "derivedColumn2"
+				},
+				{
+					"name": "select1"
 				}
 			],
 			"scriptLines": [
@@ -46,7 +52,8 @@
 				"     Source as string ('atm_journal/dbo/atm_journal'),",
 				"     SrcLayer as string ('bronze'),",
 				"     Target as string ('atm_journal/dbo/atm_journal'),",
-				"     Tgtlayer as string ('silver')",
+				"     Tgtlayer as string ('silver'),",
+				"     SourceTablePrimaryKey as string ('Retrieval_Reference_Number,File_Date')",
 				"}",
 				"source(output(",
 				"          Terminal_Activity_Name as string,",
@@ -62,9 +69,9 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source)) ~> atm",
-				"atm aggregate(groupBy(TablePrimaryKey),",
+				"select1 aggregate(groupBy(TablePrimaryKey),",
 				"     TSInserted = max(TSInserted)) ~> aggregatelast",
-				"atm, aggregatelast join(atm@TablePrimaryKey == aggregatelast@TablePrimaryKey,",
+				"select1, aggregatelast join(select1@TablePrimaryKey == aggregatelast@TablePrimaryKey,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -87,6 +94,17 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
+				"atm derive(TablePrimaryKey = concatWS('_',toString(byNames(split($SourceTablePrimaryKey,','))))) ~> derivedColumn2",
+				"derivedColumn2 select(mapColumn(",
+				"          Terminal_Activity_Name,",
+				"          Retrieval_Reference_Number,",
+				"          Record_Datetime,",
+				"          File_Date,",
+				"          TablePrimaryKey,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
 				"selectcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
