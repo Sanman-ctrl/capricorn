@@ -68,6 +68,33 @@
 				},
 				{
 					"name": "filtermonthly"
+				},
+				{
+					"name": "surrogateKey"
+				},
+				{
+					"name": "derivedkey"
+				},
+				{
+					"name": "selectcolreq"
+				},
+				{
+					"name": "aggmax"
+				},
+				{
+					"name": "derivedmax"
+				},
+				{
+					"name": "secol"
+				},
+				{
+					"name": "deriveddummy"
+				},
+				{
+					"name": "joinmax"
+				},
+				{
+					"name": "selectmax"
 				}
 			],
 			"scriptLines": [
@@ -130,6 +157,7 @@
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Source1)) ~> srcaccount",
 				"source(output(",
+				"          Fact_Account_Balance_Monthly_Key as long,",
 				"          Account_Key as long,",
 				"          Transaction_Unique_Identifier as decimal(12,0),",
 				"          Month_End_Date as timestamp,",
@@ -187,6 +215,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selcol",
 				"srcfactmonthlyacccountblance select(mapColumn(",
+				"          Fact_Account_Balance_Monthly_Key,",
 				"          Account_Key,",
 				"          Transaction_Unique_Identifier,",
 				"          Month_End_Date,",
@@ -205,7 +234,53 @@
 				"     negate:true,",
 				"     broadcast: 'auto')~> existstgt",
 				"selcol filter(!isNull(Account_Key) && !isNull(Transaction_Unique_Identifier) && !isNull(Month_End_Date)) ~> filtermonthly",
-				"existstgt sink(allowSchemaDrift: true,",
+				"joinmax keyGenerate(output(key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey",
+				"secol derive(fact_account_balance_monthly_key = add(dummy,key)) ~> derivedkey",
+				"derivedkey select(mapColumn(",
+				"          Fact_Account_Balance_Monthly_Key = fact_account_balance_monthly_key,",
+				"          Account_Key,",
+				"          Transaction_Unique_Identifier,",
+				"          Month_End_Date,",
+				"          Average_Balance_Amount,",
+				"          Interest_Earn_Amount,",
+				"          Interest_Paid_Amount,",
+				"          Interest_Expense_Amount,",
+				"          Credit_Amount,",
+				"          Debit_Amount",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcolreq",
+				"deriveddummy aggregate(dummy = max(Fact_Account_Balance_Monthly_Key)) ~> aggmax",
+				"aggmax derive(dummy = iifNull(dummy,0)) ~> derivedmax",
+				"surrogateKey select(mapColumn(",
+				"          Account_Key,",
+				"          Transaction_Unique_Identifier,",
+				"          Month_End_Date,",
+				"          Average_Balance_Amount,",
+				"          Interest_Earn_Amount,",
+				"          Interest_Paid_Amount,",
+				"          Interest_Expense_Amount,",
+				"          Credit_Amount,",
+				"          Debit_Amount,",
+				"          key,",
+				"          dummy",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> secol",
+				"tgthash derive(dummy = 'dummy') ~> deriveddummy",
+				"existstgt, selectmax join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinmax",
+				"derivedmax select(mapColumn(",
+				"          dummy",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectmax",
+				"selectcolreq sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -226,6 +301,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
 				"     mapColumn(",
+				"          Fact_Account_Balance_Monthly_Key,",
 				"          Account_Key,",
 				"          Transaction_Unique_Identifier,",
 				"          Month_End_Date,",
