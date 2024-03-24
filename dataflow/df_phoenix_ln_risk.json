@@ -40,6 +40,9 @@
 				},
 				{
 					"name": "select2"
+				},
+				{
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
@@ -74,10 +77,10 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source)) ~> lnrisk",
-				"lnrisk aggregate(groupBy(acct_no),",
-				"     create_dt = max(create_dt)) ~> LatestRecordAggregate",
-				"lnrisk, LatestRecordAggregate join(lnrisk@acct_no == LatestRecordAggregate@acct_no",
-				"     && lnrisk@create_dt == LatestRecordAggregate@create_dt,",
+				"filter1 aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(TSInserted)) ~> LatestRecordAggregate",
+				"filter1, LatestRecordAggregate join(lnrisk@TablePrimaryKey == LatestRecordAggregate@TablePrimaryKey",
+				"     && lnrisk@TSInserted == LatestRecordAggregate@TSInserted,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -91,12 +94,13 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
 				"joinLatest select(mapColumn(",
-				"          acct_no = lnrisk@acct_no,",
+				"          acct_no,",
 				"          risk_code,",
 				"          risk_reason",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
+				"lnrisk filter(lower(ltrim(rtrim(status))) == 'active') ~> filter1",
 				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
