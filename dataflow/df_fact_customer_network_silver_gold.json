@@ -117,9 +117,6 @@
 					"name": "derivedColumn6"
 				},
 				{
-					"name": "union2"
-				},
-				{
 					"name": "join6"
 				},
 				{
@@ -166,6 +163,15 @@
 				},
 				{
 					"name": "Level1Select"
+				},
+				{
+					"name": "union7"
+				},
+				{
+					"name": "aggregateLevel2"
+				},
+				{
+					"name": "Level2select"
 				}
 			],
 			"scriptLines": [
@@ -303,7 +309,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectParentLevel1",
-				"Level1Select, selectRawSet join(unionLevel1@Relation_Customer_Number == selectRawSet@Customer_Number,",
+				"Level1Select, selectRawSet join(Level1Select@Relation_Customer_Number == selectRawSet@Customer_Number,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -311,7 +317,7 @@
 				"join1 derive(Relationship_Level = 2,",
 				"          Relationship_Type = 'Parent-Child') ~> derivedColumn1",
 				"derivedColumn1 select(mapColumn(",
-				"          Node_Customer_Key = unionLevel1@Node_Customer_Key,",
+				"          Node_Customer_Key,",
 				"          Customer_Number = selectRawSet@Customer_Number,",
 				"          Relation_Customer_Number = selectRawSet@Relation_Customer_Number,",
 				"          Relationship_Level,",
@@ -321,7 +327,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectParentLevel2",
-				"union2, selectRawSet join(union2@Relation_Customer_Number == selectRawSet@Customer_Number,",
+				"Level2select, selectRawSet join(union2@Relation_Customer_Number == selectRawSet@Customer_Number,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -329,7 +335,7 @@
 				"join2 derive(Relationship_Level = 3,",
 				"          Relationship_Type = 'Parent-Child') ~> derivedColumn2",
 				"derivedColumn2 select(mapColumn(",
-				"          Node_Customer_Key,",
+				"          Node_Customer_Key = union2@Node_Customer_Key,",
 				"          Customer_Number = selectRawSet@Customer_Number,",
 				"          Relation_Customer_Number = selectRawSet@Relation_Customer_Number,",
 				"          Relationship_Level,",
@@ -388,15 +394,15 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
-				"Level1Select, selectRawSet join(unionLevel1@Relation_Customer_Number == selectRawSet@Relation_Customer_Number,",
+				"Level1Select, selectRawSet join(Level1Select@Relation_Customer_Number == selectRawSet@Relation_Customer_Number,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join5",
 				"derivedColumn6 select(mapColumn(",
-				"          Node_Customer_Key = unionLevel1@Node_Customer_Key,",
-				"          Customer_Number = unionLevel1@Relation_Customer_Number,",
-				"          Relation_Customer_Number = selectRawSet@Customer_Number,",
+				"          Node_Customer_Key,",
+				"          Customer_Number = Level1Select@Relation_Customer_Number,",
+				"          Relation_Customer_Number = Level1Select@Customer_Number,",
 				"          Relationship_Level,",
 				"          Relationship_Type,",
 				"          Relation_Customer_Status_Description = selectRawSet@Relation_Customer_Status_Description,",
@@ -406,8 +412,7 @@
 				"     skipDuplicateMapOutputs: true) ~> select2child",
 				"join5 derive(Relationship_Level = 2,",
 				"          Relationship_Type = 'Child-Parent') ~> derivedColumn6",
-				"selectParentLevel2, select2child union(byName: true)~> union2",
-				"union2, selectRawSet join(union2@Relation_Customer_Number == selectRawSet@Relation_Customer_Number,",
+				"Level2select, selectRawSet join(union2@Relation_Customer_Number == selectRawSet@Relation_Customer_Number,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -415,7 +420,7 @@
 				"join6 derive(Relationship_Level = 3,",
 				"          Relationship_Type = 'Child-Parent') ~> derivedColumn7",
 				"derivedColumn7 select(mapColumn(",
-				"          Node_Customer_Key,",
+				"          Node_Customer_Key = union2@Node_Customer_Key,",
 				"          Customer_Number = selectRawSet@Relation_Customer_Number,",
 				"          Relation_Customer_Number = selectRawSet@Customer_Number,",
 				"          Relationship_Level,",
@@ -464,7 +469,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select5child",
 				"selectParentLevel5, select5child union(byName: true)~> union5",
-				"union5, Level1Select, union2, union3, union4 union(byName: true)~> union6",
+				"union5, Level1Select, Level2select, union3, union4 union(byName: true)~> union6",
 				"selectParentLevel1, selectChildLevel1 union(byName: true)~> Union1",
 				"Union1 aggregate(groupBy(Node_Customer_Key,",
 				"          Customer_Number,",
@@ -485,6 +490,26 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> Level1Select",
+				"selectParentLevel2, select2child union(byName: true)~> union7",
+				"union7 aggregate(groupBy(Node_Customer_Key,",
+				"          Customer_Number,",
+				"          Relation_Customer_Number,",
+				"          Relationship_Level,",
+				"          Relationship_Type,",
+				"          Relation_Customer_Status_Description,",
+				"          Customer_Relationship),",
+				"     dummy = max(Relation_Customer_Status_Description)) ~> aggregateLevel2",
+				"aggregateLevel2 select(mapColumn(",
+				"          Node_Customer_Key,",
+				"          Customer_Number,",
+				"          Relation_Customer_Number,",
+				"          Relationship_Level,",
+				"          Relationship_Type,",
+				"          Relation_Customer_Status_Description,",
+				"          Customer_Relationship",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> Level2select",
 				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
