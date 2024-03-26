@@ -22,7 +22,15 @@
 					"name": "srcDimCustomerRelation"
 				}
 			],
-			"sinks": [],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "DestCustomerNetwork"
+				}
+			],
 			"transformations": [
 				{
 					"name": "customerfilterdata"
@@ -164,6 +172,54 @@
 				},
 				{
 					"name": "selectLevel4"
+				},
+				{
+					"name": "joinLevel5Parent"
+				},
+				{
+					"name": "derivedColumn11"
+				},
+				{
+					"name": "selectLevel5Parent"
+				},
+				{
+					"name": "join5"
+				},
+				{
+					"name": "derivedColumn12"
+				},
+				{
+					"name": "selectLevel5Child"
+				},
+				{
+					"name": "unionLevel5Data"
+				},
+				{
+					"name": "aggregate2"
+				},
+				{
+					"name": "selectLevel5"
+				},
+				{
+					"name": "union1"
+				},
+				{
+					"name": "selectAllLevelData"
+				},
+				{
+					"name": "join6"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "derivedColumn13"
+				},
+				{
+					"name": "surrogateKey1"
+				},
+				{
+					"name": "SelectFinalTable"
 				}
 			],
 			"scriptLines": [
@@ -245,7 +301,8 @@
 				"     folderPath: ($Source2)) ~> srcDimCustomerRelation",
 				"srcdimcustomer filter(Record_Current_Flag  == 'Y' && Customer_Status_Description != 'Inactive') ~> customerfilterdata",
 				"customerfilterdata select(mapColumn(",
-				"          Customer_Number",
+				"          Customer_Number,",
+				"          Customer_Key",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectCustomer",
@@ -510,7 +567,131 @@
 				"          Customer_Relationship",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectLevel4"
+				"     skipDuplicateMapOutputs: true) ~> selectLevel4",
+				"selectParentRaw, selectLevel4 join(selectParentRaw@Customer_Number == selectLevel4@Relation_Customer_Number,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLevel5Parent",
+				"joinLevel5Parent derive(Relationship_Type = 'Parent-Child',",
+				"          Relationship_Level = 5) ~> derivedColumn11",
+				"derivedColumn11 select(mapColumn(",
+				"          Node_Customer,",
+				"          Customer_Number = selectParentRaw@Customer_Number,",
+				"          Relation_Customer_Number = selectParentRaw@Relation_Customer_Number,",
+				"          Relationship_Level,",
+				"          Relationship_Type,",
+				"          Relation_Customer_Status_Description = selectParentRaw@Relation_Customer_Status_Description,",
+				"          Customer_Relationship = selectParentRaw@Customer_Relationship",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectLevel5Parent",
+				"selectChildRawSet, selectLevel4 join(selectChildRawSet@Relation_Customer_Number == selectLevel4@Relation_Customer_Number,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join5",
+				"join5 derive(Relationship_Type = 'Child-Parent',",
+				"          Relationship_Level = 5) ~> derivedColumn12",
+				"derivedColumn12 select(mapColumn(",
+				"          Node_Customer,",
+				"          Customer_Number = selectChildRawSet@Customer_Number,",
+				"          Relation_Customer_Number = selectChildRawSet@Relation_Customer_Number,",
+				"          Relationship_Level,",
+				"          Relationship_Type,",
+				"          Relation_Customer_Status_Description = selectChildRawSet@Relation_Customer_Status_Description,",
+				"          Customer_Relationship = selectChildRawSet@Customer_Relationship",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectLevel5Child",
+				"selectLevel5Parent, selectLevel5Child union(byName: true)~> unionLevel5Data",
+				"unionLevel5Data aggregate(groupBy(Node_Customer,",
+				"          Customer_Number,",
+				"          Relation_Customer_Number,",
+				"          Relationship_Level,",
+				"          Relationship_Type,",
+				"          Relation_Customer_Status_Description,",
+				"          Customer_Relationship),",
+				"     dummy = min(Relation_Customer_Status_Description)) ~> aggregate2",
+				"aggregate2 select(mapColumn(",
+				"          Node_Customer,",
+				"          Customer_Number,",
+				"          Relation_Customer_Number,",
+				"          Relationship_Level,",
+				"          Relationship_Type,",
+				"          Relation_Customer_Status_Description,",
+				"          Customer_Relationship",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectLevel5",
+				"selectLevel5, selectLevel1, selectLevel2, selectLevel3, selectLevel4 union(byName: true)~> union1",
+				"union1 select(mapColumn(",
+				"          Node_Customer,",
+				"          Customer_Number,",
+				"          Relation_Customer_Number,",
+				"          Relationship_Level,",
+				"          Relationship_Type,",
+				"          Relation_Customer_Status_Description,",
+				"          Customer_Relationship",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectAllLevelData",
+				"selectAllLevelData, selectCustomer join(Node_Customer == selectCustomer@Customer_Number,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join6",
+				"join6 select(mapColumn(",
+				"          Node_Customer_Key = Customer_Key,",
+				"          Node_Customer_Number = Node_Customer,",
+				"          Customer_Number = selectAllLevelData@Customer_Number,",
+				"          Relation_Customer_Number,",
+				"          Relationship_Level,",
+				"          Relationship_Type,",
+				"          Relation_Customer_Status_Description,",
+				"          Customer_Relationship",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 derive(System_Created_Date = currentDate()) ~> derivedColumn13",
+				"derivedColumn13 keyGenerate(output(Fact_Customer_Network_Key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey1",
+				"surrogateKey1 select(mapColumn(",
+				"          Fact_Customer_Network_Key,",
+				"          Node_Customer_Key,",
+				"          Node_Customer_Number,",
+				"          Customer_Number,",
+				"          Relation_Customer_Number,",
+				"          Relationship_Level,",
+				"          Relationship_Type,",
+				"          Relation_Customer_Status_Description,",
+				"          Customer_Relationship,",
+				"          System_Created_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> SelectFinalTable",
+				"SelectFinalTable sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target),",
+				"     deltaTruncate: true,",
+				"     mergeSchema: false,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> DestCustomerNetwork"
 			]
 		}
 	}
