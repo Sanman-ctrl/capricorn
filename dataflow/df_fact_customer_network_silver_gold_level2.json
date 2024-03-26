@@ -85,6 +85,33 @@
 				},
 				{
 					"name": "selectLevel1"
+				},
+				{
+					"name": "joinLevel2Parent"
+				},
+				{
+					"name": "derivedColumn3"
+				},
+				{
+					"name": "selectLevel2Parent"
+				},
+				{
+					"name": "join2"
+				},
+				{
+					"name": "derivedColumn4"
+				},
+				{
+					"name": "selectLevel2Child"
+				},
+				{
+					"name": "unionLevel2Data"
+				},
+				{
+					"name": "selectLevel2"
+				},
+				{
+					"name": "union1"
 				}
 			],
 			"scriptLines": [
@@ -92,7 +119,7 @@
 				"     Layer as string ('gold'),",
 				"     Source1 as string ('dim_customer'),",
 				"     Source2 as string ('dim_customer_relation'),",
-				"     Target as string ('fact_customer_network_level1')",
+				"     Target as string ('fact_customer_network_level2')",
 				"}",
 				"source(output(",
 				"          Customer_Key as long,",
@@ -259,7 +286,53 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectLevel1",
-				"selectLevel1 sink(allowSchemaDrift: true,",
+				"selectParentRaw, selectLevel1 join(selectParentRaw@Customer_Number == selectLevel1@Relation_Customer_Number,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLevel2Parent",
+				"joinLevel2Parent derive(Relationship_Type = 'Parent-Child',",
+				"          Relationship_Level = 2) ~> derivedColumn3",
+				"derivedColumn3 select(mapColumn(",
+				"          Customer_Number = selectParentRaw@Customer_Number,",
+				"          Relation_Customer_Number = selectParentRaw@Relation_Customer_Number,",
+				"          Relationship_Level,",
+				"          Relationship_Type,",
+				"          Relation_Customer_Status_Description = selectParentRaw@Relation_Customer_Status_Description,",
+				"          Customer_Relationship = selectParentRaw@Customer_Relationship",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectLevel2Parent",
+				"selectChildRawSet, selectLevel1 join(selectChildRawSet@Relation_Customer_Number == selectLevel1@Relation_Customer_Number,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join2",
+				"join2 derive(Relationship_Type = 'Child-Parent',",
+				"          Relationship_Level = 2) ~> derivedColumn4",
+				"derivedColumn4 select(mapColumn(",
+				"          Customer_Number = selectChildRawSet@Relation_Customer_Number,",
+				"          Relation_Customer_Number = selectChildRawSet@Customer_Number,",
+				"          Relationship_Level,",
+				"          Relationship_Type,",
+				"          Relation_Customer_Status_Description = selectChildRawSet@Relation_Customer_Status_Description,",
+				"          Customer_Relationship = selectChildRawSet@Customer_Relationship",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectLevel2Child",
+				"selectLevel2Parent, selectLevel2Child union(byName: true)~> unionLevel2Data",
+				"unionLevel2Data select(mapColumn(",
+				"          Customer_Number,",
+				"          Relation_Customer_Number,",
+				"          Relationship_Level,",
+				"          Relationship_Type,",
+				"          Relation_Customer_Status_Description,",
+				"          Customer_Relationship",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectLevel2",
+				"selectLevel2, selectLevel1 union(byName: true)~> union1",
+				"union1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
