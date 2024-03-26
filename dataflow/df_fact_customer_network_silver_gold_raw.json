@@ -29,6 +29,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sink1"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink2"
 				}
 			],
 			"transformations": [
@@ -39,19 +46,25 @@
 					"name": "selectCustomer"
 				},
 				{
-					"name": "CustomerRelationActiveRecords"
-				},
-				{
 					"name": "CustomerRelationFilter"
 				},
 				{
-					"name": "selectCustomerRelation"
+					"name": "selectCustomerRelationChildParent"
 				},
 				{
 					"name": "joinCustomerCustomerRelation"
 				},
 				{
-					"name": "selectRawSet"
+					"name": "selectParentRawSet"
+				},
+				{
+					"name": "dimcustomerRelationParentChild"
+				},
+				{
+					"name": "join1"
+				},
+				{
+					"name": "selectChildRawset"
 				}
 			],
 			"scriptLines": [
@@ -59,7 +72,8 @@
 				"     Layer as string ('gold'),",
 				"     Source1 as string ('dim_customer'),",
 				"     Source2 as string ('dim_customer_relation'),",
-				"     Target as string ('fact_customer_network_raw')",
+				"     Target as string ('fact_customer_network_parent_raw'),",
+				"     Target1 as string ('fact_customer_network_child_raw')",
 				"}",
 				"source(output(",
 				"          Customer_Key as long,",
@@ -138,8 +152,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectCustomer",
-				"srcDimCustomerRelation filter(Relation_Customer_Status_Description != 'Closed' && Relation_Customer_Status_Description != 'Inactive') ~> CustomerRelationActiveRecords",
-				"CustomerRelationActiveRecords filter(Customer_Relationship != 'ibank'  && Customer_Relationship != 'Employee'   && Customer_Relationship != 'Employer'   && Customer_Relationship != 'Cell Banking') ~> CustomerRelationFilter",
+				"srcDimCustomerRelation filter(Customer_Relationship != 'ibank'  && Customer_Relationship != 'Employee'   && Customer_Relationship != 'Employer'   && Customer_Relationship != 'Cell Banking') ~> CustomerRelationFilter",
 				"CustomerRelationFilter select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number,",
@@ -148,8 +161,8 @@
 				"          Relation_Customer_Status_Description",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectCustomerRelation",
-				"selectCustomer, selectCustomerRelation join(selectCustomer@Customer_Number == selectCustomerRelation@Customer_Number,",
+				"     skipDuplicateMapOutputs: true) ~> selectCustomerRelationChildParent",
+				"selectCustomer, selectCustomerRelationChildParent join(selectCustomer@Customer_Number == selectCustomerRelationChildParent@Customer_Number,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -161,8 +174,25 @@
 				"          Relation_Customer_Status_Description",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectRawSet",
-				"selectRawSet sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectParentRawSet",
+				"selectCustomerRelationChildParent filter(Relation_Customer_Status_Description != 'Closed' && Relation_Customer_Status_Description != 'Inactive') ~> dimcustomerRelationParentChild",
+				"selectCustomer, dimcustomerRelationParentChild join(selectCustomer@Customer_Number == selectCustomerRelationChildParent@Customer_Number,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"join1 select(mapColumn(",
+				"          Customer_Key = selectCustomer@Customer_Key,",
+				"          Customer_Number = selectCustomer@Customer_Number,",
+				"          Customer_Key = selectCustomerRelationChildParent@Customer_Key,",
+				"          Customer_Number = selectCustomerRelationChildParent@Customer_Number,",
+				"          Customer_Relationship,",
+				"          Relation_Customer_Number,",
+				"          Relation_Customer_Status_Description",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectChildRawset",
+				"selectParentRawSet sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -181,7 +211,27 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"     skipDuplicateMapOutputs: true) ~> sink1",
+				"selectChildRawset sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target1),",
+				"     mergeSchema: false,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink2"
 			]
 		}
 	}
