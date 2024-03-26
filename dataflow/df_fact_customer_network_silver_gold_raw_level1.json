@@ -22,29 +22,7 @@
 					"name": "srcDimCustomerRelation"
 				}
 			],
-			"sinks": [
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "sink1"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "sink2"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "sink3"
-				}
-			],
+			"sinks": [],
 			"transformations": [
 				{
 					"name": "customerfilterdata"
@@ -75,6 +53,24 @@
 				},
 				{
 					"name": "selectParentRaw"
+				},
+				{
+					"name": "joinlevel1parent"
+				},
+				{
+					"name": "selectLevel1Parent"
+				},
+				{
+					"name": "joinLevel1child"
+				},
+				{
+					"name": "selectLevel1Child"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "derivedColumn2"
 				}
 			],
 			"scriptLines": [
@@ -83,8 +79,7 @@
 				"     Source1 as string ('dim_customer'),",
 				"     Source2 as string ('dim_customer_relation'),",
 				"     Target as string ('fact_customer_network_child_raw'),",
-				"     Target1 as string ('fact_customer_network_parent_raw'),",
-				"     Target2 as string ('fact_customer_network_CustomerRel')",
+				"     Target1 as string ('fact_customer_network_parent_raw')",
 				"}",
 				"source(output(",
 				"          Customer_Key as long,",
@@ -165,9 +160,9 @@
 				"srcDimCustomerRelation filter(Customer_Relationship != 'ibank'  && Customer_Relationship != 'Employee'   && Customer_Relationship != 'Employer'   && Customer_Relationship != 'Cell Banking') ~> CustomerRelationFilter",
 				"CustomerRelationFilter select(mapColumn(",
 				"          Customer_Number,",
-				"          Customer_Relationship,",
 				"          Relation_Customer_Number,",
-				"          Relation_Customer_Status_Description",
+				"          Relation_Customer_Status_Description,",
+				"          Customer_Relationship",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectchildCustomerRelation",
@@ -187,9 +182,9 @@
 				"selectchildCustomerRelation filter(Relation_Customer_Status_Description != 'Closed' && Relation_Customer_Status_Description != 'Inactive') ~> dimcustomerRelationParentChild",
 				"dimcustomerRelationParentChild select(mapColumn(",
 				"          Customer_Number,",
-				"          Customer_Relationship,",
 				"          Relation_Customer_Number,",
-				"          Relation_Customer_Status_Description",
+				"          Relation_Customer_Status_Description,",
+				"          Customer_Relationship",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectParentCustomerRelation",
@@ -206,66 +201,40 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectParentRaw",
-				"selectChildRawSet sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     compressionType: 'snappy',",
-				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($Layer),",
-				"     folderPath: ($Target),",
-				"     mergeSchema: false,",
-				"     autoCompact: true,",
-				"     optimizedWrite: true,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: true,",
-				"     updateable: false,",
-				"     upsertable: false,",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
+				"selectParentRaw, selectCustomer join(selectParentRaw@Customer_Number == selectCustomer@Customer_Number,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinlevel1parent",
+				"derivedColumn1 select(mapColumn(",
+				"          Customer_Number = selectParentRaw@Customer_Number,",
+				"          Relation_Customer_Number,",
+				"          Relationship_Level,",
+				"          Relationship_Type,",
+				"          Relation_Customer_Status_Description,",
+				"          Customer_Relationship",
+				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1",
-				"selectParentRaw sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     compressionType: 'snappy',",
-				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($Layer),",
-				"     folderPath: ($Target1),",
-				"     mergeSchema: false,",
-				"     autoCompact: true,",
-				"     optimizedWrite: true,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: true,",
-				"     updateable: false,",
-				"     upsertable: false,",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
+				"     skipDuplicateMapOutputs: true) ~> selectLevel1Parent",
+				"selectChildRawSet, selectCustomer join(Relation_Customer_Number == selectCustomer@Customer_Number,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLevel1child",
+				"derivedColumn2 select(mapColumn(",
+				"          Customer_Number = Relation_Customer_Number,",
+				"          Relation_Customer_Number = selectChildRawSet@Customer_Number,",
+				"          Relationship_Level,",
+				"          Relationship_Type,",
+				"          Relation_Customer_Status_Description,",
+				"          Customer_Relationship",
+				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink2",
-				"selectParentCustomerRelation sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     compressionType: 'snappy',",
-				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($Layer),",
-				"     folderPath: ($Target2),",
-				"     mergeSchema: false,",
-				"     autoCompact: true,",
-				"     optimizedWrite: true,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: true,",
-				"     updateable: false,",
-				"     upsertable: false,",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink3"
+				"     skipDuplicateMapOutputs: true) ~> selectLevel1Child",
+				"joinlevel1parent derive(Relationship_Type = 'Parent-Child',",
+				"          Relationship_Level = 1) ~> derivedColumn1",
+				"joinLevel1child derive(Relationship_Type = 'Child-Parent',",
+				"          Relationship_Level = 1) ~> derivedColumn2"
 			]
 		}
 	}
