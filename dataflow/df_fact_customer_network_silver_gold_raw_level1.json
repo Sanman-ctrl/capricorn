@@ -22,7 +22,15 @@
 					"name": "srcDimCustomerRelation"
 				}
 			],
-			"sinks": [],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink1"
+				}
+			],
 			"transformations": [
 				{
 					"name": "customerfilterdata"
@@ -71,6 +79,12 @@
 				},
 				{
 					"name": "derivedColumn2"
+				},
+				{
+					"name": "unionLevel1data"
+				},
+				{
+					"name": "selectLevel1"
 				}
 			],
 			"scriptLines": [
@@ -78,8 +92,7 @@
 				"     Layer as string ('gold'),",
 				"     Source1 as string ('dim_customer'),",
 				"     Source2 as string ('dim_customer_relation'),",
-				"     Target as string ('fact_customer_network_child_raw'),",
-				"     Target1 as string ('fact_customer_network_parent_raw')",
+				"     Target as string ('fact_customer_network_level1')",
 				"}",
 				"source(output(",
 				"          Customer_Key as long,",
@@ -234,7 +247,38 @@
 				"joinlevel1parent derive(Relationship_Type = 'Parent-Child',",
 				"          Relationship_Level = 1) ~> derivedColumn1",
 				"joinLevel1child derive(Relationship_Type = 'Child-Parent',",
-				"          Relationship_Level = 1) ~> derivedColumn2"
+				"          Relationship_Level = 1) ~> derivedColumn2",
+				"selectLevel1Parent, selectLevel1Child union(byName: true)~> unionLevel1data",
+				"unionLevel1data select(mapColumn(",
+				"          Customer_Number,",
+				"          Relation_Customer_Number,",
+				"          Relationship_Level,",
+				"          Relationship_Type,",
+				"          Relation_Customer_Status_Description,",
+				"          Customer_Relationship",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectLevel1",
+				"selectLevel1 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: false,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink1"
 			]
 		}
 	}
