@@ -36,6 +36,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sink2"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink3"
 				}
 			],
 			"transformations": [
@@ -49,22 +56,25 @@
 					"name": "CustomerRelationFilter"
 				},
 				{
-					"name": "selectCustomerRelationChildParent"
+					"name": "selectchildCustomerRelation"
 				},
 				{
 					"name": "joinCustomerCustomerRelation"
 				},
 				{
-					"name": "selectparentRawSet"
+					"name": "selectChildRawSet"
 				},
 				{
 					"name": "dimcustomerRelationParentChild"
 				},
 				{
+					"name": "selectParentCustomerRelation"
+				},
+				{
 					"name": "join1"
 				},
 				{
-					"name": "selectChildRawset"
+					"name": "selectParentRaw"
 				}
 			],
 			"scriptLines": [
@@ -73,7 +83,8 @@
 				"     Source1 as string ('dim_customer'),",
 				"     Source2 as string ('dim_customer_relation'),",
 				"     Target as string ('fact_customer_network_child_raw'),",
-				"     Target1 as string ('fact_customer_network_parent_raw')",
+				"     Target1 as string ('fact_customer_network_parent_raw'),",
+				"     Target2 as string ('fact_customer_network_CustomerRel')",
 				"}",
 				"source(output(",
 				"          Customer_Key as long,",
@@ -147,22 +158,20 @@
 				"     folderPath: ($Source2)) ~> srcDimCustomerRelation",
 				"srcdimcustomer filter(Record_Current_Flag  == 'Y' && Customer_Status_Description != 'Inactive') ~> customerfilterdata",
 				"customerfilterdata select(mapColumn(",
-				"          Customer_Key,",
 				"          Customer_Number",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectCustomer",
 				"srcDimCustomerRelation filter(Customer_Relationship != 'ibank'  && Customer_Relationship != 'Employee'   && Customer_Relationship != 'Employer'   && Customer_Relationship != 'Cell Banking') ~> CustomerRelationFilter",
 				"CustomerRelationFilter select(mapColumn(",
-				"          Customer_Key,",
 				"          Customer_Number,",
 				"          Customer_Relationship,",
 				"          Relation_Customer_Number,",
 				"          Relation_Customer_Status_Description",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectCustomerRelationChildParent",
-				"selectCustomer, selectCustomerRelationChildParent join(selectCustomer@Customer_Number == selectCustomerRelationChildParent@Customer_Number,",
+				"     skipDuplicateMapOutputs: true) ~> selectchildCustomerRelation",
+				"selectCustomer, selectchildCustomerRelation join(selectCustomer@Customer_Number == selectchildCustomerRelation@Customer_Number,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -174,25 +183,30 @@
 				"          Relation_Customer_Status_Description",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectparentRawSet",
-				"selectCustomerRelationChildParent filter(Relation_Customer_Status_Description != 'Closed' && Relation_Customer_Status_Description != 'Inactive') ~> dimcustomerRelationParentChild",
-				"selectCustomer, dimcustomerRelationParentChild join(selectCustomer@Customer_Number == selectCustomerRelationChildParent@Customer_Number,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1",
-				"join1 select(mapColumn(",
-				"          Customer_Key = selectCustomer@Customer_Key,",
-				"          Customer_Number = selectCustomer@Customer_Number,",
-				"          Customer_Key = selectCustomerRelationChildParent@Customer_Key,",
-				"          Customer_Number = selectCustomerRelationChildParent@Customer_Number,",
+				"     skipDuplicateMapOutputs: true) ~> selectChildRawSet",
+				"selectchildCustomerRelation filter(Relation_Customer_Status_Description != 'Closed' && Relation_Customer_Status_Description != 'Inactive') ~> dimcustomerRelationParentChild",
+				"dimcustomerRelationParentChild select(mapColumn(",
+				"          Customer_Number,",
 				"          Customer_Relationship,",
 				"          Relation_Customer_Number,",
 				"          Relation_Customer_Status_Description",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectChildRawset",
-				"selectparentRawSet sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectParentCustomerRelation",
+				"selectCustomer, selectParentCustomerRelation join(selectCustomer@Customer_Number == selectParentCustomerRelation@Customer_Number,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"join1 select(mapColumn(",
+				"          Customer_Number = selectParentCustomerRelation@Customer_Number,",
+				"          Customer_Relationship,",
+				"          Relation_Customer_Number,",
+				"          Relation_Customer_Status_Description",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectParentRaw",
+				"selectChildRawSet sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -212,7 +226,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> sink1",
-				"selectChildRawset sink(allowSchemaDrift: true,",
+				"selectParentRaw sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -231,7 +245,27 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink2"
+				"     skipDuplicateMapOutputs: true) ~> sink2",
+				"selectParentCustomerRelation sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target2),",
+				"     mergeSchema: false,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink3"
 			]
 		}
 	}
