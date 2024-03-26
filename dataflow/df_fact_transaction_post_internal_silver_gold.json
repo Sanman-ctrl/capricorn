@@ -84,6 +84,27 @@
 				},
 				{
 					"name": "derivedColumn1"
+				},
+				{
+					"name": "filter1"
+				},
+				{
+					"name": "surrogateKey1"
+				},
+				{
+					"name": "derivedColumn2"
+				},
+				{
+					"name": "aggregate1"
+				},
+				{
+					"name": "maxsurrogatekey"
+				},
+				{
+					"name": "join1"
+				},
+				{
+					"name": "maxsurrogatekeyvalue"
 				}
 			],
 			"scriptLines": [
@@ -200,7 +221,8 @@
 				"          Transaction_Currency_Code as string,",
 				"          Pos_Entry_Code as string,",
 				"          Transaction_Amount as decimal(16,0),",
-				"          Transaction_Date as timestamp",
+				"          Transaction_Date as timestamp,",
+				"          Fact_Transaction_Post_Internal_Key as long",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -237,7 +259,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
-				"selectcolumns, selectaccount join(from_account_id == Account_Number,",
+				"filter1, selectaccount join(from_account_id == Account_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -320,7 +342,8 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> responseselect",
 				"derivedColumn1 derive(Srchashkey = sha2(256, Post_Transaction_Identifier,Sender_Account_Key,Response_Key,Post_Customer_Number,Receiver_Account_Number,Message_Type_Code,Card_Status_Indicator,Sink_Node_Name,Source_Node_Name,Transaction_Origin_Indicator,Retrieval_Reference_Number,Terminal_Activity_Name,Card_Acceptor_Location_Description,Transaction_Type_Code,Transaction_Type_Description,Structured_Data_Request,Bin_Reference_Number,Settle_Impact_Amount,Merchant_Type_Code,Transaction_Number,Card_Product_Description,Transaction_Currency_Code,Pos_Entry_Code,Transaction_Amount,Transaction_Date)) ~> Srchash",
-				"srcexists select(mapColumn(",
+				"maxsurrogatekeyvalue select(mapColumn(",
+				"          Fact_Transaction_Post_Internal_Key,",
 				"          Post_Transaction_Identifier,",
 				"          Sender_Account_Key,",
 				"          Response_Key,",
@@ -355,6 +378,19 @@
 				"     broadcast: 'auto')~> srcexists",
 				"accountsource filter(Record_Current_Flag=='Y') ~> filteractiveaccount",
 				"responseselect derive(Sender_Account_Key = iifNull(Sender_Account_Key,-9999)) ~> derivedColumn1",
+				"selectcolumns filter(Retrieval_Reference_Number=='000953043688') ~> filter1",
+				"srcexists keyGenerate(output(Key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey1",
+				"Tgthash derive(dummy = 'dummy') ~> derivedColumn2",
+				"derivedColumn2 aggregate(dummy = max(Fact_Transaction_Post_Internal_Key)) ~> aggregate1",
+				"aggregate1 derive(dummy = iifNull(dummy,0)) ~> maxsurrogatekey",
+				"surrogateKey1, maxsurrogatekey join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"join1 derive(Fact_Transaction_Post_Internal_Key = add(Key,dummy)) ~> maxsurrogatekeyvalue",
 				"selectingcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
