@@ -205,6 +205,66 @@
 			"dependsOn": []
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/pl_dim_date_load')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "df_dim_date",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_dim_date_gold",
+								"type": "DataFlowReference",
+								"parameters": {
+									"TargetDir": "'dim_date'",
+									"TargetLayer": "'gold'"
+								},
+								"datasetParameters": {
+									"AdfMetaStore": {},
+									"edm": {}
+								},
+								"linkedServiceParameters": {
+									"AdfMetaStore": {
+										"linkedService": {
+											"ServerName": "sql-bwk-edas-dev-001.database.windows.net",
+											"DBName": "AdfMetastoreDb"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 8,
+								"computeType": "General"
+							},
+							"traceLevel": "Fine"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "Global"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/dataflows/df_dim_date_gold')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/pl_gold_views_creation')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
@@ -1769,53 +1829,11 @@
 						}
 					},
 					{
-						"name": "df_everst_transactions",
-						"type": "ExecuteDataFlow",
-						"dependsOn": [
-							{
-								"activity": "df_cm_channelusers",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"dataflow": {
-								"referenceName": "df_everest_everesttransactions",
-								"type": "DataFlowReference",
-								"parameters": {
-									"SrcLayer": "'bronze'",
-									"Source": "'everest/everest/everesttransactions'",
-									"TgtLayer": "'silver'",
-									"Target": "'everest/everest/everesttransactions'"
-								},
-								"datasetParameters": {
-									"sourcebronze": {},
-									"sinksilverdelta": {}
-								}
-							},
-							"staging": {},
-							"compute": {
-								"coreCount": 8,
-								"computeType": "General"
-							},
-							"traceLevel": "Fine"
-						}
-					},
-					{
 						"name": "df_everest_tran_type",
 						"type": "ExecuteDataFlow",
 						"dependsOn": [
 							{
-								"activity": "df_everst_transactions",
+								"activity": "df_everest_everesttransactions",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -1886,6 +1904,48 @@
 							},
 							"traceLevel": "Fine"
 						}
+					},
+					{
+						"name": "df_everest_everesttransactions",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_cm_channelusers",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_everest_everesttransactions",
+								"type": "DataFlowReference",
+								"parameters": {
+									"SrcLayer": "'bronze'",
+									"Source": "'everest/default/everesttransactions'",
+									"TgtLayer": "'silver'",
+									"Target": "'everest/everest/everesttransactions'"
+								},
+								"datasetParameters": {
+									"sourcebronze": {},
+									"sinksilverdelta": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 8,
+								"computeType": "General"
+							},
+							"traceLevel": "Fine"
+						}
 					}
 				],
 				"policy": {
@@ -1907,9 +1967,9 @@
 				"[concat(variables('workspaceId'), '/dataflows/df_phoenix_ad_rm_addr_type')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_phoenix_ad_gb_country')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_cm_channelusers')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_everest_everesttransactions')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_everest_tran_type')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_phoenix_ad_gb_crncy')]"
+				"[concat(variables('workspaceId'), '/dataflows/df_phoenix_ad_gb_crncy')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_everest_everesttransactions')]"
 			]
 		},
 		{
@@ -3805,8 +3865,8 @@
 									"userdevicesinput": {},
 									"dimuserdevicessrc": {},
 									"dimuserdevice": {},
-									"sinkdimuserdevices": {},
-									"sink1": {}
+									"sink1": {},
+									"sink2": {}
 								}
 							},
 							"staging": {},
@@ -4376,6 +4436,342 @@
 							},
 							"traceLevel": "Fine"
 						}
+					},
+					{
+						"name": "df_dim_restrict_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_dim_restrict_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'DIM_RESTRICT'",
+									"SrcDir": "'dim_restrict'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'Restrict_Key'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "df_dim_service_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_dim_service_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'DIM_SERVICE'",
+									"SrcDir": "'dim_service'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'Service_Key'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "df_dim_customer_address_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_dim_customer_address_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'DIM_CUSTOMER_ADDRESS'",
+									"SrcDir": "'dim_customer_address'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'Customer_Address_Key'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "df_dim_customer_relation_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_dim_customer_relation_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'DIM_CUSTOMER_RELATION'",
+									"SrcDir": "'dim_customer_relation'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'Customer_Relation_Key'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "df_dim_user_defined_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_dim_user_defined_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'DIM_USER_DEFINED'",
+									"SrcDir": "'dim_user_defined'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'User_Defined_Key'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "df_dim_userdevices_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_dim_userdevices",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'DIM_CM_USERDEVICES'",
+									"SrcDir": "'dim_cm_userdevices'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'CM_Userdevice_Key'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Fine"
+						}
 					}
 				],
 				"policy": {
@@ -4689,7 +5085,8 @@
 									"TgtDir4": "'dim_currency'",
 									"TgtDir5": "'dim_transaction_type'",
 									"TgtDir6": "'dim_transaction_origin'",
-									"TgtDir7": "'dim_account_class'"
+									"TgtDir7": "'dim_account_class'",
+									"SrcDir1": "'phoenix_bwk/dbo/dp_display'"
 								},
 								"datasetParameters": {
 									"sourcetransaction": {},
@@ -4811,7 +5208,7 @@
 						"type": "ExecutePipeline",
 						"dependsOn": [
 							{
-								"activity": "df_fact_terminal_activity_silver_gold",
+								"activity": "df_fact_customer_segmentation",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -5103,6 +5500,519 @@
 							"traceLevel": "Coarse",
 							"runConcurrently": true
 						}
+					},
+					{
+						"name": "df_ fact_cm_activity_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_fact_cm_activity_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'FACT_CM_ACTIVITY'",
+									"SrcDir": "'fact_cm_activity'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'Fact_Cm_Activity_Key'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Coarse",
+							"runConcurrently": true
+						}
+					},
+					{
+						"name": "df_fact_account_collateral_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_fact_account_collateral_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'FACT_ACCOUNT_COLLATERAL'",
+									"SrcDir": "'fact_account_collateral'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'Fact_Account_Collateral_Key'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Coarse",
+							"runConcurrently": true
+						}
+					},
+					{
+						"name": "df_fact_transaction_everest_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_fact_transaction_everest_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'FACT_TRANSACTION_EVEREST'",
+									"SrcDir": "'fact_transaction_everest'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'Fact_Transaction_Everest_Key'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Coarse",
+							"runConcurrently": true
+						}
+					},
+					{
+						"name": "df_ fact_customer_audit_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_fact_customer_audit_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'FACT_CUSTOMER_AUDIT'",
+									"SrcDir": "'fact_customer_audit'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'Fact_Customer_Audit_key'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Coarse",
+							"runConcurrently": true
+						}
+					},
+					{
+						"name": "df_ fact_account_balance_monthly_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_fact_account_balance_monthly_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'FACT_ACCOUNT_BALANCE_MONTHLY'",
+									"SrcDir": "'fact_account_balance_monthly'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'Fact_Account_Balance_Monthly_Key'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Coarse",
+							"runConcurrently": true
+						}
+					},
+					{
+						"name": "df_ fact_transaction_xp_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_fact_transaction_xp_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'FACT_TRANSACTION_XP'",
+									"SrcDir": "'fact_transaction_xp'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'Fact_Transaction_Xp_Key'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Coarse",
+							"runConcurrently": true
+						}
+					},
+					{
+						"name": "df_ fact_terminal_activity_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_fact_terminal_activity_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'FACT_TERMINAL_ACTIVITY'",
+									"SrcDir": "'fact_terminal_activity'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'Terminal_Activity_Identifier'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Coarse",
+							"runConcurrently": true
+						}
+					},
+					{
+						"name": "df_fact_customer_segmentation",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_fact_terminal_activity_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_fact_customer_segmentation_silver_gold",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ScrLayer": "'silver'",
+									"Source1": "'dim_customer'",
+									"Source2": "'dim_account'",
+									"TgtLayer": "'gold'",
+									"Source3": "'curated/customersegmentation'",
+									"Source4": "'dim_account_class'",
+									"Source5": "'fact_account_balance_monthly'",
+									"Target": "'fact_customer_segmentation'",
+									"Source6": "'dim_employee'",
+									"Source7": "'curated/customer'",
+									"Source8": "'curated/account_class'"
+								},
+								"datasetParameters": {
+									"DimCustomer": {},
+									"DimAccount": {},
+									"customersegmentation": {},
+									"DimAccountClasssrc": {},
+									"FactAccountBalanceMonthly": {},
+									"DimEmployee": {},
+									"CuratedCustomer": {},
+									"CuratedAccountClass": {},
+									"srcFactCustomerSegmentation": {},
+									"sink1": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 8,
+								"computeType": "General"
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "df_fact_customer_segmentation_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_fact_customer_segmentation",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'FACT_CUSTOMER_SEGMENTATION'",
+									"SrcDir": "'fact_customer_segmentation'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'Fact_Customer_Segementation_Key'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Coarse",
+							"runConcurrently": true
+						}
 					}
 				],
 				"policy": {
@@ -5126,7 +6036,8 @@
 				"[concat(variables('workspaceId'), '/dataflows/df_fact_transaction_xp_silver_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_fact_terminal_activity_silver_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_gold_to_onprem')]",
-				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Mediuml001')]"
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Mediuml001')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_fact_customer_segmentation_silver_gold')]"
 			]
 		},
 		{
@@ -5211,35 +6122,6 @@
 							"waitOnCompletion": true,
 							"parameters": {}
 						}
-					},
-					{
-						"name": "Views Creation",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "pl_incremnetal_silver_data_load_part4",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "pl_views_creation",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {
-								"SynapseServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
-								"DatabaseName": "AdfMetastoreDb",
-								"SilverContainerName": "silver",
-								"Schema": "dbo",
-								"StorageAccountName": "dlsbwkdlakeencurdev001",
-								"SourceDir": "curated",
-								"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
-							}
-						}
 					}
 				],
 				"policy": {
@@ -5254,8 +6136,7 @@
 				"[concat(variables('workspaceId'), '/pipelines/pl_incremnetal_silver_data_load_part1')]",
 				"[concat(variables('workspaceId'), '/pipelines/pl_incremnetal_silver_data_load_part2')]",
 				"[concat(variables('workspaceId'), '/pipelines/pl_incremnetal_silver_data_load_part3')]",
-				"[concat(variables('workspaceId'), '/pipelines/pl_incremnetal_silver_data_load_part4')]",
-				"[concat(variables('workspaceId'), '/pipelines/pl_views_creation')]"
+				"[concat(variables('workspaceId'), '/pipelines/pl_incremnetal_silver_data_load_part4')]"
 			]
 		},
 		{
@@ -5566,6 +6447,507 @@
 							},
 							"traceLevel": "Fine"
 						}
+					},
+					{
+						"name": "df_fact_risk_profile_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_fact_risk_profile_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'FACT_RISK_PROFILE'",
+									"SrcDir": "'fact_risk_profile'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'Fact_Risk_Profile_Key'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Coarse",
+							"runConcurrently": true
+						}
+					},
+					{
+						"name": "df_dim_response_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_dim_response_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'DIM_RESPONSE'",
+									"SrcDir": "'dim_response'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'Response_Key'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Coarse",
+							"runConcurrently": true
+						}
+					},
+					{
+						"name": "df_dim_card_rate_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_dim_card_rate_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'DIM_CARD_RATE'",
+									"SrcDir": "'dim_card_rate'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'Card_Rate_Key'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Coarse",
+							"runConcurrently": true
+						}
+					},
+					{
+						"name": "df_balance_sheet_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_dim_balance_sheet_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'DIM_BALANCE_SHEET'",
+									"SrcDir": "'dim_balance_sheet'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'Balance_Sheet_Key'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Coarse",
+							"runConcurrently": true
+						}
+					},
+					{
+						"name": "df_dim_product_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_dim_product_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'DIM_PRODUCT'",
+									"SrcDir": "'dim_product'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'Product_Key'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Coarse",
+							"runConcurrently": true
+						}
+					},
+					{
+						"name": "df_dim_commission_rate_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_dim_commission_rate_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'DIM_COMMISSION_RATE'",
+									"SrcDir": "'dim_commission_rate'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'Commission_Rate_Key'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Coarse",
+							"runConcurrently": true
+						}
+					},
+					{
+						"name": "df_dim_node_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_dim_node_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'DIM_NODE'",
+									"SrcDir": "'dim_node'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'Node_Key'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Coarse",
+							"runConcurrently": true
+						}
+					},
+					{
+						"name": "df_fact_churn_percentage_silver_gold",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_dim_node_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_fact_churn_percentage_silver_gold",
+								"type": "DataFlowReference",
+								"parameters": {
+									"SrcLayer": "'silver'",
+									"SrcDir": "'curated/churn_percentage'",
+									"TgtLayer": "'gold'",
+									"TgtDir": "'fact_churn_percentage'",
+									"TgtDir1": "'dim_customer'"
+								},
+								"datasetParameters": {
+									"churnpercentage": {},
+									"dimcustomer": {},
+									"tgtchurn": {},
+									"sink1": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 8,
+								"computeType": "General"
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "df_fact_churn_percentage_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_fact_churn_percentage_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL'",
+									"DBName": "'EDAS_EDM_REAL'",
+									"UserName": "'edas-datasql'",
+									"SecretName": "'ADF-EDAS-OnPremiseSQLServer-Secret'",
+									"TargetTableName": "'FACT_CHURN_PERCENTAGE'",
+									"SrcDir": "'fact_churn_percentage'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'Fact_Churn_Percentage_Key'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": "NAMWHKDEVEDA03.NAM.CGP.LOCAL",
+											"DBName": "EDAS_EDM_REAL",
+											"UserName": "edas-datasql",
+											"SecretName": "ADF-EDAS-OnPremiseSQLServer-Secret"
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Coarse",
+							"runConcurrently": true
+						}
 					}
 				],
 				"policy": {
@@ -5583,7 +6965,10 @@
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_balance_sheet_silver_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_product_silver_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_commission_rate_silver_gold')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_dim_node_silver_gold')]"
+				"[concat(variables('workspaceId'), '/dataflows/df_dim_node_silver_gold')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_gold_to_onprem')]",
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Mediuml001')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_fact_churn_percentage_silver_gold')]"
 			]
 		},
 		{
@@ -6604,7 +7989,8 @@
 									"Source1": "'dp_display'",
 									"SourceDir": "'phoenix_bwk/dbo/'",
 									"Layer": "'silver'",
-									"Source2": "'ov_control'"
+									"Source2": "'ov_control'",
+									"Source3": "'ln_display'"
 								},
 								"datasetParameters": {
 									"dpdisplay": {},
@@ -6706,54 +8092,11 @@
 						}
 					},
 					{
-						"name": "df_cm_activity_bronze_silver",
-						"type": "ExecuteDataFlow",
-						"dependsOn": [
-							{
-								"activity": "df_transaction_bronze_silver",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"dataflow": {
-								"referenceName": "df_cm_activity_bronze_silver",
-								"type": "DataFlowReference",
-								"parameters": {
-									"Target": "'curated/cm_activity'",
-									"Source": "'activitylogs'",
-									"SourceDir": "'channelmanager/dbo/'",
-									"Layer": "'silver'"
-								},
-								"datasetParameters": {
-									"activitylog": {},
-									"cmactivitysource": {},
-									"fncmactvty": {}
-								}
-							},
-							"staging": {},
-							"compute": {
-								"coreCount": 8,
-								"computeType": "General"
-							},
-							"traceLevel": "Fine"
-						}
-					},
-					{
 						"name": "df_transaction_correction",
 						"type": "ExecuteDataFlow",
 						"dependsOn": [
 							{
-								"activity": "df_cm_activity_bronze_silver",
+								"activity": "df_cm_activty_bronze_silver",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -7100,6 +8443,122 @@
 							},
 							"traceLevel": "Fine"
 						}
+					},
+					{
+						"name": "df_cm_activty_bronze_silver",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_transaction_bronze_silver",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_cm_activity_bronze_silver",
+								"type": "DataFlowReference",
+								"parameters": {
+									"Target": "'curated/cm_activity'",
+									"Source": "'ActivityLogs'",
+									"SourceDir": "'channel_manager/dbo/'",
+									"Layer": "'silver'"
+								},
+								"datasetParameters": {
+									"activitylog": {},
+									"cmactivitysource": {},
+									"fncmactvty": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 32,
+								"computeType": "MemoryOptimized"
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "df_customer_segmentation",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_cm_userdevice_bronze_silver",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_customer_segmentation_bronze_silver",
+								"type": "DataFlowReference",
+								"parameters": {
+									"SourceDir": "'phoenix_bwk/dbo/'",
+									"Source1": "'dp_display'",
+									"Source2": "'ln_display'",
+									"Target": "'curated/customersegmentation'",
+									"Layer": "'silver'"
+								},
+								"datasetParameters": {
+									"DpDisplay": {},
+									"LnDisplay": {},
+									"sink1": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 8,
+								"computeType": "General"
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "Views Creation",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "df_customer_segmentation",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_views_creation",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"SynapseServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+								"DatabaseName": "AdfMetastoreDb",
+								"SilverContainerName": "silver",
+								"Schema": "dbo",
+								"StorageAccountName": "dlsbwkdlakeencurdev001",
+								"SourceDir": "curated",
+								"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+							}
+						}
 					}
 				],
 				"policy": {
@@ -7128,7 +8587,6 @@
 				"[concat(variables('workspaceId'), '/dataflows/df_account_balance_bronze_silver')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_account_collateral_bronze_silver')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_transaction_everest_bronze_silver')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_cm_activity_bronze_silver')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_transaction_correction_bronze_silver')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_restrict_bronze_silver')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_account_balance_monthly_bronze_silver')]",
@@ -7136,7 +8594,10 @@
 				"[concat(variables('workspaceId'), '/dataflows/df_transaction_xp_bronze_silver')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_customer_audit_bronze_silver')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_terminal_activity_bronze_silver')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_cm_userdevice_bronze_silver')]"
+				"[concat(variables('workspaceId'), '/dataflows/df_cm_userdevice_bronze_silver')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_cm_activity_bronze_silver')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_customer_segmentation_bronze_silver')]",
+				"[concat(variables('workspaceId'), '/pipelines/pl_views_creation')]"
 			]
 		},
 		{
@@ -7895,7 +9356,7 @@
 						"     SrcLayer as string ('bronze'),",
 						"     Source as string ('channel_manager_archive/dbo/UserDevices'),",
 						"     TgtLayer as string ('silver'),",
-						"     Target as string ('channel_manager_archive/dbo/userdevices')",
+						"     Target as string ('channel_manager/dbo/userdevices')",
 						"}",
 						"source(output(",
 						"          Id as integer,",
@@ -10242,7 +11703,13 @@
 							"name": "derivedColumnCastColumns"
 						},
 						{
-							"name": "derivedColumn1"
+							"name": "derivedColbkp"
+						},
+						{
+							"name": "derivedColumn2"
+						},
+						{
+							"name": "derivedColumn3"
 						}
 					],
 					"scriptLines": [
@@ -10312,9 +11779,14 @@
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
 						"     broadcast: 'auto')~> joinLast",
-						"derivedColumn1 derive(each(match(type=='string'), $$ = trim($$))) ~> derivedColumnCastColumns",
-						"selectColumns derive(RIMNo = replace(iif (locate(\"|\",split(Detail,\"Rim :\")[2])>0,split(split(Detail,\"Rim :\")[2],\"|\")[1],split(Detail, \"Rim :\")[2]), \"'\", \"\"),",
-						"          AccountNumber = replace(iif (locate(\"|\",split(Detail,\"Account Number :\")[2])>0,split(split(Detail,\"Account Number :\")[2],\"|\")[1],split(Detail, \"Account Number :\")[2]), \"'\", \"\")) ~> derivedColumn1",
+						"derivedColbkp derive(each(match(type=='string'), $$ = trim($$))) ~> derivedColumnCastColumns",
+						"derivedColumn3 derive(RIMNo_bkp = replace(iif (locate(\"|\",split(Detail,\"Rim :\")[2])>0,split(split(Detail,\"Rim :\")[2],\"|\")[1],split(Detail, \"Rim :\")[2]), \"'\", \"\"),",
+						"          AccountNumber_bkp = replace(iif (locate(\"|\",split(Detail,\"Account Number :\")[2])>0,split(split(Detail,\"Account Number :\")[2],\"|\")[1],split(Detail, \"Account Number :\")[2]), \"'\", \"\")) ~> derivedColbkp",
+						"selectColumns derive(rim_1 = regex_extract(replace(Detail, \"'\", \"\"),`Rim : (\\d+)`, 1),",
+						"          rim_2 = regex_extract(replace(Detail, \"'\", \"\"),`Rim Number : (\\d+)`, 1),",
+						"          acct_no = regex_extract(replace(Detail, \"'\", \"\"),`Account Number : (\\d+)`, 1)) ~> derivedColumn2",
+						"derivedColumn2 derive(RIMNo = iif(length(rim_1)==0,rim_2,rim_1),",
+						"          AccountNumber = acct_no) ~> derivedColumn3",
 						"selectRenameColumns sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -12958,7 +14430,7 @@
 						"parameters{",
 						"     Target as string ('curated/userdevices'),",
 						"     Source as string ('userdevices'),",
-						"     SourceDir as string ('channel_manager_archive/dbo/'),",
+						"     SourceDir as string ('channel_manager/dbo/'),",
 						"     Layer as string ('silver')",
 						"}",
 						"source(output(",
@@ -14066,6 +15538,7 @@
 						"          Table_Name as string,",
 						"          Previous_Value as string,",
 						"          Current_Value as string,",
+						"          Employee_Identifier as integer,",
 						"          Source_Name as string,",
 						"          Effective_Date as timestamp,",
 						"          Create_Date as timestamp,",
@@ -14084,6 +15557,7 @@
 						"          Table_Name as string,",
 						"          Previous_Value as string,",
 						"          Current_Value as string,",
+						"          Employee_Identifier as integer,",
 						"          Source_Name as string,",
 						"          Effective_Date as timestamp,",
 						"          Create_Date as timestamp,",
@@ -14103,6 +15577,7 @@
 						"          Table_Name,",
 						"          Previous_Value,",
 						"          Current_Value,",
+						"          Employee_Identifier,",
 						"          Source_Name,",
 						"          Effective_Date,",
 						"          Create_Date,",
@@ -14112,8 +15587,8 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectrequiredcols",
-						"union2 derive(srchash = sha2(256,acct_no,Customer_Number,Column_Name,Create_Date,Table_Name,Previous_Value,Current_Value,Source_Name,Effective_Date)) ~> srchash",
-						"tgtcustomeraudit derive(tgthash = sha2(256,acct_no,Customer_Number,Column_Name,Create_Date,Table_Name,Previous_Value,Current_Value,Source_Name,Effective_Date)) ~> tgthash",
+						"union2 derive(srchash = sha2(256,acct_no,Customer_Number,Column_Name,Create_Date,Table_Name,Previous_Value,Current_Value,Employee_Identifier,Source_Name,Effective_Date)) ~> srchash",
+						"tgtcustomeraudit derive(tgthash = sha2(256,acct_no,Customer_Number,Column_Name,Create_Date,Table_Name,Previous_Value,Current_Value,Employee_Identifier,Source_Name,Effective_Date)) ~> tgthash",
 						"srchash, tgthash exists(srchash==tgthash,",
 						"     negate:true,",
 						"     broadcast: 'auto')~> newrecords",
@@ -14122,6 +15597,7 @@
 						"          Table_Name,",
 						"          Previous_Value,",
 						"          Current_Value,",
+						"          Employee_Identifier,",
 						"          Source_Name,",
 						"          Effective_Date,",
 						"          Create_Date,",
@@ -14180,6 +15656,7 @@
 						"          Table_Name,",
 						"          Previous_Value,",
 						"          Current_Value,",
+						"          Employee_Identifier,",
 						"          Source_Name,",
 						"          Effective_Date,",
 						"          Create_Date,",
@@ -15131,7 +16608,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> outputcoloumn",
-						"tgtcustomercontact derive(tgtchecksum = sha2(256,Customer_Number,Address_Identifier,Phoenix_Contact_Number_1,Phoenix_Contact_Number_2,Phoenix_Contact_Number_3,Create_Date,Everest_Contact_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Code,Personal_Mobile_Phone_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Code,NonPersonal_Mobile_Phone_Number,Postilion_Contact_Number,Create_Date)) ~> tgthash",
+						"tgtcustomercontact derive(tgtchecksum = sha2(256,Customer_Number,Address_Identifier,Phoenix_Contact_Number_1,Phoenix_Contact_Number_2,Phoenix_Contact_Number_3,Everest_Contact_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Code,Personal_Mobile_Phone_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Code,NonPersonal_Mobile_Phone_Number,Postilion_Contact_Number,Create_Date)) ~> tgthash",
 						"srchash, tgthash exists(sourcechecksum==tgtchecksum,",
 						"     negate:true,",
 						"     broadcast: 'auto')~> exists",
@@ -17733,16 +19210,16 @@
 						"surrogateKey derive(card_rate_Key = add(Key,dummy),",
 						"          System_created_date = currentTimestamp()) ~> keycolumn",
 						"keycolumn select(mapColumn(",
-						"          card_rate_Key,",
+						"          Card_Rate_Key = card_rate_Key,",
 						"          Card_Rate_Identifier,",
 						"          Income_Type,",
-						"          Card_Product_Alternative,",
+						"          Card_Type_Description = Card_Product_Alternative,",
 						"          Card_Orphan_Indicator,",
 						"          Current_Rate,",
 						"          Domestic_Rate,",
 						"          International_Rate,",
 						"          Create_Date,",
-						"          System_created_date",
+						"          System_Create_Date = System_created_date",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select",
@@ -20709,6 +22186,111 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/df_dim_date_gold')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "gold_curated_data_load"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_AzureSqlDatabase_bwk_edas",
+								"type": "LinkedServiceReference"
+							},
+							"name": "AdfMetaStore"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "edm",
+							"description": "Load  dataof  date  in  Dim_Date in  delta format"
+						}
+					],
+					"transformations": [],
+					"scriptLines": [
+						"parameters{",
+						"     TargetDir as string ('dim_date'),",
+						"     TargetLayer as string ('gold')",
+						"}",
+						"source(output(",
+						"          DateKey as integer,",
+						"          Date as timestamp,",
+						"          FullDate as string,",
+						"          DayOfMonth as string,",
+						"          DaySuffix as string,",
+						"          DayName as string,",
+						"          DayOfWeek as string,",
+						"          DayOfWeekInMonth as string,",
+						"          DayOfWeekInYear as string,",
+						"          DayOfQuarter as string,",
+						"          DayOfYear as string,",
+						"          WeekOfMonth as string,",
+						"          WeekOfQuarter as string,",
+						"          WeekOfYear as string,",
+						"          Month as string,",
+						"          MonthName as string,",
+						"          MonthOfQuarter as string,",
+						"          Quarter as string,",
+						"          QuarterName as string,",
+						"          Year as string,",
+						"          YearName as string,",
+						"          MonthYear as string,",
+						"          MMYYYY as string,",
+						"          FirstDayOfMonth as date,",
+						"          LastDayOfMonth as date,",
+						"          FirstDayOfQuarter as date,",
+						"          LastDayOfQuarter as date,",
+						"          FirstDayOfYear as date,",
+						"          LastDayOfYear as date,",
+						"          IsHoliday as boolean,",
+						"          IsWeekday as boolean,",
+						"          HolidayName as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'table',",
+						"     store: 'sqlserver',",
+						"     schemaName: 'dbo',",
+						"     tableName: 'date',",
+						"     isolationLevel: 'READ_UNCOMMITTED') ~> AdfMetaStore",
+						"AdfMetaStore sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     compressionType: 'snappy',",
+						"     compressionLevel: 'Fastest',",
+						"     fileSystem: ($TargetLayer),",
+						"     folderPath: ($TargetDir),",
+						"     overwrite: true,",
+						"     mergeSchema: false,",
+						"     autoCompact: false,",
+						"     optimizedWrite: false,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     upsertable: false,",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> edm"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/df_dim_employee_silver_gold')]",
 			"type": "Microsoft.Synapse/workspaces/dataflows",
 			"apiVersion": "2019-06-01-preview",
@@ -23083,15 +24665,14 @@
 								"referenceName": "ls_adls_bwk_dlake_encur",
 								"type": "LinkedServiceReference"
 							},
-							"name": "sinkdimuserdevices",
-							"description": "Dim_Branch"
+							"name": "sink1"
 						},
 						{
 							"linkedService": {
 								"referenceName": "ls_adls_bwk_dlake_encur",
 								"type": "LinkedServiceReference"
 							},
-							"name": "sink1"
+							"name": "sink2"
 						}
 					],
 					"transformations": [
@@ -23154,6 +24735,9 @@
 						},
 						{
 							"name": "AuditColumns"
+						},
+						{
+							"name": "derivedColumn4"
 						}
 					],
 					"scriptLines": [
@@ -23194,7 +24778,7 @@
 						"          CM_Userdevice_Identifier as integer,",
 						"          User_Identifier as string,",
 						"          Device_Identifier as string,",
-						"          UserDevice_Status_Description as boolean,",
+						"          UserDevice_Status_Description as string,",
 						"          Device_Delink_Date as timestamp,",
 						"          Device_Link_Date as timestamp,",
 						"          Device_Type as string,",
@@ -23252,12 +24836,12 @@
 						"join1 keyGenerate(output(key as long),",
 						"     startAt: 1L,",
 						"     stepValue: 1L) ~> surrogateKey1",
-						"derivedColumn3 select(mapColumn(",
+						"derivedColumn4 select(mapColumn(",
 						"          CM_Userdevice_Key,",
 						"          CM_Userdevice_Identifier,",
 						"          User_Identifier,",
 						"          Device_Identifier,",
-						"          UserDevice_Status_Description,",
+						"          UserDevice_Status_Description = UserDevice_Status_Description1,",
 						"          Device_Delink_Date,",
 						"          Device_Link_Date,",
 						"          Device_Type,",
@@ -23337,27 +24921,7 @@
 						"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 						"          Record_Current_Flag = 'Y',",
 						"          System_Created_Date = currentTimestamp()) ~> AuditColumns",
-						"selectrequiredcolumns sink(allowSchemaDrift: true,",
-						"     validateSchema: false,",
-						"     format: 'delta',",
-						"     compressionType: 'snappy',",
-						"     compressionLevel: 'Fastest',",
-						"     fileSystem: ($TargetLayer),",
-						"     folderPath: ($TargetDir),",
-						"     mergeSchema: true,",
-						"     autoCompact: true,",
-						"     optimizedWrite: true,",
-						"     vacuum: 0,",
-						"     deletable: false,",
-						"     insertable: true,",
-						"     updateable: false,",
-						"     upsertable: false,",
-						"     keys:['Branch_Key'],",
-						"     umask: 0022,",
-						"     preCommands: [],",
-						"     postCommands: [],",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> sinkdimuserdevices",
+						"derivedColumn3 derive(UserDevice_Status_Description1 = case(UserDevice_Status_Description == toBoolean('1'),'Active','Inactive')) ~> derivedColumn4",
 						"alterRow1 sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -23378,7 +24942,27 @@
 						"     preCommands: [],",
 						"     postCommands: [],",
 						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> sink1"
+						"     skipDuplicateMapOutputs: true) ~> sink1",
+						"selectrequiredcolumns sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     compressionType: 'snappy',",
+						"     compressionLevel: 'Fastest',",
+						"     fileSystem: ($TargetLayer),",
+						"     folderPath: ($TargetDir),",
+						"     mergeSchema: false,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     upsertable: false,",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> sink2"
 					]
 				}
 			},
@@ -23579,7 +25163,7 @@
 					"scriptLines": [
 						"parameters{",
 						"     SrcLayer as string ('bronze'),",
-						"     Source as string ('everest/everest/customer'),",
+						"     Source as string ('everest/default/customer'),",
 						"     TgtLayer as string ('silver'),",
 						"     Target as string ('everest/everest/customer')",
 						"}",
@@ -23981,7 +25565,7 @@
 					"scriptLines": [
 						"parameters{",
 						"     SrcLayer as string ('bronze'),",
-						"     Source as string ('everest/everest/tran_type'),",
+						"     Source as string ('everest/default/tran_type'),",
 						"     TgtLayer as string ('silver'),",
 						"     Target as string ('everest/everest/tran_type')",
 						"}",
@@ -25480,7 +27064,7 @@
 							"name": "DimAccountjoin"
 						},
 						{
-							"name": "derivedColumn1"
+							"name": "derivedCustomerKey"
 						},
 						{
 							"name": "selectRequiredColumns"
@@ -25493,6 +27077,15 @@
 						},
 						{
 							"name": "newrecords"
+						},
+						{
+							"name": "select1"
+						},
+						{
+							"name": "joincustomer"
+						},
+						{
+							"name": "derivedColumn2"
 						}
 					],
 					"scriptLines": [
@@ -25642,19 +27235,20 @@
 						"srcDimAccount filter(Record_Current_Flag == 'Y') ~> activeDimAccount",
 						"activeDimAccount select(mapColumn(",
 						"          Account_Key,",
-						"          Account_Number",
+						"          Account_Number,",
+						"          Customer_Number",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectDimAccount",
-						"DimCustomerJoin, selectDimAccount join(AccountNumber == Account_Number,",
+						"select1, selectDimAccount join(AccountNumber == Account_Number,",
 						"     joinType:'left',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
 						"     broadcast: 'auto')~> DimAccountjoin",
-						"DimAccountjoin derive(Customer_Key = iifNull(Customer_Key, -9999),",
+						"joincustomer derive(Customer_Key_derived = iif(isNull(Customer_Key_1),Customer_Key,Customer_Key_1),",
 						"          Account_Key = iifNull(Account_Key, -9999),",
-						"          Device_User_Identifier = iif(Activity_Name == 'Device Blacklisted', User_Identifier, User_Identifier)) ~> derivedColumn1",
-						"derivedColumn1 select(mapColumn(",
+						"          Device_User_Identifier = iif(Activity_Name == 'Device Blacklisted', User_Identifier, User_Identifier)) ~> derivedCustomerKey",
+						"derivedColumn2 select(mapColumn(",
 						"          CM_Activity_Identifier,",
 						"          Customer_Key,",
 						"          Account_Key,",
@@ -25688,6 +27282,26 @@
 						"sourcehash, TargetHash exists(checksum == tgtchecksum,",
 						"     negate:true,",
 						"     broadcast: 'auto')~> newrecords",
+						"DimCustomerJoin select(mapColumn(",
+						"          User_Identifier,",
+						"          Activity_Name,",
+						"          Activity_Description,",
+						"          Activity_Created_Client,",
+						"          Created_Device_identifier,",
+						"          Created_Session_Identifier,",
+						"          Create_Date,",
+						"          AccountNumber,",
+						"          CM_Activity_Identifier,",
+						"          Customer_Key_1 = Customer_Key",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select1",
+						"DimAccountjoin, selectDimCustomerRequiredColumns join(selectDimAccount@Customer_Number == selectDimCustomerRequiredColumns@Customer_Number,",
+						"     joinType:'left',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joincustomer",
+						"derivedCustomerKey derive(Customer_Key = iif(isNull(Customer_Key_derived),-9999,toInteger(Customer_Key_derived))) ~> derivedColumn2",
 						"selectFinalList sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -25833,6 +27447,9 @@
 						},
 						{
 							"name": "derivedColumn1"
+						},
+						{
+							"name": "derivedColumn2"
 						}
 					],
 					"scriptLines": [
@@ -25849,6 +27466,7 @@
 						"          Table_Name as string,",
 						"          Previous_Value as string,",
 						"          Current_Value as string,",
+						"          Employee_Identifier as integer,",
 						"          Source_Name as string,",
 						"          Effective_Date as timestamp,",
 						"          Create_Date as timestamp,",
@@ -25903,6 +27521,7 @@
 						"          Table_Name as string,",
 						"          Previous_Value as string,",
 						"          Current_Value as string,",
+						"          Employee_Identifier as integer,",
 						"          Source_Name as string,",
 						"          Effective_Date as timestamp,",
 						"          Create_Date as timestamp",
@@ -25967,6 +27586,7 @@
 						"          Table_Name,",
 						"          Previous_Value,",
 						"          Current_Value,",
+						"          Employee_Identifier,",
 						"          Source_Name,",
 						"          Effective_Date,",
 						"          Create_Date,",
@@ -25997,6 +27617,7 @@
 						"          Table_Name,",
 						"          Previous_Value,",
 						"          Current_Value,",
+						"          Employee_Identifier,",
 						"          Source_Name,",
 						"          Effective_Date,",
 						"          Create_Date",
@@ -26011,6 +27632,7 @@
 						"          Table_Name,",
 						"          Previous_Value,",
 						"          Current_Value,",
+						"          Employee_Identifier,",
 						"          Source_Name,",
 						"          Effective_Date,",
 						"          Create_Date",
@@ -26022,7 +27644,7 @@
 						"srchash, tgthash exists(srcchecksum==tgtchecksum,",
 						"     negate:true,",
 						"     broadcast: 'auto')~> existstgt",
-						"joincustomer filter(!isNull(Account_Key) && !isNull(Column_Name) && !isNull(Customer_Key) && !isNull(Create_Date)) ~> filternotnullcol",
+						"derivedColumn2 filter(!isNull(Account_Key) && !isNull(Column_Name) && !isNull(Customer_Key) && !isNull(Create_Date)) ~> filternotnullcol",
 						"srcdimcustomer filter(Record_Current_Flag=='Y') ~> activecustomer",
 						"activecustomer select(mapColumn(",
 						"          Customer_Key,",
@@ -26044,6 +27666,7 @@
 						"          Table_Name,",
 						"          Previous_Value,",
 						"          Current_Value,",
+						"          Employee_Identifier,",
 						"          Source_Name,",
 						"          Effective_Date,",
 						"          Create_Date",
@@ -26060,6 +27683,7 @@
 						"          Table_Name,",
 						"          Previous_Value,",
 						"          Current_Value,",
+						"          Employee_Identifier,",
 						"          Source_Name,",
 						"          Effective_Date,",
 						"          Create_Date,",
@@ -26082,6 +27706,8 @@
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectmax",
 						"srccustomeraudit derive(Customer_Number = toInteger(Customer_Number)) ~> derivedColumn1",
+						"joincustomer derive(Account_Key = iifNull(Account_Key, -9999),",
+						"          Customer_Key = iifNull(Customer_Key, -9999)) ~> derivedColumn2",
 						"selectreqcol sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -26110,6 +27736,7 @@
 						"          Table_Name,",
 						"          Previous_Value,",
 						"          Current_Value,",
+						"          Employee_Identifier,",
 						"          Source_Name,",
 						"          Effective_Date,",
 						"          Create_Date",
@@ -26122,7 +27749,1685 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/df_fact_customer_network_silver_gold')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "gold_curated_data_load"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "srcdimcustomer"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "srcDimCustomerRelation"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "DestCustomerNetwork"
+						}
+					],
+					"transformations": [
+						{
+							"name": "customerfilterdata"
+						},
+						{
+							"name": "selectCustomer"
+						},
+						{
+							"name": "CustomerRelationFilter"
+						},
+						{
+							"name": "selectchildCustomerRelation"
+						},
+						{
+							"name": "joinCustomerCustomerRelation"
+						},
+						{
+							"name": "selectChildRawSet"
+						},
+						{
+							"name": "dimcustomerRelationParentChild"
+						},
+						{
+							"name": "selectParentCustomerRelation"
+						},
+						{
+							"name": "join1"
+						},
+						{
+							"name": "selectParentRaw"
+						},
+						{
+							"name": "joinlevel1parent"
+						},
+						{
+							"name": "selectLevel1Parent"
+						},
+						{
+							"name": "joinLevel1child"
+						},
+						{
+							"name": "selectLevel1Child"
+						},
+						{
+							"name": "derivedColumn1"
+						},
+						{
+							"name": "derivedColumn2"
+						},
+						{
+							"name": "unionLevel1data"
+						},
+						{
+							"name": "selectLevel1"
+						},
+						{
+							"name": "joinLevel2Parent"
+						},
+						{
+							"name": "derivedColumn3"
+						},
+						{
+							"name": "selectLevel2Parent"
+						},
+						{
+							"name": "join2"
+						},
+						{
+							"name": "derivedColumn4"
+						},
+						{
+							"name": "selectLevel2Child"
+						},
+						{
+							"name": "unionLevel2Data"
+						},
+						{
+							"name": "selectLevel2"
+						},
+						{
+							"name": "derivedColumn5"
+						},
+						{
+							"name": "derivedColumn6"
+						},
+						{
+							"name": "aggregateLevel2"
+						},
+						{
+							"name": "joinLevel3Parent"
+						},
+						{
+							"name": "derivedColumn7"
+						},
+						{
+							"name": "selectLevel3Parent"
+						},
+						{
+							"name": "join3"
+						},
+						{
+							"name": "derivedColumn8"
+						},
+						{
+							"name": "selectLevel3Child"
+						},
+						{
+							"name": "unionLevel3Data"
+						},
+						{
+							"name": "aggregateLevel3"
+						},
+						{
+							"name": "selectLevel3"
+						},
+						{
+							"name": "joinLevel4Parent"
+						},
+						{
+							"name": "derivedColumn9"
+						},
+						{
+							"name": "selectLevel4Parent"
+						},
+						{
+							"name": "unionLevel4Data"
+						},
+						{
+							"name": "join4"
+						},
+						{
+							"name": "derivedColumn10"
+						},
+						{
+							"name": "selectLevel4Child"
+						},
+						{
+							"name": "aggregate1"
+						},
+						{
+							"name": "selectLevel4"
+						},
+						{
+							"name": "joinLevel5Parent"
+						},
+						{
+							"name": "derivedColumn11"
+						},
+						{
+							"name": "selectLevel5Parent"
+						},
+						{
+							"name": "join5"
+						},
+						{
+							"name": "derivedColumn12"
+						},
+						{
+							"name": "selectLevel5Child"
+						},
+						{
+							"name": "unionLevel5Data"
+						},
+						{
+							"name": "aggregate2"
+						},
+						{
+							"name": "selectLevel5"
+						},
+						{
+							"name": "union1"
+						},
+						{
+							"name": "selectAllLevelData"
+						},
+						{
+							"name": "join6"
+						},
+						{
+							"name": "select1"
+						},
+						{
+							"name": "derivedColumn13"
+						},
+						{
+							"name": "surrogateKey1"
+						},
+						{
+							"name": "SelectFinalTable"
+						},
+						{
+							"name": "exists1"
+						},
+						{
+							"name": "exists2"
+						},
+						{
+							"name": "exists3"
+						},
+						{
+							"name": "exists4"
+						},
+						{
+							"name": "select2"
+						},
+						{
+							"name": "exists5"
+						},
+						{
+							"name": "exists6"
+						},
+						{
+							"name": "exists7"
+						},
+						{
+							"name": "exists8"
+						},
+						{
+							"name": "exists9"
+						},
+						{
+							"name": "exists10"
+						}
+					],
+					"scriptLines": [
+						"parameters{",
+						"     Layer as string ('gold'),",
+						"     Source1 as string ('dim_customer'),",
+						"     Source2 as string ('dim_customer_relation'),",
+						"     Target as string ('fact_customer_network')",
+						"}",
+						"source(output(",
+						"          Customer_Key as long,",
+						"          Customer_Number as integer,",
+						"          Customer_Title_Identifier as integer,",
+						"          Customer_Title as string,",
+						"          Customer_First_Name as string,",
+						"          Customer_Last_Name as string,",
+						"          Customer_Status_Description as string,",
+						"          Customer_Branch_Number as integer,",
+						"          Customer_Class_Code as integer,",
+						"          Customer_Class_Description as string,",
+						"          Customer_Type as string,",
+						"          Customer_Gender_Type as string,",
+						"          Birth_Date as timestamp,",
+						"          Citizenship_Country_Code as string,",
+						"          Birth_Country_Name as string,",
+						"          Birth_City_Name as string,",
+						"          Customer_Identifier as string,",
+						"          Customer_Unique_Identifier as integer,",
+						"          Tax_Identification_Number as string,",
+						"          Standard_Industrial_Classification_Code as integer,",
+						"          Closing_Reason_Identifier as integer,",
+						"          Opening_Reason_Identifier as integer,",
+						"          Country_Code as string,",
+						"          Identity_Issue_Country_Code as string,",
+						"          Customer_Residency_Indicator as string,",
+						"          Restrict_Identifier as integer,",
+						"          Marital_Status_Description as string,",
+						"          Education_Identifier as integer,",
+						"          Education_Description as string,",
+						"          Employement_Identifier as integer,",
+						"          Employement_Description as string,",
+						"          Employement_Type_Description as string,",
+						"          Everest_Customer_Indicator as string,",
+						"          Employee_Key as long,",
+						"          Effective_Date as timestamp,",
+						"          Closed_Date as timestamp,",
+						"          Create_Date as timestamp,",
+						"          Record_Start_Date as timestamp,",
+						"          Record_End_Date as timestamp,",
+						"          Record_Current_Flag as string,",
+						"          System_Created_Date as timestamp",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: ($Layer),",
+						"     folderPath: ($Source1)) ~> srcdimcustomer",
+						"source(output(",
+						"          Customer_Relation_Key as long,",
+						"          Customer_Key as long,",
+						"          Customer_Number as integer,",
+						"          Relation_Customer_Number as integer,",
+						"          Relation_Customer_Status_Description as string,",
+						"          Relationship_Identifier as integer,",
+						"          Customer_Relationship as string,",
+						"          Effective_Date as timestamp,",
+						"          Create_Date as timestamp,",
+						"          Record_Start_Date as timestamp,",
+						"          Record_End_Date as timestamp,",
+						"          Record_Current_Flag as string,",
+						"          System_Created_Date as timestamp",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: ($Layer),",
+						"     folderPath: ($Source2)) ~> srcDimCustomerRelation",
+						"srcdimcustomer filter(Record_Current_Flag  == 'Y' && Customer_Status_Description != 'Inactive') ~> customerfilterdata",
+						"customerfilterdata select(mapColumn(",
+						"          Customer_Number,",
+						"          Customer_Key",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectCustomer",
+						"srcDimCustomerRelation filter(Customer_Relationship != 'ibank'  && Customer_Relationship != 'Employee'   && Customer_Relationship != 'Employer'   && Customer_Relationship != 'Cell Banking') ~> CustomerRelationFilter",
+						"CustomerRelationFilter select(mapColumn(",
+						"          Customer_Number,",
+						"          Relation_Customer_Number,",
+						"          Relation_Customer_Status_Description,",
+						"          Customer_Relationship",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectchildCustomerRelation",
+						"selectCustomer, selectchildCustomerRelation join(selectCustomer@Customer_Number == selectchildCustomerRelation@Customer_Number,",
+						"     joinType:'inner',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinCustomerCustomerRelation",
+						"joinCustomerCustomerRelation select(mapColumn(",
+						"          Customer_Number = selectCustomer@Customer_Number,",
+						"          Customer_Relationship,",
+						"          Relation_Customer_Number,",
+						"          Relation_Customer_Status_Description",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectChildRawSet",
+						"selectchildCustomerRelation filter(Relation_Customer_Status_Description != 'Closed' && Relation_Customer_Status_Description != 'Inactive') ~> dimcustomerRelationParentChild",
+						"dimcustomerRelationParentChild select(mapColumn(",
+						"          Customer_Number,",
+						"          Relation_Customer_Number,",
+						"          Relation_Customer_Status_Description,",
+						"          Customer_Relationship",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectParentCustomerRelation",
+						"selectCustomer, selectParentCustomerRelation join(selectCustomer@Customer_Number == selectParentCustomerRelation@Customer_Number,",
+						"     joinType:'inner',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> join1",
+						"join1 select(mapColumn(",
+						"          Customer_Number = selectParentCustomerRelation@Customer_Number,",
+						"          Customer_Relationship,",
+						"          Relation_Customer_Number,",
+						"          Relation_Customer_Status_Description",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectParentRaw",
+						"derivedColumn5, selectCustomer join(selectParentRaw@Customer_Number == selectCustomer@Customer_Number,",
+						"     joinType:'inner',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinlevel1parent",
+						"derivedColumn1 select(mapColumn(",
+						"          Node_Customer,",
+						"          Customer_Number = selectParentRaw@Customer_Number,",
+						"          Relation_Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description,",
+						"          Customer_Relationship",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectLevel1Parent",
+						"derivedColumn6, selectCustomer join(Relation_Customer_Number == selectCustomer@Customer_Number,",
+						"     joinType:'inner',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinLevel1child",
+						"derivedColumn2 select(mapColumn(",
+						"          Node_Customer,",
+						"          Customer_Number = Relation_Customer_Number,",
+						"          Relation_Customer_Number = selectChildRawSet@Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description,",
+						"          Customer_Relationship",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectLevel1Child",
+						"joinlevel1parent derive(Relationship_Type = 'Parent-Child',",
+						"          Relationship_Level = 1) ~> derivedColumn1",
+						"joinLevel1child derive(Relationship_Type = 'Child-Parent',",
+						"          Relationship_Level = 1) ~> derivedColumn2",
+						"selectLevel1Parent, selectLevel1Child union(byName: true)~> unionLevel1data",
+						"unionLevel1data select(mapColumn(",
+						"          Node_Customer,",
+						"          Customer_Number,",
+						"          Relation_Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description,",
+						"          Customer_Relationship",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectLevel1",
+						"selectParentRaw, selectLevel1 join(selectParentRaw@Customer_Number == selectLevel1@Relation_Customer_Number,",
+						"     joinType:'inner',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinLevel2Parent",
+						"joinLevel2Parent derive(Relationship_Type = 'Parent-Child',",
+						"          Relationship_Level = 2) ~> derivedColumn3",
+						"derivedColumn3 select(mapColumn(",
+						"          Node_Customer,",
+						"          Customer_Number = selectParentRaw@Customer_Number,",
+						"          Relation_Customer_Number = selectParentRaw@Relation_Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description = selectParentRaw@Relation_Customer_Status_Description,",
+						"          Customer_Relationship = selectParentRaw@Customer_Relationship",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectLevel2Parent",
+						"selectChildRawSet, selectLevel1 join(selectChildRawSet@Relation_Customer_Number == selectLevel1@Relation_Customer_Number,",
+						"     joinType:'inner',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> join2",
+						"join2 derive(Relationship_Type = 'Child-Parent',",
+						"          Relationship_Level = 2) ~> derivedColumn4",
+						"derivedColumn4 select(mapColumn(",
+						"          Node_Customer,",
+						"          Customer_Number = selectChildRawSet@Relation_Customer_Number,",
+						"          Relation_Customer_Number = selectChildRawSet@Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description = selectChildRawSet@Relation_Customer_Status_Description,",
+						"          Customer_Relationship = selectChildRawSet@Customer_Relationship",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectLevel2Child",
+						"selectLevel2Parent, selectLevel2Child union(byName: true)~> unionLevel2Data",
+						"exists1 select(mapColumn(",
+						"          Node_Customer,",
+						"          Customer_Number,",
+						"          Relation_Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description,",
+						"          Customer_Relationship",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectLevel2",
+						"selectParentRaw derive(Node_Customer = Customer_Number) ~> derivedColumn5",
+						"selectChildRawSet derive(Node_Customer = Relation_Customer_Number) ~> derivedColumn6",
+						"unionLevel2Data aggregate(groupBy(Node_Customer,",
+						"          Customer_Number,",
+						"          Relation_Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description,",
+						"          Customer_Relationship),",
+						"     dummy = min(Relation_Customer_Status_Description)) ~> aggregateLevel2",
+						"selectParentRaw, selectLevel2 join(selectParentRaw@Customer_Number == selectLevel2@Relation_Customer_Number,",
+						"     joinType:'inner',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinLevel3Parent",
+						"joinLevel3Parent derive(Relationship_Type = 'Parent-Child',",
+						"          Relationship_Level = 3) ~> derivedColumn7",
+						"derivedColumn7 select(mapColumn(",
+						"          Node_Customer,",
+						"          Customer_Number = selectParentRaw@Customer_Number,",
+						"          Relation_Customer_Number = selectParentRaw@Relation_Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description = selectParentRaw@Relation_Customer_Status_Description,",
+						"          Customer_Relationship = selectParentRaw@Customer_Relationship",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectLevel3Parent",
+						"selectChildRawSet, selectLevel2 join(selectChildRawSet@Relation_Customer_Number == selectLevel2@Relation_Customer_Number,",
+						"     joinType:'inner',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> join3",
+						"join3 derive(Relationship_Type = 'Child-Parent',",
+						"          Relationship_Level = 3) ~> derivedColumn8",
+						"derivedColumn8 select(mapColumn(",
+						"          Node_Customer,",
+						"          Customer_Number = selectChildRawSet@Relation_Customer_Number,",
+						"          Relation_Customer_Number = selectChildRawSet@Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description = selectChildRawSet@Relation_Customer_Status_Description,",
+						"          Customer_Relationship = selectChildRawSet@Customer_Relationship",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectLevel3Child",
+						"selectLevel3Parent, selectLevel3Child union(byName: true)~> unionLevel3Data",
+						"unionLevel3Data aggregate(groupBy(Node_Customer,",
+						"          Customer_Number,",
+						"          Relation_Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description,",
+						"          Customer_Relationship),",
+						"     dummy = min(Relation_Customer_Status_Description)) ~> aggregateLevel3",
+						"exists3 select(mapColumn(",
+						"          Node_Customer,",
+						"          Customer_Number,",
+						"          Relation_Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description,",
+						"          Customer_Relationship",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectLevel3",
+						"selectParentRaw, selectLevel3 join(selectParentRaw@Customer_Number == selectLevel3@Relation_Customer_Number,",
+						"     joinType:'inner',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinLevel4Parent",
+						"joinLevel4Parent derive(Relationship_Type = 'Parent-Child',",
+						"          Relationship_Level = 4) ~> derivedColumn9",
+						"derivedColumn9 select(mapColumn(",
+						"          Node_Customer,",
+						"          Customer_Number = selectParentRaw@Customer_Number,",
+						"          Relation_Customer_Number = selectParentRaw@Relation_Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description = selectParentRaw@Relation_Customer_Status_Description,",
+						"          Customer_Relationship = selectParentRaw@Customer_Relationship",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectLevel4Parent",
+						"selectLevel4Parent, selectLevel4Child union(byName: true)~> unionLevel4Data",
+						"selectChildRawSet, selectLevel3 join(selectChildRawSet@Relation_Customer_Number == selectLevel3@Relation_Customer_Number,",
+						"     joinType:'inner',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> join4",
+						"join4 derive(Relationship_Type = 'Child-Parent',",
+						"          Relationship_Level = 4) ~> derivedColumn10",
+						"derivedColumn10 select(mapColumn(",
+						"          Node_Customer,",
+						"          Customer_Number = selectChildRawSet@Relation_Customer_Number,",
+						"          Relation_Customer_Number = selectChildRawSet@Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description = selectChildRawSet@Relation_Customer_Status_Description,",
+						"          Customer_Relationship = selectChildRawSet@Customer_Relationship",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectLevel4Child",
+						"unionLevel4Data aggregate(groupBy(Node_Customer,",
+						"          Customer_Number,",
+						"          Relation_Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description,",
+						"          Customer_Relationship),",
+						"     dummy = min(Relation_Customer_Status_Description)) ~> aggregate1",
+						"select2 select(mapColumn(",
+						"          Node_Customer,",
+						"          Customer_Number,",
+						"          Relation_Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description,",
+						"          Customer_Relationship",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectLevel4",
+						"selectParentRaw, selectLevel4 join(selectParentRaw@Customer_Number == selectLevel4@Relation_Customer_Number,",
+						"     joinType:'inner',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinLevel5Parent",
+						"joinLevel5Parent derive(Relationship_Type = 'Parent-Child',",
+						"          Relationship_Level = 5) ~> derivedColumn11",
+						"derivedColumn11 select(mapColumn(",
+						"          Node_Customer,",
+						"          Customer_Number = selectParentRaw@Customer_Number,",
+						"          Relation_Customer_Number = selectParentRaw@Relation_Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description = selectParentRaw@Relation_Customer_Status_Description,",
+						"          Customer_Relationship = selectParentRaw@Customer_Relationship",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectLevel5Parent",
+						"selectChildRawSet, selectLevel4 join(selectChildRawSet@Relation_Customer_Number == selectLevel4@Relation_Customer_Number,",
+						"     joinType:'inner',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> join5",
+						"join5 derive(Relationship_Type = 'Child-Parent',",
+						"          Relationship_Level = 5) ~> derivedColumn12",
+						"derivedColumn12 select(mapColumn(",
+						"          Node_Customer,",
+						"          Customer_Number = selectChildRawSet@Customer_Number,",
+						"          Relation_Customer_Number = selectChildRawSet@Relation_Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description = selectChildRawSet@Relation_Customer_Status_Description,",
+						"          Customer_Relationship = selectChildRawSet@Customer_Relationship",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectLevel5Child",
+						"selectLevel5Parent, selectLevel5Child union(byName: true)~> unionLevel5Data",
+						"unionLevel5Data aggregate(groupBy(Node_Customer,",
+						"          Customer_Number,",
+						"          Relation_Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description,",
+						"          Customer_Relationship),",
+						"     dummy = min(Relation_Customer_Status_Description)) ~> aggregate2",
+						"exists10 select(mapColumn(",
+						"          Node_Customer,",
+						"          Customer_Number,",
+						"          Relation_Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description,",
+						"          Customer_Relationship",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectLevel5",
+						"selectLevel5, selectLevel1, selectLevel2, selectLevel3, selectLevel4 union(byName: true)~> union1",
+						"union1 select(mapColumn(",
+						"          Node_Customer,",
+						"          Customer_Number,",
+						"          Relation_Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description,",
+						"          Customer_Relationship",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectAllLevelData",
+						"selectAllLevelData, selectCustomer join(Node_Customer == selectCustomer@Customer_Number,",
+						"     joinType:'left',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> join6",
+						"join6 select(mapColumn(",
+						"          Node_Customer_Key = Customer_Key,",
+						"          Node_Customer_Number = Node_Customer,",
+						"          Customer_Number = selectAllLevelData@Customer_Number,",
+						"          Relation_Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description,",
+						"          Customer_Relationship",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select1",
+						"select1 derive(System_Created_Date = currentDate()) ~> derivedColumn13",
+						"derivedColumn13 keyGenerate(output(Fact_Customer_Network_Key as long),",
+						"     startAt: 1L,",
+						"     stepValue: 1L) ~> surrogateKey1",
+						"surrogateKey1 select(mapColumn(",
+						"          Fact_Customer_Network_Key,",
+						"          Node_Customer_Key,",
+						"          Node_Customer_Number,",
+						"          Customer_Number,",
+						"          Relation_Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description,",
+						"          Customer_Relationship,",
+						"          System_Created_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> SelectFinalTable",
+						"aggregateLevel2, selectLevel1 exists(aggregateLevel2@Customer_Number == selectLevel1@Customer_Number",
+						"     && aggregateLevel2@Node_Customer == selectLevel1@Node_Customer",
+						"     && aggregateLevel2@Relation_Customer_Number == selectLevel1@Relation_Customer_Number,",
+						"     negate:true,",
+						"     broadcast: 'auto')~> exists1",
+						"aggregateLevel3, selectLevel1 exists(aggregateLevel3@Customer_Number == selectLevel1@Customer_Number",
+						"     && aggregateLevel3@Node_Customer == selectLevel1@Node_Customer",
+						"     && aggregateLevel3@Relation_Customer_Number == selectLevel1@Relation_Customer_Number,",
+						"     negate:true,",
+						"     broadcast: 'auto')~> exists2",
+						"exists2, selectLevel2 exists(aggregateLevel3@Customer_Number == selectLevel2@Customer_Number",
+						"     && aggregateLevel3@Node_Customer == selectLevel2@Node_Customer",
+						"     && aggregateLevel3@Relation_Customer_Number == selectLevel2@Relation_Customer_Number,",
+						"     negate:true,",
+						"     broadcast: 'auto')~> exists3",
+						"aggregate1, selectLevel1 exists(aggregate1@Customer_Number == selectLevel1@Customer_Number",
+						"     && aggregate1@Node_Customer == selectLevel1@Node_Customer",
+						"     && aggregate1@Relation_Customer_Number == selectLevel1@Relation_Customer_Number,",
+						"     negate:true,",
+						"     broadcast: 'auto')~> exists4",
+						"exists6 select(mapColumn(",
+						"          Node_Customer,",
+						"          Customer_Number,",
+						"          Relation_Customer_Number,",
+						"          Relationship_Level,",
+						"          Relationship_Type,",
+						"          Relation_Customer_Status_Description,",
+						"          Customer_Relationship,",
+						"          dummy",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select2",
+						"exists4, selectLevel2 exists(aggregate1@Node_Customer == selectLevel2@Node_Customer",
+						"     && aggregate1@Customer_Number == selectLevel2@Customer_Number",
+						"     && aggregate1@Relation_Customer_Number == selectLevel2@Relation_Customer_Number,",
+						"     negate:true,",
+						"     broadcast: 'auto')~> exists5",
+						"exists5, selectLevel3 exists(aggregate1@Node_Customer == selectLevel3@Node_Customer",
+						"     && aggregate1@Customer_Number == selectLevel3@Customer_Number",
+						"     && aggregate1@Relation_Customer_Number == selectLevel3@Relation_Customer_Number,",
+						"     negate:true,",
+						"     broadcast: 'auto')~> exists6",
+						"aggregate2, selectLevel1 exists(aggregate2@Node_Customer == selectLevel1@Node_Customer",
+						"     && aggregate2@Customer_Number == selectLevel1@Customer_Number",
+						"     && aggregate2@Relation_Customer_Number == selectLevel1@Relation_Customer_Number,",
+						"     negate:true,",
+						"     broadcast: 'auto')~> exists7",
+						"exists7, selectLevel2 exists(aggregate2@Node_Customer == selectLevel2@Node_Customer",
+						"     && aggregate2@Customer_Number == selectLevel2@Customer_Number",
+						"     && aggregate2@Relation_Customer_Number == selectLevel2@Relation_Customer_Number,",
+						"     negate:true,",
+						"     broadcast: 'auto')~> exists8",
+						"exists8, selectLevel3 exists(aggregate2@Node_Customer == selectLevel3@Node_Customer",
+						"     && aggregate2@Customer_Number == selectLevel3@Customer_Number",
+						"     && aggregate2@Relation_Customer_Number == selectLevel3@Relation_Customer_Number,",
+						"     negate:true,",
+						"     broadcast: 'auto')~> exists9",
+						"exists9, selectLevel4 exists(aggregate2@Node_Customer == selectLevel4@Node_Customer",
+						"     && aggregate2@Customer_Number == selectLevel4@Customer_Number",
+						"     && aggregate2@Relation_Customer_Number == selectLevel4@Relation_Customer_Number,",
+						"     negate:true,",
+						"     broadcast: 'auto')~> exists10",
+						"SelectFinalTable sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     compressionType: 'snappy',",
+						"     compressionLevel: 'Fastest',",
+						"     fileSystem: ($Layer),",
+						"     folderPath: ($Target),",
+						"     deltaTruncate: true,",
+						"     mergeSchema: false,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     upsertable: false,",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> DestCustomerNetwork"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/df_fact_customer_segmentation_silver_gold')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "gold_curated_data_load"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "DimCustomer"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "DimAccount"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "customersegmentation"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "DimAccountClasssrc"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "FactAccountBalanceMonthly"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "DimEmployee"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "CuratedCustomer"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "CuratedAccountClass"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "srcFactCustomerSegmentation"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sink1"
+						}
+					],
+					"transformations": [
+						{
+							"name": "selectRequiredCustomerColumns"
+						},
+						{
+							"name": "filterActiveRecords"
+						},
+						{
+							"name": "selectAccountColumns"
+						},
+						{
+							"name": "joinCustomerSegmentation"
+						},
+						{
+							"name": "select1"
+						},
+						{
+							"name": "selectDimAccountClassRequiredColumns"
+						},
+						{
+							"name": "filter1"
+						},
+						{
+							"name": "joinDimAccountClass"
+						},
+						{
+							"name": "select2"
+						},
+						{
+							"name": "dimAccountAnddimAccountClass"
+						},
+						{
+							"name": "selectFactAccountBalanceColumns"
+						},
+						{
+							"name": "join2"
+						},
+						{
+							"name": "selectAccountAndJoinTableRequiredColumns"
+						},
+						{
+							"name": "filter2"
+						},
+						{
+							"name": "filter3"
+						},
+						{
+							"name": "TopTransactionAccount"
+						},
+						{
+							"name": "cast1"
+						},
+						{
+							"name": "join4"
+						},
+						{
+							"name": "aggregate2"
+						},
+						{
+							"name": "join5"
+						},
+						{
+							"name": "select3"
+						},
+						{
+							"name": "derivedColumn1"
+						},
+						{
+							"name": "filterDimEmployeeActive"
+						},
+						{
+							"name": "DimEmployeeRequiredColumns"
+						},
+						{
+							"name": "joinDimEmployee"
+						},
+						{
+							"name": "CuratedCustomerColumns"
+						},
+						{
+							"name": "joinCuratedCustomer"
+						},
+						{
+							"name": "select4"
+						},
+						{
+							"name": "CuratedAccountClassColumns"
+						},
+						{
+							"name": "joinCuratedAccountClassDimAccountClass"
+						},
+						{
+							"name": "selectAccountClassRequiredColumns"
+						},
+						{
+							"name": "derivedColumn2"
+						},
+						{
+							"name": "select5"
+						},
+						{
+							"name": "surrogateKey1"
+						},
+						{
+							"name": "CurBalofLAstMonthData"
+						},
+						{
+							"name": "FactMaxVal"
+						},
+						{
+							"name": "join6"
+						},
+						{
+							"name": "derivedColumn3"
+						},
+						{
+							"name": "select6"
+						},
+						{
+							"name": "window1"
+						},
+						{
+							"name": "filter4"
+						},
+						{
+							"name": "join7"
+						}
+					],
+					"scriptLines": [
+						"parameters{",
+						"     ScrLayer as string ('silver'),",
+						"     Source1 as string ('dim_customer'),",
+						"     Source2 as string ('dim_account'),",
+						"     TgtLayer as string ('gold'),",
+						"     Source3 as string ('curated/customersegmentation'),",
+						"     Source4 as string ('dim_account_class'),",
+						"     Source5 as string ('fact_account_balance_monthly'),",
+						"     Target as string ('fact_customer_segmentation'),",
+						"     Source6 as string ('dim_employee'),",
+						"     Source7 as string ('curated/customer'),",
+						"     Source8 as string ('curated/account_class')",
+						"}",
+						"source(output(",
+						"          Customer_Key as long,",
+						"          Customer_Number as integer,",
+						"          Customer_Title_Identifier as integer,",
+						"          Customer_Title as string,",
+						"          Customer_First_Name as string,",
+						"          Customer_Last_Name as string,",
+						"          Customer_Status_Description as string,",
+						"          Customer_Branch_Number as integer,",
+						"          Customer_Class_Code as integer,",
+						"          Customer_Class_Description as string,",
+						"          Customer_Type as string,",
+						"          Customer_Gender_Type as string,",
+						"          Birth_Date as timestamp,",
+						"          Citizenship_Country_Code as string,",
+						"          Birth_Country_Name as string,",
+						"          Birth_City_Name as string,",
+						"          Customer_Identifier as string,",
+						"          Customer_Unique_Identifier as integer,",
+						"          Tax_Identification_Number as string,",
+						"          Standard_Industrial_Classification_Code as integer,",
+						"          Closing_Reason_Identifier as integer,",
+						"          Opening_Reason_Identifier as integer,",
+						"          Country_Code as string,",
+						"          Identity_Issue_Country_Code as string,",
+						"          Customer_Residency_Indicator as string,",
+						"          Restrict_Identifier as integer,",
+						"          Marital_Status_Description as string,",
+						"          Education_Identifier as integer,",
+						"          Education_Description as string,",
+						"          Employement_Identifier as integer,",
+						"          Employement_Description as string,",
+						"          Employement_Type_Description as string,",
+						"          Everest_Customer_Indicator as string,",
+						"          Employee_Key as long,",
+						"          Effective_Date as timestamp,",
+						"          Closed_Date as timestamp,",
+						"          Create_Date as timestamp,",
+						"          Record_Start_Date as timestamp,",
+						"          Record_End_Date as timestamp,",
+						"          Record_Current_Flag as string,",
+						"          System_Created_Date as timestamp",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: ($TgtLayer),",
+						"     folderPath: ($Source1)) ~> DimCustomer",
+						"source(output(",
+						"          Account_Key as long,",
+						"          Account_Number as string,",
+						"          Account_Title as string,",
+						"          Account_Class_Code as integer,",
+						"          Account_Type as string,",
+						"          Account_Type_Description as string,",
+						"          Account_Status_Description as string,",
+						"          Customer_Number as integer,",
+						"          Branch_Number as integer,",
+						"          Risk_Reason_Code as integer,",
+						"          Risk_Reason_Description as string,",
+						"          Currency_Key as long,",
+						"          Overdraft_Payment_Code as string,",
+						"          Overlimit_Over_Day_Number as integer,",
+						"          Overdraft_Limit_Amount as decimal(21,6),",
+						"          Deposit_Loan as string,",
+						"          Employee_key as long,",
+						"          Overdraft_Limit_Date as timestamp,",
+						"          Effective_Date as timestamp,",
+						"          Create_Date as timestamp,",
+						"          Record_Start_Date as timestamp,",
+						"          Record_End_Date as timestamp,",
+						"          Record_Current_Flag as string,",
+						"          System_Created_Date as timestamp",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: ($TgtLayer),",
+						"     folderPath: ($Source2)) ~> DimAccount",
+						"source(output(",
+						"          Account_Number as string,",
+						"          Deposit_Loan as string,",
+						"          create_dt as timestamp,",
+						"          Current_Balance_Amount as decimal(21,6),",
+						"          LastMonthEndDate as date",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: ($ScrLayer),",
+						"     folderPath: ($Source3)) ~> customersegmentation",
+						"source(output(",
+						"          Account_Class_Key as long,",
+						"          Account_Unique_Identifier as integer,",
+						"          Account_Class_Code as integer,",
+						"          Account_Class_Description as string,",
+						"          Account_Type as string,",
+						"          Currency_Identifier as integer,",
+						"          Account_Class_Status_Code as string,",
+						"          Deposit_Loan as string,",
+						"          TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator as string,",
+						"          Class_Level as string,",
+						"          product_no as string,",
+						"          Is_Internal_Product as integer,",
+						"          Is_OldMutual as integer,",
+						"          is_Transactional as integer,",
+						"          Create_Date as timestamp,",
+						"          Record_Start_Date as timestamp,",
+						"          Record_End_Date as timestamp,",
+						"          Record_Current_Flag as string,",
+						"          System_Created_Date as timestamp",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: ($TgtLayer),",
+						"     folderPath: ($Source4)) ~> DimAccountClasssrc",
+						"source(output(",
+						"          Fact_Account_Balance_Monthly_Key as long,",
+						"          Account_Key as long,",
+						"          Transaction_Unique_Identifier as decimal(12,0),",
+						"          Month_End_Date as timestamp,",
+						"          Average_Balance_Amount as decimal(21,6),",
+						"          Interest_Earn_Amount as decimal(21,6),",
+						"          Interest_Paid_Amount as decimal(21,6),",
+						"          Interest_Expense_Amount as decimal(21,6),",
+						"          Credit_Amount as decimal(21,6),",
+						"          Debit_Amount as decimal(21,6)",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: ($TgtLayer),",
+						"     folderPath: ($Source5)) ~> FactAccountBalanceMonthly",
+						"source(output(",
+						"          Employee_Key as long,",
+						"          Employee_Identifier as integer,",
+						"          Employee_Name as string,",
+						"          Restrict_Identifier as integer,",
+						"          User_Name as string,",
+						"          Create_Date as timestamp,",
+						"          Record_Start_Date as timestamp,",
+						"          Record_End_Date as timestamp,",
+						"          Record_Current_Flag as string,",
+						"          System_Created_Date as timestamp",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: ($TgtLayer),",
+						"     folderPath: ($Source6)) ~> DimEmployee",
+						"source(output(",
+						"          Customer_Number as integer,",
+						"          Customer_Title_Identifier as integer,",
+						"          Customer_First_Name as string,",
+						"          Customer_Last_Name as string,",
+						"          Customer_Status_Description as string,",
+						"          Customer_Branch_Number as integer,",
+						"          Customer_Class_Code as integer,",
+						"          Customer_Type as string,",
+						"          Customer_Gender_Type as string,",
+						"          Birth_Date as timestamp,",
+						"          Citizenship_Country_Code as string,",
+						"          Birth_Country_Name as string,",
+						"          Birth_City_Name as string,",
+						"          Customer_Identifier as string,",
+						"          Customer_Unique_Identifier as integer,",
+						"          Tax_Identification_Number as string,",
+						"          Standard_Industrial_Classification_Code as integer,",
+						"          Closing_Reason_Identifier as integer,",
+						"          Opening_Reason_Identifier as integer,",
+						"          Country_Code as string,",
+						"          Identity_Issue_Country_Code as string,",
+						"          Customer_Residency_Indicator as string,",
+						"          Restrict_Identifier as integer,",
+						"          Effective_Date as timestamp,",
+						"          Closed_Date as timestamp,",
+						"          Create_Date as timestamp,",
+						"          TSInserted as timestamp,",
+						"          rsm_id as integer,",
+						"          Customer_Title as string,",
+						"          Customer_Class_Description as string,",
+						"          Marital_Status_Description as string,",
+						"          Education_Identifier as integer,",
+						"          Employement_Identifier as integer,",
+						"          Education_Description as string,",
+						"          Employement_Description as string,",
+						"          Employement_Type_Description as string,",
+						"          Everest_Customer_Indicator as string,",
+						"          Type_Correction as string,",
+						"          sourcechecksum as string,",
+						"          nonkeysrcchecksum as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: ($ScrLayer),",
+						"     folderPath: ($Source7)) ~> CuratedCustomer",
+						"source(output(",
+						"          Account_Unique_Identifier as integer,",
+						"          Account_Class_Code as integer,",
+						"          Account_Class_Description as string,",
+						"          Account_Type as string,",
+						"          Currency_Identifier as integer,",
+						"          Account_Class_Status_Code as string,",
+						"          Deposit_Loan as string,",
+						"          Create_Date as timestamp,",
+						"          sourcechecksum as string,",
+						"          nonkeysrcchecksum as string,",
+						"          TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator as string,",
+						"          Class_Level as string,",
+						"          product_no as string,",
+						"          Is_Internal_Product as integer,",
+						"          Is_OldMutual as integer,",
+						"          is_Transactional as integer",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: ($ScrLayer),",
+						"     folderPath: ($Source8)) ~> CuratedAccountClass",
+						"source(output(",
+						"          Fact_Customer_Segmentation_Key as long,",
+						"          Customer_Key as long,",
+						"          System_Created_Date as date,",
+						"          Customer_Number as integer,",
+						"          Customer_Derived_Segment as string,",
+						"          Date_Key as date,",
+						"          Customer_Branch_Number as integer,",
+						"          product_no as string,",
+						"          Customer_Class_Code as integer,",
+						"          SAV_Average_Balance as decimal(31,6),",
+						"          INV_Average_Balance as decimal(31,6),",
+						"          ML_Account_Count as long,",
+						"          AF_Account_Count as long,",
+						"          CL_Account_Count as long,",
+						"          IL_Account_Count as long,",
+						"          CC_Average_Balance as decimal(31,6),",
+						"          TRN_Average_Balance as decimal(31,6),",
+						"          Top_Transactional_Account_Profile_Key as long,",
+						"          Employee_Name as string,",
+						"          Type_Correction as string,",
+						"          Current_Balance_Amount as decimal(31,6),",
+						"          CRCRD_Average_Balance as decimal(31,6)",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: ($TgtLayer),",
+						"     folderPath: ($Target)) ~> srcFactCustomerSegmentation",
+						"filter2 select(mapColumn(",
+						"          Customer_Key,",
+						"          Customer_Number,",
+						"          Customer_Branch_Number,",
+						"          Customer_Class_Code",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectRequiredCustomerColumns",
+						"DimAccount filter(Record_Current_Flag == 'Y') ~> filterActiveRecords",
+						"filterActiveRecords select(mapColumn(",
+						"          Account_Key,",
+						"          Account_Number,",
+						"          Account_Class_Code,",
+						"          Account_Type,",
+						"          Customer_Number,",
+						"          Deposit_Loan,",
+						"          Branch_Number,",
+						"          Employee_key",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectAccountColumns",
+						"joinDimEmployee, CurBalofLAstMonthData join(selectAccountColumns@Account_Number == customersegmentation@Account_Number",
+						"     && selectAccountColumns@Deposit_Loan == customersegmentation@Deposit_Loan,",
+						"     joinType:'left',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinCustomerSegmentation",
+						"joinCustomerSegmentation select(mapColumn(",
+						"          Account_Key,",
+						"          Account_Number = selectAccountColumns@Account_Number,",
+						"          Account_Class_Code,",
+						"          Account_Type,",
+						"          Customer_Number,",
+						"          Deposit_Loan = selectAccountColumns@Deposit_Loan,",
+						"          Current_Balance_Amount,",
+						"          Date_Key = LastMonthEndDate,",
+						"          Branch_Number,",
+						"          Employee_Name",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select1",
+						"filter1 select(mapColumn(",
+						"          Account_Class_Code,",
+						"          Account_Unique_Identifier",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDimAccountClassRequiredColumns",
+						"DimAccountClasssrc filter(Record_Current_Flag == 'Y' && Account_Class_Status_Code == 'Active') ~> filter1",
+						"select1, selectAccountClassRequiredColumns join(select1@Account_Class_Code == selectAccountClassRequiredColumns@Account_Class_Code",
+						"     && select1@Deposit_Loan == selectAccountClassRequiredColumns@Deposit_Loan",
+						"     && select1@Account_Type == selectAccountClassRequiredColumns@Account_Type,",
+						"     joinType:'left',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinDimAccountClass",
+						"joinDimAccountClass select(mapColumn(",
+						"          Account_Key,",
+						"          Account_Number,",
+						"          Account_Class_Code = select1@Account_Class_Code,",
+						"          Account_Type = select1@Account_Type,",
+						"          Customer_Number,",
+						"          Deposit_Loan = select1@Deposit_Loan,",
+						"          Current_Balance_Amount,",
+						"          Date_Key,",
+						"          TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator,",
+						"          Class_Level,",
+						"          product_no,",
+						"          Is_Internal_Product,",
+						"          Is_OldMutual,",
+						"          is_Transactional,",
+						"          Branch_Number,",
+						"          Employee_Name",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select2",
+						"select2 filter((Branch_Number != 40 || Branch_Number != 630) && Is_Internal_Product == 0 && Is_OldMutual == 0 && product_no != 'DPCHK135' && (Account_Type != 'CFC'  || Account_Type != 'OFC' )) ~> dimAccountAnddimAccountClass",
+						"cast1 select(mapColumn(",
+						"          Account_Key,",
+						"          Month_End_Date,",
+						"          Average_Balance_Amount",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectFactAccountBalanceColumns",
+						"dimAccountAnddimAccountClass, selectFactAccountBalanceColumns join(select2@Account_Key == selectFactAccountBalanceColumns@Account_Key",
+						"     && Date_Key == Month_End_Date,",
+						"     joinType:'left',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> join2",
+						"join7 select(mapColumn(",
+						"          Account_Key = select2@Account_Key,",
+						"          Account_Number = select2@Account_Number,",
+						"          Account_Class_Code = select2@Account_Class_Code,",
+						"          Account_Type = select2@Account_Type,",
+						"          Customer_Number = select2@Customer_Number,",
+						"          Deposit_Loan = select2@Deposit_Loan,",
+						"          Current_Balance_Amount = select2@Current_Balance_Amount,",
+						"          Date_Key = select2@Date_Key,",
+						"          TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator = select2@TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator,",
+						"          Class_Level = select2@Class_Level,",
+						"          product_no = select2@product_no,",
+						"          Is_Internal_Product = select2@Is_Internal_Product,",
+						"          Is_OldMutual = select2@Is_OldMutual,",
+						"          is_Transactional = select2@is_Transactional,",
+						"          Branch_Number = select2@Branch_Number,",
+						"          Average_Balance_Amount,",
+						"          Employee_Name = select2@Employee_Name",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectAccountAndJoinTableRequiredColumns",
+						"DimCustomer filter(Customer_Class_Code != 400  && Record_Current_Flag == 'Y') ~> filter2",
+						"select2 filter(Class_Level != '-1') ~> filter3",
+						"filter4 select(mapColumn(",
+						"          Top_Transactional_Account_Profile_Key = Account_Key,",
+						"          Account_Number,",
+						"          Account_Class_Code,",
+						"          Account_Type,",
+						"          Customer_Number,",
+						"          Deposit_Loan,",
+						"          Current_Balance_Amount,",
+						"          Date_Key,",
+						"          TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator,",
+						"          Class_Level,",
+						"          product_no,",
+						"          Is_Internal_Product,",
+						"          Is_OldMutual,",
+						"          is_Transactional,",
+						"          Branch_Number,",
+						"          Employee_Name,",
+						"          rno",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> TopTransactionAccount",
+						"FactAccountBalanceMonthly cast(output(",
+						"          Month_End_Date as date",
+						"     ),",
+						"     errors: true) ~> cast1",
+						"select4, selectAccountAndJoinTableRequiredColumns join(select4@Customer_Number == selectAccountAndJoinTableRequiredColumns@Customer_Number,",
+						"     joinType:'left',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> join4",
+						"join4 aggregate(groupBy(select4@Customer_Number,",
+						"          Customer_Key,",
+						"          Date_Key,",
+						"          Customer_Branch_Number,",
+						"          Customer_Class_Code,",
+						"          Employee_Name,",
+						"          Type_Correction,",
+						"          product_no),",
+						"     SAV_Average_Balance = sum(case(TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator == 'SAV' || product_no == 'DPSAV220' || product_no == 'DPSAV200',Average_Balance_Amount , toDecimal(0))),",
+						"          CRCRD_Average_Balance = sum(case(TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator == 'CC' ,Average_Balance_Amount , toDecimal(0))),",
+						"          INV_Average_Balance = sum(case(TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator == 'INV' ,Average_Balance_Amount , toDecimal(0))),",
+						"          ML_Account_Count = sum(case(TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator == 'ML' ,1 , 0)),",
+						"          AF_Account_Count = sum(case(TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator == 'AF' ,1 , 0)),",
+						"          CL_Account_Count = sum(case(TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator == 'CL' ,1 , 0)),",
+						"          IL_Account_Count = sum(case(TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator == 'IL' ,1 , 0)),",
+						"          CC_Average_Balance = sum(case(TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator == 'CC' ,Average_Balance_Amount , toDecimal(0))),",
+						"          TRN_Average_Balance = sum(case(TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator == 'TRN' || product_no == 'DPSAV220' || product_no == 'DPSAV200',Average_Balance_Amount , toDecimal(0))),",
+						"          Current_Balance_Amount = sum(Current_Balance_Amount)) ~> aggregate2",
+						"aggregate2, TopTransactionAccount join(aggregate2@Customer_Number == TopTransactionAccount@Customer_Number,",
+						"     joinType:'left',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> join5",
+						"derivedColumn1 select(mapColumn(",
+						"          Customer_Number = aggregate2@Customer_Number,",
+						"          Customer_Key,",
+						"          Customer_Derived_Segment,",
+						"          Date_Key = aggregate2@Date_Key,",
+						"          Customer_Branch_Number,",
+						"          product_no = aggregate2@product_no,",
+						"          Customer_Class_Code,",
+						"          SAV_Average_Balance,",
+						"          INV_Average_Balance,",
+						"          ML_Account_Count,",
+						"          AF_Account_Count,",
+						"          CL_Account_Count,",
+						"          IL_Account_Count,",
+						"          CC_Average_Balance,",
+						"          TRN_Average_Balance,",
+						"          Top_Transactional_Account_Profile_Key,",
+						"          Employee_Name = aggregate2@Employee_Name,",
+						"          Type_Correction,",
+						"          Current_Balance_Amount = aggregate2@Current_Balance_Amount,",
+						"          CRCRD_Average_Balance",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select3",
+						"join5 derive(Customer_Derived_Segment = 'Unknown') ~> derivedColumn1",
+						"DimEmployee filter(Record_Current_Flag == 'Y') ~> filterDimEmployeeActive",
+						"filterDimEmployeeActive select(mapColumn(",
+						"          Employee_Key,",
+						"          Employee_Name",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> DimEmployeeRequiredColumns",
+						"selectAccountColumns, DimEmployeeRequiredColumns join(selectAccountColumns@Employee_key == DimEmployeeRequiredColumns@Employee_Key,",
+						"     joinType:'left',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinDimEmployee",
+						"CuratedCustomer select(mapColumn(",
+						"          Customer_Number,",
+						"          Type_Correction",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> CuratedCustomerColumns",
+						"selectRequiredCustomerColumns, CuratedCustomerColumns join(selectRequiredCustomerColumns@Customer_Number == CuratedCustomerColumns@Customer_Number,",
+						"     joinType:'left',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinCuratedCustomer",
+						"joinCuratedCustomer select(mapColumn(",
+						"          Customer_Key,",
+						"          Customer_Number = selectRequiredCustomerColumns@Customer_Number,",
+						"          Customer_Branch_Number,",
+						"          Customer_Class_Code,",
+						"          Type_Correction",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select4",
+						"CuratedAccountClass select(mapColumn(",
+						"          Account_Class_Code,",
+						"          Account_Unique_Identifier,",
+						"          Account_Type,",
+						"          Deposit_Loan,",
+						"          TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator,",
+						"          Class_Level,",
+						"          product_no,",
+						"          Is_Internal_Product,",
+						"          Is_OldMutual,",
+						"          is_Transactional",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> CuratedAccountClassColumns",
+						"selectDimAccountClassRequiredColumns, CuratedAccountClassColumns join(selectDimAccountClassRequiredColumns@Account_Class_Code == CuratedAccountClassColumns@Account_Class_Code",
+						"     && selectDimAccountClassRequiredColumns@Account_Unique_Identifier == CuratedAccountClassColumns@Account_Unique_Identifier,",
+						"     joinType:'left',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinCuratedAccountClassDimAccountClass",
+						"joinCuratedAccountClassDimAccountClass select(mapColumn(",
+						"          Account_Class_Code = selectDimAccountClassRequiredColumns@Account_Class_Code,",
+						"          Account_Unique_Identifier = selectDimAccountClassRequiredColumns@Account_Unique_Identifier,",
+						"          Account_Type,",
+						"          Deposit_Loan,",
+						"          TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator,",
+						"          Class_Level,",
+						"          product_no,",
+						"          Is_Internal_Product,",
+						"          Is_OldMutual,",
+						"          is_Transactional",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectAccountClassRequiredColumns",
+						"select3 derive(Customer_Derived_Segment = case(Customer_Branch_Number == 240, 'Legal', \r",
+						"             \r",
+						"        case(Customer_Class_Code == 300, 'Group',\r",
+						"                         case (Customer_Class_Code ==108  || Customer_Class_Code == 114  || Customer_Class_Code == 115 || Customer_Class_Code == 116  || Customer_Class_Code == 117 || Customer_Class_Code ==118, 'High Net Worth',\r",
+						"                                     \r",
+						"                                           case((like (Employee_Name,'Corporate RSM,%') && !like(Employee_Name,'Corporate RSM, EP%') && Type_Correction ==  'NonPersonal') || (Customer_Class_Code == 202), 'Corporate', \r",
+						"                                                    case (Type_Correction ==  'NonPersonal'  &&  (Customer_Class_Code ==201  || Customer_Class_Code == 203), 'Commercial',\r",
+						"                                                                case (Type_Correction ==  'NonPersonal'  &&  (Customer_Class_Code ==200  || Customer_Class_Code == 204 || Customer_Class_Code == 205), 'Small Medium Enterprise',\r",
+						"                                                                               case (Type_Correction ==  'NonPersonal'  &&  (product_no == 'DPCHK110' || product_no == 'DPCHK100' || product_no == 'DPCHK118' || product_no == 'DPCHK119' || product_no == 'DPCHK108' ),'Small Medium Enterprise',\r",
+						"                                                                                                    case (product_no == 'DPCHK107','Small Medium Enterprise',\r",
+						"                                                                                                             case ( (Type_Correction ==  'Personal'  || Type_Correction == 'Personal (T/A)') && (product_no == 'DPCHK118' || product_no == 'DPCHK119' ),'Small Medium Enterprise',\r",
+						"                                                                                                                        case ( (Type_Correction == 'Personal (T/A)') && (product_no == 'DPCHK110' || product_no == 'DPCHK114' || product_no == 'DPCHK100' || product_no == 'DPCHK118' || product_no == 'DPCHK119' || product_no == 'DPCHK108'  ),'Small Medium Enterprise', \r",
+						"                                                                                                                                   case(Type_Correction ==  'NonPersonal' && product_no ==''  &&  Customer_Class_Code != 300, 'Small Medium Enterprise', \r",
+						"                                                                                                                                             case ( Type_Correction == 'Personal (T/A)' && Current_Balance_Amount > 2000000, 'Small Medium Enterprise', \r",
+						"                                                                                                                                                                    case (Type_Correction == 'Personal'  &&  Customer_Branch_Number == 265  && Top_Transactional_Account_Profile_Key == -1 &&  SAV_Average_Balance == 0 && INV_Average_Balance == 0 && ML_Account_Count == 0 && AF_Account_Count == 0 && CL_Account_Count == 0 && IL_Account_Count == 1,'BW Finance',\r",
+						"                                                                                                                                                                              case ((Type_Correction == 'Personal'  &&  product_no == '' ) && (Current_Balance_Amount > 2000000 || SAV_Average_Balance + INV_Average_Balance >  500000 ) ,'High Income',\r",
+						"                                                                                                                                                                                         case (product_no == 'DPCHK135', 'EasyWallet', \r",
+						"                                                                                                                                                                                                    case(product_no == 'DPCHK116' || product_no == 'DPCHK132','High Income',\r",
+						"                                                                                                                                                                                                              case(product_no == 'DPCHK102' || product_no == 'DPCHK103' || product_no == 'DPCHK104' || product_no == 'DPCHK106' || product_no == 'DPCHK127' || product_no == 'DPCHK128' ,'Retail Affluent',\r",
+						"                                                                                                                                                                                                                      case (Type_Correction == 'Personal'  &&  (product_no == 'DPCHK110' || product_no == 'DPCHK100' || product_no == 'DPCHK108' || product_no == '114' || product_no == '220' ),'Retail Mass',\r",
+						"                                                                                                                                                                                                                                 case (Type_Correction == 'Personal'  &&  (product_no == 'DPCHK115' || product_no == 'DPCHK117' || product_no == 'DPCHK131' ),'Retail Mass Youth',\r",
+						"                                                                                                                                                                                                                                             case (product_no == 'DPCHK112' || product_no == 'DPCHK109' ,'Informal (Personal)',\r",
+						"                                                                                                                                                                                                                                                         case (Type_Correction == 'Personal'  &&  TRN_Average_Balance == 0 && CRCRD_Average_Balance == 0 && SAV_Average_Balance == 0 && INV_Average_Balance == 0 && Current_Balance_Amount == 0,'Not Active',\r",
+						"                                                                                                                                                                                                                                                           \r",
+						"                                                                                                                                                                                                                                                                    case (Type_Correction == 'Personal'  &&  Customer_Class_Code == 104, 'High Income',\r",
+						"                                                                                                                                                                                                                                                                            case (Type_Correction == 'Personal'  &&  (Customer_Class_Code == 102 || Customer_Class_Code == 103 ), 'Retail Affluent',\r",
+						"                                                                                                                                                                                                                                                                              \r",
+						"                                                                                                                                                                                                                                                                                        case (Type_Correction == 'Personal'  &&  Customer_Class_Code == 101 , 'Retail Mass',\r",
+						"                                                                                                                                                                                                                                                                                                    case (Type_Correction == 'Personal'  &&  Customer_Class_Code == 100 , 'Informal (Personal)', 'Unknown')\r",
+						"                                                                                                                                                                                                                                                                                                           \r",
+						"                                                                                                                                                                                                                                                                                                       \r",
+						"                                                                                                                                                                                                                                                                                          \r",
+						"                                                                                                                                                                                                                                                                                          ) \r",
+						"                                                                                                                                                                                                                                                                              ) \r",
+						"                                                                                                                                                                                                                                                                      ) \r",
+						"                                                                                                                                                                                                                                                           )\r",
+						"                                                                                                                                                                                                                                                )\r",
+						"                                                                                                                                                                                                                                   )\r",
+						"                                                                                                                                                                                                                        )\r",
+						"                                                                                                                                                                                                                )\r",
+						"                                                                                                                                                                                                      )\r",
+						"                                                                                                                                                                                           \r",
+						"                                                                                                                                                                                           )\r",
+						"                                                                                                                                                                                )\r",
+						"                                                                                                                                                                     )\r",
+						"                                                                                                                                                         )\r",
+						"                                                                                                                                              )\r",
+						"                                                                                                                                     \r",
+						"                                                                                                                                     )\r",
+						"                                                                                                                       )\r",
+						"                                                                                                             )\r",
+						"                                                                                         )\r",
+						"                                                                             )                         \r",
+						"                                                               )\r",
+						"                                                  )\r",
+						"                                        )\r",
+						"                  )\r",
+						"          ),",
+						"          System_Created_Date = currentDate()) ~> derivedColumn2",
+						"derivedColumn3 select(mapColumn(",
+						"          Fact_Customer_Segmentation_Key,",
+						"          Customer_Key,",
+						"          Customer_Derived_Segment,",
+						"          System_Created_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select5",
+						"select6 keyGenerate(output(Surrogated_Key as long),",
+						"     startAt: 1L,",
+						"     stepValue: 1L) ~> surrogateKey1",
+						"customersegmentation filter(LastMonthEndDate == lastDayOfMonth(addMonths(currentDate(),-1))) ~> CurBalofLAstMonthData",
+						"srcFactCustomerSegmentation aggregate(max_key = max(Fact_Customer_Segmentation_Key)) ~> FactMaxVal",
+						"surrogateKey1, FactMaxVal join(1==1,",
+						"     joinType:'cross',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> join6",
+						"join6 derive(Fact_Customer_Segmentation_Key = Surrogated_Key+ coalesce(max_key,0)) ~> derivedColumn3",
+						"derivedColumn2 select(mapColumn(",
+						"          Customer_Number,",
+						"          Customer_Key,",
+						"          Customer_Derived_Segment,",
+						"          Date_Key,",
+						"          Customer_Branch_Number,",
+						"          product_no,",
+						"          Customer_Class_Code,",
+						"          SAV_Average_Balance,",
+						"          INV_Average_Balance,",
+						"          ML_Account_Count,",
+						"          AF_Account_Count,",
+						"          CL_Account_Count,",
+						"          IL_Account_Count,",
+						"          CC_Average_Balance,",
+						"          TRN_Average_Balance,",
+						"          Top_Transactional_Account_Profile_Key,",
+						"          Employee_Name,",
+						"          Type_Correction,",
+						"          Current_Balance_Amount,",
+						"          CRCRD_Average_Balance,",
+						"          System_Created_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select6",
+						"filter3 window(over(Customer_Number),",
+						"     asc(Class_Level, true),",
+						"     rno = rowNumber()) ~> window1",
+						"window1 filter(rno == 1) ~> filter4",
+						"join2, TopTransactionAccount join(select2@Account_Key == Top_Transactional_Account_Profile_Key,",
+						"     joinType:'inner',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> join7",
+						"select5 sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     compressionType: 'snappy',",
+						"     compressionLevel: 'Fastest',",
+						"     fileSystem: ($TgtLayer),",
+						"     folderPath: ($Target),",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     upsertable: false,",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> sink1"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/df_fact_customer_segmentation_silver_gold_copy1')]",
 			"type": "Microsoft.Synapse/workspaces/dataflows",
 			"apiVersion": "2019-06-01-preview",
 			"properties": {
@@ -26910,6 +30215,32 @@
 						"                                        )\r",
 						"                  )\r",
 						"          ),",
+						"          Customer_Derived_Rule_No = case(Customer_Branch_Number == 240, '1',                     \r",
+						" case(Customer_Class_Code == 300, '2',                         \r",
+						" case (Customer_Class_Code ==108  || Customer_Class_Code == 114  || Customer_Class_Code == 115 || Customer_Class_Code == 116  || Customer_Class_Code == 117 || Customer_Class_Code ==118, '3',\r",
+						" case((like (Employee_Name,'Corporate RSM,%') && !like(Employee_Name,'Corporate RSM, EP%') && Type_Correction ==  'NonPersonal') || (Customer_Class_Code == 202), '4',\r",
+						" case (Type_Correction ==  'NonPersonal'  &&  (Customer_Class_Code ==201  || Customer_Class_Code == 203), '5',\r",
+						" case (Type_Correction ==  'NonPersonal'  &&  (Customer_Class_Code ==200  || Customer_Class_Code == 204 || Customer_Class_Code == 205), '6',\r",
+						" case (Type_Correction ==  'NonPersonal'  &&  (product_no == 'DPCHK110' || product_no == 'DPCHK100' || product_no == 'DPCHK118' || product_no == 'DPCHK119' || product_no == 'DPCHK108' ),'7',     \r",
+						" case (product_no == 'DPCHK107','8',                                                                                                            \r",
+						" case ( (Type_Correction ==  'Personal'  || Type_Correction == 'Personal (T/A)') && (product_no == 'DPCHK118' || product_no == 'DPCHK119' ),'9',\r",
+						" case ( (Type_Correction == 'Personal (T/A)') && (product_no == 'DPCHK110' || product_no == 'DPCHK114' || product_no == 'DPCHK100' || product_no == 'DPCHK118' || product_no == 'DPCHK119' || product_no == 'DPCHK108'  ),'10',           \r",
+						" case(Type_Correction ==  'NonPersonal' && product_no ==''  &&  Customer_Class_Code != 300, '11',\r",
+						" case ( Type_Correction == 'Personal (T/A)' && Current_Balance_Amount > 2000000, '12',\r",
+						" case (Type_Correction == 'Personal'  &&  Customer_Branch_Number == 265  && Top_Transactional_Account_Profile_Key == -1 &&  SAV_Average_Balance == 0 && INV_Average_Balance == 0 && ML_Account_Count == 0 && AF_Account_Count == 0 && CL_Account_Count == 0 && IL_Account_Count == 1,'13',\r",
+						" case ((Type_Correction == 'Personal'  &&  product_no == '' ) && (Current_Balance_Amount > 2000000 || SAV_Average_Balance + INV_Average_Balance >  500000 ) ,'14',\r",
+						" case (product_no == 'DPCHK135', '15',\r",
+						" case(product_no == 'DPCHK116' || product_no == 'DPCHK132','16',\r",
+						" case(product_no == 'DPCHK102' || product_no == 'DPCHK103' || product_no == 'DPCHK104' || product_no == 'DPCHK106' || product_no == 'DPCHK127' || product_no == 'DPCHK128' ,'17',\r",
+						" case (Type_Correction == 'Personal'  &&  (product_no == 'DPCHK110' || product_no == 'DPCHK100' || product_no == 'DPCHK108' || product_no == '114' || product_no == '220' ),'18',\r",
+						" case (Type_Correction == 'Personal'  &&  (product_no == 'DPCHK115' || product_no == 'DPCHK117' || product_no == 'DPCHK131' ),'19',\r",
+						" case (product_no == 'DPCHK112' || product_no == 'DPCHK109' ,'20',\r",
+						" case (Type_Correction == 'Personal'  &&  TRN_Average_Balance == 0 && CRCRD_Average_Balance == 0 && SAV_Average_Balance == 0 && INV_Average_Balance == 0 && Current_Balance_Amount == 0,'21',\r",
+						" case (Type_Correction == 'Personal'  &&  Customer_Class_Code == 104, '22',\r",
+						" case (Type_Correction == 'Personal'  &&  (Customer_Class_Code == 102 || Customer_Class_Code == 103 ), '23',\r",
+						" case (Type_Correction == 'Personal'  &&  Customer_Class_Code == 101 , '24',\r",
+						" case (Type_Correction == 'Personal'  &&  Customer_Class_Code == 100 , '25', '26')     \r",
+						" )                                                                                                                                                                                                                                                                               )                                                                                                                                                                                                                                                                       )                                                                                                                                                                                                                                                            )                                                                                                                                                                                                                                                )                                                                                                                                                                                                                                   )                                                                                                                                                                                                                        )                                                                                                                                                                                                                )                                                                                                                                                                                                      )                                                                                                                                                                                                                                                                                                                                                                                      )                                                                                                                                                                                )                                                                                                                                                                     )                                                                                                                                                         )                                                                                                                                              )                                                                                                                                                                                                                                                                          )                                                                                                                       )                                                                                                             )                                                                                         )                                                                             )                                                                                        )                                                  )                                        )                  )          ),",
 						"          System_Created_Date = currentDate()) ~> derivedColumn2",
 						"derivedColumn3 select(mapColumn(",
 						"          Fact_Customer_Segmentation_Key,",
@@ -27963,7 +31294,7 @@
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> TransactionOriginSelectedColumns",
 						"srcTransactionCorrection, DimAccountSelectedColumns join(srcTransactionCorrection@Account_Number == DimAccountSelectedColumns@Account_Number,",
-						"     joinType:'right',",
+						"     joinType:'left',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
 						"     broadcast: 'auto')~> joinDimaccount",
@@ -28400,9 +31731,6 @@
 							"name": "Srchash"
 						},
 						{
-							"name": "filternull"
-						},
-						{
 							"name": "selectingcolumns"
 						},
 						{
@@ -28413,6 +31741,30 @@
 						},
 						{
 							"name": "filteractiveaccount"
+						},
+						{
+							"name": "derivedColumn1"
+						},
+						{
+							"name": "filter1"
+						},
+						{
+							"name": "surrogateKey1"
+						},
+						{
+							"name": "derivedColumn2"
+						},
+						{
+							"name": "aggregate1"
+						},
+						{
+							"name": "maxsurrogatekey"
+						},
+						{
+							"name": "join1"
+						},
+						{
+							"name": "maxsurrogatekeyvalue"
 						}
 					],
 					"scriptLines": [
@@ -28529,7 +31881,8 @@
 						"          Transaction_Currency_Code as string,",
 						"          Pos_Entry_Code as string,",
 						"          Transaction_Amount as decimal(16,0),",
-						"          Transaction_Date as timestamp",
+						"          Transaction_Date as timestamp,",
+						"          Fact_Transaction_Post_Internal_Key as long",
 						"     ),",
 						"     allowSchemaDrift: true,",
 						"     validateSchema: false,",
@@ -28566,7 +31919,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectcolumns",
-						"selectcolumns, selectaccount join(from_account_id == Account_Number,",
+						"filter1, selectaccount join(from_account_id == Account_Number,",
 						"     joinType:'left',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
@@ -28648,10 +32001,9 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> responseselect",
-						"filternull derive(Srchashkey = sha2(256, Post_Transaction_Identifier,Sender_Account_Key,Response_Key,Post_Customer_Number,Receiver_Account_Number,Message_Type_Code,Card_Status_Indicator,Sink_Node_Name,Source_Node_Name,Transaction_Origin_Indicator,Retrieval_Reference_Number,Terminal_Activity_Name,Card_Acceptor_Location_Description,Transaction_Type_Code,Transaction_Type_Description,Structured_Data_Request,Bin_Reference_Number,Settle_Impact_Amount,Merchant_Type_Code,Transaction_Number,Card_Product_Description,Transaction_Currency_Code,Pos_Entry_Code,Transaction_Amount,Transaction_Date)) ~> Srchash",
-						"responseselect filter(!isNull(Sender_Account_Key) &&",
-						"!isNull(Response_Key)) ~> filternull",
-						"srcexists select(mapColumn(",
+						"derivedColumn1 derive(Srchashkey = sha2(256, Post_Transaction_Identifier,Sender_Account_Key,Response_Key,Post_Customer_Number,Receiver_Account_Number,Message_Type_Code,Card_Status_Indicator,Sink_Node_Name,Source_Node_Name,Transaction_Origin_Indicator,Retrieval_Reference_Number,Terminal_Activity_Name,Card_Acceptor_Location_Description,Transaction_Type_Code,Transaction_Type_Description,Structured_Data_Request,Bin_Reference_Number,Settle_Impact_Amount,Merchant_Type_Code,Transaction_Number,Card_Product_Description,Transaction_Currency_Code,Pos_Entry_Code,Transaction_Amount,Transaction_Date)) ~> Srchash",
+						"maxsurrogatekeyvalue select(mapColumn(",
+						"          Fact_Transaction_Post_Internal_Key,",
 						"          Post_Transaction_Identifier,",
 						"          Sender_Account_Key,",
 						"          Response_Key,",
@@ -28685,6 +32037,20 @@
 						"     negate:true,",
 						"     broadcast: 'auto')~> srcexists",
 						"accountsource filter(Record_Current_Flag=='Y') ~> filteractiveaccount",
+						"responseselect derive(Sender_Account_Key = iifNull(Sender_Account_Key,-9999)) ~> derivedColumn1",
+						"selectcolumns filter(Retrieval_Reference_Number=='000953043688') ~> filter1",
+						"srcexists keyGenerate(output(Key as long),",
+						"     startAt: 1L,",
+						"     stepValue: 1L) ~> surrogateKey1",
+						"Tgthash derive(dummy = 'dummy') ~> derivedColumn2",
+						"derivedColumn2 aggregate(dummy = max(Fact_Transaction_Post_Internal_Key)) ~> aggregate1",
+						"aggregate1 derive(dummy = iifNull(dummy,0)) ~> maxsurrogatekey",
+						"surrogateKey1, maxsurrogatekey join(1==1,",
+						"     joinType:'cross',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> join1",
+						"join1 derive(Fact_Transaction_Post_Internal_Key = add(Key,dummy)) ~> maxsurrogatekeyvalue",
 						"selectingcolumns sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -29996,10 +33362,10 @@
 						"          Transaction_Code as integer,",
 						"          Transaction_Description as string,",
 						"          Transaction_Account_Number as string,",
-						"          Reference_Number as string,",
-						"          Origin_Reference_Number as string,",
+						"          Reference_AlphaNumber as string,",
+						"          Origin_Reference_AlphaNumber as string,",
 						"          Transaction_Reversal_Indicator as string,",
-						"          Transaction_Status_AlphaCode as integer,",
+						"          Transaction_Status_Code as integer,",
 						"          Posting_Method_Value as string,",
 						"          Transaction_Amount as decimal(21,6),",
 						"          Transaction_Local_Equivalent_Amount as decimal(21,6),",
@@ -30009,7 +33375,8 @@
 						"          orig_branch_no as integer,",
 						"          service_id as integer,",
 						"          tran_crncy_id as integer,",
-						"          TSInserted as timestamp",
+						"          TSInserted as timestamp,",
+						"          Create_Date as timestamp",
 						"     ),",
 						"     allowSchemaDrift: true,",
 						"     validateSchema: false,",
@@ -30190,19 +33557,21 @@
 						"          Service_Key,",
 						"          Currency_Key,",
 						"          Transaction_History_Unique_Identifier,",
+						"          Service_Identifier = service_id,",
 						"          Service_Type_Number,",
 						"          Transaction_Code,",
 						"          Transaction_Description,",
 						"          Transaction_Account_Number,",
-						"          Reference_Number,",
-						"          Origin_Reference_Number,",
+						"          Reference_AlphaNumber,",
+						"          Origin_Reference_AlphaNumber,",
 						"          Transaction_Reversal_Indicator,",
-						"          Transaction_Status_AlphaCode,",
+						"          Transaction_Status_Code,",
 						"          Posting_Method_Value,",
 						"          Transaction_Amount,",
 						"          Transaction_Local_Equivalent_Amount,",
 						"          Effective_Date = srcTransactionxp@Effective_Date,",
-						"          Posting_Date",
+						"          Posting_Date,",
+						"          Create_Date = srcTransactionxp@Create_Date",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select1",
@@ -30222,19 +33591,21 @@
 						"          Service_Key,",
 						"          Currency_Key,",
 						"          Transaction_History_Unique_Identifier,",
+						"          Service_Identifier,",
 						"          Service_Type_Number,",
 						"          Transaction_Code,",
 						"          Transaction_Description,",
 						"          Transaction_Account_Number,",
-						"          Reference_Number,",
-						"          Origin_Reference_Number,",
+						"          Reference_AlphaNumber,",
+						"          Origin_Reference_AlphaNumber,",
 						"          Transaction_Reversal_Indicator,",
-						"          Transaction_Status_AlphaCode,",
+						"          Transaction_Status_Code,",
 						"          Posting_Method_Value,",
 						"          Transaction_Amount,",
 						"          Transaction_Local_Equivalent_Amount,",
 						"          Effective_Date,",
-						"          Posting_Date",
+						"          Posting_Date,",
+						"          Create_Date",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select2",
@@ -35631,6 +39002,9 @@
 						},
 						{
 							"name": "select2"
+						},
+						{
+							"name": "fliterstatus"
 						}
 					],
 					"scriptLines": [
@@ -35667,7 +39041,7 @@
 						"     folderPath: ($Source)) ~> dprisk",
 						"dprisk aggregate(groupBy(TablePrimaryKey),",
 						"     TSInserted = max(TSInserted)) ~> LatestRecordAggregate",
-						"dprisk, LatestRecordAggregate join(dprisk@TablePrimaryKey == LatestRecordAggregate@TablePrimaryKey",
+						"fliterstatus, LatestRecordAggregate join(dprisk@TablePrimaryKey == LatestRecordAggregate@TablePrimaryKey",
 						"     && dprisk@TSInserted == LatestRecordAggregate@TSInserted,",
 						"     joinType:'inner',",
 						"     matchType:'exact',",
@@ -35688,6 +39062,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select2",
+						"dprisk filter(lower(ltrim(rtrim(status))) == 'active') ~> fliterstatus",
 						"select1 sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -35816,6 +39191,7 @@
 						"          table_name,",
 						"          prev_value,",
 						"          new_value,",
+						"          empl_id,",
 						"          effective_dt,",
 						"          create_dt,",
 						"          acct_no,",
@@ -35832,6 +39208,7 @@
 						"          Table_Name = table_name,",
 						"          Previous_Value = prev_value,",
 						"          Current_Value = new_value,",
+						"          Employee_Identifier = empl_id,",
 						"          Source_Name,",
 						"          Effective_Date = effective_dt,",
 						"          Create_Date = create_dt,",
@@ -36829,6 +40206,9 @@
 						},
 						{
 							"name": "select2"
+						},
+						{
+							"name": "fliterstatus"
 						}
 					],
 					"scriptLines": [
@@ -36863,10 +40243,10 @@
 						"     format: 'delta',",
 						"     fileSystem: ($SrcLayer),",
 						"     folderPath: ($Source)) ~> lnrisk",
-						"lnrisk aggregate(groupBy(acct_no),",
-						"     create_dt = max(create_dt)) ~> LatestRecordAggregate",
-						"lnrisk, LatestRecordAggregate join(lnrisk@acct_no == LatestRecordAggregate@acct_no",
-						"     && lnrisk@create_dt == LatestRecordAggregate@create_dt,",
+						"fliterstatus aggregate(groupBy(TablePrimaryKey),",
+						"     TSInserted = max(TSInserted)) ~> LatestRecordAggregate",
+						"fliterstatus, LatestRecordAggregate join(lnrisk@TablePrimaryKey == LatestRecordAggregate@TablePrimaryKey",
+						"     && lnrisk@TSInserted == LatestRecordAggregate@TSInserted,",
 						"     joinType:'inner',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
@@ -36880,12 +40260,13 @@
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select1",
 						"joinLatest select(mapColumn(",
-						"          acct_no = lnrisk@acct_no,",
+						"          acct_no,",
 						"          risk_code,",
 						"          risk_reason",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select2",
+						"lnrisk filter(lower(ltrim(rtrim(status))) == 'active') ~> fliterstatus",
 						"select1 sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -37613,7 +40994,8 @@
 						"          orig_branch_no,",
 						"          service_id,",
 						"          tran_crncy_id,",
-						"          TSInserted = srcxptranlog@TSInserted",
+						"          TSInserted = srcxptranlog@TSInserted,",
+						"          Create_Date = create_dt_tm",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select1",
@@ -37628,7 +41010,7 @@
 						"          Reference_Number = reference_no,",
 						"          Origin_Reference_Number = orig_reference_no,",
 						"          Transaction_Reversal_Indicator = reversal,",
-						"          Transaction_Status_AlphaCode = tran_status,",
+						"          Transaction_Status_Code = tran_status,",
 						"          Posting_Method_Value = posting_method,",
 						"          Transaction_Amount = tran_amt,",
 						"          Transaction_Local_Equivalent_Amount = local_equiv,",
@@ -37638,7 +41020,8 @@
 						"          orig_branch_no,",
 						"          service_id,",
 						"          tran_crncy_id,",
-						"          TSInserted",
+						"          TSInserted,",
+						"          Create_Date",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select2",
@@ -40864,7 +44247,7 @@
 						"          Reference_Number as string,",
 						"          Origin_Reference_Number as string,",
 						"          Transaction_Reversal_Indicator as string,",
-						"          Transaction_Status_AlphaCode as integer,",
+						"          Transaction_Status_Code as integer,",
 						"          Posting_Method_Value as string,",
 						"          Transaction_Amount as decimal(21,6),",
 						"          Transaction_Local_Equivalent_Amount as decimal(21,6),",
@@ -40874,7 +44257,8 @@
 						"          orig_branch_no as integer,",
 						"          service_id as integer,",
 						"          tran_crncy_id as integer,",
-						"          TSInserted as timestamp",
+						"          TSInserted as timestamp,",
+						"          Create_Date as timestamp",
 						"     ),",
 						"     allowSchemaDrift: true,",
 						"     validateSchema: false,",
@@ -40906,7 +44290,7 @@
 						"          Reference_Number,",
 						"          Origin_Reference_Number,",
 						"          Transaction_Reversal_Indicator,",
-						"          Transaction_Status_AlphaCode,",
+						"          Transaction_Status_Code,",
 						"          Posting_Method_Value,",
 						"          Transaction_Amount,",
 						"          Transaction_Local_Equivalent_Amount,",
@@ -40916,7 +44300,8 @@
 						"          orig_branch_no,",
 						"          service_id,",
 						"          tran_crncy_id,",
-						"          TSInserted",
+						"          TSInserted,",
+						"          Create_Date",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectrequiredcolmns",
@@ -40932,10 +44317,10 @@
 						"          Transaction_Code,",
 						"          Transaction_Description,",
 						"          Transaction_Account_Number,",
-						"          Reference_Number,",
-						"          Origin_Reference_Number,",
+						"          Reference_AlphaNumber = Reference_Number,",
+						"          Origin_Reference_AlphaNumber = Origin_Reference_Number,",
 						"          Transaction_Reversal_Indicator,",
-						"          Transaction_Status_AlphaCode,",
+						"          Transaction_Status_Code,",
 						"          Posting_Method_Value,",
 						"          Transaction_Amount,",
 						"          Transaction_Local_Equivalent_Amount,",
@@ -40945,7 +44330,8 @@
 						"          orig_branch_no,",
 						"          service_id,",
 						"          tran_crncy_id,",
-						"          TSInserted",
+						"          TSInserted,",
+						"          Create_Date",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectfinalcolumns",
