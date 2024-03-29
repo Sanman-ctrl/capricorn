@@ -71,7 +71,7 @@
 					"name": "DimAccountjoin"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "derivedCustomerKey"
 				},
 				{
 					"name": "selectRequiredColumns"
@@ -84,6 +84,15 @@
 				},
 				{
 					"name": "newrecords"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "joincustomer"
+				},
+				{
+					"name": "derivedColumn2"
 				}
 			],
 			"scriptLines": [
@@ -233,19 +242,22 @@
 				"srcDimAccount filter(Record_Current_Flag == 'Y') ~> activeDimAccount",
 				"activeDimAccount select(mapColumn(",
 				"          Account_Key,",
-				"          Account_Number",
+				"          Account_Number,",
+				"          Customer_Number",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDimAccount",
-				"DimCustomerJoin, selectDimAccount join(AccountNumber == Account_Number,",
+				"select1, selectDimAccount join(AccountNumber == Account_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> DimAccountjoin",
-				"DimAccountjoin derive(Customer_Key = iifNull(Customer_Key, -9999),",
+				"joincustomer derive(Customer_Key_derived = iif(isNull(Customer_Key_1),Customer_Key,Customer_Key_1)\r",
+				"\r",
+				",",
 				"          Account_Key = iifNull(Account_Key, -9999),",
-				"          Device_User_Identifier = iif(Activity_Name == 'Device Blacklisted', User_Identifier, User_Identifier)) ~> derivedColumn1",
-				"derivedColumn1 select(mapColumn(",
+				"          Device_User_Identifier = iif(Activity_Name == 'Device Blacklisted', User_Identifier, User_Identifier)) ~> derivedCustomerKey",
+				"derivedColumn2 select(mapColumn(",
 				"          CM_Activity_Identifier,",
 				"          Customer_Key,",
 				"          Account_Key,",
@@ -279,6 +291,26 @@
 				"sourcehash, TargetHash exists(checksum == tgtchecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> newrecords",
+				"DimCustomerJoin select(mapColumn(",
+				"          User_Identifier,",
+				"          Activity_Name,",
+				"          Activity_Description,",
+				"          Activity_Created_Client,",
+				"          Created_Device_identifier,",
+				"          Created_Session_Identifier,",
+				"          Create_Date,",
+				"          AccountNumber,",
+				"          CM_Activity_Identifier,",
+				"          Customer_Key_1 = Customer_Key",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"DimAccountjoin, selectDimCustomerRequiredColumns join(selectDimAccount@Customer_Number == selectDimCustomerRequiredColumns@Customer_Number,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joincustomer",
+				"derivedCustomerKey derive(Customer_Key = iif(isNull(Customer_Key_derived),-9999,toInteger(Customer_Key_derived))) ~> derivedColumn2",
 				"selectFinalList sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",

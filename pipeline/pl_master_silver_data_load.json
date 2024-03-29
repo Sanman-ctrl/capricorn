@@ -572,7 +572,8 @@
 							"Source1": "'dp_display'",
 							"SourceDir": "'phoenix_bwk/dbo/'",
 							"Layer": "'silver'",
-							"Source2": "'ov_control'"
+							"Source2": "'ov_control'",
+							"Source3": "'ln_display'"
 						}
 					},
 					"compute": {
@@ -652,48 +653,11 @@
 				}
 			},
 			{
-				"name": "df_cm_activity_bronze_silver",
-				"type": "ExecuteDataFlow",
-				"dependsOn": [
-					{
-						"activity": "df_transaction_bronze_silver",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "0.12:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"dataflow": {
-						"referenceName": "df_cm_activity_bronze_silver",
-						"type": "DataFlowReference",
-						"parameters": {
-							"Target": "'curated/cm_activity'",
-							"Source": "'activitylogs'",
-							"SourceDir": "'channelmanager/dbo/'",
-							"Layer": "'silver'"
-						}
-					},
-					"compute": {
-						"coreCount": 8,
-						"computeType": "General"
-					},
-					"traceLevel": "Fine"
-				}
-			},
-			{
 				"name": "df_transaction_correction",
 				"type": "ExecuteDataFlow",
 				"dependsOn": [
 					{
-						"activity": "df_cm_activity_bronze_silver",
+						"activity": "df_cm_activty_bronze_silver",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -987,6 +951,110 @@
 						"computeType": "General"
 					},
 					"traceLevel": "Fine"
+				}
+			},
+			{
+				"name": "df_cm_activty_bronze_silver",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [
+					{
+						"activity": "df_transaction_bronze_silver",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_cm_activity_bronze_silver",
+						"type": "DataFlowReference",
+						"parameters": {
+							"Target": "'curated/cm_activity'",
+							"Source": "'ActivityLogs'",
+							"SourceDir": "'channel_manager/dbo/'",
+							"Layer": "'silver'"
+						}
+					},
+					"compute": {
+						"coreCount": 32,
+						"computeType": "MemoryOptimized"
+					},
+					"traceLevel": "Fine"
+				}
+			},
+			{
+				"name": "df_customer_segmentation",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [
+					{
+						"activity": "df_cm_userdevice_bronze_silver",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_customer_segmentation_bronze_silver",
+						"type": "DataFlowReference",
+						"parameters": {
+							"SourceDir": "'phoenix_bwk/dbo/'",
+							"Source1": "'dp_display'",
+							"Source2": "'ln_display'",
+							"Target": "'curated/customersegmentation'",
+							"Layer": "'silver'"
+						}
+					},
+					"compute": {
+						"coreCount": 8,
+						"computeType": "General"
+					},
+					"traceLevel": "Fine"
+				}
+			},
+			{
+				"name": "Views Creation",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "df_customer_segmentation",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_views_creation",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"SynapseServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+						"DatabaseName": "AdfMetastoreDb",
+						"SilverContainerName": "silver",
+						"Schema": "dbo",
+						"StorageAccountName": "dlsbwkdlakeencurdev001",
+						"SourceDir": "curated",
+						"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+					}
 				}
 			}
 		],
