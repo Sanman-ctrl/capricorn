@@ -20,6 +20,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "LnDisplay"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sourcetgt"
 				}
 			],
 			"sinks": [
@@ -58,6 +65,21 @@
 				},
 				{
 					"name": "select1"
+				},
+				{
+					"name": "Hash"
+				},
+				{
+					"name": "select2"
+				},
+				{
+					"name": "TargetChecksum"
+				},
+				{
+					"name": "exists1"
+				},
+				{
+					"name": "select3"
 				}
 			],
 			"scriptLines": [
@@ -104,6 +126,19 @@
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: ($SourceDir+$Source2)) ~> LnDisplay",
+				"source(output(",
+				"          Account_Number as string,",
+				"          Deposit_Loan as string,",
+				"          create_dt as timestamp,",
+				"          Current_Balance_Amount as decimal(32,6),",
+				"          LastMonthEndDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> sourcetgt",
 				"filterActiveDpDisplayRecords derive(Loan_Deposit = 'DP') ~> DPLoanadded",
 				"filterActiveLnDisplayRecords derive(Loan_Deposit = 'LN') ~> LnLoanAdded",
 				"DpDisplay filter(status != 'Closed') ~> filterActiveDpDisplayRecords",
@@ -136,7 +171,30 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
-				"select1 sink(allowSchemaDrift: true,",
+				"select1 derive(SourceCheckSum = sha2(256,Account_Number,Deposit_Loan,create_dt,Current_Balance_Amount,LastMonthEndDate)) ~> Hash",
+				"sourcetgt select(mapColumn(",
+				"          Account_Number,",
+				"          Deposit_Loan,",
+				"          create_dt,",
+				"          Current_Balance_Amount,",
+				"          LastMonthEndDate",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select2",
+				"select2 derive(TargetChecksum = sha2(256,Account_Number,Deposit_Loan,create_dt,Current_Balance_Amount,LastMonthEndDate)) ~> TargetChecksum",
+				"Hash, TargetChecksum exists(SourceCheckSum == TargetChecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists1",
+				"exists1 select(mapColumn(",
+				"          Account_Number,",
+				"          Deposit_Loan,",
+				"          create_dt,",
+				"          Current_Balance_Amount,",
+				"          LastMonthEndDate",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select3",
+				"select3 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
