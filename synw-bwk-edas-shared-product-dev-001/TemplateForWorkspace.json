@@ -3040,6 +3040,137 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/pl_load_on_premise_edas_gold')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "LookupEDASOnPremiseDetail",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": "SELECT       SourceSystemName, SourceSystemType, SourceSystemServerName, SourceSystemPort, SourceSystemDBName, UserName, SecretName\nFROM            dbo.SourceSystem\nWHERE        (SourceSystemName = 'edas_gold') AND (LoadFlag = 1)",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEachTable",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "LookupEDASOnPremiseDetail",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('LookupEDASOnPremiseDetail').output.value",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "df_load_on-prem",
+									"type": "ExecuteDataFlow",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"dataflow": {
+											"referenceName": "df_load_on-prem",
+											"type": "DataFlowReference",
+											"parameters": {
+												"SourceSystemServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL,1433'",
+												"SchemaName": "'dbo'",
+												"TableName": "'dim_currency'"
+											},
+											"datasetParameters": {
+												"sourceDelta": {},
+												"sinkSQLServer": {}
+											},
+											"linkedServiceParameters": {
+												"sinkSQLServer": {
+													"linkedService": {
+														"ServerName": {
+															"value": "@concat(item().SourceSystemServerName,',',item().SourceSystemPort)",
+															"type": "Expression"
+														},
+														"DBName": {
+															"value": "@item().SourceSystemDBName",
+															"type": "Expression"
+														},
+														"UserName": {
+															"value": "@item().UserName",
+															"type": "Expression"
+														},
+														"SecretName": {
+															"value": "@item().SecretName",
+															"type": "Expression"
+														}
+													}
+												}
+											}
+										},
+										"staging": {},
+										"integrationRuntime": {
+											"referenceName": "ir-Auto-VNET-Mediuml001",
+											"type": "IntegrationRuntimeReference"
+										},
+										"traceLevel": "Fine"
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"SourceSystemServerName": {
+						"type": "string",
+						"defaultValue": "sql-bwk-edas-dev-001.database.windows.net"
+					}
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_load_on-prem')]",
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Mediuml001')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/pl_main_bronze_silver_gold')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
@@ -34137,6 +34268,65 @@
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_raw')]",
 				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/df_load_on-prem')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceDelta"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_SqlServerDatabase_AzureRunTime_bwk_edas",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sinkSQLServer"
+						}
+					],
+					"transformations": [],
+					"scriptLines": [
+						"parameters{",
+						"     SourceSystemServerName as string ('NAMWHKDEVEDA03.NAM.CGP.LOCAL,1433'),",
+						"     SchemaName as string ('dbo'),",
+						"     TableName as string ('dim_currency')",
+						"}",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: 'dim_currency') ~> sourceDelta",
+						"sourceDelta sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'table',",
+						"     store: 'sqlserver',",
+						"     schemaName: ($SchemaName),",
+						"     tableName: (concat('test_',$TableName)),",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     deletable: false,",
+						"     upsertable: false,",
+						"     recreate: true,",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> sinkSQLServer"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_SqlServerDatabase_AzureRunTime_bwk_edas')]"
 			]
 		},
 		{
