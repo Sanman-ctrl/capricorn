@@ -145,6 +145,12 @@
 				},
 				{
 					"name": "union1"
+				},
+				{
+					"name": "sort1"
+				},
+				{
+					"name": "aggregate1"
 				}
 			],
 			"scriptLines": [
@@ -404,7 +410,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectupdatecolumns",
 				"selectupdatecolumns alterRow(updateIf(true())) ~> alterRowupdate",
-				"filter3 derive(srckeychecksum = sha2(256,Customer_Key,Phoenix_Contact_Number_1,Phoenix_Contact_Number_2,Phoenix_Contact_Number_3,Everest_Contact_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Number,Create_Date),",
+				"aggregate1 derive(srckeychecksum = sha2(256,Customer_Key,Phoenix_Contact_Number_1,Phoenix_Contact_Number_2,Phoenix_Contact_Number_3,Everest_Contact_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Number,Create_Date),",
 				"          nonsrckeychecksum = sha2(256, Address_Identifier,Customer_Number,Personal_Mobile_Phone_Code,NonPersonal_Mobile_Phone_Code,Postilion_Contact_Number)) ~> sourcehash",
 				"filter2 derive(tgtkeychecksum = sha2(256,Customer_Key,Phoenix_Contact_Number_1,Phoenix_Contact_Number_2,Phoenix_Contact_Number_3,Everest_Contact_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Number,Create_Date),",
 				"          nontgtkeychecksum = sha2(256, Address_Identifier,Customer_Number,Personal_Mobile_Phone_Code,NonPersonal_Mobile_Phone_Code,Postilion_Contact_Number)) ~> targethash",
@@ -510,6 +516,25 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectunion",
 				"select2, selectunion union(byName: true)~> union1",
+				"filter3 sort(asc(Customer_Key, true)) ~> sort1",
+				"sort1 aggregate(groupBy(Customer_Key,",
+				"          Phoenix_Contact_Number_1,",
+				"          Phoenix_Contact_Number_2,",
+				"          Phoenix_Contact_Number_3,",
+				"          Everest_Contact_Number,",
+				"          Home_Contact_Number,",
+				"          Work_Contact_Number,",
+				"          Personal_Mobile_Phone_Number,",
+				"          Create_Date),",
+				"     each(match(name!='Customer_Key' && \r",
+				"name!='Phoenix_Contact_Number_1' && \r",
+				"name!='Phoenix_Contact_Number_2' &&\r",
+				"name!='Phoenix_Contact_Number_3'\r",
+				"&& name!='Everest_Contact_Number' &&\r",
+				"name!='Home_Contact_Number' && \r",
+				"name!='Work_Contact_Number' &&\r",
+				"name!='Personal_Mobile_Phone_Number'\r",
+				"&& name!= 'Create_Date'), $$ = first($$))) ~> aggregate1",
 				"alterRow1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
