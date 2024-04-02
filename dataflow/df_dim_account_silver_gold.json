@@ -56,7 +56,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "updateDimAccount"
+					"name": "sink1"
 				}
 			],
 			"transformations": [
@@ -134,6 +134,9 @@
 				},
 				{
 					"name": "select2"
+				},
+				{
+					"name": "cast1"
 				}
 			],
 			"scriptLines": [
@@ -211,7 +214,7 @@
 				"     folderPath: ($TargetDir)) ~> srcdimaccount",
 				"source(output(",
 				"          Account_Key as long,",
-				"          Account_Number as string,",
+				"          Account_Number as long,",
 				"          Account_Title as string,",
 				"          Account_Class_Code as integer,",
 				"          Account_Type as string,",
@@ -315,7 +318,7 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join1",
 				"join1 derive(Account_Key = Account_Key+iifNull(maxsurrogatedval,0)) ~> derivedColumn2",
-				"AuditColumnDerivation derive(srckeychecksum = sha2(256, Account_Number,Customer_Number,Currency_Key,Deposit_Loan,Create_Date),",
+				"cast1 derive(srckeychecksum = sha2(256, Account_Number,Customer_Number,Currency_Key,Deposit_Loan,Create_Date),",
 				"          srcnonkeychecksum = sha2(256, Account_Title,Account_Class_Code,Account_Type,Account_Type_Description,Account_Status_Description,Branch_Number,Risk_Reason_Code,Risk_Reason_Description,Overdraft_Payment_Code,Overlimit_Over_Day_Number,Overdraft_Limit_Amount,Employee_Key,Overdraft_Limit_Date,Effective_Date,Create_Date)) ~> sourcehash",
 				"dimaccount derive(tgtkeychecksum = sha2(256, Account_Number,Customer_Number,Currency_Key,Deposit_Loan,Create_Date),",
 				"          tgtnonkeychecksum = sha2(256, Account_Title,Account_Class_Code,Account_Type,Account_Type_Description,Account_Status_Description,Branch_Number,Risk_Reason_Code,Risk_Reason_Description,Overdraft_Payment_Code,Overlimit_Over_Day_Number,Overdraft_Limit_Amount,Employee_key,Overdraft_Limit_Date,Effective_Date,Create_Date)) ~> tgtchecksum",
@@ -446,6 +449,10 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
+				"AuditColumnDerivation cast(output(",
+				"          Account_Number as long",
+				"     ),",
+				"     errors: true) ~> cast1",
 				"selectFinalListofcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -470,6 +477,8 @@
 				"alterRow1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($TargetDir),",
 				"     mergeSchema: false,",
@@ -485,8 +494,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 2) ~> updateDimAccount"
+				"     skipDuplicateMapOutputs: true) ~> sink1"
 			]
 		}
 	}
