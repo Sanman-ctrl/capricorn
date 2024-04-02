@@ -62,6 +62,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "tgtcustomer"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcadgbsic"
 				}
 			],
 			"sinks": [
@@ -145,6 +152,9 @@
 				},
 				{
 					"name": "addingTypeCorrection"
+				},
+				{
+					"name": "adgbsicjoin"
 				}
 			],
 			"scriptLines": [
@@ -159,7 +169,8 @@
 				"     Source5 as string ('ad_rm_employment'),",
 				"     Source6 as string ('customer'),",
 				"     SourceDir2 as string ('everest/everest/'),",
-				"     Layer as string ('silver')",
+				"     Layer as string ('silver'),",
+				"     Source7 as string ('ad_gb_sic')",
 				"}",
 				"source(output(",
 				"          Customer_Number as integer,",
@@ -316,6 +327,16 @@
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: ($Target)) ~> tgtcustomer",
+				"source(output(",
+				"          sic_code as integer,",
+				"          Standard_Industrial_Classification_Description as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourceDir, $Source7))) ~> srcadgbsic",
 				"rmacct select(mapColumn(",
 				"          Customer_Number,",
 				"          Customer_Title_Identifier,",
@@ -561,7 +582,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
-				"rmacctjoinsrmpersonalinfo, everestcustomer join(Joinselectrmcls@Customer_Number == everestcustomer@Customer_Identifier,",
+				"adgbsicjoin, everestcustomer join(Joinselectrmcls@Customer_Number == everestcustomer@Customer_Identifier,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -620,6 +641,11 @@
 				"     negate:true,",
 				"     broadcast: 'auto')~> newrecords",
 				"sourcehash derive(Type_Correction = case( like(Full_Name, '% t /a %') || like(Full_Name, '% t/ a %') || like(Full_Name, '% t/ a') || like(Full_Name, '% t / a %') || like(Full_Name, '% t/a %') || like(Full_Name, '%t/a %') || like(Full_Name, 't/a%') || like(Full_Name, '%t/a,%')  || like(Full_Name, '%t/ a %') || like(Full_Name, '% t/a%')  || like(Full_Name, '% trading as %') || like(Full_Name, '% t\"\\\"a%') ,'Personal (T/A)',Type)) ~> addingTypeCorrection",
+				"rmacctjoinsrmpersonalinfo, srcadgbsic join(Standard_Industrial_Classification_Code == sic_code,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> adgbsicjoin",
 				"selectcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
