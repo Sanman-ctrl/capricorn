@@ -331,7 +331,7 @@
 				"type": "ExecutePipeline",
 				"dependsOn": [
 					{
-						"activity": "df_fact_customer_segmentation",
+						"activity": "df_fact_customer_network_silver_gold",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -1049,6 +1049,122 @@
 					},
 					"traceLevel": "Coarse",
 					"runConcurrently": true
+				}
+			},
+			{
+				"name": "df_fact_customer_network_silver_gold",
+				"type": "ExecuteDataFlow",
+				"state": "Inactive",
+				"onInactiveMarkAs": "Succeeded",
+				"dependsOn": [
+					{
+						"activity": "df_fact_customer_segmentation",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_fact_customer_network_silver_gold",
+						"type": "DataFlowReference",
+						"parameters": {
+							"Layer": "'gold'",
+							"Source1": "'dim_customer'",
+							"Source2": "'dim_customer_relation'",
+							"Target": "'fact_customer_network'"
+						}
+					},
+					"compute": {
+						"coreCount": 8,
+						"computeType": "General"
+					},
+					"traceLevel": "Fine"
+				}
+			},
+			{
+				"name": "df_fact_customer_network_gold_onprem",
+				"type": "ExecuteDataFlow",
+				"state": "Inactive",
+				"onInactiveMarkAs": "Succeeded",
+				"dependsOn": [
+					{
+						"activity": "df_fact_customer_network_silver_gold",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_gold_to_onprem",
+						"type": "DataFlowReference",
+						"parameters": {
+							"ServerName": {
+								"value": "'@{concat(activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemServerName,',',activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemPort)}'",
+								"type": "Expression"
+							},
+							"DBName": {
+								"value": "'@{activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemDBName}'",
+								"type": "Expression"
+							},
+							"UserName": {
+								"value": "'@{activity('LookupEDASOnPremiseDetail').output.value[0].UserName}'",
+								"type": "Expression"
+							},
+							"SecretName": {
+								"value": "'@{activity('LookupEDASOnPremiseDetail').output.value[0].SecretName}'",
+								"type": "Expression"
+							},
+							"TargetTableName": "'FACT_CUSTOMER_NETWORK'",
+							"SrcDir": "'fact_customer_network'",
+							"SrcLayer": "'gold'",
+							"KeyColumn": "'Fact_Customer_Network_Key'"
+						},
+						"linkedServiceParameters": {
+							"sinkonpremSQL": {
+								"linkedService": {
+									"ServerName": {
+										"value": "@concat(activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemServerName,',',activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemPort)",
+										"type": "Expression"
+									},
+									"DBName": {
+										"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemDBName",
+										"type": "Expression"
+									},
+									"UserName": {
+										"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].UserName",
+										"type": "Expression"
+									},
+									"SecretName": {
+										"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].SecretName",
+										"type": "Expression"
+									}
+								}
+							}
+						}
+					},
+					"integrationRuntime": {
+						"referenceName": "ir-Auto-VNET-Mediuml001",
+						"type": "IntegrationRuntimeReference"
+					},
+					"traceLevel": "Fine"
 				}
 			}
 		],
