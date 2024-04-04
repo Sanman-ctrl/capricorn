@@ -3,9 +3,16 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "Lookup",
+				"name": "ViewsLookup",
 				"type": "Lookup",
-				"dependsOn": [],
+				"dependsOn": [
+					{
+						"activity": "StorageAccountLookup",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"timeout": "0.12:00:00",
 					"retry": 0,
@@ -17,25 +24,14 @@
 				"typeProperties": {
 					"source": {
 						"type": "AzureSqlSource",
-						"sqlReaderQuery": {
-							"value": "SELECT [RowID]\n      ,[EntityName]\n  FROM [dbo].[Entities]",
-							"type": "Expression"
-						},
+						"sqlReaderQuery": "SELECT [RowID]\n      ,[EntityName]\n  FROM [dbo].[Entities]",
 						"queryTimeout": "02:00:00",
 						"partitionOption": "None"
 					},
 					"dataset": {
-						"referenceName": "ds_AzureSqlTable_bwk_edas",
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
 						"type": "DatasetReference",
 						"parameters": {
-							"ServerName": {
-								"value": "@pipeline().parameters.ServerName",
-								"type": "Expression"
-							},
-							"DBName": {
-								"value": "@pipeline().parameters.DatabaseName",
-								"type": "Expression"
-							},
 							"SchemaName": "default",
 							"TableName": "default"
 						}
@@ -48,7 +44,7 @@
 				"type": "ForEach",
 				"dependsOn": [
 					{
-						"activity": "Lookup",
+						"activity": "ViewsLookup",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -57,7 +53,7 @@
 				"userProperties": [],
 				"typeProperties": {
 					"items": {
-						"value": "@activity('Lookup').output.value",
+						"value": "@activity('ViewsLookup').output.value",
 						"type": "Expression"
 					},
 					"activities": [
@@ -101,6 +97,35 @@
 							}
 						}
 					]
+				}
+			},
+			{
+				"name": "StorageAccountLookup",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": "select SourceSystemServerName from dbo.SourceSystem\nwhere SourceSystemName='storageaccount'",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					}
 				}
 			}
 		],
