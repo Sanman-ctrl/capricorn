@@ -1,0 +1,110 @@
+{
+	"name": "pl_load_on_premise_edas_gold",
+	"properties": {
+		"activities": [
+			{
+				"name": "LookupEDASOnPremiseDetail",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": "SELECT       SourceSystemName, SourceSystemType, SourceSystemServerName, SourceSystemPort, SourceSystemDBName, UserName, SecretName\nFROM            dbo.SourceSystem\nWHERE        (SourceSystemName = 'edas_gold') AND (LoadFlag = 1)",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "ForEachTable",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "LookupEDASOnPremiseDetail",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('LookupEDASOnPremiseDetail').output.value",
+						"type": "Expression"
+					},
+					"activities": [
+						{
+							"name": "df_load_on-prem",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_load_on-prem",
+									"type": "DataFlowReference",
+									"parameters": {
+										"SourceSystemServerName": "'NAMWHKDEVEDA03.NAM.CGP.LOCAL,1433'",
+										"SchemaName": "'dbo'",
+										"TableName": "'dim_currency'"
+									},
+									"linkedServiceParameters": {
+										"sinkSQLServer": {
+											"linkedService": {
+												"ServerName": {
+													"value": "@concat(item().SourceSystemServerName,',',item().SourceSystemPort)",
+													"type": "Expression"
+												},
+												"DBName": {
+													"value": "@item().SourceSystemDBName",
+													"type": "Expression"
+												},
+												"UserName": {
+													"value": "@item().UserName",
+													"type": "Expression"
+												},
+												"SecretName": {
+													"value": "@item().SecretName",
+													"type": "Expression"
+												}
+											}
+										}
+									}
+								},
+								"integrationRuntime": {
+									"referenceName": "ir-Auto-VNET-Mediuml001",
+									"type": "IntegrationRuntimeReference"
+								},
+								"traceLevel": "Fine"
+							}
+						}
+					]
+				}
+			}
+		],
+		"annotations": []
+	}
+}
