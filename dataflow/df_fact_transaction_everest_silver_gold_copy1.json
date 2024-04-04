@@ -20,13 +20,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "dimaccount"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "tgtfacttraneverest"
 				}
 			],
 			"sinks": [
@@ -58,25 +51,10 @@
 					"name": "selectfinalcolumns"
 				},
 				{
-					"name": "tgthash"
-				},
-				{
-					"name": "NewRecordscheck"
-				},
-				{
 					"name": "surrogateKey"
 				},
 				{
 					"name": "filter1"
-				},
-				{
-					"name": "derivedColumn1"
-				},
-				{
-					"name": "aggregate1"
-				},
-				{
-					"name": "maxsurrogatekey"
 				},
 				{
 					"name": "surrogatejoin"
@@ -92,7 +70,7 @@
 				"     Source1 as string ('transaction_everest'),",
 				"     Source2 as string ('dim_account'),",
 				"     TgtLayer as string ('gold'),",
-				"     Target as string ('fact_transaction_everest')",
+				"     Target as string ('fact_transaction_everest_new')",
 				"}",
 				"source(output(",
 				"          Transaction_Identifier as string,",
@@ -148,26 +126,6 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Source2)) ~> dimaccount",
-				"source(output(",
-				"          Transaction_Identifier as string,",
-				"          Sender_Account_Key as long,",
-				"          Transaction_Type as integer,",
-				"          Transaction_Type_Description as string,",
-				"          Receiver_Account_Number as string,",
-				"          Receiver_Branch_Number as string,",
-				"          Transaction_Amount as decimal(21,6),",
-				"          Transaction_Charge as decimal(21,6),",
-				"          Transaction_Reference_Number as string,",
-				"          Transaction_Medium_Name as string,",
-				"          Transaction_Date as timestamp,",
-				"          FACT_TRANSACTION_EVEREST_Key as long",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> tgtfacttraneverest",
 				"srctransactioneverest, selectacctrecords join(Sender_Account_Number == Account_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
@@ -213,24 +171,17 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectfinalcolumns",
-				"tgtfacttraneverest derive(tgtchecksum = sha2(256,Transaction_Identifier,Sender_Account_Key,Transaction_Type,Transaction_Type_Description,Receiver_Account_Number,Receiver_Branch_Number,Transaction_Amount,Transaction_Charge,Transaction_Reference_AlphaNumber,Transaction_Medium_Name,Transaction_Date)) ~> tgthash",
-				"srchash, tgthash exists(srcchecksum==tgtchecksum,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> NewRecordscheck",
 				"surrogatejoin keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
 				"selectReqColumns filter(!isNull(Transaction_Identifier) && !isNull(Sender_Account_Key) &&",
 				"!isNull(Transaction_Date)) ~> filter1",
-				"tgthash derive(dummy = 'dummy') ~> derivedColumn1",
-				"derivedColumn1 aggregate(dummy = max(FACT_TRANSACTION_EVEREST_Key)) ~> aggregate1",
-				"aggregate1 derive(dummy = iifNull(dummy,0)) ~> maxsurrogatekey",
-				"NewRecordscheck, maxsurrogatekey join(1==1,",
+				"srchash join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> surrogatejoin",
-				"surrogateKey derive(FACT_TRANSACTION_EVEREST_Key = add(Key, dummy)) ~> keyColumn",
+				"surrogateKey derive(FACT_TRANSACTION_EVEREST_Key = Key) ~> keyColumn",
 				"selectfinalcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
