@@ -338,7 +338,7 @@
 				"type": "ExecutePipeline",
 				"dependsOn": [
 					{
-						"activity": "df_fact_customer_network_silver_gold",
+						"activity": "df_fact_transaction_post_internal_silver_gold",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -1462,6 +1462,120 @@
 						}
 					},
 					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "df_fact_transaction_post_internal_silver_gold",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [
+					{
+						"activity": "df_fact_customer_segmentation_gold_onprem",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_fact_transaction_post_internal_silver_gold",
+						"type": "DataFlowReference",
+						"parameters": {
+							"SrcLayer": "'silver'",
+							"SrcDir": "'curated/transaction_post_internal'",
+							"TgtLayer": "'gold'",
+							"TgtDir": "'fact_transaction_post_internal'",
+							"TgtDir1": "'dim_account'",
+							"TgtDir2": "'dim_response'"
+						}
+					},
+					"compute": {
+						"coreCount": 32,
+						"computeType": "MemoryOptimized"
+					},
+					"traceLevel": "Coarse"
+				}
+			},
+			{
+				"name": "df_fact_transaction_post_internal_gold_onprem_copy1",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [
+					{
+						"activity": "df_fact_transaction_post_internal_silver_gold",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_gold_to_onprem",
+						"type": "DataFlowReference",
+						"parameters": {
+							"ServerName": {
+								"value": "'@{concat(activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemServerName,',',activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemPort)}'",
+								"type": "Expression"
+							},
+							"DBName": {
+								"value": "'@{activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemDBName}'",
+								"type": "Expression"
+							},
+							"UserName": {
+								"value": "'@{activity('LookupEDASOnPremiseDetail').output.value[0].UserName}'",
+								"type": "Expression"
+							},
+							"SecretName": {
+								"value": "'@{activity('LookupEDASOnPremiseDetail').output.value[0].SecretName}'",
+								"type": "Expression"
+							},
+							"TargetTableName": "'FACT_TRANSACTION_POST_INTERNAL'",
+							"SrcDir": "'fact_transaction_post_internal'",
+							"SrcLayer": "'gold'",
+							"KeyColumn": "'Fact_Transaction_Post_Internal_Key'"
+						},
+						"linkedServiceParameters": {
+							"sinkonpremSQL": {
+								"linkedService": {
+									"ServerName": {
+										"value": "@concat(activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemServerName,',',activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemPort)",
+										"type": "Expression"
+									},
+									"DBName": {
+										"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemDBName",
+										"type": "Expression"
+									},
+									"UserName": {
+										"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].UserName",
+										"type": "Expression"
+									},
+									"SecretName": {
+										"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].SecretName",
+										"type": "Expression"
+									}
+								}
+							}
+						}
+					},
+					"integrationRuntime": {
+						"referenceName": "ir-Auto-VNET-Mediuml001",
+						"type": "IntegrationRuntimeReference"
+					},
+					"traceLevel": "Fine"
 				}
 			}
 		],
