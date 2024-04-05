@@ -3,9 +3,16 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "Lookup",
+				"name": "ViewsLookup",
 				"type": "Lookup",
-				"dependsOn": [],
+				"dependsOn": [
+					{
+						"activity": "StorageAccountLookup",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"timeout": "0.12:00:00",
 					"retry": 0,
@@ -17,25 +24,14 @@
 				"typeProperties": {
 					"source": {
 						"type": "AzureSqlSource",
-						"sqlReaderQuery": {
-							"value": "SELECT [RowID]\n      ,[CuratedEntityName]\n  FROM [dbo].[Dim_Fact_Entities]\n\n ",
-							"type": "Expression"
-						},
+						"sqlReaderQuery": "SELECT [RowID]\n      ,[CuratedEntityName]\n  FROM [dbo].[Dim_Fact_Entities]",
 						"queryTimeout": "02:00:00",
 						"partitionOption": "None"
 					},
 					"dataset": {
-						"referenceName": "ds_AzureSqlTable_bwk_edas",
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
 						"type": "DatasetReference",
 						"parameters": {
-							"ServerName": {
-								"value": "@pipeline().parameters.ServerName",
-								"type": "Expression"
-							},
-							"DBName": {
-								"value": "@pipeline().parameters.DatabaseName",
-								"type": "Expression"
-							},
 							"SchemaName": "default",
 							"TableName": "default"
 						}
@@ -48,7 +44,7 @@
 				"type": "ForEach",
 				"dependsOn": [
 					{
-						"activity": "Lookup",
+						"activity": "ViewsLookup",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -57,7 +53,7 @@
 				"userProperties": [],
 				"typeProperties": {
 					"items": {
-						"value": "@activity('Lookup').output.value",
+						"value": "@activity('ViewsLookup').output.value",
 						"type": "Expression"
 					},
 					"activities": [
@@ -82,7 +78,7 @@
 										"type": "Expression"
 									},
 									"DBName": {
-										"value": "@pipeline().parameters.ContainerName",
+										"value": "@pipeline().parameters.SilverContainerName",
 										"type": "Expression"
 									}
 								}
@@ -92,7 +88,7 @@
 									{
 										"type": "Query",
 										"text": {
-											"value": "CREATE OR ALTER VIEW [@{pipeline().parameters.Schema}].[@{item().CuratedEntityName}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://@{pipeline().parameters.StorageAccountName}.dfs.core.windows.net/@{pipeline().parameters.ContainerName}/@{item().CuratedEntityName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
+											"value": "CREATE OR ALTER VIEW [@{pipeline().parameters.Schema}].[@{item().CuratedEntityName}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://@{activity('StorageAccountLookup').output.firstRow.SourceSystemServerName}.dfs.core.windows.net/@{pipeline().parameters.SilverContainerName}/@{item().CuratedEntityName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
 											"type": "Expression"
 										}
 									}
@@ -101,6 +97,35 @@
 							}
 						}
 					]
+				}
+			},
+			{
+				"name": "StorageAccountLookup",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": "select SourceSystemServerName from dbo.SourceSystem\nwhere SourceSystemName='storageaccount'",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					}
 				}
 			}
 		],
@@ -113,7 +138,7 @@
 				"type": "string",
 				"defaultValue": "AdfMetastoreDb"
 			},
-			"ContainerName": {
+			"SilverContainerName": {
 				"type": "string",
 				"defaultValue": "gold"
 			},
