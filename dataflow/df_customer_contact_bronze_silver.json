@@ -75,7 +75,7 @@
 					"name": "joincustomernew"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "derivedCol"
 				},
 				{
 					"name": "joincustomerpersonal"
@@ -94,6 +94,12 @@
 				},
 				{
 					"name": "derivedColumn2"
+				},
+				{
+					"name": "dedup"
+				},
+				{
+					"name": "sortcusromer"
 				}
 			],
 			"scriptLines": [
@@ -213,7 +219,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selcustomernew",
-				"derivedColumn1 derive(sourcechecksum = sha2(256,Customer_Number,Address_Identifier,Phoenix_Contact_Number_1,Phoenix_Contact_Number_2,Phoenix_Contact_Number_3,Create_Date,Everest_Contact_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Code,Personal_Mobile_Phone_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Code,NonPersonal_Mobile_Phone_Number,Postilion_Contact_Number)) ~> srchash",
+				"dedup derive(sourcechecksum = sha2(256,Customer_Number,Address_Identifier,Phoenix_Contact_Number_1,Phoenix_Contact_Number_2,Phoenix_Contact_Number_3,Create_Date,Everest_Contact_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Code,Personal_Mobile_Phone_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Code,NonPersonal_Mobile_Phone_Number,Postilion_Contact_Number)) ~> srchash",
 				"exists select(mapColumn(",
 				"          Customer_Number,",
 				"          Address_Identifier,",
@@ -244,7 +250,7 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joincustomernew",
 				"selectcustomernonpersonal derive(Postilion_Contact_Number = '',",
-				"          NonPersonal_Mobile_Phone_Code = Personal_Mobile_Phone_Code) ~> derivedColumn1",
+				"          NonPersonal_Mobile_Phone_Code = Personal_Mobile_Phone_Code) ~> derivedCol",
 				"selectcustomernew, customerpersonal join(Customer_Number == txtRIMNumber,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
@@ -302,6 +308,9 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcustomernonpersonal",
 				"srcrmaddress derive(Rim_Number = toString(Rim_Number)) ~> derivedColumn2",
+				"sortcusromer aggregate(groupBy(Customer_Number),",
+				"     each(match(name!='Customer_Number'), $$ = first($$))) ~> dedup",
+				"derivedCol sort(asc(Customer_Number, true)) ~> sortcusromer",
 				"outputcoloumn sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
