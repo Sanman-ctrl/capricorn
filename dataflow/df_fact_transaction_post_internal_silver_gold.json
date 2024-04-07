@@ -89,7 +89,19 @@
 					"name": "surrogateKey1"
 				},
 				{
-					"name": "filter1"
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "maxsurrogatekey"
+				},
+				{
+					"name": "maxsurrogatevalue"
+				},
+				{
+					"name": "join1"
+				},
+				{
+					"name": "surrogatekeyValue"
 				}
 			],
 			"scriptLines": [
@@ -110,14 +122,14 @@
 				"          Sink_Node_Name as string,",
 				"          Source_Node_Name as string,",
 				"          Transaction_Origin_Indicator as integer,",
-				"          Retrieval_Reference_Number as long,",
+				"          Retrieval_Reference_Number as string,",
 				"          Terminal_Activity_Name as string,",
 				"          Settle_Amount as decimal(16,0),",
 				"          Card_Acceptor_Location_Description as string,",
 				"          Transaction_Type_Code as integer,",
 				"          Transaction_Type_Description as string,",
 				"          Structured_Data_Request as string,",
-				"          Bin_Reference_Number as string,",
+				"          Bin_Reference_Number as integer,",
 				"          Settle_Impact_Amount as decimal(16,0),",
 				"          Merchant_Type_Code as integer,",
 				"          Transaction_Number as long,",
@@ -247,7 +259,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
-				"filter1, selectaccount join(from_account_id == Account_Number,",
+				"selectcolumns, selectaccount join(from_account_id == Account_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -334,8 +346,8 @@
 				"filternull derive(Srchashkey = sha2(256, Post_Transaction_Identifier,Sender_Account_Key,Response_Key,Post_Customer_Number,Receiver_Account_Number,Message_Type_Code,Card_Status_Indicator,Sink_Node_Name,Source_Node_Name,Transaction_Origin_Indicator,Retrieval_Reference_Number,Terminal_Activity_Name,Settle_Amount,Card_Acceptor_Location_Description,Transaction_Type_Code,Transaction_Type_Description,Structured_Data_Request,Bin_Reference_Number,Settle_Impact_Amount,Merchant_Type_Code,Transaction_Number,Card_Product_Description,Transaction_Currency_Code,Pos_Entry_Code,Transaction_Amount,Transaction_Date)) ~> Srchash",
 				"responseselect filter(!isNull(Sender_Account_Key) &&",
 				"!isNull(Response_Key)) ~> filternull",
-				"surrogateKey1 select(mapColumn(",
-				"          Fact_Transaction_Post_Internal_Key = Key,",
+				"surrogatekeyValue select(mapColumn(",
+				"          Fact_Transaction_Post_Internal_Key,",
 				"          Post_Transaction_Identifier,",
 				"          Sender_Account_Key,",
 				"          Response_Key,",
@@ -373,7 +385,15 @@
 				"srcexists keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
-				"selectcolumns filter(Post_Transaction_Identifier==1292544625) ~> filter1",
+				"Tgthash derive(dummy = 'dummy') ~> derivedColumn1",
+				"derivedColumn1 aggregate(dummy = max(Fact_Transaction_Post_Internal_Key)) ~> maxsurrogatekey",
+				"maxsurrogatekey derive(dummy = iifNull(dummy,0)) ~> maxsurrogatevalue",
+				"surrogateKey1, maxsurrogatevalue join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"join1 derive(Fact_Transaction_Post_Internal_Key = add(Key,dummy)) ~> surrogatekeyValue",
 				"selectingcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
