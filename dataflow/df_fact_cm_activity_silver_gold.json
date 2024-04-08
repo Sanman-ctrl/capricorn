@@ -93,6 +93,24 @@
 				},
 				{
 					"name": "exists1"
+				},
+				{
+					"name": "surrogateKey1"
+				},
+				{
+					"name": "derivedColumn3"
+				},
+				{
+					"name": "maxsurrogateKey"
+				},
+				{
+					"name": "maxsurrogatevalue"
+				},
+				{
+					"name": "join1"
+				},
+				{
+					"name": "keyValue"
 				}
 			],
 			"scriptLines": [
@@ -102,7 +120,7 @@
 				"     Source2 as string ('dim_customer'),",
 				"     Source3 as string ('dim_account'),",
 				"     TargetLayer as string ('gold'),",
-				"     TargetDir as string ('fact_cm_activity')",
+				"     TargetDir as string ('fact_cm_activity_test')",
 				"}",
 				"source(output(",
 				"          User_Identifier as string,",
@@ -205,7 +223,8 @@
 				"     folderPath: ($Source3)) ~> srcDimAccount",
 				"source(output(",
 				"          CM_Activity_Identifier as integer,",
-				"          Customer_Key as long,",
+				"          Fact_Cm_Activity_Key as long,",
+				"          Customer_Key as integer,",
 				"          Account_Key as long,",
 				"          User_Identifier as string,",
 				"          Device_User_Identifier as string,",
@@ -270,7 +289,8 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectRequiredColumns",
-				"exists1 select(mapColumn(",
+				"keyValue select(mapColumn(",
+				"          Fact_Cm_Activity_Key,",
 				"          CM_Activity_Identifier,",
 				"          Customer_Key,",
 				"          Account_Key,",
@@ -309,6 +329,18 @@
 				"sourcehash, TargetHash exists(checksum==tgtchecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists1",
+				"exists1 keyGenerate(output(Key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey1",
+				"TargetHash derive(dummy = 'dummy') ~> derivedColumn3",
+				"derivedColumn3 aggregate(dummy = max(Fact_Cm_Activity_Key)) ~> maxsurrogateKey",
+				"maxsurrogateKey derive(dummy = iifNull(dummy,0)) ~> maxsurrogatevalue",
+				"surrogateKey1, maxsurrogatevalue join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"join1 derive(Fact_Cm_Activity_Key = add(Key,dummy)) ~> keyValue",
 				"selectFinalList sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
