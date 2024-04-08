@@ -224,9 +224,16 @@
 			"properties": {
 				"activities": [
 					{
-						"name": "Data flow1",
+						"name": "df_dim_date",
 						"type": "ExecuteDataFlow",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "LookupEDASOnPremiseDetail",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"policy": {
 							"timeout": "0.12:00:00",
 							"retry": 0,
@@ -258,6 +265,117 @@
 							},
 							"traceLevel": "Fine"
 						}
+					},
+					{
+						"name": "LookupEDASOnPremiseDetail",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": "SELECT       SourceSystemName, \n             SourceSystemType, \n             SourceSystemServerName, \n             SourceSystemPort, \n             SourceSystemDBName, \n             UserName, \n             SecretName\nFROM         dbo.SourceSystem\nWHERE        (SourceSystemName = 'edas_gold') AND (LoadFlag = 1)",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "df_ dim_date_gold_onprem",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_dim_date",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_gold_to_onprem",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ServerName": {
+										"value": "'@{concat(activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemServerName,',',activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemPort)}'",
+										"type": "Expression"
+									},
+									"DBName": {
+										"value": "'@{activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemDBName}'",
+										"type": "Expression"
+									},
+									"UserName": {
+										"value": "'@{activity('LookupEDASOnPremiseDetail').output.value[0].UserName}'",
+										"type": "Expression"
+									},
+									"SecretName": {
+										"value": "'@{activity('LookupEDASOnPremiseDetail').output.value[0].SecretName}'",
+										"type": "Expression"
+									},
+									"TargetTableName": "'DIM_DATE'",
+									"SrcDir": "'dim_date'",
+									"SrcLayer": "'gold'",
+									"KeyColumn": "'Date_Id'"
+								},
+								"datasetParameters": {
+									"sourcegold": {},
+									"sinkonpremSQL": {}
+								},
+								"linkedServiceParameters": {
+									"sinkonpremSQL": {
+										"linkedService": {
+											"ServerName": {
+												"value": "@concat(activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemServerName,',',activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemPort)",
+												"type": "Expression"
+											},
+											"DBName": {
+												"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemDBName",
+												"type": "Expression"
+											},
+											"UserName": {
+												"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].UserName",
+												"type": "Expression"
+											},
+											"SecretName": {
+												"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].SecretName",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Mediuml001",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Coarse",
+							"runConcurrently": true
+						}
 					}
 				],
 				"policy": {
@@ -270,7 +388,9 @@
 			},
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_date_gold')]",
-				"[concat(variables('workspaceId'), '/integrationRuntimes/AutoResolveIntegrationRuntime')]"
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_gold_to_onprem')]",
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Mediuml001')]"
 			]
 		},
 		{
@@ -3703,7 +3823,7 @@
 						"type": "ExecuteDataFlow",
 						"dependsOn": [
 							{
-								"activity": "LookupEDASOnPremiseDetail",
+								"activity": "IndexdropScript",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -5622,6 +5742,60 @@
 							},
 							"firstRowOnly": false
 						}
+					},
+					{
+						"name": "IndexdropScript",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "LookupEDASOnPremiseDetail",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_SqlServerDatabase_AzureRunTime_bwk_edas",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"ServerName": {
+									"value": "@concat(activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemServerName,',',activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemPort)",
+									"type": "Expression"
+								},
+								"DBName": {
+									"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemDBName",
+									"type": "Expression"
+								},
+								"UserName": {
+									"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].UserName",
+									"type": "Expression"
+								},
+								"SecretName": {
+									"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].SecretName",
+									"type": "Expression"
+								}
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "Query",
+									"text": {
+										"value": "INSERT INTO tbl_drop_index(val)\nVALUES(1)",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
 					}
 				],
 				"policy": {
@@ -5651,7 +5825,8 @@
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_userdevices_silver_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_gold_to_onprem')]",
 				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Mediuml001')]",
-				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]"
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_SqlServerDatabase_AzureRunTime_bwk_edas')]"
 			]
 		},
 		{
@@ -7337,7 +7512,7 @@
 						}
 					},
 					{
-						"name": "df_fact_transaction_post_internal_gold_onprem_copy1",
+						"name": "df_fact_transaction_post_internal_gold_onprem",
 						"type": "ExecuteDataFlow",
 						"dependsOn": [
 							{
@@ -7415,6 +7590,60 @@
 							},
 							"traceLevel": "Fine"
 						}
+					},
+					{
+						"name": "IndexcreateScript",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_fact_transaction_post_internal_gold_onprem",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_SqlServerDatabase_AzureRunTime_bwk_edas",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"ServerName": {
+									"value": "@concat(activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemServerName,',',activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemPort)",
+									"type": "Expression"
+								},
+								"DBName": {
+									"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemDBName",
+									"type": "Expression"
+								},
+								"UserName": {
+									"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].UserName",
+									"type": "Expression"
+								},
+								"SecretName": {
+									"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].SecretName",
+									"type": "Expression"
+								}
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "Query",
+									"text": {
+										"value": "INSERT INTO tbl_create_index(val)\nVALUES(1)",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
 					}
 				],
 				"policy": {
@@ -7442,7 +7671,8 @@
 				"[concat(variables('workspaceId'), '/dataflows/df_fact_customer_segmentation_silver_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_fact_customer_network_silver_gold')]",
 				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_fact_transaction_post_internal_silver_gold')]"
+				"[concat(variables('workspaceId'), '/dataflows/df_fact_transaction_post_internal_silver_gold')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_SqlServerDatabase_AzureRunTime_bwk_edas')]"
 			]
 		},
 		{
@@ -11309,7 +11539,7 @@
 				],
 				"type": "BlobEventsTrigger",
 				"typeProperties": {
-					"blobPathBeginsWith": "/bronze/blobs/SourceBronzeComplete/ov_job*",
+					"blobPathBeginsWith": "/bronze/blobs/'SourceBronzeComplete/ov_job*'",
 					"ignoreEmptyBlobs": true,
 					"scope": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-storage-dev-001/providers/Microsoft.Storage/storageAccounts/dlsbwkdlakerawdev001",
 					"events": [
@@ -11339,7 +11569,7 @@
 				],
 				"type": "BlobEventsTrigger",
 				"typeProperties": {
-					"blobPathBeginsWith": "/bronze/blobs/SourceBronzeComplete/ov_job*",
+					"blobPathBeginsWith": "/bronze/blobs/'SourceBronzeComplete/ov_job*'",
 					"ignoreEmptyBlobs": true,
 					"scope": "/subscriptions/a4ebce5c-e4fc-4ac0-a9d7-83d91122da12/resourceGroups/rg-bwk-edas-storage-prd-001/providers/Microsoft.Storage/storageAccounts/dlsbwkdlakerawprd001",
 					"events": [
@@ -11369,7 +11599,7 @@
 				],
 				"type": "BlobEventsTrigger",
 				"typeProperties": {
-					"blobPathBeginsWith": "/bronze/blobs/SourceBronzeComplete/ov_job*",
+					"blobPathBeginsWith": "/bronze/blobs/'SourceBronzeComplete/ov_job*'",
 					"ignoreEmptyBlobs": true,
 					"scope": "/subscriptions/9868c201-dcf6-4590-9873-76ae0edbc417/resourceGroups/rg-bwk-edas-storage-qa-001/providers/Microsoft.Storage/storageAccounts/dlsbwkdlakerawqa001",
 					"events": [
@@ -11905,7 +12135,7 @@
 						"}",
 						"source(output(",
 						"          AccountNumber as string,",
-						"          Transaction_Unique_Identifier as decimal(12,0),",
+						"          Transaction_Unique_Identifier as integer,",
 						"          Month_End_Date as timestamp,",
 						"          Average_Balance_Amount as decimal(21,6),",
 						"          Interest_Earn_Amount as decimal(21,6),",
@@ -13320,7 +13550,8 @@
 						"     folderPath: ($Source)) ~> atm",
 						"select1 aggregate(groupBy(TablePrimaryKey),",
 						"     TSInserted = max(TSInserted)) ~> aggregatelast",
-						"select1, aggregatelast join(select1@TablePrimaryKey == aggregatelast@TablePrimaryKey,",
+						"select1, aggregatelast join(select1@TablePrimaryKey == aggregatelast@TablePrimaryKey",
+						"     && select1@TSInserted == aggregatelast@TSInserted,",
 						"     joinType:'inner',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
@@ -14626,6 +14857,9 @@
 						},
 						{
 							"name": "derivedColumnCastColumns"
+						},
+						{
+							"name": "cast1"
 						}
 					],
 					"scriptLines": [
@@ -14696,7 +14930,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectColumns",
-						"derivedColumnCastColumns select(mapColumn(",
+						"cast1 select(mapColumn(",
 						"          AccountNumber = acct_no,",
 						"          Transaction_Unique_Identifier = ptid,",
 						"          Month_End_Date = period_end_dt,",
@@ -14719,6 +14953,10 @@
 						"     ignoreSpaces: false,",
 						"     broadcast: 'auto')~> joinLast",
 						"selectColumns derive(each(match(type=='string'), $$ = trim($$))) ~> derivedColumnCastColumns",
+						"derivedColumnCastColumns cast(output(",
+						"          ptid as integer",
+						"     ),",
+						"     errors: true) ~> cast1",
 						"selectRenameColumns sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -24127,7 +24365,8 @@
 						"          Everest_Customer_Indicator as string,",
 						"          Type_Correction as string,",
 						"          sourcechecksum as string,",
-						"          nonkeysrcchecksum as string",
+						"          nonkeysrcchecksum as string,",
+						"          Standard_Industrial_Classification_Description as string",
 						"     ),",
 						"     allowSchemaDrift: true,",
 						"     validateSchema: false,",
@@ -24290,7 +24529,8 @@
 						"          Employement_Type_Description,",
 						"          Everest_Customer_Indicator,",
 						"          Employee_Identifier = rsm_id,",
-						"          Type_Correction",
+						"          Type_Correction,",
+						"          Standard_Industrial_Classification_Description",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectcolumns",
@@ -24319,6 +24559,7 @@
 						"          Customer_Unique_Identifier,",
 						"          Tax_Identification_Number,",
 						"          Standard_Industrial_Classification_Code,",
+						"          Standard_Industrial_Classification_Description,",
 						"          Closing_Reason_Identifier,",
 						"          Opening_Reason_Identifier,",
 						"          Country_Code,",
@@ -24503,7 +24744,8 @@
 						"          Employee_Identifier = selectcolumns@Employee_Identifier,",
 						"          Employee_Identifier = employeeselect@Employee_Identifier,",
 						"          Employee_Key,",
-						"          Type_Correction",
+						"          Type_Correction,",
+						"          Standard_Industrial_Classification_Description",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select1",
@@ -27766,6 +28008,9 @@
 						},
 						{
 							"name": "selectingcolumns"
+						},
+						{
+							"name": "cast1"
 						}
 					],
 					"scriptLines": [
@@ -27828,7 +28073,7 @@
 						"     skipDuplicateMapOutputs: true) ~> selectcolumns",
 						"sourcebronze aggregate(groupBy(TablePrimaryKey),",
 						"     TSInserted = max(TSInserted)) ~> aggregatelast",
-						"selectcolumns derive(each(match(type=='string'), $$ = trim($$))) ~> derivedcolumn",
+						"cast1 derive(each(match(type=='string'), $$ = trim($$))) ~> derivedcolumn",
 						"derivedcolumn select(mapColumn(",
 						"          Transaction_Identifier,",
 						"          Transaction_Type,",
@@ -27844,6 +28089,10 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectingcolumns",
+						"selectcolumns cast(output(",
+						"          Receiver_Account_Number as integer",
+						"     ),",
+						"     errors: true) ~> cast1",
 						"selectingcolumns sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -28123,7 +28372,7 @@
 						"}",
 						"source(output(",
 						"          AccountNumber as string,",
-						"          Transaction_Unique_Identifier as decimal(12,0),",
+						"          Transaction_Unique_Identifier as integer,",
 						"          Month_End_Date as timestamp,",
 						"          Average_Balance_Amount as decimal(21,6),",
 						"          Interest_Earn_Amount as decimal(21,6),",
@@ -28175,7 +28424,7 @@
 						"source(output(",
 						"          Fact_Account_Balance_Monthly_Key as long,",
 						"          Account_Key as long,",
-						"          Transaction_Unique_Identifier as decimal(12,0),",
+						"          Transaction_Unique_Identifier as integer,",
 						"          Month_End_Date as timestamp,",
 						"          Average_Balance_Amount as decimal(21,6),",
 						"          Interest_Earn_Amount as decimal(21,6),",
@@ -29442,6 +29691,24 @@
 						},
 						{
 							"name": "exists1"
+						},
+						{
+							"name": "surrogateKey1"
+						},
+						{
+							"name": "derivedColumn3"
+						},
+						{
+							"name": "maxsurrogateKey"
+						},
+						{
+							"name": "maxsurrogatevalue"
+						},
+						{
+							"name": "join1"
+						},
+						{
+							"name": "keyValue"
 						}
 					],
 					"scriptLines": [
@@ -29451,7 +29718,7 @@
 						"     Source2 as string ('dim_customer'),",
 						"     Source3 as string ('dim_account'),",
 						"     TargetLayer as string ('gold'),",
-						"     TargetDir as string ('fact_cm_activity')",
+						"     TargetDir as string ('fact_cm_activity_test')",
 						"}",
 						"source(output(",
 						"          User_Identifier as string,",
@@ -29554,7 +29821,8 @@
 						"     folderPath: ($Source3)) ~> srcDimAccount",
 						"source(output(",
 						"          CM_Activity_Identifier as integer,",
-						"          Customer_Key as long,",
+						"          Fact_Cm_Activity_Key as long,",
+						"          Customer_Key as integer,",
 						"          Account_Key as long,",
 						"          User_Identifier as string,",
 						"          Device_User_Identifier as string,",
@@ -29619,7 +29887,8 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectRequiredColumns",
-						"exists1 select(mapColumn(",
+						"keyValue select(mapColumn(",
+						"          Fact_Cm_Activity_Key,",
 						"          CM_Activity_Identifier,",
 						"          Customer_Key,",
 						"          Account_Key,",
@@ -29658,6 +29927,18 @@
 						"sourcehash, TargetHash exists(checksum==tgtchecksum,",
 						"     negate:true,",
 						"     broadcast: 'auto')~> exists1",
+						"exists1 keyGenerate(output(Key as long),",
+						"     startAt: 1L,",
+						"     stepValue: 1L) ~> surrogateKey1",
+						"TargetHash derive(dummy = 'dummy') ~> derivedColumn3",
+						"derivedColumn3 aggregate(dummy = max(Fact_Cm_Activity_Key)) ~> maxsurrogateKey",
+						"maxsurrogateKey derive(dummy = iifNull(dummy,0)) ~> maxsurrogatevalue",
+						"surrogateKey1, maxsurrogatevalue join(1==1,",
+						"     joinType:'cross',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> join1",
+						"join1 derive(Fact_Cm_Activity_Key = add(Key,dummy)) ~> keyValue",
 						"selectFinalList sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -32597,14 +32878,14 @@
 						"     TargetDir as string ('fact_transaction_correction')",
 						"}",
 						"source(output(",
-						"          Transaction_Identifier as decimal(12,0),",
+						"          Transaction_Identifier as integer,",
 						"          Account_Number as string,",
 						"          Branch_Number as integer,",
 						"          Rim_Number as integer,",
 						"          Transaction_Origin_Identifier as integer,",
 						"          Transaction_Description as string,",
 						"          Check_Number as decimal(20,0),",
-						"          Transaction_Unique_Identifier as decimal(12,0),",
+						"          Transaction_Unique_Identifier as integer,",
 						"          Transaction_Code as integer,",
 						"          Transaction_Correction_Status_Code as integer,",
 						"          Process_Status_Code as integer,",
@@ -32990,16 +33271,15 @@
 						"          Sender_Account_Number as string,",
 						"          Transaction_Type as integer,",
 						"          Transaction_Type_Description as string,",
-						"          Receiver_Account_Number as string,",
+						"          Receiver_Account_Number as integer,",
 						"          Receiver_Branch_Number as string,",
 						"          Transaction_Amount as decimal(21,6),",
 						"          Transaction_Charge as decimal(21,6),",
 						"          Transaction_Reference_Number as string,",
 						"          Transaction_Medium_Name as string,",
 						"          Transaction_Date as timestamp,",
-						"          TSInserted as timestamp,",
-						"          sourcechecksum as string,",
-						"          nonkeysrcchecksum as string",
+						"          SourceCheckSum as string,",
+						"          NonKeySrcCheckSum as string",
 						"     ),",
 						"     allowSchemaDrift: true,",
 						"     validateSchema: false,",
@@ -33222,9 +33502,6 @@
 							"name": "Srchash"
 						},
 						{
-							"name": "filternull"
-						},
-						{
 							"name": "selectingcolumns"
 						},
 						{
@@ -33235,6 +33512,24 @@
 						},
 						{
 							"name": "filteractiveaccount"
+						},
+						{
+							"name": "surrogateKey1"
+						},
+						{
+							"name": "derivedColumn1"
+						},
+						{
+							"name": "maxsurrogatekey"
+						},
+						{
+							"name": "maxsurrogatevalue"
+						},
+						{
+							"name": "join1"
+						},
+						{
+							"name": "surrogatekeyValue"
 						}
 					],
 					"scriptLines": [
@@ -33249,26 +33544,26 @@
 						"source(output(",
 						"          Post_Transaction_Identifier as long,",
 						"          Post_Customer_Number as long,",
-						"          Receiver_Account_Number as string,",
-						"          Message_Type_Code as string,",
+						"          Receiver_Account_Number as long,",
+						"          Message_Type_Code as integer,",
 						"          Card_Status_Indicator as string,",
 						"          Sink_Node_Name as string,",
 						"          Source_Node_Name as string,",
-						"          Transaction_Origin_Indicator as decimal(1,0),",
+						"          Transaction_Origin_Indicator as integer,",
 						"          Retrieval_Reference_Number as string,",
 						"          Terminal_Activity_Name as string,",
 						"          Settle_Amount as decimal(16,0),",
 						"          Card_Acceptor_Location_Description as string,",
-						"          Transaction_Type_Code as string,",
+						"          Transaction_Type_Code as integer,",
 						"          Transaction_Type_Description as string,",
 						"          Structured_Data_Request as string,",
-						"          Bin_Reference_Number as string,",
+						"          Bin_Reference_Number as integer,",
 						"          Settle_Impact_Amount as decimal(16,0),",
-						"          Merchant_Type_Code as string,",
+						"          Merchant_Type_Code as integer,",
 						"          Transaction_Number as long,",
 						"          Card_Product_Description as string,",
-						"          Transaction_Currency_Code as string,",
-						"          Pos_Entry_Code as string,",
+						"          Transaction_Currency_Code as integer,",
+						"          Pos_Entry_Code as integer,",
 						"          Transaction_Amount as decimal(16,0),",
 						"          Transaction_Date as timestamp,",
 						"          from_account_id as string,",
@@ -33328,30 +33623,31 @@
 						"     fileSystem: ($TgtLayer),",
 						"     folderPath: ($TgtDir2)) ~> responsesource",
 						"source(output(",
+						"          Fact_Transaction_Post_Internal_Key as long,",
 						"          Post_Transaction_Identifier as long,",
 						"          Sender_Account_Key as long,",
 						"          Response_Key as long,",
 						"          Post_Customer_Number as long,",
-						"          Receiver_Account_Number as string,",
-						"          Message_Type_Code as string,",
+						"          Receiver_Account_Number as long,",
+						"          Message_Type_Code as integer,",
 						"          Card_Status_Indicator as string,",
 						"          Sink_Node_Name as string,",
 						"          Source_Node_Name as string,",
-						"          Transaction_Origin_Indicator as decimal(1,0),",
+						"          Transaction_Origin_Indicator as integer,",
 						"          Retrieval_Reference_Number as string,",
 						"          Terminal_Activity_Name as string,",
 						"          Settle_Amount as decimal(16,0),",
 						"          Card_Acceptor_Location_Description as string,",
-						"          Transaction_Type_Code as string,",
+						"          Transaction_Type_Code as integer,",
 						"          Transaction_Type_Description as string,",
 						"          Structured_Data_Request as string,",
-						"          Bin_Reference_Number as string,",
+						"          Bin_Reference_Number as integer,",
 						"          Settle_Impact_Amount as decimal(16,0),",
-						"          Merchant_Type_Code as string,",
+						"          Merchant_Type_Code as integer,",
 						"          Transaction_Number as long,",
 						"          Card_Product_Description as string,",
-						"          Transaction_Currency_Code as string,",
-						"          Pos_Entry_Code as string,",
+						"          Transaction_Currency_Code as integer,",
+						"          Pos_Entry_Code as integer,",
 						"          Transaction_Amount as decimal(16,0),",
 						"          Transaction_Date as timestamp",
 						"     ),",
@@ -33475,10 +33771,9 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> responseselect",
-						"filternull derive(Srchashkey = sha2(256, Post_Transaction_Identifier,Sender_Account_Key,Response_Key,Post_Customer_Number,Receiver_Account_Number,Message_Type_Code,Card_Status_Indicator,Sink_Node_Name,Source_Node_Name,Transaction_Origin_Indicator,Retrieval_Reference_Number,Terminal_Activity_Name,Settle_Amount,Card_Acceptor_Location_Description,Transaction_Type_Code,Transaction_Type_Description,Structured_Data_Request,Bin_Reference_Number,Settle_Impact_Amount,Merchant_Type_Code,Transaction_Number,Card_Product_Description,Transaction_Currency_Code,Pos_Entry_Code,Transaction_Amount,Transaction_Date)) ~> Srchash",
-						"responseselect filter(!isNull(Sender_Account_Key) &&",
-						"!isNull(Response_Key)) ~> filternull",
-						"srcexists select(mapColumn(",
+						"responseselect derive(Srchashkey = sha2(256, Post_Transaction_Identifier,Sender_Account_Key,Response_Key,Post_Customer_Number,Receiver_Account_Number,Message_Type_Code,Card_Status_Indicator,Sink_Node_Name,Source_Node_Name,Transaction_Origin_Indicator,Retrieval_Reference_Number,Terminal_Activity_Name,Settle_Amount,Card_Acceptor_Location_Description,Transaction_Type_Code,Transaction_Type_Description,Structured_Data_Request,Bin_Reference_Number,Settle_Impact_Amount,Merchant_Type_Code,Transaction_Number,Card_Product_Description,Transaction_Currency_Code,Pos_Entry_Code,Transaction_Amount,Transaction_Date)) ~> Srchash",
+						"surrogatekeyValue select(mapColumn(",
+						"          Fact_Transaction_Post_Internal_Key,",
 						"          Post_Transaction_Identifier,",
 						"          Sender_Account_Key,",
 						"          Response_Key,",
@@ -33513,6 +33808,18 @@
 						"     negate:true,",
 						"     broadcast: 'auto')~> srcexists",
 						"accountsource filter(Record_Current_Flag=='Y') ~> filteractiveaccount",
+						"srcexists keyGenerate(output(Key as long),",
+						"     startAt: 1L,",
+						"     stepValue: 1L) ~> surrogateKey1",
+						"Tgthash derive(dummy = 'dummy') ~> derivedColumn1",
+						"derivedColumn1 aggregate(dummy = max(Fact_Transaction_Post_Internal_Key)) ~> maxsurrogatekey",
+						"maxsurrogatekey derive(dummy = iifNull(dummy,0)) ~> maxsurrogatevalue",
+						"surrogateKey1, maxsurrogatevalue join(1==1,",
+						"     joinType:'cross',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> join1",
+						"join1 derive(Fact_Transaction_Post_Internal_Key = add(Key,dummy)) ~> surrogatekeyValue",
 						"selectingcolumns sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -42111,6 +42418,9 @@
 						},
 						{
 							"name": "select1"
+						},
+						{
+							"name": "cast1"
 						}
 					],
 					"scriptLines": [
@@ -42371,8 +42681,8 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectcolumns",
-						"selectcolumns derive(Bin_Reference_Number = 'Null') ~> derivedColmn",
-						"derivedColmn select(mapColumn(",
+						"selectcolumns derive(Bin_Reference_Number = toInteger(null())) ~> derivedColmn",
+						"cast1 select(mapColumn(",
 						"          Post_Transaction_Identifier,",
 						"          Post_Customer_Number,",
 						"          Receiver_Account_Number,",
@@ -42401,6 +42711,16 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select1",
+						"derivedColmn cast(output(",
+						"          Receiver_Account_Number as long,",
+						"          Message_Type_Code as integer,",
+						"          Transaction_Origin_Indicator as integer,",
+						"          Transaction_Type_Code as integer,",
+						"          Merchant_Type_Code as integer,",
+						"          Transaction_Currency_Code as integer,",
+						"          Pos_Entry_Code as integer",
+						"     ),",
+						"     errors: true) ~> cast1",
 						"select1 sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -42496,7 +42816,8 @@
 						"     folderPath: ($Source)) ~> posttrantypes",
 						"posttrantypes aggregate(groupBy(TablePrimaryKey),",
 						"     TSInserted = max(TSInserted)) ~> aggregatelast",
-						"posttrantypes, aggregatelast join(posttrantypes@TablePrimaryKey == aggregatelast@TablePrimaryKey,",
+						"posttrantypes, aggregatelast join(posttrantypes@TablePrimaryKey == aggregatelast@TablePrimaryKey",
+						"     && posttrantypes@TSInserted == aggregatelast@TSInserted,",
 						"     joinType:'inner',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
@@ -44186,14 +44507,14 @@
 						"     Layer as string ('silver')",
 						"}",
 						"source(output(",
-						"          Transaction_Identifier as decimal(12,0),",
+						"          Transaction_Identifier as integer,",
 						"          Account_Number as string,",
 						"          Branch_Number as integer,",
 						"          Rim_Number as integer,",
 						"          Transaction_Origin_Identifier as integer,",
 						"          Transaction_Description as string,",
 						"          Check_Number as decimal(20,0),",
-						"          Transaction_Unique_Identifier as decimal(12,0),",
+						"          Transaction_Unique_Identifier as integer,",
 						"          Transaction_Code as integer,",
 						"          Transaction_Correction_Status_Code as integer,",
 						"          Process_Status_Code as integer,",
@@ -44378,15 +44699,15 @@
 						"source(output(",
 						"          Transaction_Identifier as string,",
 						"          Transaction_Type as integer,",
-						"          Receiver_Account_Number as string,",
+						"          Sender_Account_Number as string,",
+						"          Receiver_Account_Number as integer,",
 						"          Receiver_Branch_Number as string,",
 						"          Transaction_Amount as decimal(21,6),",
 						"          Transaction_Charge as decimal(21,6),",
 						"          Transaction_Reference_Number as string,",
 						"          Transaction_Medium_Name as string,",
 						"          Transaction_Date as timestamp,",
-						"          TSInserted as timestamp,",
-						"          Sender_Account_Number as string",
+						"          TSInserted as timestamp",
 						"     ),",
 						"     allowSchemaDrift: true,",
 						"     validateSchema: false,",
@@ -44752,24 +45073,24 @@
 						"source(output(",
 						"          Post_Transaction_Identifier as long,",
 						"          Post_Customer_Number as long,",
-						"          Receiver_Account_Number as string,",
-						"          Message_Type_Code as string,",
+						"          Receiver_Account_Number as long,",
+						"          Message_Type_Code as integer,",
 						"          Card_Status_Indicator as string,",
 						"          Sink_Node_Name as string,",
 						"          Source_Node_Name as string,",
-						"          Transaction_Origin_Indicator as decimal(1,0),",
+						"          Transaction_Origin_Indicator as integer,",
 						"          Retrieval_Reference_Number as string,",
 						"          Settle_Amount as decimal(16,0),",
 						"          Card_Acceptor_Location_Description as string,",
-						"          Transaction_Type_Code as string,",
+						"          Transaction_Type_Code as integer,",
 						"          Structured_Data_Request as string,",
-						"          Bin_Reference_Number as string,",
+						"          Bin_Reference_Number as integer,",
 						"          Settle_Impact_Amount as decimal(16,0),",
-						"          Merchant_Type_Code as string,",
+						"          Merchant_Type_Code as integer,",
 						"          Transaction_Number as long,",
 						"          Card_Product_Description as string,",
-						"          Transaction_Currency_Code as string,",
-						"          Pos_Entry_Code as string,",
+						"          Transaction_Currency_Code as integer,",
+						"          Pos_Entry_Code as integer,",
 						"          Transaction_Amount as decimal(16,0),",
 						"          Transaction_Date as timestamp,",
 						"          from_account_id as string,",
@@ -44807,26 +45128,26 @@
 						"source(output(",
 						"          Post_Transaction_Identifier as long,",
 						"          Post_Customer_Number as long,",
-						"          Receiver_Account_Number as string,",
-						"          Message_Type_Code as string,",
+						"          Receiver_Account_Number as long,",
+						"          Message_Type_Code as integer,",
 						"          Card_Status_Indicator as string,",
 						"          Sink_Node_Name as string,",
 						"          Source_Node_Name as string,",
-						"          Transaction_Origin_Indicator as decimal(1,0),",
+						"          Transaction_Origin_Indicator as integer,",
 						"          Retrieval_Reference_Number as string,",
 						"          Terminal_Activity_Name as string,",
 						"          Settle_Amount as decimal(16,0),",
 						"          Card_Acceptor_Location_Description as string,",
-						"          Transaction_Type_Code as string,",
+						"          Transaction_Type_Code as integer,",
 						"          Transaction_Type_Description as string,",
 						"          Structured_Data_Request as string,",
-						"          Bin_Reference_Number as string,",
+						"          Bin_Reference_Number as integer,",
 						"          Settle_Impact_Amount as decimal(16,0),",
-						"          Merchant_Type_Code as string,",
+						"          Merchant_Type_Code as integer,",
 						"          Transaction_Number as long,",
 						"          Card_Product_Description as string,",
-						"          Transaction_Currency_Code as string,",
-						"          Pos_Entry_Code as string,",
+						"          Transaction_Currency_Code as integer,",
+						"          Pos_Entry_Code as integer,",
 						"          Transaction_Amount as decimal(16,0),",
 						"          Transaction_Date as timestamp,",
 						"          from_account_id as string,",
@@ -44877,7 +45198,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectposttrantypes",
-						"selectposttranleginternal, selectposttrantypes join(Transaction_Type_Code == Code,",
+						"selectposttranleginternal, selectposttrantypes join(Transaction_Type_Code == toInteger(Code),",
 						"     joinType:'left',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
