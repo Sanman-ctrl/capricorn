@@ -14,6 +14,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "source1"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sourceastarget"
 				}
 			],
 			"sinks": [
@@ -31,6 +38,15 @@
 				},
 				{
 					"name": "select1"
+				},
+				{
+					"name": "select2"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "exists1"
 				}
 			],
 			"scriptLines": [
@@ -52,6 +68,19 @@
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: ($SourceDir+$Source)) ~> source1",
+				"source(output(",
+				"          Customer_Number as integer,",
+				"          Month_End_Date as string,",
+				"          Acquiring_Contribution_Amount as decimal(18,2),",
+				"          Acquiring_Interchange_Expense_Amount as decimal(18,2),",
+				"          srcchecksum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> sourceastarget",
 				"select1 derive(srcchecksum = sha2(256, Customer_Number,Month_End_Date,Acquiring_Contribution_Amount,Acquiring_Interchange_Expense_Amount  )) ~> srcchecksum",
 				"source1 select(mapColumn(",
 				"          Customer_Number = rim_no,",
@@ -61,7 +90,19 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
-				"srcchecksum sink(allowSchemaDrift: true,",
+				"exists1 select(mapColumn(",
+				"          Customer_Number,",
+				"          Month_End_Date,",
+				"          Acquiring_Contribution_Amount,",
+				"          Acquiring_Interchange_Expense_Amount",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select2",
+				"sourceastarget derive(tgtchecksum = sha2(256, Customer_Number,Month_End_Date,Acquiring_Contribution_Amount,Acquiring_Interchange_Expense_Amount)) ~> derivedColumn1",
+				"srcchecksum, derivedColumn1 exists(srcchecksum@srcchecksum == tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists1",
+				"select2 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
