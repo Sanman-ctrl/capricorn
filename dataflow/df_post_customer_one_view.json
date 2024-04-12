@@ -15,13 +15,30 @@
 					"name": "src"
 				}
 			],
-			"sinks": [],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink1"
+				}
+			],
 			"transformations": [
 				{
 					"name": "aggregateLatest"
 				},
 				{
 					"name": "join1"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "select2"
 				}
 			],
 			"scriptLines": [
@@ -178,11 +195,48 @@
 				"     folderPath: ($Source)) ~> src",
 				"src aggregate(groupBy(TablePrimaryKey),",
 				"     TSInserted = max(TSInserted)) ~> aggregateLatest",
-				"src join(ERROR_FUNCTION('') == ERROR_FUNCTION(''),",
+				"src, aggregateLatest join(src@TablePrimaryKey == aggregateLatest@TablePrimaryKey",
+				"     && src@TSInserted == aggregateLatest@TSInserted,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1"
+				"     broadcast: 'auto')~> join1",
+				"join1 select(mapColumn(",
+				"          cust_period,",
+				"          rm_acq_contrib,",
+				"          rm_acq_intchg_exp",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 derive(each(match(type=='string'), $$ = trim($$))) ~> derivedColumn1",
+				"derivedColumn1 select(mapColumn(",
+				"          cust_period,",
+				"          rm_acq_contrib,",
+				"          rm_acq_intchg_exp",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select2",
+				"select2 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($Tgtlayer),",
+				"     folderPath: ($Target),",
+				"     deltaTruncate: true,",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink1"
 			]
 		}
 	}
