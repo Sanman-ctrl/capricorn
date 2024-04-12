@@ -22,13 +22,36 @@
 					"name": "source1"
 				}
 			],
-			"sinks": [],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink1"
+				}
+			],
 			"transformations": [
 				{
 					"name": "filtercust"
 				},
 				{
 					"name": "selectcustrecords"
+				},
+				{
+					"name": "join1"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "sourcehash"
+				},
+				{
+					"name": "surrogateKey1"
+				},
+				{
+					"name": "select2"
 				}
 			],
 			"scriptLines": [
@@ -108,7 +131,56 @@
 				"          Customer_Number",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectcustrecords"
+				"     skipDuplicateMapOutputs: true) ~> selectcustrecords",
+				"source1, selectcustrecords join(source1@Customer_Number == selectcustrecords@Customer_Number,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"join1 select(mapColumn(",
+				"          Customer_Number = source1@Customer_Number,",
+				"          Month_End_Date,",
+				"          Acquiring_Contribution_Amount,",
+				"          Acquiring_Interchange_Expense_Amount,",
+				"          Customer_Key",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 derive(srchash = sha2(256,Customer_Key,Month_End_Date,Acquiring_Contribution_Amount,Acquiring_Interchange_Expense_Amount),",
+				"          System_Created_Date = currentDate()) ~> sourcehash",
+				"sourcehash keyGenerate(output(Fact_Post_Customer_Monthly_key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey1",
+				"surrogateKey1 select(mapColumn(",
+				"          Fact_Post_Customer_Monthly_key,",
+				"          Customer_Key,",
+				"          Month_End_Date,",
+				"          Acquiring_Contribution_Amount,",
+				"          Acquiring_Interchange_Expense_Amount,",
+				"          System_Created_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select2",
+				"select2 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink1"
 			]
 		}
 	}
