@@ -13,14 +13,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srccardrate"
+					"name": "srcrate"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "tgtcarddate"
+					"name": "tgtrate"
 				}
 			],
 			"sinks": [
@@ -29,14 +29,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "cardrate"
+					"name": "rate"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "freshcardrate"
+					"name": "freshrate"
 				}
 			],
 			"transformations": [
@@ -44,16 +44,16 @@
 					"name": "selectcolumns"
 				},
 				{
-					"name": "tgtchecksum"
+					"name": "tgthash"
 				},
 				{
 					"name": "srcchecksum"
 				},
 				{
-					"name": "exists1"
+					"name": "select1"
 				},
 				{
-					"name": "select1"
+					"name": "exists"
 				}
 			],
 			"scriptLines": [
@@ -75,26 +75,21 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
-				"     folderPath: ($Source)) ~> srccardrate",
+				"     folderPath: ($Source)) ~> srcrate",
 				"source(output(",
-				"          Card_Rate_Identifier as integer,",
-				"          Income_Type as string,",
-				"          Card_Product_Alternative as string,",
-				"          Card_Orphan_Indicator as boolean,",
-				"          Current_Rate as decimal(10,0),",
-				"          Domestic_Rate as decimal(10,0),",
-				"          International_Rate as decimal(10,0),",
-				"          Create_Date as date,",
-				"          TSInserted as timestamp,",
-				"          srcchecksum as string",
+				"          Rate_Identifier as integer,",
+				"          Rate_Name as string,",
+				"          Rate_Type_Short_Description as string,",
+				"          Rate_Type_Long_Description as string,",
+				"          Rate_Value as double",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
-				"     folderPath: ($Target)) ~> tgtcarddate",
-				"srccardrate select(mapColumn(",
+				"     folderPath: ($Target)) ~> tgtrate",
+				"srcrate select(mapColumn(",
 				"          Rate_Identifier,",
 				"          Rate_Name,",
 				"          Rate_Type_Short_Description,",
@@ -103,12 +98,9 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
-				"tgtcarddate derive(tgtchecksum = sha2(256,Card_Rate_Identifier,Income_Type,Card_Product_Alternative,Card_Orphan_Indicator,Current_Rate,Domestic_Rate,International_Rate,Create_Date)) ~> tgtchecksum",
+				"tgtrate derive(tgtchecksum = sha2(256,Rate_Identifier,Rate_Name,Rate_Type_Short_Description,Rate_Type_Long_Description,Rate_Value)) ~> tgthash",
 				"selectcolumns derive(srcchecksum = sha2(256,Rate_Identifier,Rate_Name,Rate_Type_Short_Description,Rate_Type_Long_Description,Rate_Value)) ~> srcchecksum",
-				"srcchecksum, tgtchecksum exists(tgtchecksum==srcchecksum@srcchecksum,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> exists1",
-				"exists1 select(mapColumn(",
+				"exists select(mapColumn(",
 				"          Rate_Identifier,",
 				"          Rate_Name,",
 				"          Rate_Type_Short_Description,",
@@ -117,6 +109,9 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
+				"srcchecksum, tgthash exists(srcchecksum == tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists",
 				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -137,7 +132,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 2) ~> cardrate",
+				"     saveOrder: 2) ~> rate",
 				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -157,7 +152,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 1) ~> freshcardrate"
+				"     saveOrder: 1) ~> freshrate"
 			]
 		}
 	}
