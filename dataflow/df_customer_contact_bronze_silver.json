@@ -96,16 +96,16 @@
 					"name": "derivedColumn2"
 				},
 				{
-					"name": "dedup"
+					"name": "window1"
 				},
 				{
-					"name": "sortcusromer"
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
 				"     Source1 as string ('rm_address'),",
-				"     Target as string ('curated/customer_contact'),",
+				"     Target as string ('curated/customer_contact_new'),",
 				"     Source2 as string ('everest/everest/customer_new'),",
 				"     SourecDir as string ('phoenix_bwk/dbo/'),",
 				"     Layer as string ('silver'),",
@@ -219,7 +219,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selcustomernew",
-				"dedup derive(sourcechecksum = sha2(256,Customer_Number,Address_Identifier,Phoenix_Contact_Number_1,Phoenix_Contact_Number_2,Phoenix_Contact_Number_3,Create_Date,Everest_Contact_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Code,Personal_Mobile_Phone_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Code,NonPersonal_Mobile_Phone_Number,Postilion_Contact_Number)) ~> srchash",
+				"filter1 derive(sourcechecksum = sha2(256,Customer_Number,Address_Identifier,Phoenix_Contact_Number_1,Phoenix_Contact_Number_2,Phoenix_Contact_Number_3,Create_Date,Everest_Contact_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Code,Personal_Mobile_Phone_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Code,NonPersonal_Mobile_Phone_Number,Postilion_Contact_Number)) ~> srchash",
 				"exists select(mapColumn(",
 				"          Customer_Number,",
 				"          Address_Identifier,",
@@ -308,9 +308,11 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcustomernonpersonal",
 				"srcrmaddress derive(Rim_Number = toString(Rim_Number)) ~> derivedColumn2",
-				"sortcusromer aggregate(groupBy(Customer_Number),",
-				"     each(match(name!='Customer_Number'), $$ = first($$))) ~> dedup",
-				"derivedCol sort(asc(Customer_Number, true)) ~> sortcusromer",
+				"derivedCol window(over(Customer_Number,",
+				"          Address_Identifier),",
+				"     desc(TSInserted, true),",
+				"     rno = rowNumber()) ~> window1",
+				"window1 filter(rno == 1) ~> filter1",
 				"outputcoloumn sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
