@@ -20,6 +20,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "srcFactAccountBalance"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcDimProduct"
 				}
 			],
 			"sinks": [],
@@ -32,6 +39,12 @@
 				},
 				{
 					"name": "SelectFactacctBalanceattributes"
+				},
+				{
+					"name": "selectDimProductColumns"
+				},
+				{
+					"name": "filterDimProduct"
 				}
 			],
 			"scriptLines": [
@@ -92,6 +105,21 @@
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: ($Source2)) ~> srcFactAccountBalance",
+				"source(output(",
+				"          Product_Key as long,",
+				"          Product_Number as string,",
+				"          Cost_Benefit_Fund_Indicator as integer,",
+				"          Product_Description as string,",
+				"          Funding_Category_Description as string,",
+				"          Advance_Category_Description as string,",
+				"          System_Create_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Source3)) ~> srcDimProduct",
 				"filterActiveAccountRecords select(mapColumn(",
 				"          Account_Key,",
 				"          Account_Number,",
@@ -110,7 +138,19 @@
 				"          Interest_Expense_Amount",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> SelectFactacctBalanceattributes"
+				"     skipDuplicateMapOutputs: true) ~> SelectFactacctBalanceattributes",
+				"filterDimProduct select(mapColumn(",
+				"          Product_Number,",
+				"          Funding_Category_Description,",
+				"          Advance_Category_Description,",
+				"          Product_Key,",
+				"          Cost_Benefit_Fund_Indicator,",
+				"          Product_Description,",
+				"          System_Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectDimProductColumns",
+				"srcDimProduct filter(Cost_Benefit_Fund_Indicator == 1) ~> filterDimProduct"
 			]
 		}
 	}
