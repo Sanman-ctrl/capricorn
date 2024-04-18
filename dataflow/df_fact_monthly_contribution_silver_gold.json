@@ -54,13 +54,22 @@
 					"name": "filterDimProduct"
 				},
 				{
-					"name": "select1"
+					"name": "selectBalanceSheetColumns"
 				},
 				{
 					"name": "joinDimAcctFactAcctBalance"
 				},
 				{
 					"name": "derivedColumn1"
+				},
+				{
+					"name": "joinproduct"
+				},
+				{
+					"name": "joinbalancesheet"
+				},
+				{
+					"name": "derivedColumn2"
 				}
 			],
 			"scriptLines": [
@@ -157,7 +166,9 @@
 				"          Account_Number,",
 				"          Deposit_Loan,",
 				"          Account_Type,",
-				"          Account_Class_Code",
+				"          Account_Class_Code,",
+				"          acct_product_no,",
+				"          acct_sheet_description",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectAccountFinalColumns",
@@ -194,14 +205,28 @@
 				"          System_Create_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
+				"     skipDuplicateMapOutputs: true) ~> selectBalanceSheetColumns",
 				"selectAccountFinalColumns, SelectFactacctBalanceattributes join(selectAccountFinalColumns@Account_Key == SelectFactacctBalanceattributes@Account_Key,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinDimAcctFactAcctBalance",
 				"filterActiveAccountRecords derive(acct_product_no = Deposit_Loan+coalesce(rtrim(ltrim(Account_Type)),'Unknown')+coalesce(toString(Account_Class_Code),'Unknown'),",
-				"          acct_sheet_description =  iif(Deposit_Loan == 'DP', 'Liabilities', 'Assets')) ~> derivedColumn1"
+				"          acct_sheet_description =  iif(Deposit_Loan == 'DP', 'Liabilities', 'Assets')) ~> derivedColumn1",
+				"joinDimAcctFactAcctBalance, selectDimProductColumns join(acct_product_no == Product_Number,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinproduct",
+				"derivedColumn2, selectBalanceSheetColumns join(Month_End_Date == Period_End_Date",
+				"     && acct_sheet_description == Balance_Sheet_Description",
+				"     && acct_Sheet_Category_Description == Balance_Sheet_Category_Description,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinbalancesheet",
+				"joinproduct derive(acct_Sheet_Category_Description = iif(Deposit_Loan == 'DP',Funding_Category_Description, Advance_Category_Description)\r",
+				") ~> derivedColumn2"
 			]
 		}
 	}
