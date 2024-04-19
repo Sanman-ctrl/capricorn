@@ -93,9 +93,6 @@
 					"name": "joinselectmax"
 				},
 				{
-					"name": "sourcehash"
-				},
-				{
 					"name": "targethash"
 				},
 				{
@@ -109,15 +106,6 @@
 				},
 				{
 					"name": "filter3"
-				},
-				{
-					"name": "nonkeyvaluescheck"
-				},
-				{
-					"name": "Auditcolumns"
-				},
-				{
-					"name": "union"
 				},
 				{
 					"name": "filter4"
@@ -139,7 +127,7 @@
 				"parameters{",
 				"     SrcLayer as string ('silver'),",
 				"     TgtLayer as string ('gold'),",
-				"     SrcDir as string ('curated/customer'),",
+				"     SrcDir as string ('curated/customer_onrnumber'),",
 				"     TgtDir as string ('dim_customer_one'),",
 				"     TgtDir2 as string ('dim_employee')",
 				"}",
@@ -504,13 +492,11 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select",
 				"select alterRow(updateIf(true())) ~> alterRowupadte",
-				"union, selectmax join(1==1,",
+				"derivedColumn1, selectmax join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinselectmax",
-				"select1 derive(srckeychecksum = Customer_Number,",
-				"          srnonkeychecksum = sha2(256, Customer_Title_Identifier,Customer_Title,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Class_Description,Customer_Type,Customer_Identifier,Customer_Unique_Identifier,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Marital_Status_Description,Education_Identifier,Education_Description,Employement_Identifier,Employement_Description,Employement_Type_Description,Everest_Customer_Indicator,Employee_Key,Effective_Date,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Tax_Identification_Number,Standard_Industrial_Classification_Code,Closed_Date,Create_Date)) ~> sourcehash",
 				"filter4 derive(tgtkeychecksum = Customer_Number,",
 				"          tgtnonkeychecksum = sha2(256, Customer_Title_Identifier,Customer_Title,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Class_Description,Customer_Type,Customer_Identifier,Customer_Unique_Identifier,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Marital_Status_Description,Education_Identifier,Education_Description,Employement_Identifier,Employement_Description,Employement_Type_Description,Everest_Customer_Indicator,Employee_Key,Effective_Date,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Tax_Identification_Number,Standard_Industrial_Classification_Code,Closed_Date,Create_Date)) ~> targethash",
 				"filter3 select(mapColumn(",
@@ -569,16 +555,8 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
 				"employeesource filter(Record_Current_Flag=='Y') ~> filter3",
-				"sourcehash, targethash exists(select1@Customer_Number==selecttarget@Customer_Number && srnonkeychecksum!=tgtnonkeychecksum ,",
-				"     negate:false,",
-				"     broadcast: 'auto')~> nonkeyvaluescheck",
-				"nonkeyvaluescheck derive(Record_Start_Date = currentTimestamp(),",
-				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
-				"          Record_Current_Flag = 'Y',",
-				"          System_Created_Date = currentTimestamp()) ~> Auditcolumns",
-				"derivedColumn1, Auditcolumns union(byName: true)~> union",
 				"selecttarget filter(Record_Current_Flag=='Y') ~> filter4",
-				"targethash, sourcehash exists(srckeychecksum==tgtkeychecksum && srnonkeychecksum!=tgtnonkeychecksum,",
+				"targethash, select1 exists(srckeychecksum==tgtkeychecksum && srnonkeychecksum!=tgtnonkeychecksum,",
 				"     negate:false,",
 				"     broadcast: 'auto')~> targetexists",
 				"existsnewrecords derive(Record_Start_Date = Create_Date,",
@@ -586,7 +564,7 @@
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp()) ~> derivedColumn1",
 				"silversource filter(Customer_Number==16319184 && Customer_Last_Name == 'EW_2954250') ~> filter5",
-				"sourcehash, targethash exists(select1@Customer_Number == selecttarget@Customer_Number,",
+				"select1, targethash exists(select1@Customer_Number == selecttarget@Customer_Number,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> existsnewrecords",
 				"alterRowupadte sink(allowSchemaDrift: true,",
