@@ -12,7 +12,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "source1"
+					"name": "srccuratedcustomer"
 				},
 				{
 					"linkedService": {
@@ -33,19 +33,22 @@
 			],
 			"transformations": [
 				{
-					"name": "filter1"
-				},
-				{
-					"name": "select1"
-				},
-				{
 					"name": "exists1"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "srcHashgeneration"
 				},
 				{
 					"name": "derivedColumn2"
+				},
+				{
+					"name": "filter1"
+				},
+				{
+					"name": "surrogateKey1"
+				},
+				{
+					"name": "select1"
 				}
 			],
 			"scriptLines": [
@@ -96,7 +99,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
-				"     folderPath: 'curated/customer') ~> source1",
+				"     folderPath: 'curated/customer') ~> srccuratedcustomer",
 				"source(output(",
 				"          Customer_Number as integer,",
 				"          Customer_Last_Name as string",
@@ -107,19 +110,64 @@
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
 				"     folderPath: 'deltadata') ~> source2",
-				"source1 filter(Customer_Number == 14255688) ~> filter1",
-				"filter1 select(mapColumn(",
+				"srcHashgeneration, derivedColumn2 exists(srckeychecksum == tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists1",
+				"filter1 derive(srckeychecksum = sha2(256, Customer_Number),",
+				"          srcnonchecksum = sha2(256,Customer_Title_Identifier,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code )) ~> srcHashgeneration",
+				"source2 derive(tgtchecksum = sha2(256,Customer_Number)) ~> derivedColumn2",
+				"srccuratedcustomer filter(Customer_Number >= 10096958  && Customer_Number<=10096974) ~> filter1",
+				"exists1 keyGenerate(output(Customer_key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey1",
+				"surrogateKey1 select(mapColumn(",
+				"          Customer_key,",
 				"          Customer_Number,",
-				"          Customer_Last_Name",
+				"          Customer_Title_Identifier,",
+				"          Customer_First_Name,",
+				"          Customer_Last_Name,",
+				"          Customer_Status_Description,",
+				"          Customer_Branch_Number,",
+				"          Customer_Class_Code,",
+				"          Customer_Type,",
+				"          Customer_Gender_Type,",
+				"          Birth_Date,",
+				"          Citizenship_Country_Code,",
+				"          Birth_Country_Name,",
+				"          Birth_City_Name,",
+				"          Customer_Identifier,",
+				"          Customer_Unique_Identifier,",
+				"          Tax_Identification_Number,",
+				"          Standard_Industrial_Classification_Code,",
+				"          Closing_Reason_Identifier,",
+				"          Customer_Title,",
+				"          Opening_Reason_Identifier,",
+				"          Country_Code,",
+				"          Identity_Issue_Country_Code,",
+				"          Customer_Residency_Indicator,",
+				"          Restrict_Identifier,",
+				"          Effective_Date,",
+				"          Closed_Date,",
+				"          Create_Date,",
+				"          TSInserted,",
+				"          rsm_id,",
+				"          Customer_Class_Description,",
+				"          Marital_Status_Description,",
+				"          Education_Identifier,",
+				"          Employement_Identifier,",
+				"          Education_Description,",
+				"          Employement_Description,",
+				"          Employement_Type_Description,",
+				"          Everest_Customer_Indicator,",
+				"          Type_Correction,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum,",
+				"          srckeychecksum,",
+				"          srcnonchecksum",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
-				"derivedColumn1, derivedColumn2 exists(srckeychecksum == tgtchecksum,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> exists1",
-				"select1 derive(srckeychecksum = sha2(256, Customer_Number)) ~> derivedColumn1",
-				"source2 derive(tgtchecksum = sha2(256,Customer_Number)) ~> derivedColumn2",
-				"exists1 sink(allowSchemaDrift: true,",
+				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
