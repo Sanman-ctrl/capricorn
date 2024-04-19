@@ -29,6 +29,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sink1"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink2"
 				}
 			],
 			"transformations": [
@@ -46,9 +53,6 @@
 				},
 				{
 					"name": "targetchecksum"
-				},
-				{
-					"name": "aggregate1"
 				},
 				{
 					"name": "derivedColumn1"
@@ -72,10 +76,25 @@
 					"name": "union1"
 				},
 				{
-					"name": "filter2"
+					"name": "targetexists"
 				},
 				{
-					"name": "targetexists"
+					"name": "existingAuditColumns"
+				},
+				{
+					"name": "filter3"
+				},
+				{
+					"name": "aggregate1"
+				},
+				{
+					"name": "join2"
+				},
+				{
+					"name": "select2"
+				},
+				{
+					"name": "alterRow1"
 				}
 			],
 			"scriptLines": [
@@ -181,10 +200,89 @@
 				"filter1 derive(srckeychecksum = sha2(256, Customer_Number),",
 				"          srcnonchecksum = sha2(256,Customer_Title_Identifier,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Tax_Identification_Number,Standard_Industrial_Classification_Code,Closing_Reason_Identifier,Opening_Reason_Identifier)) ~> srcHashgeneration",
 				"srccuratedcustomer filter((Customer_Number >= 10096958  && Customer_Number<=10096974)) ~> filter1",
-				"join1 keyGenerate(output(Customer_key as long),",
+				"join2 keyGenerate(output(Customer_key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
 				"derivedColumn1 select(mapColumn(",
+				"          Customer_key,",
+				"          Customer_Number = union1@Customer_Number,",
+				"          Customer_Title_Identifier = union1@Customer_Title_Identifier,",
+				"          Customer_First_Name = union1@Customer_First_Name,",
+				"          Customer_Last_Name = union1@Customer_Last_Name,",
+				"          Customer_Status_Description = union1@Customer_Status_Description,",
+				"          Customer_Branch_Number = union1@Customer_Branch_Number,",
+				"          Customer_Class_Code = union1@Customer_Class_Code,",
+				"          Customer_Type = union1@Customer_Type,",
+				"          Customer_Gender_Type = union1@Customer_Gender_Type,",
+				"          Birth_Date = union1@Birth_Date,",
+				"          Citizenship_Country_Code = union1@Citizenship_Country_Code,",
+				"          Birth_Country_Name = union1@Birth_Country_Name,",
+				"          Birth_City_Name = union1@Birth_City_Name,",
+				"          Customer_Identifier = union1@Customer_Identifier,",
+				"          Customer_Unique_Identifier = union1@Customer_Unique_Identifier,",
+				"          Tax_Identification_Number = union1@Tax_Identification_Number,",
+				"          Standard_Industrial_Classification_Code = union1@Standard_Industrial_Classification_Code,",
+				"          Closing_Reason_Identifier = union1@Closing_Reason_Identifier,",
+				"          Customer_Title = union1@Customer_Title,",
+				"          Opening_Reason_Identifier = union1@Opening_Reason_Identifier,",
+				"          Country_Code = union1@Country_Code,",
+				"          Identity_Issue_Country_Code = union1@Identity_Issue_Country_Code,",
+				"          Customer_Residency_Indicator = union1@Customer_Residency_Indicator,",
+				"          Restrict_Identifier = union1@Restrict_Identifier,",
+				"          Effective_Date = union1@Effective_Date,",
+				"          Closed_Date = union1@Closed_Date,",
+				"          Create_Date = union1@Create_Date,",
+				"          TSInserted = union1@TSInserted,",
+				"          rsm_id = union1@rsm_id,",
+				"          Customer_Class_Description = union1@Customer_Class_Description,",
+				"          Marital_Status_Description = union1@Marital_Status_Description,",
+				"          Education_Identifier = union1@Education_Identifier,",
+				"          Employement_Identifier = union1@Employement_Identifier,",
+				"          Education_Description = union1@Education_Description,",
+				"          Employement_Description = union1@Employement_Description,",
+				"          Employement_Type_Description = union1@Employement_Type_Description,",
+				"          Everest_Customer_Indicator = union1@Everest_Customer_Indicator,",
+				"          Type_Correction = union1@Type_Correction,",
+				"          sourcechecksum = union1@sourcechecksum,",
+				"          nonkeysrcchecksum = union1@nonkeysrcchecksum,",
+				"          srckeychecksum = union1@srckeychecksum,",
+				"          srcnonchecksum = union1@srcnonchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"source1 derive(tgtkeychecksum = sha2(256, Customer_Number),",
+				"          tgtnonkeychecksum = sha2(256,Customer_Title_Identifier,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Tax_Identification_Number,Standard_Industrial_Classification_Code,Closing_Reason_Identifier,Opening_Reason_Identifier)) ~> targetchecksum",
+				"surrogateKey1 derive(Customer_key = Customer_key + coalesce(maxval,0)) ~> derivedColumn1",
+				"union1, targetchecksum join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"derivedColumn2, targetchecksum exists(srcHashgeneration@srckeychecksum == tgtkeychecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> existsNewRecords",
+				"srcHashgeneration derive(Record_Start_Date = Create_Date,",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Current_Flag = 'Y',",
+				"          System_Created_Date = currentTimestamp()) ~> derivedColumn2",
+				"derivedColumn2, targetchecksum exists(srcHashgeneration@srckeychecksum == tgtkeychecksum && srcHashgeneration@srcnonchecksum !=tgtnonkeychecksum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> exists1",
+				"exists1 derive(Record_Start_Date = currentTimestamp()) ~> derivedColumn3",
+				"existsNewRecords, derivedColumn3 union(byName: true)~> union1",
+				"filter3, srcHashgeneration exists(srcHashgeneration@srckeychecksum == tgtkeychecksum && srcHashgeneration@srcnonchecksum !=tgtnonkeychecksum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> targetexists",
+				"targetexists derive(Record_End_Date = currentTimestamp(),",
+				"          Record_Current_Flag = 'N') ~> existingAuditColumns",
+				"targetchecksum filter(Record_Current_Flag=='Y') ~> filter3",
+				"targetchecksum aggregate(maxval = max(Customer_key)) ~> aggregate1",
+				"join1, aggregate1 join(ERROR_FUNCTION('1=1'),",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join2",
+				"existingAuditColumns select(mapColumn(",
 				"          Customer_key,",
 				"          Customer_Number,",
 				"          Customer_Title_Identifier,",
@@ -227,35 +325,15 @@
 				"          sourcechecksum,",
 				"          nonkeysrcchecksum,",
 				"          srckeychecksum,",
-				"          srcnonchecksum",
+				"          srcnonchecksum,",
+				"          tgtkeychecksum,",
+				"          tgtnonkeychecksum,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"source1 derive(tgtkeychecksum = sha2(256, Customer_Number),",
-				"          tgtnonkeychecksum = sha2(256,Customer_Title_Identifier,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Tax_Identification_Number,Standard_Industrial_Classification_Code,Closing_Reason_Identifier,Opening_Reason_Identifier)) ~> targetchecksum",
-				"targetchecksum aggregate(maxval = max(Customer_key)) ~> aggregate1",
-				"surrogateKey1 derive(Customer_key = Customer_key + coalesce(maxval,0)) ~> derivedColumn1",
-				"union1, aggregate1 join(1==1,",
-				"     joinType:'cross',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1",
-				"derivedColumn2, targetchecksum exists(srcHashgeneration@srckeychecksum == tgtkeychecksum,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> existsNewRecords",
-				"srcHashgeneration derive(Record_Start_Date = Create_Date,",
-				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
-				"          Record_Current_Flag = 'Y',",
-				"          System_Created_Date = currentTimestamp()) ~> derivedColumn2",
-				"derivedColumn2, targetchecksum exists(srcHashgeneration@srckeychecksum == tgtkeychecksum && srcHashgeneration@srcnonchecksum !=tgtnonkeychecksum,",
-				"     negate:false,",
-				"     broadcast: 'auto')~> exists1",
-				"exists1 derive(Record_Start_Date = currentTimestamp()) ~> derivedColumn3",
-				"existsNewRecords, derivedColumn3 union(byName: true)~> union1",
-				"targetchecksum filter(Record_Current_Flag=='Y') ~> filter2",
-				"aggregate1, srcHashgeneration exists(srcHashgeneration@srckeychecksum == tgtkeychecksum && srcHashgeneration@srcnonchecksum !=tgtnonkeychecksum,",
-				"     negate:false,",
-				"     broadcast: 'auto')~> targetexists",
+				"     skipDuplicateMapOutputs: true) ~> select2",
+				"select2 alterRow(updateIf(true())) ~> alterRow1",
 				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -273,7 +351,25 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"     skipDuplicateMapOutputs: true) ~> sink1",
+				"alterRow1 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: 'customer_version',",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink2"
 			]
 		}
 	}
