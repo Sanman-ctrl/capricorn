@@ -43,17 +43,18 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sink2"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink3"
 				}
 			],
 			"transformations": [
 				{
 					"name": "selectcolumns"
-				},
-				{
-					"name": "surrogateKey"
-				},
-				{
-					"name": "derivedColumn"
 				},
 				{
 					"name": "selectingcolumns"
@@ -83,9 +84,6 @@
 					"name": "alterRowupadte"
 				},
 				{
-					"name": "joinselectmax"
-				},
-				{
 					"name": "targethash"
 				},
 				{
@@ -111,6 +109,27 @@
 				},
 				{
 					"name": "existsnewrecords"
+				},
+				{
+					"name": "sourcecheck"
+				},
+				{
+					"name": "exists1"
+				},
+				{
+					"name": "derivedColumn2"
+				},
+				{
+					"name": "union1"
+				},
+				{
+					"name": "surrogateKey1"
+				},
+				{
+					"name": "join2"
+				},
+				{
+					"name": "derivedColumn3"
 				}
 			],
 			"scriptLines": [
@@ -119,7 +138,8 @@
 				"     TgtLayer as string ('gold'),",
 				"     SrcDir as string ('curated/customer_onrnumber'),",
 				"     TgtDir as string ('dim_customer_one'),",
-				"     TgtDir2 as string ('dim_employee')",
+				"     TgtDir2 as string ('dim_employee'),",
+				"     tgt3 as string ('dim_customer_tgt3')",
 				"}",
 				"source(output(",
 				"          Customer_Number as integer,",
@@ -331,11 +351,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
-				"joinselectmax keyGenerate(output(Key as long),",
-				"     startAt: 1L,",
-				"     stepValue: 1L) ~> surrogateKey",
-				"surrogateKey derive(Customer_Key = add(Key,MaxValue)) ~> derivedColumn",
-				"derivedColumn select(mapColumn(",
+				"derivedColumn3 select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number,",
 				"          Customer_Title_Identifier,",
@@ -377,7 +393,9 @@
 				"          Record_Start_Date,",
 				"          Record_End_Date,",
 				"          Record_Current_Flag,",
-				"          System_Created_Date",
+				"          System_Created_Date,",
+				"          srckeycheck,",
+				"          srcnoncheck",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectingcolumns",
@@ -482,13 +500,8 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select",
 				"select alterRow(updateIf(true())) ~> alterRowupadte",
-				"derivedColumn1, selectmax join(1==1,",
-				"     joinType:'cross',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinselectmax",
-				"filter4 derive(tgtkeychecksum = Customer_Number,",
-				"          tgtnonkeychecksum = sha2(256, Customer_Title_Identifier,Customer_Title,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Class_Description,Customer_Type,Customer_Identifier,Customer_Unique_Identifier,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Marital_Status_Description,Education_Identifier,Education_Description,Employement_Identifier,Employement_Description,Employement_Type_Description,Everest_Customer_Indicator,Employee_Key,Effective_Date,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Tax_Identification_Number,Standard_Industrial_Classification_Code,Closed_Date,Create_Date)) ~> targethash",
+				"filter4 derive(tgtkeychecksum = sha2(256,Customer_Number),",
+				"          tgtnonkeychecksum = sha2(256,Customer_Title_Identifier,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code)) ~> targethash",
 				"filter3 select(mapColumn(",
 				"          Employee_Identifier,",
 				"          Employee_Key",
@@ -551,9 +564,28 @@
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp()) ~> derivedColumn1",
 				"silversource filter(Customer_Number==16319184 && Customer_Last_Name == 'EW_2954250') ~> filter5",
-				"select1, targethash exists(select1@Customer_Number == selecttarget@Customer_Number,",
+				"sourcecheck, targethash exists(srckeycheck == tgtkeychecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> existsnewrecords",
+				"select1 derive(srckeycheck = sha2(256, Customer_Number),",
+				"          srcnoncheck = sha2(256,Customer_Title_Identifier,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code)) ~> sourcecheck",
+				"sourcecheck, targethash exists(srckeycheck==tgtkeychecksum &&srcnoncheck!=tgtnonkeychecksum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> exists1",
+				"exists1 derive(Record_Start_Date = currentTimestamp(),",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          column2 = 'Y',",
+				"          column1 = currentTimestamp()) ~> derivedColumn2",
+				"derivedColumn1, derivedColumn2 union(byName: true)~> union1",
+				"join2 keyGenerate(output(key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey1",
+				"union1, selectmax join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join2",
+				"surrogateKey1 derive(Customer_Key = key+MaxValue) ~> derivedColumn3",
 				"selectingcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -574,7 +606,25 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 1) ~> sink2"
+				"     saveOrder: 1) ~> sink2",
+				"sourcecheck sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($tgt3),",
+				"     mergeSchema: false,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink3"
 			]
 		}
 	}
