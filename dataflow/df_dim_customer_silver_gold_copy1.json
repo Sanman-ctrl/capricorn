@@ -50,6 +50,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sink3"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink4"
 				}
 			],
 			"transformations": [
@@ -130,6 +137,9 @@
 				},
 				{
 					"name": "derivedColumn3"
+				},
+				{
+					"name": "exists2"
 				}
 			],
 			"scriptLines": [
@@ -452,7 +462,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selecttarget",
-				"targethash derive(Record_End_Date = currentTimestamp(),",
+				"exists2 derive(Record_End_Date = currentTimestamp(),",
 				"          Record_Current_Flag = 'N') ~> existingauditColumns",
 				"existingauditColumns select(mapColumn(",
 				"          Customer_Key,",
@@ -586,6 +596,9 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join2",
 				"surrogateKey1 derive(Customer_Key = key+MaxValue) ~> derivedColumn3",
+				"targethash, sourcecheck exists(srckeycheck==tgtkeychecksum &&srcnoncheck!=tgtnonkeychecksum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> exists2",
 				"selectingcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -624,7 +637,28 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink3"
+				"     skipDuplicateMapOutputs: true) ~> sink3",
+				"alterRowupadte sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir),",
+				"     mergeSchema: false,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: true,",
+				"     upsertable: false,",
+				"     keys:['Customer_Key'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink4"
 			]
 		}
 	}
