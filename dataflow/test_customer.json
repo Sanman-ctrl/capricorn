@@ -57,7 +57,19 @@
 					"name": "join1"
 				},
 				{
+					"name": "existsNewRecords"
+				},
+				{
+					"name": "derivedColumn2"
+				},
+				{
 					"name": "exists1"
+				},
+				{
+					"name": "derivedColumn3"
+				},
+				{
+					"name": "union1"
 				}
 			],
 			"scriptLines": [
@@ -161,7 +173,7 @@
 				"     fileSystem: 'gold',",
 				"     folderPath: 'customer_version') ~> source1",
 				"filter1 derive(srckeychecksum = sha2(256, Customer_Number),",
-				"          srcnonchecksum = sha2(256,Customer_Title_Identifier,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code )) ~> srcHashgeneration",
+				"          srcnonchecksum = sha2(256,Customer_Title_Identifier,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Tax_Identification_Number,Standard_Industrial_Classification_Code,Closing_Reason_Identifier,Opening_Reason_Identifier)) ~> srcHashgeneration",
 				"srccuratedcustomer filter((Customer_Number >= 10096958  && Customer_Number<=10096974) || Customer_Number == 15) ~> filter1",
 				"join1 keyGenerate(output(Customer_key as long),",
 				"     startAt: 1L,",
@@ -214,17 +226,26 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
 				"source1 derive(tgtkeychecksum = sha2(256, Customer_Number),",
-				"          tgtnonkeychecksum = sha2(256,Customer_Title_Identifier,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code )) ~> targetchecksum",
+				"          tgtnonkeychecksum = sha2(256,Customer_Title_Identifier,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Tax_Identification_Number,Standard_Industrial_Classification_Code,Closing_Reason_Identifier,Opening_Reason_Identifier)) ~> targetchecksum",
 				"targetchecksum aggregate(maxval = max(Customer_key)) ~> aggregate1",
 				"surrogateKey1 derive(Customer_key = Customer_key + coalesce(maxval,0)) ~> derivedColumn1",
-				"exists1, aggregate1 join(1==1,",
+				"union1, aggregate1 join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join1",
-				"srcHashgeneration, targetchecksum exists(srcHashgeneration@srckeychecksum == tgtkeychecksum,",
+				"derivedColumn2, targetchecksum exists(srcHashgeneration@srckeychecksum == tgtkeychecksum,",
 				"     negate:true,",
+				"     broadcast: 'auto')~> existsNewRecords",
+				"srcHashgeneration derive(Record_Start_Date = Create_Date,",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Current_Flag = 'Y',",
+				"          System_Created_Date = currentTimestamp()) ~> derivedColumn2",
+				"derivedColumn2, targetchecksum exists(srccuratedcustomer@sourcechecksum  ==srcHashgeneration@srckeychecksum &&    srccuratedcustomer@nonkeysrcchecksum !=srcHashgeneration@srcnonchecksum,",
+				"     negate:false,",
 				"     broadcast: 'auto')~> exists1",
+				"exists1 derive(Record_Start_Date = currentTimestamp()) ~> derivedColumn3",
+				"existsNewRecords, derivedColumn3 union(byName: true)~> union1",
 				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
