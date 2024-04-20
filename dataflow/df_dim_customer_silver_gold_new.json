@@ -20,6 +20,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "source1"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source2"
 				}
 			],
 			"sinks": [
@@ -36,13 +43,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sink2"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "sink3"
 				}
 			],
 			"transformations": [
@@ -65,15 +65,6 @@
 					"name": "derivedColumn2"
 				},
 				{
-					"name": "exists1"
-				},
-				{
-					"name": "derivedColumn3"
-				},
-				{
-					"name": "union1"
-				},
-				{
 					"name": "targetexists"
 				},
 				{
@@ -83,7 +74,7 @@
 					"name": "aggregate1"
 				},
 				{
-					"name": "join2"
+					"name": "aggregatemax"
 				},
 				{
 					"name": "alterRow1"
@@ -98,16 +89,25 @@
 					"name": "filter1"
 				},
 				{
-					"name": "select3"
-				},
-				{
 					"name": "filter2"
 				},
 				{
 					"name": "srcHashgeneration"
 				},
 				{
-					"name": "exists2"
+					"name": "aggregate2"
+				},
+				{
+					"name": "selectDistinctCustomerNumber"
+				},
+				{
+					"name": "joinwithsourcedatadistinct"
+				},
+				{
+					"name": "derivedColumn3"
+				},
+				{
+					"name": "select3"
 				}
 			],
 			"scriptLines": [
@@ -212,12 +212,58 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($TgtDir)) ~> source1",
-				"join2 keyGenerate(output(Customer_key as long),",
+				"source(output(",
+				"          Customer_key as long,",
+				"          Customer_Number as integer,",
+				"          Customer_Title_Identifier as integer,",
+				"          Customer_First_Name as string,",
+				"          Customer_Last_Name as string,",
+				"          Customer_Status_Description as string,",
+				"          Customer_Branch_Number as integer,",
+				"          Customer_Class_Code as integer,",
+				"          Customer_Class_Description as string,",
+				"          Customer_Type as string,",
+				"          Customer_Gender_Type as string,",
+				"          Birth_Date as timestamp,",
+				"          Citizenship_Country_Code as string,",
+				"          Birth_Country_Name as string,",
+				"          Birth_City_Name as string,",
+				"          Customer_Identifier as string,",
+				"          Customer_Unique_Identifier as integer,",
+				"          Tax_Identification_Number as string,",
+				"          Standard_Industrial_Classification_Code as integer,",
+				"          Closing_Reason_Identifier as integer,",
+				"          Opening_Reason_Identifier as integer,",
+				"          Country_Code as string,",
+				"          Identity_Issue_Country_Code as string,",
+				"          Customer_Residency_Indicator as string,",
+				"          Restrict_Identifier as integer,",
+				"          Marital_Status_Description as string,",
+				"          Education_Identifier as integer,",
+				"          Education_Description as string,",
+				"          Employement_Identifier as integer,",
+				"          Employement_Description as string,",
+				"          Employement_Type_Description as string,",
+				"          Everest_Customer_Indicator as string,",
+				"          Effective_Date as timestamp,",
+				"          Closed_Date as timestamp,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Created_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir)) ~> source2",
+				"aggregatemax keyGenerate(output(Customer_key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
 				"derivedColumn1 select(mapColumn(",
 				"          Customer_key,",
-				"          Customer_Number,",
+				"          Customer_Number = srccuratedcustomer@Customer_Number,",
 				"          Customer_Title_Identifier,",
 				"          Customer_First_Name,",
 				"          Customer_Last_Name,",
@@ -267,22 +313,17 @@
 				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp()) ~> derivedColumn2",
-				"derivedColumn2, targetchecksum exists(srckeychecksum == tgtkeychecksum,",
-				"     negate:false,",
-				"     broadcast: 'auto')~> exists1",
-				"exists2 derive(Record_Start_Date = currentTimestamp()) ~> derivedColumn3",
-				"existsNewRecords, derivedColumn3 union(byName: true)~> union1",
 				"targetchecksum, srcHashgeneration exists((srckeychecksum == tgtkeychecksum )&& (srcnonchecksum != tgtnonkeychecksum),",
 				"     negate:false,",
 				"     broadcast: 'auto')~> targetexists",
 				"targetexists derive(Record_End_Date = currentTimestamp(),",
 				"          Record_Current_Flag = 'N') ~> existingAuditColumns",
 				"targetchecksum aggregate(maxval = max(Customer_key)) ~> aggregate1",
-				"union1, aggregate1 join(1==1,",
+				"select3, aggregate1 join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join2",
+				"     broadcast: 'auto')~> aggregatemax",
 				"select2 alterRow(updateIf(true())) ~> alterRow1",
 				"existingAuditColumns select(mapColumn(",
 				"          Customer_key,",
@@ -330,19 +371,73 @@
 				"     asc(TSInserted, true),",
 				"     rno = rowNumber()) ~> window1",
 				"window1 filter(rno == 2) ~> filter1",
-				"derivedColumn1 select(mapColumn(",
-				"          Customer_Number,",
-				"          srckeychecksum,",
-				"          srcnonchecksum",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select3",
 				"source1 filter(Record_Current_Flag == 'Y') ~> filter2",
 				"filter1 derive(srckeychecksum = sha2(256, Customer_Number),",
 				"          srcnonchecksum = sha2(256,Customer_Title_Identifier,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Tax_Identification_Number,Standard_Industrial_Classification_Code,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Customer_Class_Description,Marital_Status_Description,Education_Identifier,Employement_Identifier)) ~> srcHashgeneration",
-				"exists1, targetchecksum exists( (srcnonchecksum != tgtnonkeychecksum),",
-				"     negate:false,",
-				"     broadcast: 'auto')~> exists2",
+				"source2 aggregate(groupBy(Customer_Number),",
+				"     dumm = max(Customer_Number)) ~> aggregate2",
+				"aggregate2 select(mapColumn(",
+				"          Customer_Number",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectDistinctCustomerNumber",
+				"existsNewRecords, selectDistinctCustomerNumber join(srccuratedcustomer@Customer_Number == selectDistinctCustomerNumber@Customer_Number,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinwithsourcedatadistinct",
+				"joinwithsourcedatadistinct derive(Record_Start_Date = iif(isNull(selectDistinctCustomerNumber@Customer_Number),currentTimestamp(),Record_Start_Date)) ~> derivedColumn3",
+				"derivedColumn3 select(mapColumn(",
+				"          Customer_Number = srccuratedcustomer@Customer_Number,",
+				"          Customer_Title_Identifier,",
+				"          Customer_First_Name,",
+				"          Customer_Last_Name,",
+				"          Customer_Status_Description,",
+				"          Customer_Branch_Number,",
+				"          Customer_Class_Code,",
+				"          Customer_Type,",
+				"          Customer_Gender_Type,",
+				"          Birth_Date,",
+				"          Citizenship_Country_Code,",
+				"          Birth_Country_Name,",
+				"          Birth_City_Name,",
+				"          Customer_Identifier,",
+				"          Customer_Unique_Identifier,",
+				"          Tax_Identification_Number,",
+				"          Standard_Industrial_Classification_Code,",
+				"          Closing_Reason_Identifier,",
+				"          Opening_Reason_Identifier,",
+				"          Country_Code,",
+				"          Identity_Issue_Country_Code,",
+				"          Customer_Residency_Indicator,",
+				"          Restrict_Identifier,",
+				"          Effective_Date,",
+				"          Closed_Date,",
+				"          Create_Date,",
+				"          TSInserted,",
+				"          rsm_id,",
+				"          Customer_Title,",
+				"          Customer_Class_Description,",
+				"          Marital_Status_Description,",
+				"          Education_Identifier,",
+				"          Employement_Identifier,",
+				"          Education_Description,",
+				"          Employement_Description,",
+				"          Employement_Type_Description,",
+				"          Everest_Customer_Indicator,",
+				"          Type_Correction,",
+				"          sourcechecksum,",
+				"          nonkeysrcchecksum,",
+				"          rno,",
+				"          srckeychecksum,",
+				"          srcnonchecksum,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Created_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select3",
 				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -381,27 +476,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 1) ~> sink2",
-				"select3 sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     compressionType: 'snappy',",
-				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Tgtdummy),",
-				"     mergeSchema: false,",
-				"     autoCompact: false,",
-				"     optimizedWrite: false,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: true,",
-				"     updateable: false,",
-				"     upsertable: false,",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink3"
+				"     saveOrder: 1) ~> sink2"
 			]
 		}
 	}
