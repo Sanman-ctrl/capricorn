@@ -36,6 +36,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sink2"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink3"
 				}
 			],
 			"transformations": [
@@ -92,6 +99,9 @@
 				},
 				{
 					"name": "filter1"
+				},
+				{
+					"name": "select3"
 				}
 			],
 			"scriptLines": [
@@ -99,7 +109,8 @@
 				"     SrcLayer as string ('silver'),",
 				"     TgtLayer as string ('silver'),",
 				"     SrcDir as string ('curated/customer'),",
-				"     TgtDir as string ('dim_customer_new')",
+				"     TgtDir as string ('dim_customer_new'),",
+				"     Tgtdummy as string ('dim_customer_checksum')",
 				"}",
 				"source(output(",
 				"          Customer_Number as integer,",
@@ -238,9 +249,7 @@
 				"          Record_Start_Date,",
 				"          Record_End_Date,",
 				"          Record_Current_Flag,",
-				"          System_Created_Date,",
-				"          srckeychecksum,",
-				"          srcnonchecksum",
+				"          System_Created_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
@@ -317,6 +326,13 @@
 				"     asc(TSInserted, true),",
 				"     rno = rowNumber()) ~> window1",
 				"window1 filter(rno == 1) ~> filter1",
+				"derivedColumn1 select(mapColumn(",
+				"          Customer_Number,",
+				"          srckeychecksum,",
+				"          srcnonchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select3",
 				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -355,7 +371,27 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 1) ~> sink2"
+				"     saveOrder: 1) ~> sink2",
+				"select3 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Tgtdummy),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink3"
 			]
 		}
 	}
