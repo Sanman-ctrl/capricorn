@@ -47,9 +47,6 @@
 			],
 			"transformations": [
 				{
-					"name": "srcHashgeneration"
-				},
-				{
 					"name": "surrogateKey1"
 				},
 				{
@@ -102,6 +99,12 @@
 				},
 				{
 					"name": "select3"
+				},
+				{
+					"name": "filter2"
+				},
+				{
+					"name": "srcHashgeneration"
 				}
 			],
 			"scriptLines": [
@@ -206,8 +209,6 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($TgtDir)) ~> source1",
-				"srccuratedcustomer derive(srckeychecksum = sha2(256, Customer_Number),",
-				"          srcnonchecksum = sha2(256,Customer_Title_Identifier,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Tax_Identification_Number,Standard_Industrial_Classification_Code,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Customer_Class_Description,Marital_Status_Description,Education_Identifier,Employement_Identifier)) ~> srcHashgeneration",
 				"join2 keyGenerate(output(Customer_key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
@@ -253,13 +254,13 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
-				"source1 derive(tgtkeychecksum = sha2(256, Customer_Number),",
+				"filter2 derive(tgtkeychecksum = sha2(256, Customer_Number),",
 				"          tgtnonkeychecksum = sha2(256,Customer_Title_Identifier,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Tax_Identification_Number,Standard_Industrial_Classification_Code,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Customer_Class_Description,Marital_Status_Description,Education_Identifier,Employement_Identifier)) ~> targetchecksum",
 				"surrogateKey1 derive(Customer_key = Customer_key + coalesce(maxval,0)) ~> derivedColumn1",
 				"derivedColumn2, targetchecksum exists(srckeychecksum == tgtkeychecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> existsNewRecords",
-				"filter1 derive(Record_Start_Date = Create_Date,",
+				"srcHashgeneration derive(Record_Start_Date = Create_Date,",
 				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp()) ~> derivedColumn2",
@@ -322,7 +323,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
-				"srcHashgeneration window(over(Customer_Number),",
+				"srccuratedcustomer window(over(Customer_Number),",
 				"     asc(TSInserted, true),",
 				"     rno = rowNumber()) ~> window1",
 				"window1 filter(rno == 2) ~> filter1",
@@ -333,6 +334,9 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select3",
+				"source1 filter(Record_Current_Flag == 'Y') ~> filter2",
+				"filter1 derive(srckeychecksum = sha2(256, Customer_Number),",
+				"          srcnonchecksum = sha2(256,Customer_Title_Identifier,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Tax_Identification_Number,Standard_Industrial_Classification_Code,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Customer_Class_Description,Marital_Status_Description,Education_Identifier,Employement_Identifier)) ~> srcHashgeneration",
 				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
