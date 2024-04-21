@@ -98,19 +98,25 @@
 					"name": "filter2"
 				},
 				{
-					"name": "exists3"
-				},
-				{
-					"name": "Auditcolumns"
-				},
-				{
-					"name": "union"
-				},
-				{
 					"name": "sourceexists"
 				},
 				{
 					"name": "targetexists"
+				},
+				{
+					"name": "window1"
+				},
+				{
+					"name": "filterCurrentReocrds"
+				},
+				{
+					"name": "DistinctCurrencyValues"
+				},
+				{
+					"name": "join1"
+				},
+				{
+					"name": "select1"
 				}
 			],
 			"scriptLines": [
@@ -169,7 +175,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($TgtDir)) ~> targetsource",
-				"silversource select(mapColumn(",
+				"filterCurrentReocrds select(mapColumn(",
 				"          Currency_Identifier,",
 				"          Currency_Description,",
 				"          Effective_Date,",
@@ -190,10 +196,10 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectmax",
-				"sourceexists derive(Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"join1 derive(Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp(),",
-				"          Record_Start_Date = Create_Date) ~> derivedColumns",
+				"          Record_Start_Date = iif(isNull(DistinctCurrencyValues@Currency_Identifier),Create_Date,currentTimestamp())) ~> derivedColumns",
 				"surrogateKey derive(Currency_Key = add(Key,MaxValue)) ~> derivedcurrencykey",
 				"targetsource select(mapColumn(",
 				"          Currency_Key,",
@@ -208,14 +214,14 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> targetselect",
-				"union, selectmax join(1==1,",
+				"select1, selectmax join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinselectmax",
 				"derivedcurrencykey select(mapColumn(",
 				"          Currency_Key,",
-				"          Currency_Identifier,",
+				"          Currency_Identifier = selectcolumns@Currency_Identifier,",
 				"          Currency_Description,",
 				"          Effective_Date,",
 				"          Create_Date,",
@@ -230,14 +236,8 @@
 				"          NRecord_Current_Flag = 'N') ~> derivedColmns",
 				"derivedColmns select(mapColumn(",
 				"          Currency_Key,",
-				"          Currency_Identifier,",
-				"          Currency_Description,",
-				"          Effective_Date,",
-				"          Create_Date,",
-				"          Record_Start_Date,",
 				"          Record_End_Date = NRecord_End_Date,",
-				"          Record_Current_Flag = NRecord_Current_Flag,",
-				"          System_Created_Date",
+				"          Record_Current_Flag = NRecord_Current_Flag",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectupdatecolumns",
@@ -250,20 +250,40 @@
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
 				"targetselect filter(Record_Current_Flag=='Y') ~> filter2",
-				"sourcehash, targethash exists(srckeychecksum==tgtkeychecksum && nonsrckeychecksum!=nontgtkeychecksum,",
-				"     negate:false,",
-				"     broadcast: 'auto')~> exists3",
-				"exists3 derive(Record_Start_Date = currentTimestamp(),",
-				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
-				"          Record_Current_Flag = 'Y',",
-				"          System_Created_Date = currentTimestamp()) ~> Auditcolumns",
-				"derivedColumns, Auditcolumns union(byName: true)~> union",
 				"sourcehash, targethash exists(srckeychecksum==tgtkeychecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> sourceexists",
 				"targethash, sourcehash exists(tgtkeychecksum==srckeychecksum && nontgtkeychecksum!=nonsrckeychecksum,",
 				"     negate:false,",
 				"     broadcast: 'auto')~> targetexists",
+				"silversource window(over(Currency_Identifier),",
+				"     asc(TSInserted, true),",
+				"     rno = rowNumber()) ~> window1",
+				"window1 filter(rno == 1) ~> filterCurrentReocrds",
+				"targetsource aggregate(groupBy(Currency_Identifier),",
+				"     dummy = max(Currency_Identifier)) ~> DistinctCurrencyValues",
+				"sourceexists, DistinctCurrencyValues join(selectcolumns@Currency_Identifier == DistinctCurrencyValues@Currency_Identifier,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"derivedColumns select(mapColumn(",
+				"          Currency_Identifier = selectcolumns@Currency_Identifier,",
+				"          Currency_Description,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          TSInserted,",
+				"          srckeychecksum,",
+				"          nonsrckeychecksum,",
+				"          Currency_Identifier = DistinctCurrencyValues@Currency_Identifier,",
+				"          dummy,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Created_Date,",
+				"          Record_Start_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
 				"selectingcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
