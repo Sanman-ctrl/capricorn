@@ -34,6 +34,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "tgtcustomerreation"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source1"
 				}
 			],
 			"sinks": [
@@ -66,13 +73,7 @@
 					"name": "srchash"
 				},
 				{
-					"name": "upsert"
-				},
-				{
 					"name": "surrogateKey1"
-				},
-				{
-					"name": "selectfresh"
 				},
 				{
 					"name": "selectmax"
@@ -117,19 +118,7 @@
 					"name": "alterRow1"
 				},
 				{
-					"name": "exists2"
-				},
-				{
-					"name": "derivedexistingrecords"
-				},
-				{
 					"name": "derivedColumn3"
-				},
-				{
-					"name": "selectexistrecord"
-				},
-				{
-					"name": "unionexisting"
 				},
 				{
 					"name": "RECORDCURRENTFLAG"
@@ -142,6 +131,21 @@
 				},
 				{
 					"name": "select2"
+				},
+				{
+					"name": "window1"
+				},
+				{
+					"name": "filter2"
+				},
+				{
+					"name": "selectdistinct"
+				},
+				{
+					"name": "join1"
+				},
+				{
+					"name": "derivedColumn4"
 				}
 			],
 			"scriptLines": [
@@ -161,7 +165,8 @@
 				"          Create_Date as timestamp,",
 				"          sourcechecksum as string,",
 				"          nonkeysrcchecksum as string,",
-				"          Rim_Number as integer",
+				"          Rim_Number as integer,",
+				"          TSInserted as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -259,6 +264,27 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> tgtcustomerreation",
+				"source(output(",
+				"          Customer_Relation_Key as long,",
+				"          Customer_Key as long,",
+				"          Customer_Number as integer,",
+				"          Relation_Customer_Number as integer,",
+				"          Relation_Customer_Status_Description as string,",
+				"          Relationship_Identifier as integer,",
+				"          Customer_Relationship as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Record_Start_Date as timestamp,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          System_Created_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> source1",
 				"customerrelation select(mapColumn(",
 				"          Relation_Customer_Number,",
 				"          Relation_Customer_Status_Description,",
@@ -266,7 +292,8 @@
 				"          Customer_Relationship,",
 				"          Effective_Date,",
 				"          Create_Date,",
-				"          Rim_Number",
+				"          Rim_Number,",
+				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selcustomerrel",
@@ -277,7 +304,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selcustomer",
-				"selcustomerrel, activerecords join(Rim_Number == Customer_Number,",
+				"filter2, activerecords join(Rim_Number == Customer_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -285,26 +312,9 @@
 				"filter1 derive(sourcechecksum = sha2(256,Customer_Key,Create_Date,Relation_Customer_Number,Customer_Number,Relation_Customer_Status_Description,Relationship_Identifier,Customer_Relationship,Effective_Date),",
 				"          srckeychecksum = sha2(256,Customer_Key,Create_Date,Relation_Customer_Number),",
 				"          nonkeysrcchecksum = sha2(256,Customer_Number,Relation_Customer_Status_Description,Relationship_Identifier,Customer_Relationship,Effective_Date)) ~> srchash",
-				"select2 alterRow(upsertIf(true())) ~> upsert",
 				"joinmaxvalue keyGenerate(output(key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
-				"derivedColumn3 select(mapColumn(",
-				"          Relation_Customer_Number,",
-				"          Relation_Customer_Status_Description,",
-				"          Relationship_Identifier,",
-				"          Customer_Relationship,",
-				"          Effective_Date,",
-				"          Create_Date,",
-				"          Customer_Key,",
-				"          Customer_Number,",
-				"          Record_Start_Date,",
-				"          Record_End_Date,",
-				"          Record_Current_Flag,",
-				"          System_Created_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectfresh",
 				"tgtmaxvalue select(mapColumn(",
 				"          Customer_Relation_Key,",
 				"          Customer_Key,",
@@ -379,40 +389,16 @@
 				"     negate:false,",
 				"     broadcast: 'auto')~> exists1",
 				"selectoutputcol alterRow(updateIf(true())) ~> alterRow1",
-				"srchash, tgthash exists(srckeychecksum==tgtkeychecksum && nonkeytgtchecksum!=nonkeysrcchecksum,",
-				"     negate:false,",
-				"     broadcast: 'auto')~> exists2",
-				"exists2 derive(Record_Start_Date = currentTimestamp(),",
-				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
-				"          Record_Current_Flag = 'Y',",
-				"          System_Created_Date = currentTimestamp()) ~> derivedexistingrecords",
 				"srcexists derive(Record_Start_Date = Create_Date,",
 				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp()) ~> derivedColumn3",
-				"derivedexistingrecords select(mapColumn(",
-				"          Relation_Customer_Number,",
-				"          Relation_Customer_Status_Description,",
-				"          Relationship_Identifier,",
-				"          Customer_Relationship,",
-				"          Effective_Date,",
-				"          Create_Date,",
-				"          Customer_Key,",
-				"          Customer_Number,",
-				"          Record_Start_Date,",
-				"          Record_End_Date,",
-				"          Record_Current_Flag,",
-				"          System_Created_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectexistrecord",
-				"selectfresh, selectexistrecord union(byName: true)~> unionexisting",
 				"selecttgt filter(Record_Current_Flag=='Y') ~> RECORDCURRENTFLAG",
 				"srcjoin filter(!isNull(Customer_Key) && !isNull(Relation_Customer_Number) && !isNull(Create_Date)) ~> filter1",
-				"unionexisting select(mapColumn(",
+				"derivedColumn4 select(mapColumn(",
 				"          Customer_Key,",
-				"          Customer_Number,",
-				"          Relation_Customer_Number,",
+				"          Customer_Number = selcustomer@Customer_Number,",
+				"          Relation_Customer_Number = selcustomerrel@Relation_Customer_Number,",
 				"          Relation_Customer_Status_Description,",
 				"          Relationship_Identifier,",
 				"          Customer_Relationship,",
@@ -442,6 +428,21 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
+				"selcustomerrel window(over(Relation_Customer_Number,",
+				"          Rim_Number),",
+				"     desc(TSInserted, true),",
+				"     rno = rowNumber()) ~> window1",
+				"window1 filter(rno==1) ~> filter2",
+				"source1 aggregate(groupBy(Relation_Customer_Number,",
+				"          Customer_Number),",
+				"     dummy = max(Customer_Number)) ~> selectdistinct",
+				"derivedColumn3, selectdistinct join(selcustomerrel@Relation_Customer_Number == selectdistinct@Relation_Customer_Number",
+				"     && selcustomer@Customer_Number == selectdistinct@Customer_Number,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"join1 derive(Record_Start_Date = iif(isNull(selectdistinct@Customer_Number) && isNull(selectdistinct@Relation_Customer_Number),Record_Start_Date,currentTimestamp())) ~> derivedColumn4",
 				"alterRow1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -479,7 +480,7 @@
 				"          Record_Current_Flag,",
 				"          System_Created_Date",
 				"     )) ~> updcustrel",
-				"upsert sink(allowSchemaDrift: true,",
+				"select2 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -491,9 +492,9 @@
 				"     optimizedWrite: true,",
 				"     vacuum: 0,",
 				"     deletable: false,",
-				"     insertable: false,",
+				"     insertable: true,",
 				"     updateable: false,",
-				"     upsertable: true,",
+				"     upsertable: false,",
 				"     keys:['Customer_Relation_Key'],",
 				"     umask: 0022,",
 				"     preCommands: [],",
