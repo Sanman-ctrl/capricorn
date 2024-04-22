@@ -62,6 +62,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "tgtcustomer"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source1"
 				}
 			],
 			"sinks": [
@@ -145,6 +152,12 @@
 				},
 				{
 					"name": "addingTypeCorrection"
+				},
+				{
+					"name": "selectadgbsic"
+				},
+				{
+					"name": "joinadgbsic"
 				}
 			],
 			"scriptLines": [
@@ -159,7 +172,8 @@
 				"     Source5 as string ('ad_rm_employment'),",
 				"     Source6 as string ('customer'),",
 				"     SourceDir2 as string ('everest/everest/'),",
-				"     Layer as string ('silver')",
+				"     Layer as string ('silver'),",
+				"     Source7 as string ('ad_gb_sic')",
 				"}",
 				"source(output(",
 				"          Customer_Number as integer,",
@@ -316,6 +330,17 @@
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: ($Target)) ~> tgtcustomer",
+				"source(output(",
+				"          sic_code as integer,",
+				"          Standard_Industrial_Classification_Description as string,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourceDir,'/',$Source7))) ~> source1",
 				"rmacct select(mapColumn(",
 				"          Customer_Number,",
 				"          Customer_Title_Identifier,",
@@ -428,8 +453,7 @@
 				"          TSInserted = selectrmacct@TSInserted,",
 				"          rsm_id,",
 				"          Customer_Title_Identifier = selectadrmtitle@Customer_Title_Identifier,",
-				"          Customer_Title,",
-				"          TSInserted = selectadrmtitle@TSInserted",
+				"          Customer_Title",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> Joinselecttitle",
@@ -470,7 +494,6 @@
 				"          Customer_Title,",
 				"          Customer_Class_Description,",
 				"          Customer_Class_Code = selectrmcls@Customer_Class_Code,",
-				"          TSInserted = selectrmcls@TSInserted,",
 				"          Type",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
@@ -516,7 +539,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> personalinfo",
-				"joineverest derive(Everest_Customer_Indicator = iif(Joinselectrmcls@Customer_Number==everestcustomer@Customer_Identifier,'Y','N')) ~> Indicator",
+				"joinadgbsic derive(Everest_Customer_Indicator = iif(Joinselectrmcls@Customer_Number==everestcustomer@Customer_Identifier,'Y','N')) ~> Indicator",
 				"newrecords select(mapColumn(",
 				"          Customer_Number,",
 				"          Customer_Title_Identifier,",
@@ -557,7 +580,8 @@
 				"          Everest_Customer_Indicator,",
 				"          Type_Correction,",
 				"          sourcechecksum,",
-				"          nonkeysrcchecksum",
+				"          nonkeysrcchecksum,",
+				"          Standard_Industrial_Classification_Description",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
@@ -593,7 +617,6 @@
 				"          Effective_Date,",
 				"          Closed_Date,",
 				"          Create_Date,",
-				"          TSInserted = Joinselectrmcls@TSInserted,",
 				"          rsm_id,",
 				"          Customer_Title,",
 				"          Customer_Class_Description,",
@@ -601,14 +624,14 @@
 				"          Education_Identifier,",
 				"          Customer_Number = personalinfo@Customer_Number,",
 				"          Employement_Identifier,",
-				"          TSInserted = personalinfo@TSInserted,",
 				"          Education_Description,",
 				"          Employement_Description,",
 				"          Employement_Type_Description,",
 				"          Customer_Identifier = everestcustomer@Customer_Identifier,",
-				"          TSInserted = everestcustomer@TSInserted,",
 				"          Everest_Customer_Indicator,",
-				"          Type",
+				"          Type,",
+				"          TSInserted = Joinselectrmcls@TSInserted,",
+				"          Standard_Industrial_Classification_Description",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> orderedcol",
@@ -620,6 +643,17 @@
 				"     negate:true,",
 				"     broadcast: 'auto')~> newrecords",
 				"sourcehash derive(Type_Correction = case( like(Full_Name, '% t /a %') || like(Full_Name, '% t/ a %') || like(Full_Name, '% t/ a') || like(Full_Name, '% t / a %') || like(Full_Name, '% t/a %') || like(Full_Name, '%t/a %') || like(Full_Name, 't/a%') || like(Full_Name, '%t/a,%')  || like(Full_Name, '%t/ a %') || like(Full_Name, '% t/a%')  || like(Full_Name, '% trading as %') || like(Full_Name, '% t\"\\\"a%') ,'Personal (T/A)',Type)) ~> addingTypeCorrection",
+				"source1 select(mapColumn(",
+				"          sic_code,",
+				"          Standard_Industrial_Classification_Description",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectadgbsic",
+				"joineverest, selectadgbsic join(Standard_Industrial_Classification_Code == sic_code,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinadgbsic",
 				"selectcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
