@@ -146,6 +146,12 @@
 				},
 				{
 					"name": "derivedColumn4"
+				},
+				{
+					"name": "filter3"
+				},
+				{
+					"name": "filter4"
 				}
 			],
 			"scriptLines": [
@@ -225,6 +231,8 @@
 				"     folderPath: ($TargetDir)) ~> srcdimaccount",
 				"source(output(",
 				"          Account_Key as long,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
 				"          Account_Number as long,",
 				"          Account_Title as string,",
 				"          Account_Class_Code as integer,",
@@ -238,15 +246,13 @@
 				"          Currency_Key as long,",
 				"          Overdraft_Payment_Code as string,",
 				"          Overlimit_Over_Day_Number as integer,",
-				"          Overdraft_Limit_Amount as decimal(21,6),",
+				"          Overdraft_Limit_Amount as double,",
 				"          Deposit_Loan as string,",
 				"          Employee_key as long,",
 				"          Overdraft_Limit_Date as timestamp,",
 				"          Effective_Date as timestamp,",
 				"          Create_Date as timestamp,",
 				"          Record_Start_Date as timestamp,",
-				"          Record_End_Date as timestamp,",
-				"          Record_Current_Flag as string,",
 				"          System_Created_Date as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
@@ -331,7 +337,7 @@
 				"join1 derive(Account_Key = Account_Key+iifNull(maxsurrogatedval,0)) ~> derivedColumn2",
 				"cast1 derive(srckeychecksum = sha2(256, Account_Number),",
 				"          srcnonkeychecksum = sha2(256, Account_Title,Account_Class_Code,Account_Type,Account_Type_Description,Account_Status_Description,Branch_Number,Risk_Reason_Code,Risk_Reason_Description,Overdraft_Payment_Code,Overlimit_Over_Day_Number,Overdraft_Limit_Amount,Employee_Key,Overdraft_Limit_Date,Effective_Date,Create_Date)) ~> sourcehash",
-				"filter2 derive(tgtkeychecksum = sha2(256, Account_Number),",
+				"filter4 derive(tgtkeychecksum = sha2(256, Account_Number),",
 				"          tgtnonkeychecksum = sha2(256, Account_Title,Account_Class_Code,Account_Type,Account_Type_Description,Account_Status_Description,Branch_Number,Risk_Reason_Code,Risk_Reason_Description,Overdraft_Payment_Code,Overlimit_Over_Day_Number,Overdraft_Limit_Amount,Employee_key,Overdraft_Limit_Date,Effective_Date,Create_Date)) ~> tgtchecksum",
 				"sourcehash, tgtchecksum exists(srckeychecksum == tgtkeychecksum,",
 				"     negate:true,",
@@ -439,7 +445,7 @@
 				"          Account_Number as long",
 				"     ),",
 				"     errors: true) ~> cast1",
-				"srcaccount window(over(Account_Number),",
+				"filter3 window(over(Account_Number),",
 				"     asc(TSInserted, true),",
 				"     rno = rowNumber()) ~> window1",
 				"window1 filter(rno==1) ~> filter1",
@@ -452,6 +458,8 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join2",
 				"join2 derive(Record_Start_Date = iif(isNull(DistinctAccountNumbers@Account_Number),Record_Start_Date,currentTimestamp())) ~> derivedColumn4",
+				"srcaccount filter(Account_Number == '1000001201') ~> filter3",
+				"filter2 filter(Account_Number ==1000001201) ~> filter4",
 				"selectFinalListofcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
