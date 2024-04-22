@@ -68,9 +68,6 @@
 					"name": "derivedcolumnstoupdateexisting"
 				},
 				{
-					"name": "union1"
-				},
-				{
 					"name": "activerecordsfilter"
 				},
 				{
@@ -108,6 +105,18 @@
 				},
 				{
 					"name": "window1"
+				},
+				{
+					"name": "join2"
+				},
+				{
+					"name": "DistinctUserDevices"
+				},
+				{
+					"name": "derivedColumn5"
+				},
+				{
+					"name": "select3"
 				}
 			],
 			"scriptLines": [
@@ -209,7 +218,7 @@
 				"     stepValue: 1L) ~> surrogateKey1",
 				"derivedColumn4 select(mapColumn(",
 				"          CM_Userdevice_Key,",
-				"          CM_Userdevice_Identifier,",
+				"          CM_Userdevice_Identifier = userdevicesinput@CM_Userdevice_Identifier,",
 				"          User_Identifier,",
 				"          Device_Identifier,",
 				"          UserDevice_Status_Description = UserDevice_Status_Description1,",
@@ -225,7 +234,7 @@
 				"          Primary_Device_Indicator,",
 				"          Last_Logon_Date,",
 				"          Create_Date,",
-				"          Record_Start_Date,",
+				"          Record_Start_Date = AuditColumns@Record_Start_Date,",
 				"          Record_End_Date,",
 				"          Record_Current_Flag,",
 				"          System_Created_Date",
@@ -242,7 +251,6 @@
 				"     broadcast: 'auto')~> existstingRecords",
 				"existstingRecords derive(Record_End_Date = currentTimestamp(),",
 				"          Record_Current_Flag = 'N') ~> derivedcolumnstoupdateexisting",
-				"newrecordscheckcondition, srchash union(byName: true)~> union1",
 				"dimuserdevicessrc filter(Record_Current_Flag=='Y') ~> activerecordsfilter",
 				"derivedcolumnstoupdateexisting select(mapColumn(",
 				"          CM_Userdevice_Key,",
@@ -259,7 +267,7 @@
 				"     skipDuplicateMapOutputs: true) ~> select2",
 				"derivedColumn2 aggregate(dummy = max(CM_Userdevice_Key)) ~> aggregate1",
 				"aggregate1 derive(dummy = iifNull(dummy,0)) ~> maxsurrogateval",
-				"union1, maxsurrogateval join('1'=='1',",
+				"select3, maxsurrogateval join('1'=='1',",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -272,10 +280,45 @@
 				"          System_Created_Date = currentTimestamp()) ~> AuditColumns",
 				"derivedColumn3 derive(UserDevice_Status_Description1 = case(UserDevice_Status_Description == toBoolean('1'),'Active','Inactive')) ~> derivedColumn4",
 				"window1 filter(rno == 1) ~> filter1",
-				"userdevicesinput window(over(User_Identifier,",
-				"          Device_Identifier),",
-				"     asc(TSInserted, true),",
+				"userdevicesinput window(over(CM_Userdevice_Identifier),",
+				"     desc(TSInserted, true),",
 				"     rno = rowNumber()) ~> window1",
+				"newrecordscheckcondition, DistinctUserDevices join(userdevicesinput@CM_Userdevice_Identifier == DistinctUserDevices@CM_Userdevice_Identifier,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join2",
+				"dimuserdevicessrc aggregate(groupBy(CM_Userdevice_Identifier),",
+				"     sma = max(CM_Userdevice_Key)) ~> DistinctUserDevices",
+				"join2 derive(Record_Start_Date = iif(isNull(DistinctUserDevices@CM_Userdevice_Identifier),Create_Date,currentTimestamp())) ~> derivedColumn5",
+				"derivedColumn5 select(mapColumn(",
+				"          CM_Userdevice_Identifier = userdevicesinput@CM_Userdevice_Identifier,",
+				"          User_Identifier,",
+				"          Device_Identifier,",
+				"          UserDevice_Status_Description,",
+				"          Device_Delink_Date,",
+				"          Device_Link_Date,",
+				"          Device_Type,",
+				"          Device_Category,",
+				"          Device_Manufacturer_Name,",
+				"          Device_Model,",
+				"          Device_Name,",
+				"          Device_Platform,",
+				"          Device_Version,",
+				"          Primary_Device_Indicator,",
+				"          Last_Logon_Date,",
+				"          Create_Date,",
+				"          TSInserted,",
+				"          srcchecksum,",
+				"          rno,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Created_Date,",
+				"          srcnonchecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select3",
 				"alterRow1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
