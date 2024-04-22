@@ -109,16 +109,7 @@
 					"name": "exists1"
 				},
 				{
-					"name": "existrecordchange"
-				},
-				{
 					"name": "AuditColumnDerivation"
-				},
-				{
-					"name": "updatingRecordstartdateval"
-				},
-				{
-					"name": "union1"
 				},
 				{
 					"name": "derivedColumn3"
@@ -137,6 +128,24 @@
 				},
 				{
 					"name": "cast1"
+				},
+				{
+					"name": "window1"
+				},
+				{
+					"name": "filter1"
+				},
+				{
+					"name": "filter2"
+				},
+				{
+					"name": "DistinctAccountNumbers"
+				},
+				{
+					"name": "join2"
+				},
+				{
+					"name": "derivedColumn4"
 				}
 			],
 			"scriptLines": [
@@ -166,13 +175,15 @@
 				"          Risk_Reason_Description as string,",
 				"          Overdraft_Payment_Code as string,",
 				"          Overlimit_Over_Day_Number as integer,",
-				"          Overdraft_Limit_Amount as decimal(21,6),",
+				"          Overdraft_Limit_Amount as double,",
 				"          Overdraft_Limit_Date as timestamp,",
-				"          Current_Balance_Amount as decimal(21,6),",
+				"          Current_Balance_Amount as double,",
 				"          Deposit_Date as timestamp,",
 				"          Closed_Date as timestamp,",
-				"          Deposit_Amount as decimal(21,6),",
-				"          Currency_Identifier as integer",
+				"          Deposit_Amount as double,",
+				"          Currency_Identifier as integer,",
+				"          TSInserted as timestamp,",
+				"          srcfinalchecksum as string",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -320,13 +331,13 @@
 				"join1 derive(Account_Key = Account_Key+iifNull(maxsurrogatedval,0)) ~> derivedColumn2",
 				"cast1 derive(srckeychecksum = sha2(256, Account_Number,Customer_Number,Currency_Key,Deposit_Loan,Create_Date),",
 				"          srcnonkeychecksum = sha2(256, Account_Title,Account_Class_Code,Account_Type,Account_Type_Description,Account_Status_Description,Branch_Number,Risk_Reason_Code,Risk_Reason_Description,Overdraft_Payment_Code,Overlimit_Over_Day_Number,Overdraft_Limit_Amount,Employee_Key,Overdraft_Limit_Date,Effective_Date,Create_Date)) ~> sourcehash",
-				"dimaccount derive(tgtkeychecksum = sha2(256, Account_Number,Customer_Number,Currency_Key,Deposit_Loan,Create_Date),",
+				"filter2 derive(tgtkeychecksum = sha2(256, Account_Number,Customer_Number,Currency_Key,Deposit_Loan,Create_Date),",
 				"          tgtnonkeychecksum = sha2(256, Account_Title,Account_Class_Code,Account_Type,Account_Type_Description,Account_Status_Description,Branch_Number,Risk_Reason_Code,Risk_Reason_Description,Overdraft_Payment_Code,Overlimit_Over_Day_Number,Overdraft_Limit_Amount,Employee_key,Overdraft_Limit_Date,Effective_Date,Create_Date)) ~> tgtchecksum",
 				"sourcehash, tgtchecksum exists(srckeychecksum == tgtkeychecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> newrecords",
-				"union1 select(mapColumn(",
-				"          Account_Number,",
+				"derivedColumn4 select(mapColumn(",
+				"          Account_Number = cast1@Account_Number,",
 				"          Account_Title,",
 				"          Account_Class_Code,",
 				"          Account_Type,",
@@ -352,7 +363,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectrequiredcolumns",
-				"srcaccount, RequiredDimCurrencyColumns join(srcaccount@Currency_Identifier == RequiredDimCurrencyColumns@Currency_Identifier,",
+				"filter1, RequiredDimCurrencyColumns join(srcaccount@Currency_Identifier == RequiredDimCurrencyColumns@Currency_Identifier,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -373,41 +384,16 @@
 				"tgtchecksum, sourcehash exists(srckeychecksum ==tgtkeychecksum && srcnonkeychecksum != tgtnonkeychecksum,",
 				"     negate:false,",
 				"     broadcast: 'auto')~> exists1",
-				"sourcehash, tgtchecksum exists(srckeychecksum ==tgtkeychecksum && srcnonkeychecksum != tgtnonkeychecksum,",
-				"     negate:false,",
-				"     broadcast: 'auto')~> existrecordchange",
 				"select2 derive(Record_Start_Date = Create_Date,",
 				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp()) ~> AuditColumnDerivation",
-				"existrecordchange derive(Record_Start_Date = currentTimestamp()) ~> updatingRecordstartdateval",
-				"newrecords, updatingRecordstartdateval union(byName: true)~> union1",
 				"exists1 derive(Record_End_Date = currentTimestamp(),",
 				"          Record_Current_Flag = 'N') ~> derivedColumn3",
 				"derivedColumn3 select(mapColumn(",
 				"          Account_Key,",
-				"          Account_Number,",
-				"          Account_Title,",
-				"          Account_Class_Code,",
-				"          Account_Type,",
-				"          Account_Type_Description,",
-				"          Account_Status_Description,",
-				"          Customer_Number,",
-				"          Branch_Number,",
-				"          Risk_Reason_Code,",
-				"          Risk_Reason_Description,",
-				"          Currency_Key,",
-				"          Overdraft_Payment_Code,",
-				"          Overlimit_Over_Day_Number,",
-				"          Overdraft_Limit_Amount,",
-				"          Deposit_Loan,",
-				"          Employee_key,",
-				"          Overdraft_Limit_Date,",
-				"          Effective_Date,",
-				"          Create_Date,",
 				"          Record_End_Date,",
-				"          Record_Current_Flag,",
-				"          System_Created_Date",
+				"          Record_Current_Flag",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
@@ -453,6 +439,20 @@
 				"          Account_Number as long",
 				"     ),",
 				"     errors: true) ~> cast1",
+				"srcaccount window(over(Account_Number),",
+				"     desc(TSInserted, true),",
+				"     rno = rowNumber()) ~> window1",
+				"window1 filter(rno==1) ~> filter1",
+				"dimaccount filter(Record_Current_Flag == 1) ~> filter2",
+				"dimaccount aggregate(groupBy(Account_Number),",
+				"     dummy = max(Account_Number)) ~> DistinctAccountNumbers",
+				"newrecords, DistinctAccountNumbers join(cast1@Account_Number == DistinctAccountNumbers@Account_Number,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join2",
+				"join2 derive(Record_Start_Date = iif(isNull(DistinctAccountNumbers@Account_Number),Record_Start_Date,currentTimestamp()),",
+				"          column1 = ERROR_FUNCTION('')) ~> derivedColumn4",
 				"selectFinalListofcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
