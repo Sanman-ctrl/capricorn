@@ -17,7 +17,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "859c38f3-df05-453d-b14b-018827b5b0ad"
+				"spark.autotune.trackingId": "a670fa2a-0934-449b-ae06-2d04a2104c0d"
 			}
 		},
 		"metadata": {
@@ -50,6 +50,30 @@
 		"cells": [
 			{
 				"cell_type": "code",
+				"metadata": {
+					"jupyter": {
+						"source_hidden": false,
+						"outputs_hidden": false
+					},
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					},
+					"tags": [
+						"parameters"
+					]
+				},
+				"source": [
+					"ContainerName = \"bronze\"\r\n",
+					"StorageAccountName = \"dlsbwkdlakerawdev001\"\r\n",
+					"TableName = \"ad_gb_rsm\"\r\n",
+					"DateColumn = \"effective_date\""
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
 				"source": [
 					"from pyspark.sql import SparkSession\r\n",
 					"from pyspark.sql.functions import year, col\r\n",
@@ -57,12 +81,13 @@
 					"# Initialize Spark session\r\n",
 					"spark = SparkSession.builder.appName(\"SplitDeltaTableByYear\").getOrCreate()\r\n",
 					"# Load the existing Delta table\r\n",
-					"delta_table_path = \"abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/fact_transaction/\"\r\n",
+					"\r\n",
+					"delta_table_path = \"abfss://\"+ContainerName+\"@\"+StorageAccountName+\".dfs.core.windows.net/\"+TableName+\"/\"\r\n",
 					"delta_table = DeltaTable.forPath(spark, delta_table_path)\r\n",
 					"# Convert Delta table to DataFrame\r\n",
 					"df = delta_table.toDF()\r\n",
 					"# Extract the year from the 'effective_date' column\r\n",
-					"df_with_year = df.withColumn(\"year\", year(col(\"effective_date\")))\r\n",
+					"df_with_year = df.withColumn(\"year\", year(col(DateColumn)))\r\n",
 					"# Get distinct years from the DataFrame\r\n",
 					"distinct_years = df_with_year.select(\"year\").distinct().collect()\r\n",
 					"# Loop through distinct years and save separate Delta tables\r\n",
@@ -72,7 +97,8 @@
 					"   year_data = df_with_year.filter(col(\"year\") == year_value)\r\n",
 					"   # Define a new path for each year's data\r\n",
 					"   \r\n",
-					"   new_path = f\"abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/separate/tables/fact_transaction_{year_value}\"\r\n",
+					"   #new_path = f\"abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/partitioned/fact_transaction_{year_value}\"\r\n",
+					"   new_path = \"abfss://\"+ContainerName+\"@\"+StorageAccountName+\".dfs.core.windows.net/partitioned/\"+TableName+f\"/year__{year_value}\"\r\n",
 					"   # Save the data to a new Delta table\r\n",
 					"   year_data.drop.(\"year\")\r\n",
 					"   year_data.write.format(\"delta\").mode(\"overwrite\").save(new_path)\r\n",
@@ -82,73 +108,6 @@
 					""
 				],
 				"execution_count": 11
-			},
-			{
-				"cell_type": "code",
-				"metadata": {
-					"jupyter": {
-						"source_hidden": false,
-						"outputs_hidden": false
-					},
-					"nteract": {
-						"transient": {
-							"deleting": false
-						}
-					},
-					"collapsed": false
-				},
-				"source": [
-					"Select  count (1)from  \r\n",
-					"delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/fact_risk_profile/` "
-				],
-				"execution_count": 1
-			},
-			{
-				"cell_type": "code",
-				"metadata": {
-					"jupyter": {
-						"source_hidden": false,
-						"outputs_hidden": false
-					},
-					"nteract": {
-						"transient": {
-							"deleting": false
-						}
-					},
-					"collapsed": false
-				},
-				"source": [
-					"\r\n",
-					"\r\n",
-					"DESCRIBE delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/separate/tables/fact_transaction/year_2006/` "
-				],
-				"execution_count": 12
-			},
-			{
-				"cell_type": "code",
-				"metadata": {
-					"jupyter": {
-						"source_hidden": false,
-						"outputs_hidden": false
-					},
-					"nteract": {
-						"transient": {
-							"deleting": false
-						}
-					},
-					"collapsed": false
-				},
-				"source": [
-					"SELECT\r\n",
-					"Year(effective_date),Count(1)\r\n",
-					"FROM\r\n",
-					" delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/fact_transaction/` \r\n",
-					"\r\n",
-					"GROUP BY Year(effective_date)\r\n",
-					"order by Year(effective_date)asc \r\n",
-					""
-				],
-				"execution_count": null
 			}
 		]
 	}
