@@ -235,6 +235,10 @@
 			"type": "string",
 			"defaultValue": "synspmedium001"
 		},
+		"PartitioningTable_properties_bigDataPool_referenceName": {
+			"type": "string",
+			"defaultValue": "synsplargeml01"
+		},
 		"dp_correction_properties_bigDataPool_referenceName": {
 			"type": "string",
 			"defaultValue": "synspmedium001"
@@ -11257,6 +11261,300 @@
 				"[concat(variables('workspaceId'), '/linkedServices/ls_SqlServerDatabase_AzureRunTime_bwk_edas')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_gold_to_onprem')]",
 				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Mediuml001')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/pl_onprem_data_load_history')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "LookupEDASOnPremiseDetail",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": "SELECT       SourceSystemName, \n             SourceSystemType, \n             SourceSystemServerName, \n             SourceSystemPort, \n             SourceSystemDBName, \n             UserName, \n             SecretName\nFROM         dbo.SourceSystem\nWHERE        (SourceSystemName = 'edas_gold') AND (LoadFlag = 1)",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "TablesLookup",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupEDASOnPremiseDetail",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": "SELECT [RowID]\n      ,[CuratedEntityName]\n      ,[LoadFlag]\n      ,[TablePrimaryKey]\n      ,[TargetTableName]\n  FROM [dbo].[History_Table_Load_Onprem]\n  WHERE LoadFlag=1",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEach1",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "TablesLookup",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('TablesLookup').output.value",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "df_onprem_data_load_history",
+									"type": "ExecuteDataFlow",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"dataflow": {
+											"referenceName": "df_gold_to_onprem_history",
+											"type": "DataFlowReference",
+											"parameters": {
+												"ServerName": {
+													"value": "'@{concat(activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemServerName,',',activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemPort)}'",
+													"type": "Expression"
+												},
+												"DBName": {
+													"value": "'@{activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemDBName}'",
+													"type": "Expression"
+												},
+												"UserName": {
+													"value": "'@{activity('LookupEDASOnPremiseDetail').output.value[0].UserName}'",
+													"type": "Expression"
+												},
+												"SecretName": {
+													"value": "'@{activity('LookupEDASOnPremiseDetail').output.value[0].SecretName}'",
+													"type": "Expression"
+												},
+												"TargetTableName": {
+													"value": "'@{item().TargetTableName}'",
+													"type": "Expression"
+												},
+												"SrcDir": {
+													"value": "'@{item().CuratedEntityName}'",
+													"type": "Expression"
+												},
+												"SrcLayer": {
+													"value": "'@{'gold'}'",
+													"type": "Expression"
+												}
+											},
+											"datasetParameters": {
+												"sourcegold": {},
+												"sinkonpremSQL": {}
+											},
+											"linkedServiceParameters": {
+												"sinkonpremSQL": {
+													"linkedService": {
+														"ServerName": {
+															"value": "@concat(activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemServerName,',',activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemPort)\n",
+															"type": "Expression"
+														},
+														"DBName": {
+															"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemDBName",
+															"type": "Expression"
+														},
+														"UserName": {
+															"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].UserName",
+															"type": "Expression"
+														},
+														"SecretName": {
+															"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].SecretName",
+															"type": "Expression"
+														}
+													}
+												}
+											}
+										},
+										"staging": {},
+										"integrationRuntime": {
+											"referenceName": "ir-Auto-VNET-Mediuml001",
+											"type": "IntegrationRuntimeReference"
+										},
+										"traceLevel": "None",
+										"continueOnError": true,
+										"cacheSinks": {
+											"firstRowOnly": true
+										}
+									}
+								}
+							]
+						}
+					}
+				],
+				"concurrency": 3,
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "history_data_load"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_gold_to_onprem_history')]",
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Mediuml001')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/pl_table_partition')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "PartitioningTable",
+						"description": "Partition a Large table  on the basis Partition Key = Year",
+						"type": "SynapseNotebook",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebook": {
+								"referenceName": "PartitioningTable",
+								"type": "NotebookReference"
+							},
+							"parameters": {
+								"ContainerName": {
+									"value": {
+										"value": "@pipeline().parameters.ContainerName",
+										"type": "Expression"
+									},
+									"type": "string"
+								},
+								"StorageAccountName": {
+									"value": {
+										"value": "@pipeline().parameters.StorageAccountName",
+										"type": "Expression"
+									},
+									"type": "string"
+								},
+								"TableName": {
+									"value": {
+										"value": "@pipeline().parameters.TableName",
+										"type": "Expression"
+									},
+									"type": "string"
+								},
+								"DateColumn": {
+									"value": {
+										"value": "@pipeline().parameters.DateColumn",
+										"type": "Expression"
+									},
+									"type": "string"
+								}
+							},
+							"snapshot": true,
+							"sparkPool": {
+								"referenceName": "synsplargeml01",
+								"type": "BigDataPoolReference"
+							},
+							"executorSize": "Large",
+							"conf": {
+								"spark.dynamicAllocation.enabled": true
+							},
+							"driverSize": "Large"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ContainerName": {
+						"type": "string",
+						"defaultValue": "gold"
+					},
+					"StorageAccountName": {
+						"type": "string",
+						"defaultValue": "dlsbwkdlakeencurdev001"
+					},
+					"TableName": {
+						"type": "string",
+						"defaultValue": "fact_transaction"
+					},
+					"DateColumn": {
+						"type": "string",
+						"defaultValue": "effective_date"
+					}
+				},
+				"folder": {
+					"name": "history_data_load"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/notebooks/PartitioningTable')]",
+				"[concat(variables('workspaceId'), '/bigDataPools/synsplargeml01')]"
 			]
 		},
 		{
@@ -36650,6 +36948,68 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/df_gold_to_onprem_history')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourcegold"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_SqlServerDatabase_AzureRunTime_bwk_edas",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sinkonpremSQL"
+						}
+					],
+					"transformations": [],
+					"scriptLines": [
+						"parameters{",
+						"     ServerName as string,",
+						"     DBName as string,",
+						"     UserName as string,",
+						"     SecretName as string,",
+						"     TargetTableName as string,",
+						"     SrcDir as string,",
+						"     SrcLayer as string",
+						"}",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: ($SrcLayer),",
+						"     folderPath: ($SrcDir)) ~> sourcegold",
+						"sourcegold sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'table',",
+						"     store: 'sqlserver',",
+						"     schemaName: 'dbo',",
+						"     tableName: ($TargetTableName),",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     deletable: false,",
+						"     upsertable: false,",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> sinkonpremSQL"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_SqlServerDatabase_AzureRunTime_bwk_edas')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/df_ifris_historic_escore')]",
 			"type": "Microsoft.Synapse/workspaces/dataflows",
 			"apiVersion": "2019-06-01-preview",
@@ -49665,6 +50025,101 @@
 						],
 						"outputs": [],
 						"execution_count": 216
+					}
+				]
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/PartitioningTable')]",
+			"type": "Microsoft.Synapse/workspaces/notebooks",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"nbformat": 4,
+				"nbformat_minor": 2,
+				"bigDataPool": {
+					"referenceName": "[parameters('PartitioningTable_properties_bigDataPool_referenceName')]",
+					"type": "BigDataPoolReference"
+				},
+				"sessionProperties": {
+					"driverMemory": "112g",
+					"driverCores": 16,
+					"executorMemory": "112g",
+					"executorCores": 16,
+					"numExecutors": 2,
+					"conf": {
+						"spark.dynamicAllocation.enabled": "false",
+						"spark.dynamicAllocation.minExecutors": "2",
+						"spark.dynamicAllocation.maxExecutors": "2",
+						"spark.autotune.trackingId": "786736a7-ff81-41b3-832c-6d5a283c6dce"
+					}
+				},
+				"metadata": {
+					"saveOutput": true,
+					"enableDebugMode": false,
+					"kernelspec": {
+						"name": "synapse_pyspark",
+						"display_name": "Synapse PySpark"
+					},
+					"language_info": {
+						"name": "python"
+					},
+					"a365ComputeOptions": {
+						"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synsplargeml01",
+						"name": "synsplargeml01",
+						"type": "Spark",
+						"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synsplargeml01",
+						"auth": {
+							"type": "AAD",
+							"authResource": "https://dev.azuresynapse.net"
+						},
+						"sparkVersion": "3.4",
+						"nodeCount": 10,
+						"cores": 16,
+						"memory": 112
+					},
+					"sessionKeepAliveTimeout": 30
+				},
+				"cells": [
+					{
+						"cell_type": "code",
+						"source": [
+							"from pyspark.sql import SparkSession\r\n",
+							"from pyspark.sql.functions import year,month, col\r\n",
+							"from delta import DeltaTable\r\n",
+							"# Initialize Spark session\r\n",
+							"spark = SparkSession.builder.appName(\"SplitDeltaTableByYearMonth\").getOrCreate()\r\n",
+							"# Load the existing Delta table\r\n",
+							"\r\n",
+							"delta_table_path = \"abfss://\"+ContainerName+\"@\"+StorageAccountName+\".dfs.core.windows.net/\"+TableName+\"/\"\r\n",
+							"delta_table = DeltaTable.forPath(spark, delta_table_path)\r\n",
+							"# Convert Delta table to DataFrame\r\n",
+							"df = delta_table.toDF()\r\n",
+							"# Extract the year from the 'effective_date' column\r\n",
+							"df_with_year_month = df.withColumn(\"year\", year(col(DateColumn))).withColumn(\"month\", month(col(DateColumn)))\r\n",
+							"# Get distinct years from the DataFrame\r\n",
+							"distinct_year_months = df_with_year_month.select(\"year\",\"month\").distinct().collect()\r\n",
+							"# Loop through distinct years and save separate Delta tables\r\n",
+							"for row in distinct_year_months:\r\n",
+							"   year_value = row[\"year\"]\r\n",
+							"   month_value = row[\"month\"]\r\n",
+							"   # Filter data by year\r\n",
+							"   year_month_data = df_with_year_month.filter((col(\"year\") == year_value) & (col(\"month\") == month_value))\r\n",
+							"   # Define a new path for each year's data\r\n",
+							"   \r\n",
+							"   #new_path = f\"abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/partitioned/fact_transaction_{year_value}\"\r\n",
+							"   new_path = \"abfss://\"+ContainerName+\"@\"+StorageAccountName+\".dfs.core.windows.net/partitioned/\"+TableName+f\"/year__{year_value}_month_{month_value}\"\r\n",
+							"   # Save the data to a new Delta table\r\n",
+							"   year_month_data_wf = year_month_data.drop(\"year\",\"month\")\r\n",
+							"  \r\n",
+							"   year_month_data_wf.write.format(\"delta\").mode(\"overwrite\").save(new_path)\r\n",
+							"   print(f\"Created Delta table for year {year_value}, month {month_value} at path: {new_path}\")\r\n",
+							"# Stop the Spark session\r\n",
+							"\r\n",
+							""
+						],
+						"outputs": [],
+						"execution_count": 3
 					}
 				]
 			},
