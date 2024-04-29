@@ -175,6 +175,15 @@
 				},
 				{
 					"name": "filter9"
+				},
+				{
+					"name": "window1"
+				},
+				{
+					"name": "filter10"
+				},
+				{
+					"name": "derivedColumn2"
 				}
 			],
 			"scriptLines": [
@@ -412,7 +421,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($TgtDir)) ~> tgttransaction",
-				"sourcetransaction select(mapColumn(",
+				"filter10 select(mapColumn(",
 				"          Account_Number,",
 				"          Transaction_Unique_Identifier,",
 				"          Reversal_Code,",
@@ -546,7 +555,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectingcolumns",
 				"filter7 derive(Srchashkey = sha2(256, Account_Key,Customer_Key,Branch_Key,Currency_Key,Transaction_Type_Key,Transaction_Origin_Key,Deposit_Date,Deposit_Amount,Create_Date,Closed_Date,Effective_Date,Transaction_Unique_Identifier,Origin_Tracer_Number,Receiver_Account_Number,Receiver_Account_Type,Reversal_Code,Transaction_Code,Transaction_Amount)) ~> sourcehash",
-				"surrogatekeyvalue select(mapColumn(",
+				"derivedColumn2 select(mapColumn(",
 				"          Fact_Transaction_Key,",
 				"          Account_Key,",
 				"          Customer_Key,",
@@ -572,8 +581,7 @@
 				"          Transaction_Description,",
 				"          Local_Equivalent_Amount,",
 				"          Transaction_Amount,",
-				"          Srchashkey,",
-				"          Tgthashkey",
+				"          System_Create_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> finalselect",
@@ -606,6 +614,10 @@
 				"targethash aggregate(groupBy(Tgthashkey),",
 				"     dummy_a = max(Account_Key)) ~> TargetDistinctHash",
 				"join1 filter(isNull(Tgthashkey)) ~> filter9",
+				"sourcetransaction window(asc(Cu_System_Created_Date, true),",
+				"     rno = denseRank()) ~> window1",
+				"window1 filter(rno == 1) ~> filter10",
+				"surrogatekeyvalue derive(System_Create_Date = currentUTC()) ~> derivedColumn2",
 				"finalselect sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
