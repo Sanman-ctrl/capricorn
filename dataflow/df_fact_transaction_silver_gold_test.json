@@ -144,9 +144,6 @@
 					"name": "targethash"
 				},
 				{
-					"name": "sourceexists"
-				},
-				{
 					"name": "filter7"
 				},
 				{
@@ -172,6 +169,15 @@
 				},
 				{
 					"name": "filter8"
+				},
+				{
+					"name": "join1"
+				},
+				{
+					"name": "TargetDistinctHash"
+				},
+				{
+					"name": "filter9"
 				}
 			],
 			"scriptLines": [
@@ -564,9 +570,6 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> finalselect",
 				"tgttransaction derive(Tgthashkey = sha2(256, Account_Key,Customer_Key,Branch_Key,Currency_Key,Transaction_Type_Key,Transaction_Origin_Key,Deposit_Date,Deposit_Amount,Create_Date,Closed_Date,Effective_Date,Transaction_Unique_Identifier,Origin_Tracer_Number,Receiver_Account_Number,Receiver_Account_Type,Reversal_Code,Transaction_Code,Transaction_Amount)) ~> targethash",
-				"sourcehash, targethash exists(Srchashkey==Tgthashkey,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> sourceexists",
 				"selectingcolumns filter(!isNull(Account_Key) && !isNull(Customer_Key) && ",
 				"!isNull(Branch_Key) && !isNull(Currency_Key) && ",
 				"!isNull(Transaction_Type_Key) && ",
@@ -577,7 +580,7 @@
 				"targethash derive(dummy = 'dummy') ~> derivedColumn1",
 				"derivedColumn1 aggregate(dummy = max(Fact_Transaction_Key)) ~> aggregate1",
 				"aggregate1 derive(dummy = iifNull(dummy,0)) ~> maxsurrogatekey",
-				"sourceexists, maxsurrogatekey join(1==1,",
+				"filter9, maxsurrogatekey join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -588,6 +591,14 @@
 				"     ),",
 				"     errors: true) ~> cast1",
 				"selecttransaction filter(Transaction_Unique_Identifier == 1694849488) ~> filter8",
+				"sourcehash, TargetDistinctHash join(Srchashkey == Tgthashkey,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"targethash aggregate(groupBy(Tgthashkey),",
+				"     dummy_a = max(Account_Key)) ~> TargetDistinctHash",
+				"join1 filter(isNull(Tgthashkey)) ~> filter9",
 				"finalselect sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
