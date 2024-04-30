@@ -144,9 +144,6 @@
 					"name": "targethash"
 				},
 				{
-					"name": "sourceexists"
-				},
-				{
 					"name": "filter7"
 				},
 				{
@@ -169,6 +166,15 @@
 				},
 				{
 					"name": "cast1"
+				},
+				{
+					"name": "tgtdistincthash"
+				},
+				{
+					"name": "join1"
+				},
+				{
+					"name": "filter8"
 				}
 			],
 			"scriptLines": [
@@ -657,9 +663,6 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> finalselect",
 				"tgttransaction derive(Tgthashkey = sha2(256, Account_Key,Customer_Key,Branch_Key,Currency_Key,Transaction_Type_Key,Transaction_Origin_Key,Deposit_Date,Deposit_Amount,Create_Date,Closed_Date,Effective_Date,Transaction_Unique_Identifier,Origin_Tracer_Number,Receiver_Account_Number,Receiver_Account_Type,Reversal_Code,Transaction_Code,Transaction_Amount)) ~> targethash",
-				"sourcehash, targethash exists(Srchashkey==Tgthashkey,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> sourceexists",
 				"selectingcolumns filter(!isNull(Account_Key) && !isNull(Customer_Key) && ",
 				"!isNull(Branch_Key) && !isNull(Currency_Key) && ",
 				"!isNull(Transaction_Type_Key) && ",
@@ -670,16 +673,24 @@
 				"targethash derive(dummy = 'dummy') ~> derivedColumn1",
 				"derivedColumn1 aggregate(dummy = max(Fact_Transaction_Key)) ~> aggregate1",
 				"aggregate1 derive(dummy = iifNull(dummy,0)) ~> maxsurrogatekey",
-				"sourceexists, maxsurrogatekey join(1==1,",
+				"filter8, maxsurrogatekey join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> surrogatejoin",
-				"surrogateKey1 derive(Fact_Transaction_Key = add(Key, dummy)) ~> surrogatekeyvalue",
+				"surrogateKey1 derive(Fact_Transaction_Key = add(Key, maxsurrogatekey@dummy)) ~> surrogatekeyvalue",
 				"filter1 cast(output(",
 				"          Account_Number as long",
 				"     ),",
 				"     errors: true) ~> cast1",
+				"targethash aggregate(groupBy(Tgthashkey),",
+				"     dummy = max(Account_Key)) ~> tgtdistincthash",
+				"sourcehash, tgtdistincthash join(Srchashkey == Tgthashkey,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"join1 filter(isNull(Tgthashkey)) ~> filter8",
 				"finalselect sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
