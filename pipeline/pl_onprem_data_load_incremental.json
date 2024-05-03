@@ -91,6 +91,8 @@
 						{
 							"name": "df_onprem_data_load",
 							"type": "ExecuteDataFlow",
+							"state": "Inactive",
+							"onInactiveMarkAs": "Succeeded",
 							"dependsOn": [],
 							"policy": {
 								"timeout": "0.12:00:00",
@@ -185,7 +187,7 @@
 							}
 						},
 						{
-							"name": "HighWaterMark",
+							"name": "GetHighWaterMark",
 							"description": "Ge high water mark fromthe  onprem sql server",
 							"type": "Script",
 							"dependsOn": [
@@ -220,6 +222,47 @@
 										"type": "Query",
 										"text": {
 											"value": "DECLARE @Column Varchar (255) = 'Fact_Transaction_Key'\nDECLARE @Table Varchar (255) = 'Fact_Transaction'\nDECLARE @SQL Varchar (500) = 'SELECT ' + 'MAX(' + @Column +')' +\n' FROM '+ @Table \nEXEC(SQL)\n\n",
+											"type": "Expression"
+										}
+									}
+								],
+								"scriptBlockExecutionTimeout": "02:00:00"
+							}
+						},
+						{
+							"name": "SetHighWaterMark",
+							"description": "Ge high water mark fromthe  onprem sql server",
+							"type": "Script",
+							"dependsOn": [
+								{
+									"activity": "GetHighWaterMark",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"linkedServiceName": {
+								"referenceName": "ls_AzureSqlDatabase_bwk_edas",
+								"type": "LinkedServiceReference",
+								"parameters": {
+									"ServerName": "sql-bwk-edas-dev-001.database.windows.net",
+									"DBName": "AdfMetastoreDb"
+								}
+							},
+							"typeProperties": {
+								"scripts": [
+									{
+										"type": "Query",
+										"text": {
+											"value": "DECLARE @Column Varchar (255) = '100'\nDECLARE @Table Varchar (255) = 'Fact_Transaction'\nDECLARE @SQL Varchar (500) = 'UPDATE Load_data_Onprem SET WaterMarkValue = ' + @Column ' WHERE CuratedEntityName = ' + @Table\nEXEC(SQL)\n\n",
 											"type": "Expression"
 										}
 									}
