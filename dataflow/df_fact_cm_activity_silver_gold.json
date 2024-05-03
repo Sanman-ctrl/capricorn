@@ -43,13 +43,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sinkFactCMActivity"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "sink1"
 				}
 			],
 			"transformations": [
@@ -117,9 +110,6 @@
 					"name": "keyValue"
 				},
 				{
-					"name": "derivedColumn4"
-				},
-				{
 					"name": "distinctRecords"
 				},
 				{
@@ -130,6 +120,9 @@
 				},
 				{
 					"name": "filter2"
+				},
+				{
+					"name": "derivedColumn4"
 				}
 			],
 			"scriptLines": [
@@ -266,7 +259,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($TargetDir)) ~> srcfactcmactivity",
-				"selectRequiredColumns derive(checksum = sha2(256,CM_Activity_Identifier,Customer_Key,Account_Key,User_Identifier,Device_User_Identifier,Activity_Name,Activity_Description,Activity_Created_Client,Created_Device_identifier,Created_Session_Identifier,Create_Date)) ~> sourcehash",
+				"derivedColumn4 derive(checksum = sha2(256,CM_Activity_Identifier,Customer_Key,Account_Key,User_Identifier,Device_User_Identifier,Activity_Name,Activity_Description,Activity_Created_Client,Created_Device_identifier,Created_Session_Identifier,Create_Date)) ~> sourcehash",
 				"srcDimCustomer filter(Record_Current_Flag == 'Y') ~> activeDimCustomer",
 				"activeDimCustomer select(mapColumn(",
 				"          Customer_Key,",
@@ -314,7 +307,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectRequiredColumns",
-				"derivedColumn4 select(mapColumn(",
+				"keyValue select(mapColumn(",
 				"          Fact_Cm_Activity_Key,",
 				"          CM_Activity_Identifier,",
 				"          Customer_Key,",
@@ -322,7 +315,7 @@
 				"          User_Identifier,",
 				"          Device_User_Identifier,",
 				"          Activity_Name,",
-				"          Activity_Description,",
+				"          Activity_Description = selectRequiredColumns@Activity_Description,",
 				"          Activity_Created_Client,",
 				"          Created_Device_identifier,",
 				"          Created_Session_Identifier,",
@@ -367,7 +360,6 @@
 				"     broadcast: 'auto')~> join1",
 				"join1 derive(Fact_Cm_Activity_Key = add(Key,dummy),",
 				"          System_Create_Date = currentUTC()) ~> keyValue",
-				"keyValue derive(Activity_Description = toString(null())) ~> derivedColumn4",
 				"TargetHash aggregate(groupBy(tgtchecksum),",
 				"     dummy_a = max(Account_Key)) ~> distinctRecords",
 				"sourcehash, distinctRecords join(checksum == tgtchecksum,",
@@ -377,6 +369,7 @@
 				"     broadcast: 'auto')~> join2",
 				"join2 filter(isNull(tgtchecksum)) ~> filter1",
 				"srcCMactivity filter(CM_Activity_Identifier==17960382) ~> filter2",
+				"selectRequiredColumns derive(Activity_Description = toString(null())) ~> derivedColumn4",
 				"selectFinalList sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -396,25 +389,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkFactCMActivity",
-				"selectRequiredColumns sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     fileSystem: ($TargetLayer),",
-				"     folderPath: ($TargetTest),",
-				"     mergeSchema: false,",
-				"     autoCompact: false,",
-				"     optimizedWrite: false,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: true,",
-				"     updateable: false,",
-				"     upsertable: false,",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"     skipDuplicateMapOutputs: true) ~> sinkFactCMActivity"
 			]
 		}
 	}
