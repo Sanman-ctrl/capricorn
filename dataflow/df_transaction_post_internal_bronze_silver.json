@@ -50,6 +50,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sinktransactionpostinternal"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink1"
 				}
 			],
 			"transformations": [
@@ -97,19 +104,23 @@
 				},
 				{
 					"name": "selectjoinxptranlogcolumns"
+				},
+				{
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
 				"     Layer as string ('silver'),",
-				"     Target as string ('curated/transaction_post_internal'),",
+				"     Target as string ('curated/transaction_post_internal_test'),",
 				"     SourceDir as string ('postilion_office/dbo/'),",
 				"     Source1 as string ('post_tran_leg_internal'),",
 				"     Source2 as string ('post_tran_types'),",
 				"     Source3 as string ('atm_journal'),",
 				"     SourceDir1 as string ('atm_journal/dbo/'),",
 				"     Xptranlog as string ('xp_tran_log'),",
-				"     SourceDirxptranlog as string ('phoenix_bwk/dbo/')",
+				"     SourceDirxptranlog as string ('phoenix_bwk/dbo/'),",
+				"     TargetTest as string ('curated/transaction_post_internal_hash')",
 				"}",
 				"source(output(",
 				"          Post_Transaction_Identifier as long,",
@@ -356,7 +367,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectxptranlog",
-				"posttranleginternal derive(Transaction_Number = right('0000000000'+toString(Transaction_Number),10)) ~> derivedColumn3",
+				"filter1 derive(Transaction_Number = right('0000000000'+toString(Transaction_Number),10)) ~> derivedColumn3",
 				"selectposttranleginternal, selectxptranlog join(Transaction_Number == ReferenceNumber,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
@@ -391,6 +402,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectjoinxptranlogcolumns",
+				"posttranleginternal filter(Post_Transaction_Identifier==1367545124) ~> filter1",
 				"derivedColumn1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -408,7 +420,25 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinktransactionpostinternal"
+				"     skipDuplicateMapOutputs: true) ~> sinktransactionpostinternal",
+				"selectcolumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($Target),",
+				"     folderPath: ($TargetTest),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink1"
 			]
 		}
 	}
