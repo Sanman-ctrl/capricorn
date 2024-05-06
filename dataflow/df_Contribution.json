@@ -10,14 +10,72 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "ConfigurationsTable"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "DimAccount"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "FactAccountBalanceMonthly"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "dimProduct"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "dimBalancesheet"
 				}
 			],
 			"sinks": [],
-			"transformations": [],
+			"transformations": [
+				{
+					"name": "ActiveAccounts"
+				},
+				{
+					"name": "joinFactAccountBalance"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "joinDimProduct"
+				},
+				{
+					"name": "derivedColumn2"
+				},
+				{
+					"name": "join1"
+				},
+				{
+					"name": "productfilter"
+				},
+				{
+					"name": "select1"
+				}
+			],
 			"scriptLines": [
 				"parameters{",
 				"     SrcLayer as string ('bronze'),",
-				"     Source1 as string ('contribution_configurations')",
+				"     Source1 as string ('contribution_configurations'),",
+				"     TgtLayer as string ('gold'),",
+				"     Source2 as string ('dim_account'),",
+				"     Source3 as string ('fact_account_balance_monthly'),",
+				"     Source4 as string ('dim_product'),",
+				"     Source5 as string ('dim_balance_sheet')",
 				"}",
 				"source(output(",
 				"          KPI as string,",
@@ -30,7 +88,123 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: ($Source1)) ~> ConfigurationsTable"
+				"     folderPath: ($Source1)) ~> ConfigurationsTable",
+				"source(output(",
+				"          Account_Key as long,",
+				"          Record_End_Date as timestamp,",
+				"          Record_Current_Flag as string,",
+				"          Account_Number as long,",
+				"          Account_Title as string,",
+				"          Account_Class_Code as integer,",
+				"          Account_Type as string,",
+				"          Account_Type_Description as string,",
+				"          Account_Status_Description as string,",
+				"          Customer_Number as integer,",
+				"          Branch_Number as integer,",
+				"          Risk_Reason_Code as integer,",
+				"          Risk_Reason_Description as string,",
+				"          Currency_Key as long,",
+				"          Overdraft_Payment_Code as string,",
+				"          Overlimit_Over_Day_Number as integer,",
+				"          Overdraft_Limit_Amount as decimal(21,6),",
+				"          Deposit_Loan as string,",
+				"          Employee_key as long,",
+				"          Overdraft_Limit_Date as timestamp,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Record_Start_Date as timestamp,",
+				"          System_Created_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Source2)) ~> DimAccount",
+				"source(output(",
+				"          Fact_Account_Balance_Monthly_Key as long,",
+				"          Account_Key as long,",
+				"          Transaction_Unique_Identifier as integer,",
+				"          Month_End_Date as timestamp,",
+				"          Average_Balance_Amount as decimal(21,6),",
+				"          Interest_Earn_Amount as decimal(21,6),",
+				"          Interest_Paid_Amount as decimal(21,6),",
+				"          Interest_Expense_Amount as decimal(21,6),",
+				"          Credit_Amount as decimal(21,6),",
+				"          Debit_Amount as decimal(21,6)",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Source3)) ~> FactAccountBalanceMonthly",
+				"source(output(",
+				"          Product_Key as long,",
+				"          Product_Number as string,",
+				"          Cost_Benefit_Fund_Indicator as integer,",
+				"          Product_Description as string,",
+				"          Funding_Category_Description as string,",
+				"          Advance_Category_Description as string,",
+				"          System_Create_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Source4)) ~> dimProduct",
+				"source(output(",
+				"          Balance_Sheet_Key as long,",
+				"          Period_End_Date as date,",
+				"          Balance_Sheet_Description as string,",
+				"          Balance_Sheet_Category_Description as string,",
+				"          Balance_Sheet_Sub_Category_Description as string,",
+				"          Fund_Transfer_Pricing_Rate as double,",
+				"          Month_Day_Number as integer,",
+				"          System_Create_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Source5)) ~> dimBalancesheet",
+				"derivedColumn1 filter(Record_Current_Flag == 'Y') ~> ActiveAccounts",
+				"ActiveAccounts, FactAccountBalanceMonthly join(DimAccount@Account_Key == FactAccountBalanceMonthly@Account_Key,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinFactAccountBalance",
+				"DimAccount derive(account_product_no = Deposit_Loan+coalesce(Account_Type,'Unknown')+coalesce(toString(Account_Class_Code),'Unknown'),",
+				"          account_Balance_Sheet_Description = iif(Deposit_Loan == 'DP', 'Liabilities' ,'Assets' )) ~> derivedColumn1",
+				"joinFactAccountBalance, productfilter join(account_product_no == Product_Number,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinDimProduct",
+				"joinDimProduct derive(acct_Balance_Sheet_Category_Description = iif(Deposit_Loan == 'DP',Funding_Category_Description,Advance_Category_Description),",
+				"          period = toString(year(Month_End_Date))+\" - \"+toString(month(Month_End_Date)),",
+				"          Average_Balance_Amount = iif(Deposit_Loan == 'DP', Average_Balance_Amount, Average_Balance_Amount*-1)) ~> derivedColumn2",
+				"derivedColumn2, dimBalancesheet join(Month_End_Date == Period_End_Date",
+				"     && account_Balance_Sheet_Description == Balance_Sheet_Description",
+				"     && acct_Balance_Sheet_Category_Description == Balance_Sheet_Category_Description,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"dimProduct filter(Cost_Benefit_Fund_Indicator == 1) ~> productfilter",
+				"join1 select(mapColumn(",
+				"          period,",
+				"          Account_Number,",
+				"          Account_Status_Description,",
+				"          Account_Type,",
+				"          Account_Type_Description,",
+				"          {} = DimAccount@Account_Key,",
+				"          {} = DimAccount@Account_Key",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1"
 			]
 		}
 	}
