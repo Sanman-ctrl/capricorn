@@ -18,18 +18,20 @@
 						"referenceName": "ls_SqlServerDatabase_AzureRunTime_bwk_edas",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "OnpremDB"
 				}
 			],
 			"transformations": [
 				{
-					"name": "derivedColumn1"
+					"name": "AboveWaterMarkColumn",
+					"description": "Create a derived Column IsAboveWaterMark  to  identify the records that are satisfying the condition of  watermark"
 				},
 				{
-					"name": "filter1"
+					"name": "FilterRecords",
+					"description": "Filtering rows using expressions on columns 'IsAboveWatermark' to  pass rows to  sink "
 				},
 				{
-					"name": "select1"
+					"name": "SelectList"
 				}
 			],
 			"scriptLines": [
@@ -79,9 +81,9 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($SrcDir)) ~> sourcegold",
-				"sourcegold derive(IsAboveWatermark = case(toInteger(byName($KeyColumn)) > toInteger($WatermarkValue) && toInteger(byName($KeyColumn)) < toInteger($LastValue),true(),false())) ~> derivedColumn1",
-				"derivedColumn1 filter(IsAboveWatermark == true()) ~> filter1",
-				"filter1 select(mapColumn(",
+				"sourcegold derive(IsAboveWatermark = case(toInteger(byName($KeyColumn)) > toInteger($WatermarkValue) && toInteger(byName($KeyColumn)) < toInteger($LastValue),true(),false())) ~> AboveWaterMarkColumn",
+				"AboveWaterMarkColumn filter(IsAboveWatermark == true()) ~> FilterRecords",
+				"FilterRecords select(mapColumn(",
 				"          Fact_Transaction_Key,",
 				"          Account_Key,",
 				"          Customer_Key,",
@@ -110,8 +112,8 @@
 				"          System_Create_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"select1 sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> SelectList",
+				"SelectList sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'table',",
 				"     store: 'sqlserver',",
@@ -124,7 +126,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
 				"     preCommands: [],",
-				"     postCommands: []) ~> sink1"
+				"     postCommands: []) ~> OnpremDB"
 			]
 		}
 	}
