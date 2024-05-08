@@ -123,6 +123,12 @@
 				},
 				{
 					"name": "window1"
+				},
+				{
+					"name": "surrogateKey1"
+				},
+				{
+					"name": "filter2"
 				}
 			],
 			"scriptLines": [
@@ -404,7 +410,7 @@
 				"     broadcast: 'auto')~> recordexists",
 				"recordexists derive(Cu_System_Created_Date = currentUTC()) ~> derivedColumn1",
 				"xptranlog derive(ReferenceNumber = right('0000000000'+toString(Reference_Number),10)) ~> derivedColumn2",
-				"derivedColumn2 select(mapColumn(",
+				"filter2 select(mapColumn(",
 				"          ReferenceNumber,",
 				"          Transaction_History_Unique_Identifier,",
 				"          service_id,",
@@ -456,11 +462,16 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectdphistorycolumns",
 				"selectdphistorycolumns, selectxptranlog join(selectdphistorycolumns@Transaction_Unique_Identifier == selectxptranlog@Transaction_History_Unique_Identifier,",
-				"     joinType:'left',",
+				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> dphistoryleftjoinxptranlog",
-				"dphistoryleftjoinxptranlog window(desc(sequence_no, true)) ~> window1",
+				"dphistoryleftjoinxptranlog window(desc(sequence_no, true),",
+				"     rnk = denseRank()) ~> window1",
+				"derivedColumn2 keyGenerate(output(key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey1",
+				"surrogateKey1 filter(key<100) ~> filter2",
 				"derivedColumn1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
