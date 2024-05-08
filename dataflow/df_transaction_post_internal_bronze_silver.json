@@ -115,16 +115,13 @@
 					"name": "dphistoryleftjoinxptranlog"
 				},
 				{
-					"name": "window1"
-				},
-				{
-					"name": "filter3"
-				},
-				{
-					"name": "window2"
-				},
-				{
 					"name": "selectxpcolumns"
+				},
+				{
+					"name": "sequencenorank"
+				},
+				{
+					"name": "sequenceno"
 				}
 			],
 			"scriptLines": [
@@ -324,7 +321,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectposttrantypes",
-				"selectjoinxptranlogcolumns, selectposttrantypes join(Transaction_Type_Code == Code,",
+				"sequenceno, selectposttrantypes join(Transaction_Type_Code == Code,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -399,7 +396,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
-				"window2 derive(sourcehashkey = sha2(256,Post_Transaction_Identifier,Post_Customer_Number,Receiver_Account_Number,Message_Type_Code,Card_Status_Indicator,Sink_Node_Name,Source_Node_Name,Transaction_Origin_Indicator,Retrieval_Reference_Number,Terminal_Activity_Name,Settle_Amount,Card_Acceptor_Location_Description,Transaction_Type_Code,Transaction_Type_Description,Structured_Data_Request,Bin_Reference_Number,Settle_Impact_Amount,Merchant_Type_Code,Transaction_Number,Card_Product_Description,Transaction_Currency_Code,Pos_Entry_Code,Transaction_Amount,Transaction_Date)) ~> sourcehash",
+				"selectcolumns derive(sourcehashkey = sha2(256,Post_Transaction_Identifier,Post_Customer_Number,Receiver_Account_Number,Message_Type_Code,Card_Status_Indicator,Sink_Node_Name,Source_Node_Name,Transaction_Origin_Indicator,Retrieval_Reference_Number,Terminal_Activity_Name,Settle_Amount,Card_Acceptor_Location_Description,Transaction_Type_Code,Transaction_Type_Description,Structured_Data_Request,Bin_Reference_Number,Settle_Impact_Amount,Merchant_Type_Code,Transaction_Number,Card_Product_Description,Transaction_Currency_Code,Pos_Entry_Code,Transaction_Amount,Transaction_Date)) ~> sourcehash",
 				"transactionpostinternal derive(tgtshashkey = sha2(256,Post_Transaction_Identifier,Post_Customer_Number,Receiver_Account_Number,Message_Type_Code,Card_Status_Indicator,Sink_Node_Name,Source_Node_Name,Transaction_Origin_Indicator,Retrieval_Reference_Number,Terminal_Activity_Name,Settle_Amount,Card_Acceptor_Location_Description,Transaction_Type_Code,Transaction_Type_Description,Structured_Data_Request,Bin_Reference_Number,Settle_Impact_Amount,Merchant_Type_Code,Transaction_Number,Card_Product_Description,Transaction_Currency_Code,Pos_Entry_Code,Transaction_Amount,Transaction_Date)) ~> Tgthash",
 				"sourcehash, Tgthash exists(sourcehash@sourcehashkey==tgtshashkey,",
 				"     negate:true,",
@@ -446,7 +443,8 @@
 				"          Transaction_Date,",
 				"          from_account_id,",
 				"          rsp_code_rsp,",
-				"          TSInserted",
+				"          TSInserted,",
+				"          sequence_no",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectjoinxptranlogcolumns",
@@ -462,18 +460,15 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> dphistoryleftjoinxptranlog",
-				"selectxpcolumns window(desc(sequence_no, true),",
-				"     rnk = denseRank()) ~> window1",
-				"window1 filter(rnk==1) ~> filter3",
-				"selectcolumns window(asc(ERROR_FUNCTION(''), true),",
-				"     asc(ERROR_FUNCTION(''), true),",
-				"     asc(ERROR_FUNCTION(''), true)) ~> window2",
 				"dphistoryleftjoinxptranlog select(mapColumn(",
 				"          sequence_no,",
 				"          ReferenceNumber",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectxpcolumns",
+				"selectjoinxptranlogcolumns window(desc(sequence_no, true),",
+				"     rnk = denseRank()) ~> sequencenorank",
+				"sequencenorank filter(rnk==1) ~> sequenceno",
 				"derivedColumn1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
