@@ -231,6 +231,10 @@
 			"type": "string",
 			"defaultValue": "synspmedium001"
 		},
+		"Contribution_properties_bigDataPool_referenceName": {
+			"type": "string",
+			"defaultValue": "synspmedium001"
+		},
 		"Count_Archive_Table_properties_bigDataPool_referenceName": {
 			"type": "string",
 			"defaultValue": "synspmedium001"
@@ -4400,7 +4404,7 @@
 						"type": "ExecuteDataFlow",
 						"dependsOn": [
 							{
-								"activity": "dim_currency_silver_gold",
+								"activity": "dim_customer_silver_gold",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -4425,7 +4429,8 @@
 									"TargetLayer": "'gold'",
 									"SourceDir": "'curated/'",
 									"Source2": "'dim_currency'",
-									"Source3": "'dim_employee'"
+									"Source3": "'dim_employee'",
+									"Source4": "'dim_customer'"
 								},
 								"datasetParameters": {
 									"srcaccount": {},
@@ -4502,7 +4507,7 @@
 						"type": "ExecuteDataFlow",
 						"dependsOn": [
 							{
-								"activity": "dim_account_class_silver_gold",
+								"activity": "dim_currency_silver_gold",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -4552,7 +4557,7 @@
 						"type": "ExecuteDataFlow",
 						"dependsOn": [
 							{
-								"activity": "dim_customer_silver_gold",
+								"activity": "dim_account_class_silver_gold",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -5185,7 +5190,7 @@
 						"type": "ExecutePipeline",
 						"dependsOn": [
 							{
-								"activity": "df_fact_transaction_post_internal_silver_gold",
+								"activity": "df_fact_risk_profile_silver_gold",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -5704,6 +5709,55 @@
 								"firstRowOnly": true
 							}
 						}
+					},
+					{
+						"name": "df_fact_risk_profile_silver_gold",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_fact_transaction_post_internal_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_fact_risk_profile_silver_gold",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ScrLayer": "'silver'",
+									"TgtLayer": "'gold'",
+									"Source3": "'dim_account'",
+									"Source2": "'curated/processed/risk_profile'",
+									"Target": "'fact_risk_profile'",
+									"Source1": "'dim_customer'"
+								},
+								"datasetParameters": {
+									"srcriskprofile": {},
+									"srccustomer": {},
+									"srcfactriskprofile": {},
+									"tgtfactriskprofile": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 32,
+								"computeType": "MemoryOptimized"
+							},
+							"traceLevel": "None",
+							"cacheSinks": {
+								"firstRowOnly": true
+							}
+						}
 					}
 				],
 				"concurrency": 5,
@@ -5730,7 +5784,8 @@
 				"[concat(variables('workspaceId'), '/dataflows/df_fact_transaction_everest_silver_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_fact_transaction_xp_silver_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_fact_transaction_post_internal_silver_gold')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_fact_transaction_Merge_silver_gold')]"
+				"[concat(variables('workspaceId'), '/dataflows/df_fact_transaction_Merge_silver_gold')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_fact_risk_profile_silver_gold')]"
 			]
 		},
 		{
@@ -5851,57 +5906,11 @@
 			"properties": {
 				"activities": [
 					{
-						"name": "df_fact_risk_profile_silver_gold",
-						"type": "ExecuteDataFlow",
-						"dependsOn": [
-							{
-								"activity": "LookupEDASOnPremiseDetail",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"dataflow": {
-								"referenceName": "df_fact_risk_profile_silver_gold",
-								"type": "DataFlowReference",
-								"parameters": {
-									"ScrLayer": "'silver'",
-									"TgtLayer": "'gold'",
-									"Source3": "'dim_account'",
-									"Source2": "'curated/processed/risk_profile'",
-									"Target": "'fact_risk_profile'",
-									"Source1": "'dim_customer'"
-								},
-								"datasetParameters": {
-									"srcriskprofile": {},
-									"srccustomer": {},
-									"srcfactriskprofile": {},
-									"tgtfactriskprofile": {}
-								}
-							},
-							"staging": {},
-							"compute": {
-								"coreCount": 8,
-								"computeType": "General"
-							},
-							"traceLevel": "Fine"
-						}
-					},
-					{
 						"name": "df_dim_response_silver_gold",
 						"type": "ExecuteDataFlow",
 						"dependsOn": [
 							{
-								"activity": "df_fact_risk_profile_silver_gold",
+								"activity": "LookupEDASOnPremiseDetail",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -6290,7 +6299,6 @@
 				"annotations": []
 			},
 			"dependsOn": [
-				"[concat(variables('workspaceId'), '/dataflows/df_fact_risk_profile_silver_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_response_silver_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_card_rate_silver_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_balance_sheet_silver_gold')]",
@@ -54052,6 +54060,115 @@
 						],
 						"outputs": [],
 						"execution_count": 210
+					}
+				]
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/Contribution')]",
+			"type": "Microsoft.Synapse/workspaces/notebooks",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"nbformat": 4,
+				"nbformat_minor": 2,
+				"bigDataPool": {
+					"referenceName": "[parameters('Contribution_properties_bigDataPool_referenceName')]",
+					"type": "BigDataPoolReference"
+				},
+				"sessionProperties": {
+					"driverMemory": "56g",
+					"driverCores": 8,
+					"executorMemory": "56g",
+					"executorCores": 8,
+					"numExecutors": 2,
+					"conf": {
+						"spark.dynamicAllocation.enabled": "false",
+						"spark.dynamicAllocation.minExecutors": "2",
+						"spark.dynamicAllocation.maxExecutors": "2",
+						"spark.autotune.trackingId": "a55fce23-2849-4f4b-8dd8-d9ee6690e217"
+					}
+				},
+				"metadata": {
+					"saveOutput": true,
+					"enableDebugMode": false,
+					"kernelspec": {
+						"name": "synapse_pyspark",
+						"display_name": "Synapse PySpark"
+					},
+					"language_info": {
+						"name": "python"
+					},
+					"a365ComputeOptions": {
+						"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synspmedium001",
+						"name": "synspmedium001",
+						"type": "Spark",
+						"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synspmedium001",
+						"auth": {
+							"type": "AAD",
+							"authResource": "https://dev.azuresynapse.net"
+						},
+						"sparkVersion": "3.4",
+						"nodeCount": 3,
+						"cores": 8,
+						"memory": 56
+					},
+					"sessionKeepAliveTimeout": 30
+				},
+				"cells": [
+					{
+						"cell_type": "code",
+						"metadata": {
+							"jupyter": {
+								"source_hidden": false,
+								"outputs_hidden": false
+							},
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							},
+							"tags": [
+								"parameters"
+							]
+						},
+						"source": [
+							"ContainerName = \"bronze\"\r\n",
+							"StorageAccountName = \"dlsbwkdlakerawdev001\"\r\n",
+							"TableName = \"Business_Rule_Metadata\""
+						],
+						"outputs": [],
+						"execution_count": 3
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"jupyter": {
+								"source_hidden": false,
+								"outputs_hidden": false
+							},
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"from pyspark.sql import SparkSession\r\n",
+							"from pyspark.sql.functions import col\r\n",
+							"# Initialize SparkSession\r\n",
+							"spark = SparkSession.builder \\\r\n",
+							"   .appName(\"ContributionConfigurations\") \\\r\n",
+							"   .getOrCreate()\r\n",
+							"\r\n",
+							"delta_table_path = \"abfss://\"+ContainerName+\"@\"+StorageAccountName+\".dfs.core.windows.net/\"+TableName+\"/\"\r\n",
+							"# Assuming the configuration table has a column 'delta_table_path' containing the path of the Delta tables\r\n",
+							"\r\n",
+							"delta_table_df = spark.read.format(\"delta\").load(delta_table_path)\r\n",
+							"display(delta_table_df) "
+						],
+						"outputs": [],
+						"execution_count": 4
 					}
 				]
 			},
