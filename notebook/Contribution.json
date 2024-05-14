@@ -17,7 +17,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "a55fce23-2849-4f4b-8dd8-d9ee6690e217"
+				"spark.autotune.trackingId": "cbff540b-6c62-4327-a77d-218242ad2bc1"
 			}
 		},
 		"metadata": {
@@ -69,7 +69,7 @@
 					"StorageAccountName = \"dlsbwkdlakerawdev001\"\r\n",
 					"TableName = \"Business_Rule_Metadata\""
 				],
-				"execution_count": 3
+				"execution_count": 1
 			},
 			{
 				"cell_type": "code",
@@ -82,7 +82,8 @@
 						"transient": {
 							"deleting": false
 						}
-					}
+					},
+					"collapsed": false
 				},
 				"source": [
 					"from pyspark.sql import SparkSession\r\n",
@@ -95,10 +96,28 @@
 					"delta_table_path = \"abfss://\"+ContainerName+\"@\"+StorageAccountName+\".dfs.core.windows.net/\"+TableName+\"/\"\r\n",
 					"# Assuming the configuration table has a column 'delta_table_path' containing the path of the Delta tables\r\n",
 					"\r\n",
-					"delta_table_df = spark.read.format(\"delta\").load(delta_table_path)\r\n",
-					"display(delta_table_df) "
+					"df = spark.read.format(\"delta\").load(delta_table_path)\r\n",
+					"\r\n",
+					"# df.filter(df.Business_Rule_Metadata_id ==47).select(\"Column_Name\")\r\n",
+					"spark.sql( \" select top 10  cast(YEAR(fam.Month_End_Date) as varchar(4))+'-'+ cast(MONTH(fam.Month_End_Date) as varchar(2)) as [Period] \\\r\n",
+					",acct.Account_Number as Acct_No \\\r\n",
+					",acct.Account_Status_Description as Acct_Status \\\r\n",
+					",acct.Account_Type as Acct_Type \\\r\n",
+					",acct.Account_Type_Description as Acct_Category \\\r\n",
+					",fam.Average_Balance_Amount* case when acct.Deposit_Loan = 'DP' then 1 else -1 end as Average_Balance_Amount \\\r\n",
+					",dbs.Fund_Transfer_Pricing_Rate from dim_account acct \\\r\n",
+					"inner join fact_account_balance_monthly fam on acct.Account_Key = fam.Account_Key and  acct.Record_Current_Flag = 'Y' \\\r\n",
+					"inner join dim_product dp on dp.Product_Number = acct.Deposit_Loan + CAST(ISNULL(LTRIM(RTRIM(acct.Account_Type)), 'Unknown') AS VARCHAR(100)) + isnull(cast(acct.Account_Class_Code as varchar(100)),'Unknown') \\\r\n",
+					"inner join dim_balance_sheet dbs on dbs.Period_End_Date =fam.Month_End_Date \\\r\n",
+					"and  dbs.Balance_Sheet_Description = case when acct.Deposit_Loan = 'DP' then  'Liabilities'   else 'Assets' end \\\r\n",
+					"and  dbs.Balance_Sheet_Category_Description =case when acct.Deposit_Loan = 'DP' then  dp.Funding_Category_Description   else dp.Advance_Category_Description end\"\r\n",
+					")\r\n",
+					"\r\n",
+					"\r\n",
+					"\r\n",
+					""
 				],
-				"execution_count": 4
+				"execution_count": 18
 			}
 		]
 	}
