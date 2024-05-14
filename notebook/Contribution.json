@@ -17,7 +17,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "7b2f8ef5-bdba-456c-b5db-7984a64321f5"
+				"spark.autotune.trackingId": "1ad8dc22-9b6d-4c1d-9729-f8ded278c9ba"
 			}
 		},
 		"metadata": {
@@ -70,7 +70,7 @@
 					"GoldStorageAccountName = \"dlsbwkdlakeencurdev001\"\r\n",
 					""
 				],
-				"execution_count": 30
+				"execution_count": 2
 			},
 			{
 				"cell_type": "code",
@@ -88,7 +88,7 @@
 				},
 				"source": [
 					"from pyspark.sql import SparkSession\r\n",
-					"from pyspark.sql.functions import col\r\n",
+					"from pyspark.sql.functions import col, concat, when\r\n",
 					"# Initialize SparkSession\r\n",
 					"spark = SparkSession.builder \\\r\n",
 					"   .appName(\"ContributionConfigurations\") \\\r\n",
@@ -106,19 +106,44 @@
 					"gold_dim_product_table_path = \"abfss://\"+GoldContainerName+\"@\"+GoldStorageAccountName+\".dfs.core.windows.net/dim_product/\"\r\n",
 					"gold_dim_balance_sheet_table_path = \"abfss://\"+GoldContainerName+\"@\"+GoldStorageAccountName+\".dfs.core.windows.net/dim_balance_sheet/\"\r\n",
 					"\r\n",
-					"dim_account_df = spark.read.format(\"delta\").load(gold_acct_table_path).filter(\"Record_Current_Flag== 'Y'\")\r\n",
+					"dim_account_df = spark.read.format(\"delta\").load(gold_dim_acct_table_path).filter(\"Record_Current_Flag== 'Y'\")\r\n",
 					"dim_account_df.na.fill({\"Account_Type\":\"Unknown\", \"Account_Class_Code\":\"Unknown\"})\r\n",
-					"dim_account_df = dim_account_df.withColumn(\"acct_product_code\", dim_account_df.Deposit_Loan + dim_account_df.Account_Type + dim_account_df.Account_Class_Code  )\r\n",
+					"dim_account_df = dim_account_df.select (concat(dim_account_df.Deposit_Loan, dim_account_df.Account_Type, dim_account_df.Account_Class_Code).alias(\"acct_product_code\"),\"*\")\r\n",
+					"dim_account_df.createOrReplaceTempView(\"dim_account\")\r\n",
+					"\r\n",
 					"fact_account_balance_monthly_df = spark.read.format(\"delta\").load(gold_fact_acct_bal_table_path)\r\n",
+					"fact_account_balance_monthly_df.createOrReplaceTempView(\"fact_account_balance_monthly\")\r\n",
+					"\r\n",
 					"dim_product_df = spark.read.format(\"delta\").load(gold_dim_product_table_path)\r\n",
+					"dim_product_df.createOrReplaceTempView(\"dim_product\")\r\n",
+					"\r\n",
 					"dim_balance_sheet_df = spark.read.format(\"delta\").load(gold_dim_balance_sheet_table_path)\r\n",
+					"dim_balance_sheet_df.createOrReplaceTempView(\"dim_balance_sheet\")\r\n",
 					"\r\n",
-					"#dim_account_df.join(fact_account_balance_monthly_df,dim_account_df.Account_Key == fact_account_balance_monthly_df.Account_Key, \"inner\" )\r\n",
+					"df = spark.sql(\"\"\"\r\n",
+					" select acct.Account_Number \r\n",
+					",acct.Account_Status_Description \r\n",
+					",acct.Account_Type\r\n",
+					",acct.Account_Type_Description \r\n",
+					",dbs.Fund_Transfer_Pricing_Rate\r\n",
+					" from dim_account acct\r\n",
+					" inner join fact_account_balance_monthly fam on acct.Account_Key = fam.Account_Key\r\n",
+					" inner join dim_product dp on dp.Product_Number = acct.acct_product_code\r\n",
+					" inner join dim_balance_sheet dbs on dbs.Period_End_Date =fam.Month_End_Date \r\n",
+					" and  dbs.Balance_Sheet_Description = case when acct.Deposit_Loan = 'DP' then  'Liabilities'   else 'Assets' end\r\n",
+					" and  dbs.Balance_Sheet_Category_Description =case when acct.Deposit_Loan = 'DP' then  dp.Funding_Category_Description   else dp.Advance_Category_Description end\r\n",
+					" where dp.Cost_Benefit_Fund_Indicator = 1 \r\n",
+					" \"\"\")\r\n",
 					"\r\n",
-					"dim_account_df.take(100)\r\n",
+					"#df = spark.sql(\"select * from dim_account acct, fact_account_balance_monthly fam, dim_product dp, dim_balance_sheet dbs \" + \\\r\n",
+					"#\" where acct.Account_Key == fam.Account_Key and dp.Product_Number == acct.acct_product_code and dbs.Period_End_Date == fam.Month_End_Date \" + \\\r\n",
+					"#\" and  dbs.Balance_Sheet_Description == when(acct.Deposit_Loan == 'DP','Liabilities').otherwise('Assets') \" )\r\n",
+					"df.take(2)\r\n",
+					"\r\n",
+					"\r\n",
 					""
 				],
-				"execution_count": 39
+				"execution_count": 38
 			}
 		]
 	}
