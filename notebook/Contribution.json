@@ -17,7 +17,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "27543c28-63d3-4baf-b201-e92ca84f90cf"
+				"spark.autotune.trackingId": "7b2f8ef5-bdba-456c-b5db-7984a64321f5"
 			}
 		},
 		"metadata": {
@@ -106,14 +106,19 @@
 					"gold_dim_product_table_path = \"abfss://\"+GoldContainerName+\"@\"+GoldStorageAccountName+\".dfs.core.windows.net/dim_product/\"\r\n",
 					"gold_dim_balance_sheet_table_path = \"abfss://\"+GoldContainerName+\"@\"+GoldStorageAccountName+\".dfs.core.windows.net/dim_balance_sheet/\"\r\n",
 					"\r\n",
-					"dim_account_df = spark.read.format(\"delta\").load(gold_acct_table_path)\r\n",
+					"dim_account_df = spark.read.format(\"delta\").load(gold_acct_table_path).filter(\"Record_Current_Flag== 'Y'\")\r\n",
+					"dim_account_df.na.fill({\"Account_Type\":\"Unknown\", \"Account_Class_Code\":\"Unknown\"})\r\n",
+					"dim_account_df = dim_account_df.withColumn(\"acct_product_code\", dim_account_df.Deposit_Loan + dim_account_df.Account_Type + dim_account_df.Account_Class_Code  )\r\n",
+					"fact_account_balance_monthly_df = spark.read.format(\"delta\").load(gold_fact_acct_bal_table_path)\r\n",
+					"dim_product_df = spark.read.format(\"delta\").load(gold_dim_product_table_path)\r\n",
+					"dim_balance_sheet_df = spark.read.format(\"delta\").load(gold_dim_balance_sheet_table_path)\r\n",
 					"\r\n",
+					"#dim_account_df.join(fact_account_balance_monthly_df,dim_account_df.Account_Key == fact_account_balance_monthly_df.Account_Key, \"inner\" )\r\n",
 					"\r\n",
-					"df2.show()\r\n",
-					"\r\n",
+					"dim_account_df.take(100)\r\n",
 					""
 				],
-				"execution_count": 34
+				"execution_count": 39
 			}
 		]
 	}
