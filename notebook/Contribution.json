@@ -17,7 +17,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "a24ee039-c45e-4b22-a361-00030c3e07bc"
+				"spark.autotune.trackingId": "4e5a0b07-f653-4f27-a4a5-370a25092541"
 			}
 		},
 		"metadata": {
@@ -76,7 +76,7 @@
 					"StorageAccountName = \"dlsbwkdlakerawdev001\"\r\n",
 					""
 				],
-				"execution_count": 13
+				"execution_count": 23
 			},
 			{
 				"cell_type": "code",
@@ -104,11 +104,20 @@
 					"# Assuming the configuration table has a column 'delta_table_path' containing the path of the Delta tables\r\n",
 					"\r\n",
 					"df = spark.read.format(\"delta\").load(delta_table_path)\r\n",
-					"#perioddays = ', CASE WHEN DATEDIFF(MM,fam.'+df.filter(df.Business_Rule_Metadata_id == 47).select(\"Column_Name\").first()['Column_Name']\r\n",
-					"df.createOrReplaceTempView(\"business_rule_metadata\")\r\n",
-					"perioddays = \"select Column_Name from business_rule_metadata where Business_Rule_Metadata_id =47\"\r\n",
-					"spark.sql(perioddays)\r\n",
+					"monthenddt = df.filter(df.Business_Rule_Metadata_id == 47).select(\"Column_Name\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"acctcreatedate = df.filter(df.Business_Rule_Metadata_id == 48).select(\"Column_Name\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"RecordEndDate = df.filter(df.Business_Rule_Metadata_id == 49).select(\"Column_Name\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"openmonthdays = df.filter(df.Business_Rule_Metadata_id == 50).select(\"Value\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"close_month_days = df.filter(df.Business_Rule_Metadata_id == 51).select(\"Value\").rdd.flatMap(lambda x:x).collect()\r\n",
 					"\r\n",
+					"#finalquery=', CASE WHEN DATEDIFF(MM,fam.'+monthenddt[0]\r\n",
+					"\r\n",
+					"daysinmonthperiod = ',CASE WHEN months_between(fam.'+monthenddt[0]+',acct.'+acctCreateDate[0]+') = ' + openmonthdays[0] + \\\r\n",
+					" ' THEN ABS(DATEDIFF(fam.'+monthenddt[0]+',acct.'+ acctcreatedate[0]  +')) WHEN months_between(fam.'+monthenddt[0]+ \\\r\n",
+					" ',acct.'+RecordEndDate[0]+') = '+close_month_days[0]+' THEN dayofmonth(acct.'+RecordEndDate[0]+') ELSE dayofmonth( fam.'+monthenddt[0]+ \\\r\n",
+					" ') END AS No_Of_Days_In_Period'\r\n",
+					"#daysinmonthperiod = ',CASE WHEN DATEDIFF(MM,fam.'+monthenddt[0]+',acct.'+acctCreateDate[0]+') = ' + openmonthdays[0] + ' THEN ABS(DATEDIFF(DD,fam.'+monthenddt[0]+',acct.'+ acctcreatedate[0]  +')) WHEN DATEDIFF(MM,fam.'+monthenddt[0]+',acct.'+RecordEndDate[0]+') = '+close_month_days[0]+' THEN DATEPART(DD,acct.'+RecordEndDate[0]+') ELSE DATEPART(DD, fam.'+monthenddt[0]+') END AS No_Of_Days_In_Period'\r\n",
+					"#print(daysinmonthperiod)\r\n",
 					"\r\n",
 					"gold_dim_acct_table_path = \"abfss://\"+GoldContainerName+\"@\"+GoldStorageAccountName+\".dfs.core.windows.net/dim_account/\"\r\n",
 					"gold_fact_acct_bal_table_path = \"abfss://\"+GoldContainerName+\"@\"+GoldStorageAccountName+\".dfs.core.windows.net/fact_account_balance_monthly/\"\r\n",
@@ -144,8 +153,13 @@
 					" and  dbs.Balance_Sheet_Category_Description =case when acct.Deposit_Loan = 'DP' then  dp.Funding_Category_Description   else dp.Advance_Category_Description end\r\n",
 					" where dp.Cost_Benefit_Fund_Indicator = 1 \"\"\"\r\n",
 					"\r\n",
-					"finalquery = selectcolumn+fromcolumn\r\n",
+					"finalquery = selectcolumn+daysinmonthperiod+fromcolumn\r\n",
 					"\r\n",
+					"#print(finalquery)\r\n",
+					"\r\n",
+					"df2 = spark.sql(finalquery)\r\n",
+					"\r\n",
+					"df2.take(2)\r\n",
 					"\r\n",
 					"\r\n",
 					"#df = spark.sql(\"select * from dim_account acct, fact_account_balance_monthly fam, dim_product dp, dim_balance_sheet dbs \" + \\\r\n",
@@ -156,7 +170,7 @@
 					"\r\n",
 					""
 				],
-				"execution_count": 21
+				"execution_count": 56
 			}
 		]
 	}
