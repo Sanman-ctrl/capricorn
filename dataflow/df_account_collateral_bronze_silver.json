@@ -64,6 +64,9 @@
 				},
 				{
 					"name": "exists"
+				},
+				{
+					"name": "derivedColumn1"
 				}
 			],
 			"scriptLines": [
@@ -108,8 +111,10 @@
 				"          Effective_Date as timestamp,",
 				"          Create_Date as timestamp,",
 				"          Lien_Amount as decimal(21,6),",
-				"          sourcechecksum as string,",
-				"          nonkeysrcchecksum as string",
+				"          SourceCheckSum as string,",
+				"          NonKeySrcCheckSum as string,",
+				"          TSInserted as timestamp,",
+				"          Cu_System_Created_Date as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -139,14 +144,16 @@
 				"     skipDuplicateMapOutputs: true) ~> selectlncollateral",
 				"union derive(sourcechecksum = sha2(256,AccountNumber,Collateral_identifier,Effective_Date,Create_Date,Lien_Amount),",
 				"          nonkeysrcchecksum = sha2(256,Effective_Date,Lien_Amount)) ~> sourcehash",
-				"exists select(mapColumn(",
+				"derivedColumn1 select(mapColumn(",
 				"          AccountNumber,",
 				"          Collateral_identifier,",
 				"          Effective_Date,",
 				"          Create_Date,",
 				"          Lien_Amount,",
 				"          SourceCheckSum = sourcechecksum,",
-				"          NonKeySrcCheckSum = nonkeysrcchecksum",
+				"          NonKeySrcCheckSum = nonkeysrcchecksum,",
+				"          TSInserted,",
+				"          Cu_System_Created_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> InputColumns",
@@ -164,6 +171,7 @@
 				"sourcehash, tgthash exists(sourcechecksum == tgtchecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists",
+				"exists derive(Cu_System_Created_Date = currentUTC()) ~> derivedColumn1",
 				"InputColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",

@@ -1,0 +1,150 @@
+{
+	"name": "Contribution",
+	"properties": {
+		"nbformat": 4,
+		"nbformat_minor": 2,
+		"bigDataPool": {
+			"referenceName": "synspmedium001",
+			"type": "BigDataPoolReference"
+		},
+		"sessionProperties": {
+			"driverMemory": "56g",
+			"driverCores": 8,
+			"executorMemory": "56g",
+			"executorCores": 8,
+			"numExecutors": 2,
+			"conf": {
+				"spark.dynamicAllocation.enabled": "false",
+				"spark.dynamicAllocation.minExecutors": "2",
+				"spark.dynamicAllocation.maxExecutors": "2",
+				"spark.autotune.trackingId": "cce0080d-e42d-4b2d-9702-6842d1b47315"
+			}
+		},
+		"metadata": {
+			"saveOutput": true,
+			"enableDebugMode": false,
+			"kernelspec": {
+				"name": "synapse_pyspark",
+				"display_name": "Synapse PySpark"
+			},
+			"language_info": {
+				"name": "python"
+			},
+			"a365ComputeOptions": {
+				"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synspmedium001",
+				"name": "synspmedium001",
+				"type": "Spark",
+				"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synspmedium001",
+				"auth": {
+					"type": "AAD",
+					"authResource": "https://dev.azuresynapse.net"
+				},
+				"sparkVersion": "3.4",
+				"nodeCount": 3,
+				"cores": 8,
+				"memory": 56,
+				"automaticScaleJobs": false
+			},
+			"sessionKeepAliveTimeout": 30
+		},
+		"cells": [
+			{
+				"cell_type": "code",
+				"metadata": {
+					"jupyter": {
+						"source_hidden": false,
+						"outputs_hidden": false
+					},
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					},
+					"tags": [
+						"parameters"
+					]
+				},
+				"source": [
+					"TableName = \"Business_Rule_Metadata\"\r\n",
+					"GoldContainerName = \"gold\"\r\n",
+					"GoldStorageAccountName = \"dlsbwkdlakeencurdev001\"\r\n",
+					""
+				],
+				"execution_count": 2
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"jupyter": {
+						"source_hidden": false,
+						"outputs_hidden": false
+					},
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					},
+					"collapsed": false
+				},
+				"source": [
+					"from pyspark.sql import SparkSession\r\n",
+					"from pyspark.sql.functions import col, concat, when\r\n",
+					"# Initialize SparkSession\r\n",
+					"spark = SparkSession.builder \\\r\n",
+					"   .appName(\"ContributionConfigurations\") \\\r\n",
+					"   .getOrCreate()\r\n",
+					"\r\n",
+					"#delta_table_path = \"abfss://\"+ContainerName+\"@\"+StorageAccountName+\".dfs.core.windows.net/\"+TableName+\"/\"\r\n",
+					"# Assuming the configuration table has a column 'delta_table_path' containing the path of the Delta tables\r\n",
+					"\r\n",
+					"#df = spark.read.format(\"delta\").load(delta_table_path)\r\n",
+					"\r\n",
+					"# df.filter(df.Business_Rule_Metadata_id ==47).select(\"Column_Name\")\r\n",
+					"\r\n",
+					"gold_dim_acct_table_path = \"abfss://\"+GoldContainerName+\"@\"+GoldStorageAccountName+\".dfs.core.windows.net/dim_account/\"\r\n",
+					"gold_fact_acct_bal_table_path = \"abfss://\"+GoldContainerName+\"@\"+GoldStorageAccountName+\".dfs.core.windows.net/fact_account_balance_monthly/\"\r\n",
+					"gold_dim_product_table_path = \"abfss://\"+GoldContainerName+\"@\"+GoldStorageAccountName+\".dfs.core.windows.net/dim_product/\"\r\n",
+					"gold_dim_balance_sheet_table_path = \"abfss://\"+GoldContainerName+\"@\"+GoldStorageAccountName+\".dfs.core.windows.net/dim_balance_sheet/\"\r\n",
+					"\r\n",
+					"dim_account_df = spark.read.format(\"delta\").load(gold_dim_acct_table_path).filter(\"Record_Current_Flag== 'Y'\")\r\n",
+					"dim_account_df.na.fill({\"Account_Type\":\"Unknown\", \"Account_Class_Code\":\"Unknown\"})\r\n",
+					"dim_account_df = dim_account_df.select (concat(dim_account_df.Deposit_Loan, dim_account_df.Account_Type, dim_account_df.Account_Class_Code).alias(\"acct_product_code\"),\"*\")\r\n",
+					"dim_account_df.createOrReplaceTempView(\"dim_account\")\r\n",
+					"\r\n",
+					"fact_account_balance_monthly_df = spark.read.format(\"delta\").load(gold_fact_acct_bal_table_path)\r\n",
+					"fact_account_balance_monthly_df.createOrReplaceTempView(\"fact_account_balance_monthly\")\r\n",
+					"\r\n",
+					"dim_product_df = spark.read.format(\"delta\").load(gold_dim_product_table_path)\r\n",
+					"dim_product_df.createOrReplaceTempView(\"dim_product\")\r\n",
+					"\r\n",
+					"dim_balance_sheet_df = spark.read.format(\"delta\").load(gold_dim_balance_sheet_table_path)\r\n",
+					"dim_balance_sheet_df.createOrReplaceTempView(\"dim_balance_sheet\")\r\n",
+					"\r\n",
+					"df = spark.sql(\"\"\"\r\n",
+					" select acct.Account_Number \r\n",
+					",acct.Account_Status_Description \r\n",
+					",acct.Account_Type\r\n",
+					",acct.Account_Type_Description \r\n",
+					",dbs.Fund_Transfer_Pricing_Rate\r\n",
+					" from dim_account acct\r\n",
+					" inner join fact_account_balance_monthly fam on acct.Account_Key = fam.Account_Key\r\n",
+					" inner join dim_product dp on dp.Product_Number = acct.acct_product_code\r\n",
+					" inner join dim_balance_sheet dbs on dbs.Period_End_Date =fam.Month_End_Date \r\n",
+					" and  dbs.Balance_Sheet_Description = case when acct.Deposit_Loan = 'DP' then  'Liabilities'   else 'Assets' end\r\n",
+					" and  dbs.Balance_Sheet_Category_Description =case when acct.Deposit_Loan = 'DP' then  dp.Funding_Category_Description   else dp.Advance_Category_Description end\r\n",
+					" where dp.Cost_Benefit_Fund_Indicator = 1 \r\n",
+					" \"\"\")\r\n",
+					"\r\n",
+					"#df = spark.sql(\"select * from dim_account acct, fact_account_balance_monthly fam, dim_product dp, dim_balance_sheet dbs \" + \\\r\n",
+					"#\" where acct.Account_Key == fam.Account_Key and dp.Product_Number == acct.acct_product_code and dbs.Period_End_Date == fam.Month_End_Date \" + \\\r\n",
+					"#\" and  dbs.Balance_Sheet_Description == when(acct.Deposit_Loan == 'DP','Liabilities').otherwise('Assets') \" )\r\n",
+					"df.take(2)\r\n",
+					"\r\n",
+					"\r\n",
+					""
+				],
+				"execution_count": 38
+			}
+		]
+	}
+}
