@@ -17,7 +17,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "a24ee039-c45e-4b22-a361-00030c3e07bc"
+				"spark.autotune.trackingId": "81b0622e-ca69-44bf-ba09-9c27cf26c565"
 			}
 		},
 		"metadata": {
@@ -76,7 +76,7 @@
 					"StorageAccountName = \"dlsbwkdlakerawdev001\"\r\n",
 					""
 				],
-				"execution_count": 13
+				"execution_count": 58
 			},
 			{
 				"cell_type": "code",
@@ -94,7 +94,9 @@
 				},
 				"source": [
 					"from pyspark.sql import SparkSession\r\n",
-					"from pyspark.sql.functions import col, concat, when\r\n",
+					"from pyspark.sql.functions import col, concat, when,current_date,row_number\r\n",
+					"from pyspark.sql.window import Window\r\n",
+					"\r\n",
 					"# Initialize SparkSession\r\n",
 					"spark = SparkSession.builder \\\r\n",
 					"   .appName(\"ContributionConfigurations\") \\\r\n",
@@ -102,12 +104,47 @@
 					"\r\n",
 					"delta_table_path = \"abfss://\"+ContainerName+\"@\"+StorageAccountName+\".dfs.core.windows.net/\"+TableName+\"/\"\r\n",
 					"# Assuming the configuration table has a column 'delta_table_path' containing the path of the Delta tables\r\n",
+					"windowSpec = Window.partitionBy('Business_Rule_Metadata_id').orderBy(col('Effective_Date').desc())\r\n",
 					"\r\n",
 					"df = spark.read.format(\"delta\").load(delta_table_path)\r\n",
-					"#perioddays = ', CASE WHEN DATEDIFF(MM,fam.'+df.filter(df.Business_Rule_Metadata_id == 47).select(\"Column_Name\").first()['Column_Name']\r\n",
-					"df.createOrReplaceTempView(\"business_rule_metadata\")\r\n",
-					"perioddays = \"select Column_Name from business_rule_metadata where Business_Rule_Metadata_id =47\"\r\n",
-					"spark.sql(perioddays)\r\n",
+					"df = df.filter(col('Effective_Date')<=current_date()).withColumn('rank', row_number().over(windowSpec)).filter(col('rank')==1)\r\n",
+					"\r\n",
+					"\r\n",
+					"monthenddt = df.filter(df.Business_Rule_Metadata_id == 47).select(\"Column_Name\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"acctcreatedate = df.filter(df.Business_Rule_Metadata_id == 48).select(\"Column_Name\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"RecordEndDate = df.filter(df.Business_Rule_Metadata_id == 49).select(\"Column_Name\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"openmonthdays = df.filter(df.Business_Rule_Metadata_id == 50).select(\"Value\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"close_month_days = df.filter(df.Business_Rule_Metadata_id == 51).select(\"Value\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"\r\n",
+					"\r\n",
+					"daysinmonthperiod = ',CASE WHEN months_between(fam.'+monthenddt[0]+',acct.'+acctCreateDate[0]+') = ' + openmonthdays[0] + \\\r\n",
+					" ' THEN ABS(DATEDIFF(fam.'+monthenddt[0]+',acct.'+ acctcreatedate[0]  +')) WHEN months_between(fam.'+monthenddt[0]+ \\\r\n",
+					" ',acct.'+RecordEndDate[0]+') = '+close_month_days[0]+' THEN dayofmonth(acct.'+RecordEndDate[0]+') ELSE dayofmonth( fam.'+monthenddt[0]+ \\\r\n",
+					" ') END AS No_Of_Days_In_Period'\r\n",
+					"\r\n",
+					"DepositLoan = df.filter(df.Business_Rule_Metadata_id == 1 ).select(\"Column_Name\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"AccountNumber  = df.filter(df.Business_Rule_Metadata_id == 2).select(\"Column_Name\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"AccountStatusDescription  = df.filter(df.Business_Rule_Metadata_id ==3 ).select(\"Column_Name\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"AccountType = df.filter(df.Business_Rule_Metadata_id == 4).select(\"Column_Name\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"AccountTypeDescription = df.filter(df.Business_Rule_Metadata_id == 5 ).select(\"Column_Name\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"AverageBalanceAmount = df.filter(df.Business_Rule_Metadata_id == 6 ).select(\"Column_Name\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"FundTransferPricing_Rate = df.filter(df.Business_Rule_Metadata_id == 7 ).select(\"Column_Name\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"MonthDayNumber = df.filter(df.Business_Rule_Metadata_id == 8 ).select(\"Column_Name\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"CostBenefitFundIndicator = df.filter(df.Business_Rule_Metadata_id == 9 ).select(\"Column_Name\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"\r\n",
+					"DPval = df.filter(df.Business_Rule_Metadata_id == 10 ).select(\"Value\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"LNval = df.filter(df.Business_Rule_Metadata_id == 11 ).select(\"Value\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"DPavgbalamt = df.filter(df.Business_Rule_Metadata_id == 12 ).select(\"Value\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"LNavgbalamt = df.filter(df.Business_Rule_Metadata_id == 13 ).select(\"Value\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"DPYearDays = df.filter(df.Business_Rule_Metadata_id == 14 ).select(\"Value\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"LNYearDays = df.filter(df.Business_Rule_Metadata_id == 15 ).select(\"Value\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"DPElseval = df.filter(df.Business_Rule_Metadata_id == 16).select(\"Value\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"LNElseval = df.filter(df.Business_Rule_Metadata_id == 17 ).select(\"Value\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"BenfitOfFundsElseval = df.filter(df.Business_Rule_Metadata_id == 18 ).select(\"Value\").rdd.flatMap(lambda x:x).collect()\r\n",
+					"\r\n",
+					"BenfitOfFundsQuery = ', CASE acct.'+ DepositLoan[0] + ' WHEN '''+DPval[0]+'''' + ' THEN CASE WHEN fam.'+ AverageBalanceAmount[0] + ' > '+ DPavgbalamt[0]+ ' THEN (fam.'+AverageBalanceAmount[0]+' * dbs.'+FundTransferPricing_Rate[0]+' / '+DPYearDays[0]+' ) * dbs.' + MonthDayNumber[0]+' ELSE '+ DPElseval[0] + ' END'\r\n",
+					"   + ' WHEN '''+LNval[0]+'''' + ' THEN CASE WHEN fam.'+ AverageBalanceAmount[0] + ' < '+ LNavgbalamt+ ' THEN (fam.'+AverageBalanceAmount[0]+' * dbs.'+FundTransferPricing_Rate[0]+' / '+LNYearDays[0]+' ) * dbs.' + MonthDayNumber[0]+' ELSE '+ LNElseval[0] + ' END'\r\n",
+					"   + ' ELSE '+BenfitOfFundsElseval[0] + ' END AS Benfit_Of_Funds' \r\n",
 					"\r\n",
 					"\r\n",
 					"gold_dim_acct_table_path = \"abfss://\"+GoldContainerName+\"@\"+GoldStorageAccountName+\".dfs.core.windows.net/dim_account/\"\r\n",
@@ -144,8 +181,13 @@
 					" and  dbs.Balance_Sheet_Category_Description =case when acct.Deposit_Loan = 'DP' then  dp.Funding_Category_Description   else dp.Advance_Category_Description end\r\n",
 					" where dp.Cost_Benefit_Fund_Indicator = 1 \"\"\"\r\n",
 					"\r\n",
-					"finalquery = selectcolumn+fromcolumn\r\n",
+					"finalquery = selectcolumn+daysinmonthperiod+fromcolumn\r\n",
 					"\r\n",
+					"#print(finalquery)\r\n",
+					"\r\n",
+					"df2 = spark.sql(finalquery)\r\n",
+					"\r\n",
+					"df2.take(2)\r\n",
 					"\r\n",
 					"\r\n",
 					"#df = spark.sql(\"select * from dim_account acct, fact_account_balance_monthly fam, dim_product dp, dim_balance_sheet dbs \" + \\\r\n",
@@ -156,7 +198,7 @@
 					"\r\n",
 					""
 				],
-				"execution_count": 21
+				"execution_count": 56
 			}
 		]
 	}
