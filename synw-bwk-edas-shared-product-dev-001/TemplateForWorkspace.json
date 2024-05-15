@@ -239,6 +239,10 @@
 			"type": "string",
 			"defaultValue": "synspmedium001"
 		},
+		"Fact_Customer_Segment_MonthlySnapshot_properties_bigDataPool_referenceName": {
+			"type": "string",
+			"defaultValue": "synspmedium001"
+		},
 		"Notebook 1_properties_bigDataPool_referenceName": {
 			"type": "string",
 			"defaultValue": "synspmedium001"
@@ -512,6 +516,163 @@
 				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_gold_to_onprem')]",
 				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Mediuml001')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/pl_fact_risk_profile')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "df_fact_churn_percentage_silver_gold",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_fact_churn_percentage_silver_gold",
+								"type": "DataFlowReference",
+								"parameters": {
+									"SrcLayer": "'silver'",
+									"SrcDir": "'curated/churn_percentage'",
+									"TgtLayer": "'gold'",
+									"TgtDir": "'fact_churn_percentage'",
+									"TgtDir1": "'dim_customer'"
+								},
+								"datasetParameters": {
+									"churnpercentage": {},
+									"dimcustomer": {},
+									"tgtchurn": {},
+									"sink1": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 32,
+								"computeType": "MemoryOptimized"
+							},
+							"traceLevel": "None",
+							"cacheSinks": {
+								"firstRowOnly": true
+							}
+						}
+					},
+					{
+						"name": "df_fact_risk_profile_silver_gold",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_fact_churn_percentage_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_fact_risk_profile_silver_gold",
+								"type": "DataFlowReference",
+								"parameters": {
+									"ScrLayer": "'silver'",
+									"TgtLayer": "'gold'",
+									"Source3": "'dim_account'",
+									"Source2": "'curated/processed/risk_profile'",
+									"Target": "'fact_risk_profile'",
+									"Source1": "'dim_customer'"
+								},
+								"datasetParameters": {
+									"srcriskprofile": {},
+									"srccustomer": {},
+									"srcfactriskprofile": {},
+									"tgtfactriskprofile": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 32,
+								"computeType": "MemoryOptimized"
+							},
+							"traceLevel": "None",
+							"cacheSinks": {
+								"firstRowOnly": true
+							}
+						}
+					},
+					{
+						"name": "df_cm_userdevices_silver_gold",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_fact_risk_profile_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_dim_userdevices_silver_gold",
+								"type": "DataFlowReference",
+								"parameters": {
+									"SrcLayer": "'silver'",
+									"Source": "'userdevices'",
+									"SourceDir": "'curated/'",
+									"TargetDir": "'dim_cm_userdevices'",
+									"TargetLayer": "'gold'"
+								},
+								"datasetParameters": {
+									"userdevicesinput": {},
+									"dimuserdevicessrc": {},
+									"dimuserdevice": {},
+									"sink1": {},
+									"sink2": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 32,
+								"computeType": "MemoryOptimized"
+							},
+							"traceLevel": "None",
+							"cacheSinks": {
+								"firstRowOnly": true
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/dataflows/df_fact_churn_percentage_silver_gold')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_fact_risk_profile_silver_gold')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_dim_userdevices_silver_gold')]"
 			]
 		},
 		{
@@ -4135,7 +4296,7 @@
 						"type": "ExecutePipeline",
 						"dependsOn": [
 							{
-								"activity": "pl_master_silver_data_load",
+								"activity": "pl_load_start_gold_send_mail",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -4194,7 +4355,7 @@
 							"waitOnCompletion": true,
 							"parameters": {
 								"Status": {
-									"value": "The Pipeline has commenced from the bronze to gold stage",
+									"value": "The Pipeline has commenced from the bronze to silver stage",
 									"type": "Expression"
 								},
 								"RunID": {
@@ -4209,7 +4370,7 @@
 						}
 					},
 					{
-						"name": "pl_load_end_send_mail",
+						"name": "pl_load_end_gold_send_mail",
 						"type": "ExecutePipeline",
 						"dependsOn": [
 							{
@@ -4231,7 +4392,81 @@
 							"waitOnCompletion": true,
 							"parameters": {
 								"Status": {
-									"value": "The Pipeline has been completed from the bronze to gold stage",
+									"value": "The Pipeline has been completed from the silver to gold stage",
+									"type": "Expression"
+								},
+								"RunID": {
+									"value": "@pipeline().RunId",
+									"type": "Expression"
+								},
+								"PipelineName": {
+									"value": "@pipeline().Pipeline",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "pl_load_end_silver_send_mail",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "pl_master_silver_data_load",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_SendEmail",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"Status": {
+									"value": "The Pipeline has been completed from the bronze to silver stage",
+									"type": "Expression"
+								},
+								"RunID": {
+									"value": "@pipeline().RunId",
+									"type": "Expression"
+								},
+								"PipelineName": {
+									"value": "@pipeline().Pipeline",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "pl_load_start_gold_send_mail",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "pl_load_end_silver_send_mail",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_SendEmail",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"Status": {
+									"value": "The Pipeline has commenced from the silver to gold stage",
 									"type": "Expression"
 								},
 								"RunID": {
@@ -5006,7 +5241,7 @@
 						}
 					},
 					{
-						"name": "dim_userdevices_silver_gold",
+						"name": "df_dim_userdevices_silver_gold",
 						"type": "ExecuteDataFlow",
 						"dependsOn": [
 							{
@@ -5290,7 +5525,7 @@
 						"type": "ExecutePipeline",
 						"dependsOn": [
 							{
-								"activity": "df_fact_risk_profile_silver_gold",
+								"activity": "df_fact_churn_percentage_silver_gold",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -5858,6 +6093,54 @@
 								"firstRowOnly": true
 							}
 						}
+					},
+					{
+						"name": "df_fact_churn_percentage_silver_gold",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "df_fact_risk_profile_silver_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_fact_churn_percentage_silver_gold",
+								"type": "DataFlowReference",
+								"parameters": {
+									"SrcLayer": "'silver'",
+									"SrcDir": "'curated/churn_percentage'",
+									"TgtLayer": "'gold'",
+									"TgtDir": "'fact_churn_percentage'",
+									"TgtDir1": "'dim_customer'"
+								},
+								"datasetParameters": {
+									"churnpercentage": {},
+									"dimcustomer": {},
+									"tgtchurn": {},
+									"sink1": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 32,
+								"computeType": "MemoryOptimized"
+							},
+							"traceLevel": "None",
+							"cacheSinks": {
+								"firstRowOnly": true
+							}
+						}
 					}
 				],
 				"concurrency": 5,
@@ -5885,7 +6168,8 @@
 				"[concat(variables('workspaceId'), '/dataflows/df_fact_transaction_xp_silver_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_fact_transaction_post_internal_silver_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_fact_transaction_Merge_silver_gold')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_fact_risk_profile_silver_gold')]"
+				"[concat(variables('workspaceId'), '/dataflows/df_fact_risk_profile_silver_gold')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_fact_churn_percentage_silver_gold')]"
 			]
 		},
 		{
@@ -6270,51 +6554,6 @@
 						}
 					},
 					{
-						"name": "df_fact_churn_percentage_silver_gold",
-						"type": "ExecuteDataFlow",
-						"dependsOn": [
-							{
-								"activity": "df_dim_node_silver_gold",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"dataflow": {
-								"referenceName": "df_fact_churn_percentage_silver_gold",
-								"type": "DataFlowReference",
-								"parameters": {
-									"SrcLayer": "'silver'",
-									"SrcDir": "'curated/churn_percentage'",
-									"TgtLayer": "'gold'",
-									"TgtDir": "'fact_churn_percentage'",
-									"TgtDir1": "'dim_customer'"
-								},
-								"datasetParameters": {
-									"churnpercentage": {},
-									"dimcustomer": {},
-									"tgtchurn": {},
-									"sink1": {}
-								}
-							},
-							"staging": {},
-							"compute": {
-								"coreCount": 8,
-								"computeType": "General"
-							},
-							"traceLevel": "Fine"
-						}
-					},
-					{
 						"name": "LookupEDASOnPremiseDetail",
 						"type": "Lookup",
 						"dependsOn": [],
@@ -6349,7 +6588,7 @@
 						"type": "ExecuteDataFlow",
 						"dependsOn": [
 							{
-								"activity": "df_fact_churn_percentage_silver_gold",
+								"activity": "df_dim_node_silver_gold",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -6405,7 +6644,6 @@
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_product_silver_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_commission_rate_silver_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_node_silver_gold')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_fact_churn_percentage_silver_gold')]",
 				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_rate_silver_gold')]"
 			]
@@ -8205,57 +8443,6 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('workspaceName'), '/pl_metastorm_customerpersonal')]",
-			"type": "Microsoft.Synapse/workspaces/pipelines",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {
-				"activities": [
-					{
-						"name": "df_metastorm_ccms2_sln_customerpersonal",
-						"type": "ExecuteDataFlow",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"dataflow": {
-								"referenceName": "df_metastorm_ccms2_sln_customerpersonal",
-								"type": "DataFlowReference",
-								"parameters": {
-									"SrcLayer": "'bronze'",
-									"Source": "'metastorm/dbo/CCMS2_SLN_CustomerPersonal'",
-									"TgtLayer": "'silver'",
-									"Target": "'metastorm/dbo/ccms2_sln_customerpersonal'"
-								},
-								"datasetParameters": {
-									"slncustomernpersonal": {},
-									"tgtslncustomernonpersonal": {}
-								}
-							},
-							"staging": {},
-							"compute": {
-								"coreCount": 8,
-								"computeType": "General"
-							},
-							"traceLevel": "Fine"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"annotations": []
-			},
-			"dependsOn": [
-				"[concat(variables('workspaceId'), '/dataflows/df_metastorm_ccms2_sln_customerpersonal')]"
-			]
-		},
-		{
 			"name": "[concat(parameters('workspaceName'), '/pl_onprem_data_load')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
@@ -8489,60 +8676,6 @@
 							],
 							"scriptBlockExecutionTimeout": "02:00:00"
 						}
-					},
-					{
-						"name": "IndexcreateScript",
-						"type": "Script",
-						"dependsOn": [
-							{
-								"activity": "ForEach1",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"linkedServiceName": {
-							"referenceName": "ls_SqlServerDatabase_AzureRunTime_bwk_edas",
-							"type": "LinkedServiceReference",
-							"parameters": {
-								"ServerName": {
-									"value": "@concat(activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemServerName,',',activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemPort)",
-									"type": "Expression"
-								},
-								"DBName": {
-									"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemDBName",
-									"type": "Expression"
-								},
-								"UserName": {
-									"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].UserName",
-									"type": "Expression"
-								},
-								"SecretName": {
-									"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].SecretName",
-									"type": "Expression"
-								}
-							}
-						},
-						"typeProperties": {
-							"scripts": [
-								{
-									"type": "Query",
-									"text": {
-										"value": "INSERT INTO tbl_create_index(val)\nVALUES(1)",
-										"type": "Expression"
-									}
-								}
-							],
-							"scriptBlockExecutionTimeout": "02:00:00"
-						}
 					}
 				],
 				"policy": {
@@ -8754,6 +8887,341 @@
 				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_gold_to_onprem_history')]",
 				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Mediuml001')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/pl_onprem_data_load_incremental')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "LookupEDASOnPremiseDetail",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": "SELECT       SourceSystemName, \n             SourceSystemType, \n             SourceSystemServerName, \n             SourceSystemPort, \n             SourceSystemDBName, \n             UserName, \n             SecretName\nFROM         dbo.SourceSystem\nWHERE        (SourceSystemName = 'edas_gold') AND (LoadFlag = 1)",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "TablesLookup",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupEDASOnPremiseDetail",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": "\nSELECT [RowID]\n      ,[CuratedEntityName]\n      ,[LoadFlag]\n      ,[TablePrimaryKey]\n      ,[TargetTableName],\n\t  \n\t  [WatermarkValue],\n\t  [LastValue]\n  FROM [dbo].[Load_Data_Onprem]\n  WHERE LoadFlag=1",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEachTableLoop",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "TablesLookup",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('TablesLookup').output.value",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "df_onprem_data_load",
+									"type": "ExecuteDataFlow",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"dataflow": {
+											"referenceName": "df_gold_to_onprem_incremental",
+											"type": "DataFlowReference",
+											"parameters": {
+												"ServerName": {
+													"value": "'@{concat(activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemServerName,',',activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemPort)}'",
+													"type": "Expression"
+												},
+												"DBName": {
+													"value": "'@{activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemDBName}'",
+													"type": "Expression"
+												},
+												"UserName": {
+													"value": "'@{activity('LookupEDASOnPremiseDetail').output.value[0].UserName}'",
+													"type": "Expression"
+												},
+												"SecretName": {
+													"value": "'@{activity('LookupEDASOnPremiseDetail').output.value[0].SecretName}'",
+													"type": "Expression"
+												},
+												"TargetTableName": {
+													"value": "'@{item().TargetTableName}'",
+													"type": "Expression"
+												},
+												"SrcDir": {
+													"value": "'@{item().CuratedEntityName}'",
+													"type": "Expression"
+												},
+												"SrcLayer": {
+													"value": "'@{'gold'}'",
+													"type": "Expression"
+												},
+												"KeyColumn": {
+													"value": "'@{item().TablePrimaryKey}'",
+													"type": "Expression"
+												},
+												"WatermarkValue": {
+													"value": "@item().WatermarkValue",
+													"type": "Expression"
+												},
+												"LastValue": {
+													"value": "@item().LastValue",
+													"type": "Expression"
+												}
+											},
+											"datasetParameters": {
+												"sourcegold": {},
+												"OnpremDB": {}
+											},
+											"linkedServiceParameters": {
+												"OnpremDB": {
+													"linkedService": {
+														"ServerName": "@concat(activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemServerName,',',activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemPort)",
+														"DBName": "@activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemDBName",
+														"UserName": "@activity('LookupEDASOnPremiseDetail').output.value[0].UserName",
+														"SecretName": "@activity('LookupEDASOnPremiseDetail').output.value[0].SecretName"
+													}
+												}
+											}
+										},
+										"staging": {},
+										"integrationRuntime": {
+											"referenceName": "ir-Auto-VNET-Mediuml001",
+											"type": "IntegrationRuntimeReference"
+										},
+										"traceLevel": "None",
+										"continueOnError": true,
+										"cacheSinks": {
+											"firstRowOnly": true
+										}
+									}
+								},
+								{
+									"name": "GetHighWaterMark",
+									"description": "Ge high water mark fromthe  onprem sql server",
+									"type": "Script",
+									"dependsOn": [
+										{
+											"activity": "df_onprem_data_load",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"linkedServiceName": {
+										"referenceName": "ls_SqlServerDatabase_AzureRunTime_bwk_edas",
+										"type": "LinkedServiceReference",
+										"parameters": {
+											"ServerName": "@concat(activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemServerName,',',activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemPort)",
+											"DBName": "@activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemDBName",
+											"UserName": "@activity('LookupEDASOnPremiseDetail').output.value[0].UserName",
+											"SecretName": "@activity('LookupEDASOnPremiseDetail').output.value[0].SecretName"
+										}
+									},
+									"typeProperties": {
+										"scripts": [
+											{
+												"type": "Query",
+												"text": {
+													"value": "\tselect max(@{item().TablePrimaryKey}) as HWM from\n\t@{concat('dbo','.',item().TargetTableName)}\n\t\n\n",
+													"type": "Expression"
+												}
+											}
+										],
+										"scriptBlockExecutionTimeout": "02:00:00"
+									}
+								},
+								{
+									"name": "SetHighWaterMark",
+									"description": "Ge high water mark fromthe  onprem sql server",
+									"type": "Script",
+									"dependsOn": [
+										{
+											"activity": "GetHighWaterMark",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"linkedServiceName": {
+										"referenceName": "ls_AzureSqlDatabase_bwk_edas",
+										"type": "LinkedServiceReference",
+										"parameters": {
+											"ServerName": "sql-bwk-edas-dev-001.database.windows.net",
+											"DBName": "AdfMetastoreDb"
+										}
+									},
+									"typeProperties": {
+										"scripts": [
+											{
+												"type": "Query",
+												"text": {
+													"value": "UPDATE dbo.Load_data_Onprem\nSET\n\tLoadTS = '@{pipeline().TriggerTime}',\n\tPreviousWatermarkValue = WaterMarkValue,\n\tWaterMarkValue ='@{activity('GetHighWaterMark').output.resultSets[0].rows[0].HWM}'\nWHERE (RowID = '@{item().RowID}')\n\n\n\n\n\n\n",
+													"type": "Expression"
+												}
+											}
+										],
+										"scriptBlockExecutionTimeout": "02:00:00"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "IndexcreateScript",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "ForEachTableLoop",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_SqlServerDatabase_AzureRunTime_bwk_edas",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"ServerName": {
+									"value": "@concat(activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemServerName,',',activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemPort)",
+									"type": "Expression"
+								},
+								"DBName": {
+									"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].SourceSystemDBName",
+									"type": "Expression"
+								},
+								"UserName": {
+									"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].UserName",
+									"type": "Expression"
+								},
+								"SecretName": {
+									"value": "@activity('LookupEDASOnPremiseDetail').output.value[0].SecretName",
+									"type": "Expression"
+								}
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "Query",
+									"text": {
+										"value": "INSERT INTO tbl_create_index(val)\nVALUES(1)",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "onprem_data_load"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_SqlServerDatabase_AzureRunTime_bwk_edas')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_gold_to_onprem_incremental')]",
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Mediuml001')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas')]"
 			]
 		},
 		{
@@ -21709,9 +22177,9 @@
 						"     compressionLevel: 'Fastest',",
 						"     fileSystem: ($TgtLayer),",
 						"     folderPath: ($Target),",
-						"     mergeSchema: false,",
-						"     autoCompact: false,",
-						"     optimizedWrite: false,",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
 						"     vacuum: 0,",
 						"     deletable: false,",
 						"     insertable: true,",
@@ -32347,9 +32815,6 @@
 							"name": "select3"
 						},
 						{
-							"name": "filter3"
-						},
-						{
 							"name": "derivedColumn6"
 						}
 					],
@@ -32486,7 +32951,7 @@
 						"     broadcast: 'auto')~> existstingRecords",
 						"existstingRecords derive(Record_End_Date = currentTimestamp(),",
 						"          Record_Current_Flag = 'N') ~> derivedcolumnstoupdateexisting",
-						"filter3 filter(Record_Current_Flag=='Y') ~> activerecordsfilter",
+						"dimuserdevicessrc filter(Record_Current_Flag=='Y') ~> activerecordsfilter",
 						"derivedcolumnstoupdateexisting select(mapColumn(",
 						"          CM_Userdevice_Key,",
 						"          Record_End_Date,",
@@ -32553,7 +33018,6 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select3",
-						"dimuserdevicessrc filter(CM_Userdevice_Identifier == 166900) ~> filter3",
 						"filter1 derive(UserDevice_Status_Description = case(UserDevice_Status_Description == toBoolean('1'),'Active','Inactive')) ~> derivedColumn6",
 						"alterRow1 sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
@@ -32562,14 +33026,15 @@
 						"     compressionLevel: 'Fastest',",
 						"     fileSystem: ($TargetLayer),",
 						"     folderPath: ($TargetDir),",
+						"     deltaTruncate: true,",
 						"     mergeSchema: true,",
 						"     autoCompact: true,",
 						"     optimizedWrite: true,",
 						"     vacuum: 0,",
 						"     deletable: false,",
 						"     insertable: false,",
-						"     updateable: false,",
-						"     upsertable: true,",
+						"     updateable: true,",
+						"     upsertable: false,",
 						"     keys:['CM_Userdevice_Key'],",
 						"     umask: 0022,",
 						"     preCommands: [],",
@@ -32584,6 +33049,7 @@
 						"     compressionLevel: 'Fastest',",
 						"     fileSystem: ($TargetLayer),",
 						"     folderPath: ($TargetDir),",
+						"     deltaTruncate: true,",
 						"     mergeSchema: true,",
 						"     autoCompact: true,",
 						"     optimizedWrite: true,",
@@ -34643,6 +35109,7 @@
 						"     compressionLevel: 'Fastest',",
 						"     fileSystem: ($TgtLayer),",
 						"     folderPath: ($TgtDir),",
+						"     deltaTruncate: true,",
 						"     mergeSchema: true,",
 						"     autoCompact: true,",
 						"     optimizedWrite: true,",
@@ -37627,8 +38094,8 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select1",
-						"select1 derive(tgtchecksum = sha2(256,Risk_Profile_Identifier,Customer_Key,System_Created_Date,Fiscal_Quarter)) ~> tgthash",
-						"filter1 derive(srcchecksum = sha2(256,Risk_Profile_Identifier,Customer_Key,System_Created_Date,Fiscal_Quarter),",
+						"select1 derive(tgtchecksum = sha2(256,Risk_Profile_Identifier,Customer_Key,Fiscal_Quarter)) ~> tgthash",
+						"filter1 derive(srcchecksum = sha2(256,Risk_Profile_Identifier,Customer_Key,Fiscal_Quarter),",
 						"          History_load_Date = currentTimestamp()) ~> srchash",
 						"srchash, tgthash exists(srcchecksum==tgtchecksum,",
 						"     negate:true,",
@@ -37700,6 +38167,7 @@
 						"     compressionLevel: 'Fastest',",
 						"     fileSystem: ($TgtLayer),",
 						"     folderPath: ($Target),",
+						"     deltaTruncate: true,",
 						"     mergeSchema: true,",
 						"     autoCompact: true,",
 						"     optimizedWrite: true,",
@@ -41134,6 +41602,84 @@
 						"     upsertable: false,",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> sinkonpremSQL"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_SqlServerDatabase_AzureRunTime_bwk_edas')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/df_gold_to_onprem_incremental')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourcegold"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_SqlServerDatabase_AzureRunTime_bwk_edas",
+								"type": "LinkedServiceReference"
+							},
+							"name": "OnpremDB"
+						}
+					],
+					"transformations": [
+						{
+							"name": "AboveWaterMarkColumn",
+							"description": "Create a derived Column IsAboveWaterMark  to  identify the records that are satisfying the condition of  watermark"
+						},
+						{
+							"name": "FilterRecords",
+							"description": "Filtering rows using expressions on columns 'IsAboveWatermark' to  pass rows to  sink "
+						}
+					],
+					"scriptLines": [
+						"parameters{",
+						"     ServerName as string,",
+						"     DBName as string,",
+						"     UserName as string,",
+						"     SecretName as string,",
+						"     TargetTableName as string,",
+						"     SrcDir as string,",
+						"     SrcLayer as string,",
+						"     KeyColumn as string,",
+						"     WatermarkValue as integer,",
+						"     LastValue as integer",
+						"}",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: ($SrcLayer),",
+						"     folderPath: ($SrcDir)) ~> sourcegold",
+						"sourcegold derive(IsAboveWatermark = case(toInteger(byName($KeyColumn)) > toInteger($WatermarkValue) && toInteger(byName($KeyColumn)) < toInteger($LastValue),true(),false())) ~> AboveWaterMarkColumn",
+						"AboveWaterMarkColumn filter(IsAboveWatermark == true()) ~> FilterRecords",
+						"FilterRecords sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'table',",
+						"     store: 'sqlserver',",
+						"     schemaName: 'dbo',",
+						"     tableName: ($TargetTableName),",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     deletable: false,",
+						"     upsertable: false,",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true,",
+						"     preCommands: [],",
+						"     postCommands: []) ~> OnpremDB"
 					]
 				}
 			},
@@ -54245,7 +54791,7 @@
 						"spark.dynamicAllocation.enabled": "false",
 						"spark.dynamicAllocation.minExecutors": "2",
 						"spark.dynamicAllocation.maxExecutors": "2",
-						"spark.autotune.trackingId": "a55fce23-2849-4f4b-8dd8-d9ee6690e217"
+						"spark.autotune.trackingId": "a24ee039-c45e-4b22-a361-00030c3e07bc"
 					}
 				},
 				"metadata": {
@@ -54292,12 +54838,19 @@
 							]
 						},
 						"source": [
+							"TableName = \"Business_Rule_Metadata\"\r\n",
+							"GoldContainerName = \"gold\"\r\n",
+							"GoldStorageAccountName = \"dlsbwkdlakeencurdev001\"\r\n",
+							"selectcolumn = \"\"\r\n",
+							"fromcolumn =\"\"\r\n",
+							"perioddays = \"\"\r\n",
+							"finalquery = \"\"\r\n",
 							"ContainerName = \"bronze\"\r\n",
 							"StorageAccountName = \"dlsbwkdlakerawdev001\"\r\n",
-							"TableName = \"Business_Rule_Metadata\""
+							""
 						],
 						"outputs": [],
-						"execution_count": 3
+						"execution_count": 13
 					},
 					{
 						"cell_type": "code",
@@ -54310,11 +54863,12 @@
 								"transient": {
 									"deleting": false
 								}
-							}
+							},
+							"collapsed": false
 						},
 						"source": [
 							"from pyspark.sql import SparkSession\r\n",
-							"from pyspark.sql.functions import col\r\n",
+							"from pyspark.sql.functions import col, concat, when\r\n",
 							"# Initialize SparkSession\r\n",
 							"spark = SparkSession.builder \\\r\n",
 							"   .appName(\"ContributionConfigurations\") \\\r\n",
@@ -54323,11 +54877,61 @@
 							"delta_table_path = \"abfss://\"+ContainerName+\"@\"+StorageAccountName+\".dfs.core.windows.net/\"+TableName+\"/\"\r\n",
 							"# Assuming the configuration table has a column 'delta_table_path' containing the path of the Delta tables\r\n",
 							"\r\n",
-							"delta_table_df = spark.read.format(\"delta\").load(delta_table_path)\r\n",
-							"display(delta_table_df) "
+							"df = spark.read.format(\"delta\").load(delta_table_path)\r\n",
+							"#perioddays = ', CASE WHEN DATEDIFF(MM,fam.'+df.filter(df.Business_Rule_Metadata_id == 47).select(\"Column_Name\").first()['Column_Name']\r\n",
+							"df.createOrReplaceTempView(\"business_rule_metadata\")\r\n",
+							"perioddays = \"select Column_Name from business_rule_metadata where Business_Rule_Metadata_id =47\"\r\n",
+							"spark.sql(perioddays)\r\n",
+							"\r\n",
+							"\r\n",
+							"gold_dim_acct_table_path = \"abfss://\"+GoldContainerName+\"@\"+GoldStorageAccountName+\".dfs.core.windows.net/dim_account/\"\r\n",
+							"gold_fact_acct_bal_table_path = \"abfss://\"+GoldContainerName+\"@\"+GoldStorageAccountName+\".dfs.core.windows.net/fact_account_balance_monthly/\"\r\n",
+							"gold_dim_product_table_path = \"abfss://\"+GoldContainerName+\"@\"+GoldStorageAccountName+\".dfs.core.windows.net/dim_product/\"\r\n",
+							"gold_dim_balance_sheet_table_path = \"abfss://\"+GoldContainerName+\"@\"+GoldStorageAccountName+\".dfs.core.windows.net/dim_balance_sheet/\"\r\n",
+							"\r\n",
+							"dim_account_df = spark.read.format(\"delta\").load(gold_dim_acct_table_path).filter(\"Record_Current_Flag== 'Y'\")\r\n",
+							"dim_account_df.na.fill({\"Account_Type\":\"Unknown\", \"Account_Class_Code\":\"Unknown\"})\r\n",
+							"dim_account_df = dim_account_df.select (concat(dim_account_df.Deposit_Loan, dim_account_df.Account_Type, dim_account_df.Account_Class_Code).alias(\"acct_product_code\"),\"*\")\r\n",
+							"dim_account_df.createOrReplaceTempView(\"dim_account\")\r\n",
+							"\r\n",
+							"fact_account_balance_monthly_df = spark.read.format(\"delta\").load(gold_fact_acct_bal_table_path)\r\n",
+							"fact_account_balance_monthly_df.createOrReplaceTempView(\"fact_account_balance_monthly\")\r\n",
+							"\r\n",
+							"dim_product_df = spark.read.format(\"delta\").load(gold_dim_product_table_path)\r\n",
+							"dim_product_df.createOrReplaceTempView(\"dim_product\")\r\n",
+							"\r\n",
+							"dim_balance_sheet_df = spark.read.format(\"delta\").load(gold_dim_balance_sheet_table_path)\r\n",
+							"dim_balance_sheet_df.createOrReplaceTempView(\"dim_balance_sheet\")\r\n",
+							"\r\n",
+							"selectcolumn = \"\"\"select acct.Account_Number \r\n",
+							"  ,acct.Account_Status_Description\r\n",
+							",acct.Account_Type\r\n",
+							",acct.Account_Type_Description \r\n",
+							",dbs.Fund_Transfer_Pricing_Rate \"\"\"\r\n",
+							"\r\n",
+							"fromcolumn =  \"\"\"\r\n",
+							" from dim_account acct\r\n",
+							" inner join fact_account_balance_monthly fam on acct.Account_Key = fam.Account_Key\r\n",
+							" inner join dim_product dp on dp.Product_Number = acct.acct_product_code\r\n",
+							" inner join dim_balance_sheet dbs on dbs.Period_End_Date =fam.Month_End_Date \r\n",
+							" and  dbs.Balance_Sheet_Description = case when acct.Deposit_Loan = 'DP' then  'Liabilities'   else 'Assets' end\r\n",
+							" and  dbs.Balance_Sheet_Category_Description =case when acct.Deposit_Loan = 'DP' then  dp.Funding_Category_Description   else dp.Advance_Category_Description end\r\n",
+							" where dp.Cost_Benefit_Fund_Indicator = 1 \"\"\"\r\n",
+							"\r\n",
+							"finalquery = selectcolumn+fromcolumn\r\n",
+							"\r\n",
+							"\r\n",
+							"\r\n",
+							"#df = spark.sql(\"select * from dim_account acct, fact_account_balance_monthly fam, dim_product dp, dim_balance_sheet dbs \" + \\\r\n",
+							"#\" where acct.Account_Key == fam.Account_Key and dp.Product_Number == acct.acct_product_code and dbs.Period_End_Date == fam.Month_End_Date \" + \\\r\n",
+							"#\" and  dbs.Balance_Sheet_Description == when(acct.Deposit_Loan == 'DP','Liabilities').otherwise('Assets') \" )\r\n",
+							"\r\n",
+							"\r\n",
+							"\r\n",
+							""
 						],
 						"outputs": [],
-						"execution_count": 4
+						"execution_count": 21
 					}
 				]
 			},
@@ -54509,6 +55113,95 @@
 						],
 						"outputs": [],
 						"execution_count": 216
+					}
+				]
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/Fact_Customer_Segment_MonthlySnapshot')]",
+			"type": "Microsoft.Synapse/workspaces/notebooks",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"nbformat": 4,
+				"nbformat_minor": 2,
+				"bigDataPool": {
+					"referenceName": "[parameters('Fact_Customer_Segment_MonthlySnapshot_properties_bigDataPool_referenceName')]",
+					"type": "BigDataPoolReference"
+				},
+				"sessionProperties": {
+					"driverMemory": "56g",
+					"driverCores": 8,
+					"executorMemory": "56g",
+					"executorCores": 8,
+					"numExecutors": 2,
+					"conf": {
+						"spark.dynamicAllocation.enabled": "false",
+						"spark.dynamicAllocation.minExecutors": "2",
+						"spark.dynamicAllocation.maxExecutors": "2",
+						"spark.autotune.trackingId": "2dbc1ff2-2dff-4ef2-85ca-2fd703151710"
+					}
+				},
+				"metadata": {
+					"saveOutput": true,
+					"enableDebugMode": false,
+					"kernelspec": {
+						"name": "synapse_pyspark",
+						"display_name": "Synapse PySpark"
+					},
+					"language_info": {
+						"name": "sql"
+					},
+					"a365ComputeOptions": {
+						"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synspmedium001",
+						"name": "synspmedium001",
+						"type": "Spark",
+						"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synspmedium001",
+						"auth": {
+							"type": "AAD",
+							"authResource": "https://dev.azuresynapse.net"
+						},
+						"sparkVersion": "3.4",
+						"nodeCount": 3,
+						"cores": 8,
+						"memory": 56
+					},
+					"sessionKeepAliveTimeout": 30
+				},
+				"cells": [
+					{
+						"cell_type": "code",
+						"metadata": {
+							"jupyter": {
+								"source_hidden": false,
+								"outputs_hidden": false
+							},
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							},
+							"collapsed": false
+						},
+						"source": [
+							"INSERT INTO \r\n",
+							" delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/fact_customer_segmentation/`\r\n",
+							"VALUES (Fact_Customer_Segmentation_Key,Source_System_Create_Date,Customer_Key,\r\n",
+							"Customer_Derived_Segment,System_Created_Date)\r\n",
+							"\r\n",
+							"SELECT ROW_NUMBER() OVER (ORDER BY b.customer_key ), a.Date_key, b.customer_key,a.Customer_derived_segment,CURRENT_DATE()\r\n",
+							"\r\n",
+							"   -- Year(Date_key), month (Date_key),Customer_derived_segment\r\n",
+							"FROM\r\n",
+							"   delta.`abfss://bronze@dlsbwkdlakerawdev001.dfs.core.windows.net/edw/EDW/FACT_Customer_Segment_MonthlySnapshot/` as a \r\n",
+							"   left  join \r\n",
+							"   delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/dim_customer/` b \r\n",
+							"   on  a.Customer_no = b.customer_number\r\n",
+							"   WHERE to_date(a.Date_key,'yyyy-MM-dd') > '2022-06-30' \r\n",
+							"  -- order  by  Year(Date_key), month (Date_key)  desc  "
+						],
+						"outputs": [],
+						"execution_count": null
 					}
 				]
 			},
