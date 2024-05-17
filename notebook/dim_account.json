@@ -17,18 +17,18 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "d0ef9b3d-cdc6-4eda-91a0-97dad81b53fa"
+				"spark.autotune.trackingId": "1a24b524-1fed-4143-9efb-8539a5337e0b"
 			}
 		},
 		"metadata": {
 			"saveOutput": true,
 			"enableDebugMode": false,
 			"kernelspec": {
-				"name": "synapse_pyspark",
-				"display_name": "Synapse PySpark"
+				"name": "synapse_sparksql",
+				"display_name": "sql"
 			},
 			"language_info": {
-				"name": "sql"
+				"name": "python"
 			},
 			"a365ComputeOptions": {
 				"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synspmedium001",
@@ -54,43 +54,34 @@
 					"collapsed": false
 				},
 				"source": [
+					"from pyspark.sql import SparkSession\r\n",
+					"\r\n",
+					"#Initialize Spark session\r\n",
+					"spark = SparkSession.builder.appName(\"Synchronization\").getOrCreate()\r\n",
+					"\r\n",
+					"spark.sql(f\"\"\"\r\n",
+					"\r\n",
 					"CREATE OR REPLACE TEMPORARY VIEW  employee\r\n",
 					"AS\r\n",
 					"\r\n",
 					"SELECT  Employee_Identifier,count(1)  from   (\r\n",
-					"select  b.Employee_Identifier,a.Employee_Key from  delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/dim_account/`  a\r\n",
-					"join  delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/dim_employee/` b on a.Employee_Key = b.Employee_Key\r\n",
+					"select  b.Employee_Identifier,a.Employee_Key from  delta.`abfss://gold@{StorageAccountName}.dfs.core.windows.net/dim_account/`  a\r\n",
+					"join  delta.`abfss://gold@{StorageAccountName}.dfs.core.windows.net/dim_employee/` b on a.Employee_Key = b.Employee_Key\r\n",
 					"INTERSECT\r\n",
-					"select  b.Employee_Identifier,a.Employee_Key from  delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/dim_account/`  a\r\n",
-					"join  delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/dim_employee/` b on a.Employee_Key = b.Employee_Key    \r\n",
+					"select  b.Employee_Identifier,a.Employee_Key from  delta.`abfss://gold@{StorageAccountName}.dfs.core.windows.net/dim_account/`  a\r\n",
+					"join  delta.`abfss://gold@{StorageAccountName}.dfs.core.windows.net/dim_employee/` b on a.Employee_Key = b.Employee_Key    \r\n",
 					" \r\n",
 					")  d \r\n",
 					" group  by  Employee_Identifier  having count(1)>1\r\n",
 					"\r\n",
+					"\"\"\")\r\n",
 					"\r\n",
-					""
-				],
-				"execution_count": 6
-			},
-			{
-				"cell_type": "code",
-				"metadata": {
-					"jupyter": {
-						"source_hidden": false,
-						"outputs_hidden": false
-					},
-					"nteract": {
-						"transient": {
-							"deleting": false
-						}
-					},
-					"collapsed": false
-				},
-				"source": [
-					"MERGE INTO  delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/dim_account/` target\r\n",
+					"spark.sql(\"\"\"\r\n",
+					"\r\n",
+					"MERGE INTO  delta.`abfss://gold@{StorageAccountName}.dfs.core.windows.net/dim_account/` target\r\n",
 					"USING  (\r\n",
 					"    SELECT  source.Employee_Identifier,source.Record_Current_Flag ,source.Employee_Key\r\n",
-					"    FROM delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/dim_employee/` source\r\n",
+					"    FROM delta.`abfss://gold@{StorageAccountName}.dfs.core.windows.net/dim_employee/` source\r\n",
 					"    JOIN employee detail ON source.Employee_Identifier=detail.Employee_Identifier) source2\r\n",
 					"ON target.Employee_Key = source2.Employee_Key\r\n",
 					"WHEN MATCHED AND source2.Record_Current_Flag='N' THEN\r\n",
@@ -99,9 +90,14 @@
 					"target.Record_End_Date=CURRENT_TIMESTAMP()\r\n",
 					"WHEN MATCHED AND source2.Record_Current_Flag='Y' THEN\r\n",
 					"UPDATE SET\r\n",
-					"target.Record_Start_Date=current_timestamp()"
+					"target.Record_Start_Date=current_timestamp()\r\n",
+					"\r\n",
+					"\"\"\")\r\n",
+					"\r\n",
+					"\r\n",
+					""
 				],
-				"execution_count": 8
+				"execution_count": 6
 			}
 		]
 	}
