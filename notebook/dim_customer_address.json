@@ -17,18 +17,18 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "1c04ca0d-61f8-48d3-9f3e-84c4fdfb303a"
+				"spark.autotune.trackingId": "9948ca23-3c3f-4024-a724-d5e166746cdd"
 			}
 		},
 		"metadata": {
 			"saveOutput": true,
 			"enableDebugMode": false,
 			"kernelspec": {
-				"name": "synapse_pyspark",
-				"display_name": "Synapse PySpark"
+				"name": "synapse_sparksql",
+				"display_name": "sql"
 			},
 			"language_info": {
-				"name": "sql"
+				"name": "python"
 			},
 			"a365ComputeOptions": {
 				"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synspmedium001",
@@ -54,44 +54,35 @@
 					"collapsed": false
 				},
 				"source": [
+					"from pyspark.sql import SparkSession\r\n",
+					"\r\n",
+					"#Initialize Spark session\r\n",
+					"spark = SparkSession.builder.appName(\"Synchronization\").getOrCreate()\r\n",
+					"\r\n",
+					"spark.sql(\"\"\"\r\n",
+					"\r\n",
 					"CREATE OR REPLACE TEMPORARY VIEW  customeraddress\r\n",
 					"AS\r\n",
 					"\r\n",
 					"SELECT  customer_number,count(1)  from   (\r\n",
-					"select  customer_number,customer_key from  delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/dim_customer_address/`  a\r\n",
+					"select  customer_number,customer_key from  delta.`abfss://gold@{StorageAccountName}.dfs.core.windows.net/dim_customer_address/`  a\r\n",
 					"where Record_Current_Flag='Y'\r\n",
 					"INTERSECT\r\n",
-					"select  customer_number,customer_key from  delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/dim_customer_address/`\r\n",
+					"select  customer_number,customer_key from  delta.`abfss://gold@{StorageAccountName}.dfs.core.windows.net/dim_customer_address/`\r\n",
 					"where Record_Current_Flag='Y'    \r\n",
 					" \r\n",
 					")  d\r\n",
 					"\r\n",
 					" group  by  customer_number  having count(1)>1\r\n",
 					"\r\n",
+					"\"\"\")\r\n",
 					"\r\n",
-					""
-				],
-				"execution_count": 10
-			},
-			{
-				"cell_type": "code",
-				"metadata": {
-					"jupyter": {
-						"source_hidden": false,
-						"outputs_hidden": false
-					},
-					"nteract": {
-						"transient": {
-							"deleting": false
-						}
-					},
-					"collapsed": false
-				},
-				"source": [
-					"MERGE INTO  delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/dim_customer_address/` target\r\n",
+					"spark.sql(\"\"\"\r\n",
+					"\r\n",
+					"MERGE INTO  delta.`abfss://gold@{StorageAccountName}.dfs.core.windows.net/dim_customer_address/` target\r\n",
 					"USING  (\r\n",
 					"    SELECT  source.Customer_Number,source.Record_Current_Flag ,source.Customer_Key\r\n",
-					"    FROM delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/dim_customer/` source\r\n",
+					"    FROM delta.`abfss://gold@{StorageAccountName}.dfs.core.windows.net/dim_customer/` source\r\n",
 					"    JOIN customeraddress detail ON source.Customer_Number=detail.Customer_Number) source2\r\n",
 					"ON target.Customer_Key = source2.Customer_Key\r\n",
 					"WHEN MATCHED AND source2.Record_Current_Flag='N' THEN\r\n",
@@ -100,9 +91,13 @@
 					"target.Record_End_Date=CURRENT_TIMESTAMP()\r\n",
 					"WHEN MATCHED AND source2.Record_Current_Flag='Y' THEN\r\n",
 					"UPDATE SET\r\n",
-					"target.Record_Start_Date=current_timestamp()"
+					"target.Record_Start_Date=current_timestamp()\r\n",
+					"\r\n",
+					"\"\"\")\r\n",
+					"\r\n",
+					""
 				],
-				"execution_count": 12
+				"execution_count": 10
 			}
 		]
 	}
