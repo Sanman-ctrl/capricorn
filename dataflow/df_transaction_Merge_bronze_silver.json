@@ -107,6 +107,12 @@
 				},
 				{
 					"name": "lnhistoryleftjoineveresttransactions"
+				},
+				{
+					"name": "everesttransactionsleftjointrantype"
+				},
+				{
+					"name": "trantypecast"
 				}
 			],
 			"scriptLines": [
@@ -317,7 +323,7 @@
 				"          XP_Posting_Date,",
 				"          XP_Create_Date,",
 				"          EV_Transaction_Type,",
-				"          EV_transaction_Type_Description,",
+				"          EV_transaction_Type_Description = derivedColumn2@EV_transaction_Type_Description,",
 				"          EV_Receiver_Account_Number,",
 				"          EV_Receiver_Branch_Number,",
 				"          EV_Transaction_Amount,",
@@ -362,7 +368,7 @@
 				"          XP_Posting_Date,",
 				"          XP_Create_Date,",
 				"          EV_Transaction_Type,",
-				"          EV_transaction_Type_Description,",
+				"          EV_transaction_Type_Description = derivedColumn3@EV_transaction_Type_Description,",
 				"          EV_Receiver_Account_Number,",
 				"          EV_Receiver_Branch_Number,",
 				"          EV_Transaction_Amount,",
@@ -478,8 +484,7 @@
 				"     broadcast: 'auto')~> recordexists",
 				"Dphistoryleftjoineveresttransactions derive(Deposit_Loan = 'DP',",
 				"          Escrow_Amount = 0.0,",
-				"          Principal_Amount = 0.0,",
-				"          EV_transaction_Type_Description = 'null') ~> derivedColumn2",
+				"          Principal_Amount = 0.0) ~> derivedColumn2",
 				"lnhistoryleftjoineveresttransactions derive(Deposit_Loan = 'LN',",
 				"          EV_transaction_Type_Description = 'null') ~> derivedColumn3",
 				"sourcexptranlog select(mapColumn(",
@@ -503,7 +508,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectxptranlog",
-				"sourceeveresttransactions select(mapColumn(",
+				"everesttransactionsleftjointrantype select(mapColumn(",
 				"          EV_Transaction_Identifier = Transaction_Identifier,",
 				"          EV_Transaction_Type = Transaction_Type,",
 				"          EV_Receiver_Account_Number = Receiver_Account_Number,",
@@ -513,7 +518,8 @@
 				"          EV_Transaction_Reference_AlphaNumber = Transaction_Reference_Number,",
 				"          EV_Transaction_Medium_Name = Transaction_Medium_Name,",
 				"          EV_Transaction_Date = Transaction_Date,",
-				"          TSInserted",
+				"          EV_Transaction_Type_Description = Transaction_Type_Description,",
+				"          TSInserted = sourceeveresttransactions@TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selecteveresttransactions",
@@ -537,6 +543,15 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> lnhistoryleftjoineveresttransactions",
+				"sourceeveresttransactions, trantypecast join(Transaction_Type == TranCode_ID,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> everesttransactionsleftjointrantype",
+				"sourceeveresttrantype cast(output(",
+				"          TranCode_ID as integer",
+				"     ),",
+				"     errors: true) ~> trantypecast",
 				"selectingcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
