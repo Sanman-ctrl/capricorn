@@ -17,7 +17,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "d7557d91-149e-4014-b7c0-b7c01e8babf3"
+				"spark.autotune.trackingId": "f134be47-f676-457b-919b-6e7904429adb"
 			}
 		},
 		"metadata": {
@@ -60,27 +60,6 @@
 							"deleting": false
 						}
 					},
-					"tags": [
-						"parameters"
-					]
-				},
-				"source": [
-					"StorageAccountName = \"dlsbwkdlakeencurdev001\""
-				],
-				"execution_count": 1
-			},
-			{
-				"cell_type": "code",
-				"metadata": {
-					"jupyter": {
-						"source_hidden": false,
-						"outputs_hidden": false
-					},
-					"nteract": {
-						"transient": {
-							"deleting": false
-						}
-					},
 					"collapsed": false
 				},
 				"source": [
@@ -91,32 +70,27 @@
 					"\r\n",
 					"\r\n",
 					"spark.sql(f\"\"\"\r\n",
-					"CREATE OR REPLACE TEMPORARY VIEW  dist_customer\r\n",
+					"CREATE OR REPLACE TEMPORARY VIEW  customercontact\r\n",
 					"AS\r\n",
-					"select  distinct customer_number,customer_key from  delta.`abfss://gold@{StorageAccountName}.dfs.core.windows.net/dim_customer_contact/`  a\r\n",
-					"where Record_Current_Flag='Y' \r\n",
-					" \"\"\")\r\n",
-					"spark.sql(f\"\"\"\r\n",
-					"CREATE OR REPLACE TEMPORARY VIEW dup_cust as\r\n",
-					" select  customer_number from  dist_customer  group by  customer_number\r\n",
-					"having count(1) > 1\r\n",
 					"\r\n",
-					" \"\"\")\r\n",
+					"SELECT  customer_number,count(1)  from   (\r\n",
+					"select  customer_number,customer_key from  delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/dim_customer_contact/`  a\r\n",
+					"where Record_Current_Flag='Y'\r\n",
+					"INTERSECT\r\n",
+					"select  customer_number,customer_key from  delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/dim_customer_contact/`\r\n",
+					"where Record_Current_Flag='Y'    \r\n",
+					" \r\n",
+					")  d\r\n",
 					"\r\n",
-					"spark.sql(f\"\"\"\r\n",
-					"CREATE OR REPLACE TEMPORARY VIEW dup_cust_detail as\r\n",
-					"select  ccd.customer_number,ccd.customer_key  from  dist_customer ccd \r\n",
-					"inner join  dup_cust dc\r\n",
-					"on ccd.customer_number = dc.customer_number\r\n",
-					"\r\n",
+					" group  by  customer_number  having count(1)>1\r\n",
 					" \"\"\")\r\n",
 					"\r\n",
 					"spark.sql(f\"\"\"\r\n",
-					"MERGE INTO  delta.`abfss://gold@{StorageAccountName}.dfs.core.windows.net/dim_customer_contact/` target\r\n",
+					"MERGE INTO  delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/dim_customer_contact/` target\r\n",
 					"USING  (\r\n",
 					"    SELECT  distinct source.Customer_Number,source.Record_Current_Flag ,source.Customer_Key\r\n",
-					"    FROM delta.`abfss://gold@{StorageAccountName}.dfs.core.windows.net/dim_customer/` source\r\n",
-					"    JOIN dup_cust_detail detail\r\n",
+					"    FROM delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/dim_customer/` source\r\n",
+					"    JOIN customercontact detail\r\n",
 					"    ON source.Customer_Number=detail.Customer_Number\r\n",
 					"     ) source2\r\n",
 					"ON target.Customer_Key = source2.Customer_Key\r\n",
