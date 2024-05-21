@@ -104,19 +104,19 @@
 					"name": "activerecords"
 				},
 				{
-					"name": "selectrecords"
+					"name": "selectDistinctrecords"
 				},
 				{
-					"name": "window1"
+					"name": "RankLatestRecords"
 				},
 				{
-					"name": "filter1"
+					"name": "FilterLatestRecords"
 				},
 				{
 					"name": "distinctAccountclass"
 				},
 				{
-					"name": "join1"
+					"name": "joinDistinctAccountClass"
 				}
 			],
 			"scriptLines": [
@@ -194,7 +194,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> tgtaccountclass",
-				"filter1 select(mapColumn(",
+				"FilterLatestRecords select(mapColumn(",
 				"          Account_Unique_Identifier,",
 				"          Account_Class_Code,",
 				"          Account_Class_Description,",
@@ -214,7 +214,7 @@
 				"     skipDuplicateMapOutputs: true) ~> selaccountclass",
 				"selaccountclass derive(sourcekeychecksum = sha2(256,Account_Unique_Identifier,Account_Class_Code),",
 				"          nonkeysrcchecksum = sha2(256,Account_Type,Account_Class_Description,Currency_Identifier,Account_Class_Status_Code,Deposit_Loan,Create_Date)) ~> srchash",
-				"join1 derive(Record_Start_Date = iif(isNull(distinctAccountclass@Account_Unique_Identifier),Create_Date,currentTimestamp()),",
+				"joinDistinctAccountClass derive(Record_Start_Date = iif(isNull(distinctAccountclass@Account_Unique_Identifier),Create_Date,currentTimestamp()),",
 				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp()) ~> derivedflag",
@@ -262,7 +262,7 @@
 				"          dummystartdate = max(Record_Start_Date)) ~> aggmaxvalue",
 				"aggmaxvalue derive(dummy = iifNull(dummy,0),",
 				"          dummystartdate = dummystartdate) ~> maxvalue",
-				"selectrecords, maxvalue join(1==1,",
+				"selectDistinctrecords, maxvalue join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -330,12 +330,12 @@
 				"          System_Created_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectrecords",
+				"     skipDuplicateMapOutputs: true) ~> selectDistinctrecords",
 				"srcaccountclass window(over(Account_Unique_Identifier,",
 				"          Account_Class_Code),",
 				"     desc(Cu_System_Created_Date, true),",
-				"     rno = rowNumber()) ~> window1",
-				"window1 filter(rno ==1) ~> filter1",
+				"     rno = rowNumber()) ~> RankLatestRecords",
+				"RankLatestRecords filter(rno ==1) ~> FilterLatestRecords",
 				"tgtaccountclass aggregate(groupBy(Account_Unique_Identifier,",
 				"          Account_Class_Code),",
 				"     dummy = max(Account_Class_Key)) ~> distinctAccountclass",
@@ -344,7 +344,7 @@
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1",
+				"     broadcast: 'auto')~> joinDistinctAccountClass",
 				"alterupd sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
