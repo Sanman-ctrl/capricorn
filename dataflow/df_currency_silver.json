@@ -14,6 +14,14 @@
 					},
 					"name": "srcAdGbCrncy",
 					"description": "phoenix.ad_gb_crncy source data"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtCurrency",
+					"description": "Currency entity data to find max effectivedata. based on this we can deciding wether full load or incremental load."
 				}
 			],
 			"sinks": [
@@ -28,10 +36,6 @@
 			],
 			"transformations": [
 				{
-					"name": "maxEffectiveDate",
-					"description": "Based on maxEffectiveDate, Data will load full or incremental"
-				},
-				{
 					"name": "joinMaxEffectiveDate"
 				},
 				{
@@ -39,6 +43,10 @@
 				},
 				{
 					"name": "sltFinalListColumns"
+				},
+				{
+					"name": "aggMaxEffectiveDate",
+					"description": "Fetching MaxEffectiveDate"
 				}
 			],
 			"scriptLines": [
@@ -82,16 +90,21 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($SrcDir)) ~> srcAdGbCrncy",
-				"srcAdGbCrncy aggregate(maxEffectiveDate = max(coalesce(effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')))) ~> maxEffectiveDate",
-				"srcAdGbCrncy, maxEffectiveDate join(effective_dt == maxEffectiveDate,",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir)) ~> tgtCurrency",
+				"srcAdGbCrncy, aggMaxEffectiveDate join(srcAdGbCrncy@effective_dt == MaxEffectiveDate,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinMaxEffectiveDate",
-				"joinMaxEffectiveDate derive(crncy_id = coalesce(crncy_id,0),",
-				"          description = coalesce(trim(description,'Not Applicable')),",
-				"          effective_dt = coalesce(effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
-				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000'))) ~> derivedHandlingNullAndSpaces",
+				"joinMaxEffectiveDate derive(crncy_id = coalesce(srcAdGbCrncy@crncy_id,0),",
+				"          description = coalesce(trim(srcAdGbCrncy@description,'Not Applicable')),",
+				"          effective_dt = coalesce(srcAdGbCrncy@effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
+				"          create_dt = coalesce(srcAdGbCrncy@create_dt,toTimestamp('1900-01-01 00:00:00.0000000'))) ~> derivedHandlingNullAndSpaces",
 				"derivedHandlingNullAndSpaces select(mapColumn(",
 				"          Currency_Identifier = crncy_id,",
 				"          Currency_Description = description,",
@@ -100,6 +113,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> sltFinalListColumns",
+				"tgtCurrency aggregate(MaxEffectiveDate = max(coalesce(Effective_Date,toTimestamp('1990-01-01 00:00:00.0000000')))) ~> aggMaxEffectiveDate",
 				"sltFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
