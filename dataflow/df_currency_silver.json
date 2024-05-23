@@ -1,0 +1,86 @@
+{
+	"name": "df_currency_silver",
+	"properties": {
+		"folder": {
+			"name": "silver_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcAdGbCrncy",
+					"description": "phoenix.ad_gb_crncy source data"
+				}
+			],
+			"sinks": [],
+			"transformations": [
+				{
+					"name": "maxEffectiveDate",
+					"description": "Based on maxEffectiveDate, Data will load full or incremental"
+				},
+				{
+					"name": "joinMaxEffectiveDate"
+				},
+				{
+					"name": "derivedHandlingNullAndSpaces"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     SrcLayer as string ('bronze'),",
+				"     TgtLayer as string ('silver'),",
+				"     TgtDir as string ('currency'),",
+				"     SrcDir as string ('phoenix_bwk/dbo/ad_gb_crncy')",
+				"}",
+				"source(output(",
+				"          crncy_id as integer,",
+				"          iso_code as string,",
+				"          currency_symbol as string,",
+				"          thousand_symbol as string,",
+				"          decimal_symbol as string,",
+				"          effective_dt as timestamp,",
+				"          status as string,",
+				"          currency_position as integer,",
+				"          currency_negative as integer,",
+				"          thousand_digits as integer,",
+				"          decimal_digits as integer,",
+				"          description as string,",
+				"          empl_id as integer,",
+				"          create_dt as timestamp,",
+				"          row_version as integer,",
+				"          ptid as integer,",
+				"          memo_type as string,",
+				"          sequence_no as integer,",
+				"          text_before_prd_s as string,",
+				"          text_before_prd_p as string,",
+				"          text_after_prd_s as string,",
+				"          text_after_prd_p as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($SrcDir)) ~> srcAdGbCrncy",
+				"srcAdGbCrncy aggregate(maxEffectiveDate = max(coalesce(effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')))) ~> maxEffectiveDate",
+				"srcAdGbCrncy, maxEffectiveDate join(effective_dt == maxEffectiveDate,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinMaxEffectiveDate",
+				"joinMaxEffectiveDate derive(crncy_id = coalesce(crncy_id,0),",
+				"          description = coalesce(trim(description)),",
+				"          effective_dt = coalesce(effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
+				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000'))) ~> derivedHandlingNullAndSpaces"
+			]
+		}
+	}
+}
