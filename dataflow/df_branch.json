@@ -23,7 +23,15 @@
 					"name": "tgtBranch"
 				}
 			],
-			"sinks": [],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "snkBranch"
+				}
+			],
 			"transformations": [
 				{
 					"name": "aggMaxEffectiveDate"
@@ -32,10 +40,16 @@
 					"name": "joinMaxEffectiveDate"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "dcHandlingNullValues"
 				},
 				{
-					"name": "select1"
+					"name": "dcTrimStringValues"
+				},
+				{
+					"name": "dcSystemCreatedDate"
+				},
+				{
+					"name": "selectBranchColumns"
 				}
 			],
 			"scriptLines": [
@@ -148,18 +162,42 @@
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinMaxEffectiveDate",
+				"     broadcast: 'left')~> joinMaxEffectiveDate",
 				"joinMaxEffectiveDate derive(branch_no = coalesce(branch_no,0),",
 				"          name_1 = coalesce(name_1,'NA'),",
 				"          region = coalesce(region,'NA'),",
 				"          effective_dt = coalesce(effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
-				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000'))) ~> derivedColumn1",
-				"derivedColumn1 select(mapColumn(",
-				"          each(match(/* All input columns */ true()),",
-				"               /* Input name */ $$ = $$)",
+				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000'))) ~> dcHandlingNullValues",
+				"dcHandlingNullValues derive(each(match(type=='string'), $$ = trim($$))) ~> dcTrimStringValues",
+				"dcTrimStringValues derive(System_Created_Date = currentUTC()) ~> dcSystemCreatedDate",
+				"dcSystemCreatedDate select(mapColumn(",
+				"          Branch_Number = branch_no,",
+				"          Branch_Name = name_1,",
+				"          Region_Name = region,",
+				"          Effective_Date = effective_dt,",
+				"          Create_Date = create_dt,",
+				"          System_Created_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1"
+				"     skipDuplicateMapOutputs: true) ~> selectBranchColumns",
+				"selectBranchColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> snkBranch"
 			]
 		}
 	}
