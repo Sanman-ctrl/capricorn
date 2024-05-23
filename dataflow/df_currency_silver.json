@@ -16,7 +16,16 @@
 					"description": "phoenix.ad_gb_crncy source data"
 				}
 			],
-			"sinks": [],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "snkCurrency",
+					"description": "Loading Currency Entity"
+				}
+			],
 			"transformations": [
 				{
 					"name": "maxEffectiveDate",
@@ -27,6 +36,9 @@
 				},
 				{
 					"name": "derivedHandlingNullAndSpaces"
+				},
+				{
+					"name": "sltFinalListColumns"
 				}
 			],
 			"scriptLines": [
@@ -77,9 +89,37 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinMaxEffectiveDate",
 				"joinMaxEffectiveDate derive(crncy_id = coalesce(crncy_id,0),",
-				"          description = coalesce(trim(description)),",
+				"          description = coalesce(trim(description,'Not Applicable')),",
 				"          effective_dt = coalesce(effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
-				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000'))) ~> derivedHandlingNullAndSpaces"
+				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000'))) ~> derivedHandlingNullAndSpaces",
+				"derivedHandlingNullAndSpaces select(mapColumn(",
+				"          Currency_Identifier = crncy_id,",
+				"          Currency_Description = description,",
+				"          Effective_Date = effective_dt,",
+				"          Create_Date = create_dt",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sltFinalListColumns",
+				"sltFinalListColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> snkCurrency"
 			]
 		}
 	}
