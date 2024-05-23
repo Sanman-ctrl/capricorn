@@ -23,10 +23,17 @@
 				},
 				{
 					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_raw",
+						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
 					"name": "srcDpRisk"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcAdGbAcctType"
 				}
 			],
 			"sinks": [],
@@ -38,13 +45,16 @@
 					"name": "joinMaxEffectiveDate"
 				},
 				{
-					"name": "dpriskjoin"
-				},
-				{
-					"name": "select1"
+					"name": "joinDpRisk"
 				},
 				{
 					"name": "wndEffectiveDate"
+				},
+				{
+					"name": "wndAdGbEffectiveDate"
+				},
+				{
+					"name": "joinAdGbAcctType"
 				}
 			],
 			"scriptLines": [
@@ -53,7 +63,9 @@
 				"     TgtLayer as string ('silver'),",
 				"     Source1 as string ('phoenix_bwk/dbo/dp_acct'),",
 				"     TgtDir as string ('account'),",
-				"     Source2 as string ('phoenix_bwk/dbo/dp_risk_test')",
+				"     Source2 as string ('phoenix_bwk/dbo/dp_risk_test'),",
+				"     Source3 as string ('phoenix_bwk/dbo/ad_gb_acct_type'),",
+				"     Source4 as string ('phoenix_bwk/dbo/dp_display')",
 				"}",
 				"source(output(",
 				"          acct_no as string,",
@@ -293,39 +305,91 @@
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($SrcLayer),",
+				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Source2)) ~> srcDpRisk",
+				"source(output(",
+				"          acct_type as string,",
+				"          effective_dt as timestamp,",
+				"          status_sort as integer,",
+				"          status as string,",
+				"          empl_id as integer,",
+				"          create_dt as timestamp,",
+				"          row_version as integer,",
+				"          ptid as integer,",
+				"          memo_type as string,",
+				"          dep_loan as string,",
+				"          appl_type as string,",
+				"          no_days_purge as integer,",
+				"          no_days_hist as integer,",
+				"          no_days_float as integer,",
+				"          item_type as integer,",
+				"          routing_no as string,",
+				"          pay_grace_int as string,",
+				"          dep_type as string,",
+				"          no_days_dormant as integer,",
+				"          no_days_zero as integer,",
+				"          no_grace_days as integer,",
+				"          int_chk_lead_days as integer,",
+				"          int_not_lead_days as integer,",
+				"          mat_chk_lead_days as integer,",
+				"          mat_not_lead_days as integer,",
+				"          coupon_lead_days as integer,",
+				"          review_lead_days as integer,",
+				"          past_due_1 as integer,",
+				"          past_due_2 as integer,",
+				"          past_due_3 as integer,",
+				"          description as string,",
+				"          rej_dr_acct_no as string,",
+				"          rej_cr_acct_no as string,",
+				"          rpt_stmt_id as integer,",
+				"          wip_acct_no as string,",
+				"          purge as string,",
+				"          uccc_option as string,",
+				"          no_days_tin_backup as integer,",
+				"          cr_rej_recon_acct_no as string,",
+				"          dr_rej_recon_acct_no as string,",
+				"          payall_ret_acct_no as string,",
+				"          no_days_closed as integer,",
+				"          cal_dormant_dt_cls as string,",
+				"          no_days_escheated as integer,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($Source3)) ~> srcAdGbAcctType",
 				"tgtAccount aggregate(max_effective_date = max(coalesce(Effective_Date,toTimestamp('1990-01-01 00:00:00.0000000')) )) ~> aggEffectiveDate",
 				"srcDpAcct, aggEffectiveDate join(effective_dt > max_effective_date,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinMaxEffectiveDate",
-				"joinMaxEffectiveDate, wndEffectiveDate join(selectdpacct@acct_no == srcDpRisk@acct_no",
-				"     && selectdpacct@effective_dt <= srcDpRisk@effective_dt,",
+				"joinMaxEffectiveDate, wndEffectiveDate join(srcDpAcct@acct_no == srcDpRisk@acct_no",
+				"     && srcDpAcct@effective_dt >= srcDpRisk@effective_dt",
+				"     && srcDpAcct@effective_dt < effective_end_date,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'left')~> dpriskjoin",
-				"dpriskjoin select(mapColumn(",
-				"          Account_Number = selectdpacct@acct_no,",
-				"          Account_Title = title_1,",
-				"          Effective_Date = selectdpacct@effective_dt,",
-				"          Account_Class_Code = class_code,",
-				"          Account_Type = selectdpacct@acct_type,",
-				"          Account_Status_Description = selectdpacct@status,",
-				"          Customer_Number = rim_no,",
-				"          Branch_Number = branch_no,",
-				"          Create_Date = selectdpacct@create_dt,",
-				"          Risk_Reason_Code = risk_code,",
-				"          Risk_Reason_Code = risk_reason",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
+				"     broadcast: 'left')~> joinDpRisk",
 				"srcDpRisk window(over(acct_no,",
 				"          risk_code),",
 				"     asc(effective_dt, true),",
-				"     effective_end_date = lag(effective_dt)) ~> wndEffectiveDate"
+				"     effective_end_date = lead(effective_dt,1,toTimestamp('2999-12-31 00:00:00.0000000'))) ~> wndEffectiveDate",
+				"srcAdGbAcctType window(over(acct_type),",
+				"     asc(effective_dt, true),",
+				"     max_adgb_effective_date = lead(effective_dt,1,toTimestamp('2999-12-31 00:00:00.0000000'))) ~> wndAdGbEffectiveDate",
+				"joinDpRisk, wndAdGbEffectiveDate join(srcDpAcct@acct_type == srcAdGbAcctType@acct_type",
+				"     && srcDpAcct@effective_dt >= srcAdGbAcctType@effective_dt",
+				"     && srcDpAcct@effective_dt < max_adgb_effective_date,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinAdGbAcctType"
 			]
 		}
 	}
