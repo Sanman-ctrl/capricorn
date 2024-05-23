@@ -14,6 +14,14 @@
 					},
 					"name": "srcAdGbRsm",
 					"description": "phoenix.ad_gb_rsm source data"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtEmployee",
+					"description": "Employee Entity data to fetch max effective date. Due to this we can perform full load and incremental load"
 				}
 			],
 			"sinks": [
@@ -32,6 +40,13 @@
 				},
 				{
 					"name": "selFinalListColumns"
+				},
+				{
+					"name": "aggMaxEffectiveDate",
+					"description": "Fetching MaxEffectiveDate"
+				},
+				{
+					"name": "joinMaxEffectiveDate"
 				}
 			],
 			"scriptLines": [
@@ -140,7 +155,22 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($SrcDir)) ~> srcAdGbRsm",
-				"srcAdGbRsm derive(EMPLOYEE_ID = coalesce(EMPLOYEE_ID,0),",
+				"source(output(",
+				"          Employee_Identifier as integer,",
+				"          Employee_Name as string,",
+				"          Restrict_Identifier as integer,",
+				"          User_Name as string,",
+				"          Create_Date as timestamp,",
+				"          Effective_Date as timestamp,",
+				"          silver_Create_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir)) ~> tgtEmployee",
+				"joinMaxEffectiveDate derive(EMPLOYEE_ID = coalesce(EMPLOYEE_ID,0),",
 				"          NAME = coalesce(trim(NAME,'NA')),",
 				"          RESTRICT_ID = coalesce(RESTRICT_ID,0),",
 				"          USER_NAME = coalesce(trim(USER_NAME,'NA')),",
@@ -158,6 +188,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selFinalListColumns",
+				"tgtEmployee aggregate({Fetching MaxEffectiveDate} = coalesce(max(Effective_Date),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggMaxEffectiveDate",
+				"srcAdGbRsm, aggMaxEffectiveDate join(EFFECTIVE_DT > {Fetching MaxEffectiveDate},",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinMaxEffectiveDate",
 				"selFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
