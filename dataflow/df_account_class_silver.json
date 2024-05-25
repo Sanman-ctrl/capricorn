@@ -22,6 +22,14 @@
 					},
 					"name": "srcLnCls",
 					"description": "Import data from Phoenix ad_ln_cls source"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtAccountClass",
+					"description": "entity data to find max effectivedate, based on this we can deciding wether full load or incremental load."
 				}
 			],
 			"sinks": [
@@ -58,6 +66,24 @@
 				{
 					"name": "selFinalListColumns",
 					"description": "Final list of columns and combing both LN and DP data "
+				},
+				{
+					"name": "fltDP"
+				},
+				{
+					"name": "fltLN"
+				},
+				{
+					"name": "aggLNMaxEffectiveDate"
+				},
+				{
+					"name": "aggDPMaxEffectiveDate"
+				},
+				{
+					"name": "joinDPMaxEffectiveDate"
+				},
+				{
+					"name": "joinLnMaxEffectiveDate"
 				}
 			],
 			"scriptLines": [
@@ -331,7 +357,25 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($SrcDirLN)) ~> srcLnCls",
-				"srcAdDpCls derive(ptid = coalesce(ptid,0),",
+				"source(output(",
+				"          Account_Unique_Identifier as integer,",
+				"          Account_Class_Code as integer,",
+				"          Account_Type as string,",
+				"          Account_Class_Description as string,",
+				"          Currency_Identifier as integer,",
+				"          Account_Class_Status_Code as string,",
+				"          Deposit_Loan as string,",
+				"          Create_Date as timestamp,",
+				"          Effective_Date as timestamp,",
+				"          silver_Create_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir)) ~> tgtAccountClass",
+				"joinDPMaxEffectiveDate derive(ptid = coalesce(ptid,0),",
 				"          class_code = coalesce(class_code,0),",
 				"          acct_type = coalesce(trim(acct_type),'NA'),",
 				"          description = coalesce(trim(description),'NA'),",
@@ -355,7 +399,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selDPFinalListColumns",
-				"srcLnCls derive(ptid = coalesce(ptid,0),",
+				"joinLnMaxEffectiveDate derive(ptid = coalesce(ptid,0),",
 				"          class_code = coalesce(class_code,0),",
 				"          description = coalesce(trim(description),'NA'),",
 				"          acct_type = coalesce(trim(acct_type),'NA'),",
@@ -394,6 +438,20 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selFinalListColumns",
+				"tgtAccountClass filter(Deposit_Loan == 'DP') ~> fltDP",
+				"tgtAccountClass filter(Deposit_Loan == 'LN') ~> fltLN",
+				"fltLN aggregate(MaxEffectiveDate = coalesce(max(Effective_Date),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggLNMaxEffectiveDate",
+				"fltDP aggregate(MaxEffectiveDate = coalesce(max(Effective_Date),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggDPMaxEffectiveDate",
+				"srcAdDpCls, aggDPMaxEffectiveDate join(effective_dt > MaxEffectiveDate,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinDPMaxEffectiveDate",
+				"srcLnCls, aggLNMaxEffectiveDate join(effective_dt > MaxEffectiveDate,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinLnMaxEffectiveDate",
 				"selFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
