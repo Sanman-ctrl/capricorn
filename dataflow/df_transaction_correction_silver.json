@@ -23,7 +23,16 @@
 					"name": "TgtTransactionCorrection"
 				}
 			],
-			"sinks": [],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "snkTransactionCorrection",
+					"description": "Load data into transaction_correction"
+				}
+			],
 			"transformations": [
 				{
 					"name": "aggMaxEffectiveDate"
@@ -36,6 +45,9 @@
 				},
 				{
 					"name": "castDataTypes"
+				},
+				{
+					"name": "selFinalColumns"
 				}
 			],
 			"scriptLines": [
@@ -43,7 +55,7 @@
 				"     SrcLayer as string ('bronze'),",
 				"     TgtLayer as string ('silver'),",
 				"     SrcDir as string ('phoenix_bwk/dbo/dp_correction'),",
-				"     TgtDir as string ('curated/transaction_correction')",
+				"     TgtDir as string ('transaction_correction')",
 				"}",
 				"source(output(",
 				"          tran_id as decimal(12,0),",
@@ -184,11 +196,45 @@
 				"          process_status = coalesce(process_status,0),",
 				"          amt = coalesce(amt,0),",
 				"          effective_dt = coalesce(effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
-				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000'))) ~> dcHandlingNullValues",
+				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
+				"          Silver_Create_Date = currentTimestamp()) ~> dcHandlingNullValues",
 				"joinMaxEffectiveDate cast(output(",
 				"          ptid as integer",
 				"     ),",
-				"     errors: true) ~> castDataTypes"
+				"     errors: true) ~> castDataTypes",
+				"dcHandlingNullValues select(mapColumn(",
+				"          Transaction_Identifier = tran_id,",
+				"          Transaction_Description = description,",
+				"          Check_Number = check_no,",
+				"          Transaction_Unique_Identifier = ptid,",
+				"          Transaction_Code = tran_code,",
+				"          Transaction_Correction_Status_Code = tran_status,",
+				"          Process_Status_Code = process_status,",
+				"          Transaction_Amount = amt,",
+				"          Effective_Date = effective_dt,",
+				"          Create_Date = create_dt,",
+				"          Silver_Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selFinalColumns",
+				"selFinalColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> snkTransactionCorrection"
 			]
 		}
 	}
