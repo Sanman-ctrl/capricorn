@@ -13,12 +13,25 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "srcRmRel"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcAdRmRel"
 				}
 			],
 			"sinks": [],
 			"transformations": [
 				{
 					"name": "dcHandlingNullValues"
+				},
+				{
+					"name": "wndEffectiveDate"
+				},
+				{
+					"name": "joinAdRmRel"
 				}
 			],
 			"scriptLines": [
@@ -64,12 +77,45 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($SrcDir)) ~> srcRmRel",
-				"srcRmRel derive(rim_no = coalesce(rim_no,0),",
+				"source(output(",
+				"          rel_id as integer,",
+				"          effective_dt as timestamp,",
+				"          status_sort as integer,",
+				"          status as string,",
+				"          empl_id as integer,",
+				"          create_dt as timestamp,",
+				"          row_version as integer,",
+				"          ptid as integer,",
+				"          memo_type as string,",
+				"          relationship as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($SrcDir1)) ~> srcAdRmRel",
+				"joinAdRmRel derive(rim_no = coalesce(rim_no,0),",
 				"          rel_rim_no = coalesce(rel_rim_no,0),",
-				"          status = coalesce(trim(status),'NA'),",
-				"          rel_id = coalesce(rel_id,0),",
-				"          effective_dt = coalesce(effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
-				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000'))) ~> dcHandlingNullValues"
+				"          status = coalesce(trim(srcRmRel@status),'NA'),",
+				"          rel_id = coalesce(srcRmRel@rel_id,0),",
+				"          effective_dt = coalesce(srcRmRel@effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
+				"          create_dt = coalesce(srcRmRel@create_dt,toTimestamp('1900-01-01 00:00:00.0000000'))) ~> dcHandlingNullValues",
+				"srcAdRmRel window(over(rel_id,",
+				"          relationship),",
+				"     asc(effective_dt, true),",
+				"     effective_end_date = lead(effective_dt,1,toTimestamp('2999-12-31 00:00:00.0000000'))) ~> wndEffectiveDate",
+				"srcRmRel, wndEffectiveDate join(srcRmRel@rel_id == srcAdRmRel@rel_id",
+				"     && srcRmRel@effective_dt >= srcAdRmRel@effective_dt",
+				"     && srcRmRel@effective_dt < effective_end_date,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinAdRmRel"
 			]
 		}
 	}
