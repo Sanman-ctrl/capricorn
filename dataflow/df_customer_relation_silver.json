@@ -22,7 +22,15 @@
 					"name": "srcAdRmRel"
 				}
 			],
-			"sinks": [],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "snkCustomerRelation"
+				}
+			],
 			"transformations": [
 				{
 					"name": "dcHandlingNullValues"
@@ -108,7 +116,8 @@
 				"          status = coalesce(trim(srcRmRel@status),'NA'),",
 				"          rel_id = coalesce(srcRmRel@rel_id,0),",
 				"          effective_dt = coalesce(srcRmRel@effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
-				"          create_dt = coalesce(srcRmRel@create_dt,toTimestamp('1900-01-01 00:00:00.0000000'))) ~> dcHandlingNullValues",
+				"          create_dt = coalesce(srcRmRel@create_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
+				"          silver_Create_Date = currentTimestamp()) ~> dcHandlingNullValues",
 				"srcAdRmRel window(over(rel_id,",
 				"          relationship),",
 				"     asc(effective_dt, true),",
@@ -119,7 +128,7 @@
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinAdRmRel",
+				"     broadcast: 'right')~> joinAdRmRel",
 				"dcHandlingNullValues select(mapColumn(",
 				"          Customer_Number = rim_no,",
 				"          Relation_Customer_Number = rel_rim_no,",
@@ -127,10 +136,31 @@
 				"          Relationship_Identifier = rel_id,",
 				"          Customer_Relationship = relationship,",
 				"          Effective_Date = effective_dt,",
-				"          Create_Date = create_dt",
+				"          Create_Date = create_dt,",
+				"          silver_Create_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selFinalListColumns"
+				"     skipDuplicateMapOutputs: true) ~> selFinalListColumns",
+				"selFinalListColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> snkCustomerRelation"
 			]
 		}
 	}
