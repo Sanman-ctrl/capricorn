@@ -20,6 +20,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "srcAdRmRel"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtCustomerRelation"
 				}
 			],
 			"sinks": [
@@ -43,6 +50,12 @@
 				},
 				{
 					"name": "selFinalListColumns"
+				},
+				{
+					"name": "aggMaxEffectiveDate"
+				},
+				{
+					"name": "joinMaxEffectiveDate"
 				}
 			],
 			"scriptLines": [
@@ -110,6 +123,22 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($SrcDir1)) ~> srcAdRmRel",
+				"source(output(",
+				"          Customer_Number as integer,",
+				"          Relation_Customer_Number as integer,",
+				"          Relation_Customer_Status_Description as string,",
+				"          Relationship_Identifier as integer,",
+				"          Customer_Relationship as string,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          silver_Create_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir)) ~> tgtCustomerRelation",
 				"joinAdRmRel derive(rim_no = coalesce(rim_no,0),",
 				"          rel_rim_no = coalesce(rel_rim_no,0),",
 				"          relationship = coalesce(trim(relationship),'NA'),",
@@ -122,7 +151,7 @@
 				"          relationship),",
 				"     asc(effective_dt, true),",
 				"     effective_end_date = lead(effective_dt,1,toTimestamp('2999-12-31 00:00:00.0000000'))) ~> wndEffectiveDate",
-				"srcRmRel, wndEffectiveDate join(srcRmRel@rel_id == srcAdRmRel@rel_id",
+				"joinMaxEffectiveDate, wndEffectiveDate join(srcRmRel@rel_id == srcAdRmRel@rel_id",
 				"     && srcRmRel@effective_dt >= srcAdRmRel@effective_dt",
 				"     && srcRmRel@effective_dt < effective_end_date,",
 				"     joinType:'inner',",
@@ -141,6 +170,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selFinalListColumns",
+				"tgtCustomerRelation aggregate(MaxEffectiveDate = coalesce(max(Effective_Date),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggMaxEffectiveDate",
+				"srcRmRel, aggMaxEffectiveDate join(effective_dt > MaxEffectiveDate,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinMaxEffectiveDate",
 				"selFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
