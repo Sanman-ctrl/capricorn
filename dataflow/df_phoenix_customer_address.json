@@ -36,7 +36,15 @@
 					"name": "srcAdGbCountry"
 				}
 			],
-			"sinks": [],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "snkCustomerAddress"
+				}
+			],
 			"transformations": [
 				{
 					"name": "aggMaxEffectiveDate"
@@ -58,6 +66,9 @@
 				},
 				{
 					"name": "dcHandlingNullValue"
+				},
+				{
+					"name": "selFinalColumns"
 				}
 			],
 			"scriptLines": [
@@ -272,7 +283,44 @@
 				"          status = coalesce(trim(srcRmAddress@status),'NA'),",
 				"          email_addr_1 = coalesce(trim(email_addr_1),'NA'),",
 				"          effective_dt = coalesce(srcRmAddress@effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
-				"          create_dt = coalesce(srcRmAddress@create_dt,toTimestamp('1900-01-01 00:00:00.0000000'))) ~> dcHandlingNullValue"
+				"          create_dt = coalesce(srcRmAddress@create_dt,toTimestamp('1900-01-01 00:00:00.0000000'))) ~> dcHandlingNullValue",
+				"dcHandlingNullValue select(mapColumn(",
+				"          Customer_Number = rim_no,",
+				"          Address_Identifier = addr_id,",
+				"          Address_Type_Identifier = addr_type_id,",
+				"          Address_Type_Description = addr_type,",
+				"          Address_Line_1 = address_line_1,",
+				"          Address_Line_2 = address_line_2,",
+				"          City_Name = city,",
+				"          Region_Name = region,",
+				"          Country_Code = country_code,",
+				"          Country_Name = description,",
+				"          Zip_Code = zip,",
+				"          Address_Status_Description = status,",
+				"          Phoenix_Email_Address = email_addr_1,",
+				"          Effective_Date = effective_dt,",
+				"          Create_Date = create_dt",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selFinalColumns",
+				"selFinalColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> snkCustomerAddress"
 			]
 		}
 	}
