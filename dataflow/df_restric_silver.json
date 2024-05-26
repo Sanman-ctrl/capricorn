@@ -13,6 +13,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "srcAdRm"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtRestrict"
 				}
 			],
 			"sinks": [
@@ -30,6 +37,12 @@
 				},
 				{
 					"name": "selFinalListColumns"
+				},
+				{
+					"name": "aggMaxEffectiveDate"
+				},
+				{
+					"name": "join1"
 				}
 			],
 			"scriptLines": [
@@ -62,7 +75,21 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($SrcDir)) ~> srcAdRm",
-				"srcAdRm derive(restrict_id = coalesce(restrict_id,0),",
+				"source(output(",
+				"          Restrict_Identifier as integer,",
+				"          Restrict_Level as integer,",
+				"          Restrict_Description as string,",
+				"          Effective_Date as timestamp,",
+				"          silver_Create_Date as timestamp,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir)) ~> tgtRestrict",
+				"join1 derive(restrict_id = coalesce(restrict_id,0),",
 				"          restrict_level = coalesce(restrict_level,0),",
 				"          description = coalesce(trim(description),'NA'),",
 				"          effective_dt = coalesce(effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
@@ -77,6 +104,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selFinalListColumns",
+				"tgtRestrict aggregate(MaxEffectiveDate = coalesce(max(Effective_Date),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggMaxEffectiveDate",
+				"srcAdRm, aggMaxEffectiveDate join(effective_dt > MaxEffectiveDate,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> join1",
 				"selFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
