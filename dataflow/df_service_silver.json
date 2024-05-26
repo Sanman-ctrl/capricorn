@@ -29,35 +29,27 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "service"
+					"name": "service",
+					"description": "Loading Service Entity"
 				}
 			],
 			"transformations": [
 				{
-					"name": "selectadxpsvcs"
+					"name": "SelFinalListColumns"
 				},
 				{
-					"name": "sourcehash"
+					"name": "dcHandlingNullAndSpaces"
 				},
 				{
-					"name": "InputColumns"
+					"name": "aggMaxEffectiveDate"
 				},
 				{
-					"name": "selecttgtcolumns"
-				},
-				{
-					"name": "tgthash"
-				},
-				{
-					"name": "exists"
-				},
-				{
-					"name": "derivedColumn1"
+					"name": "joinMaxEffectiveDate"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
-				"     Target as string ('curated/service'),",
+				"     Target as string ('service'),",
 				"     Source as string ('ad_xp_svcs'),",
 				"     SourceDir as string ('phoenix_bwk/dbo/'),",
 				"     Layer as string ('silver')",
@@ -91,43 +83,27 @@
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: ($Target)) ~> tgtservice",
-				"adxpsvcs select(mapColumn(",
+				"dcHandlingNullAndSpaces select(mapColumn(",
 				"          Service_Identifier,",
 				"          Service_Description,",
 				"          Effective_Date,",
 				"          Create_Date,",
-				"          TSInserted",
+				"          Silver_Create_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectadxpsvcs",
-				"selectadxpsvcs derive(sourcechecksum = sha2(256,Service_Identifier,Service_Description,Effective_Date,Create_Date),",
-				"          nonkeysrcchecksum = sha2(256,Service_Description,Effective_Date)) ~> sourcehash",
-				"derivedColumn1 select(mapColumn(",
-				"          Service_Identifier,",
-				"          Service_Description,",
-				"          Effective_Date,",
-				"          Create_Date,",
-				"          SourceCheckSum = sourcechecksum,",
-				"          NonKeySrcCheckSum = nonkeysrcchecksum,",
-				"          TSInserted,",
-				"          Cu_System_Created_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> InputColumns",
-				"tgtservice select(mapColumn(",
-				"          Service_Identifier,",
-				"          Service_Description,",
-				"          Effective_Date,",
-				"          Create_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selecttgtcolumns",
-				"selecttgtcolumns derive(tgtchecksum = sha2(256,Service_Identifier,Service_Description,Effective_Date,Create_Date)) ~> tgthash",
-				"sourcehash, tgthash exists(sourcechecksum == tgtchecksum,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> exists",
-				"exists derive(Cu_System_Created_Date = currentUTC()) ~> derivedColumn1",
-				"InputColumns sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> SelFinalListColumns",
+				"joinMaxEffectiveDate derive(Service_Identifier = coalesce(Service_Identifier,0),",
+				"          Service_Description = coalesce(trim(Service_Description),'NA'),",
+				"          Effective_Date = coalesce(Effective_Date,toTimestamp('1900-01-01 00:00:00.0000000')),",
+				"          Create_Date = coalesce(Create_Date,toTimestamp('1900-01-01 00:00:00.0000000')),",
+				"          Silver_Create_Date = currentTimestamp()) ~> dcHandlingNullAndSpaces",
+				"tgtservice aggregate(MaxEffectiveDate = coalesce(max(Effective_Date),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggMaxEffectiveDate",
+				"adxpsvcs, aggMaxEffectiveDate join(Effective_Date > MaxEffectiveDate,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinMaxEffectiveDate",
+				"SelFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
