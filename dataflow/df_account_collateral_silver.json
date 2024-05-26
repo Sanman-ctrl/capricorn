@@ -28,7 +28,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "tgtcollateral"
+					"name": "tgtAccountCollateral"
 				}
 			],
 			"sinks": [
@@ -57,16 +57,13 @@
 					"name": "union"
 				},
 				{
-					"name": "selecttgtcolumns"
-				},
-				{
-					"name": "tgthash"
-				},
-				{
 					"name": "exists"
 				},
 				{
 					"name": "derivedColumn1"
+				},
+				{
+					"name": "aggMaxEffectiveDate"
 				}
 			],
 			"scriptLines": [
@@ -141,23 +138,12 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($SrcDirLnCollateral)) ~> srcLnCollateral",
-				"source(output(",
-				"          AccountNumber as string,",
-				"          Collateral_identifier as integer,",
-				"          Effective_Date as timestamp,",
-				"          Create_Date as timestamp,",
-				"          Lien_Amount as decimal(21,6),",
-				"          SourceCheckSum as string,",
-				"          NonKeySrcCheckSum as string,",
-				"          TSInserted as timestamp,",
-				"          Cu_System_Created_Date as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
+				"source(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($TgtDir)) ~> tgtcollateral",
+				"     folderPath: ($TgtDir)) ~> tgtAccountCollateral",
 				"srcDpCollateral select(mapColumn(",
 				"          AccountNumber = acct_no,",
 				"          Collateral_identifier = collateral_id,",
@@ -192,20 +178,11 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> InputColumns",
 				"selectdpcollateral, selectlncollateral union(byName: true)~> union",
-				"tgtcollateral select(mapColumn(",
-				"          AccountNumber,",
-				"          Collateral_identifier,",
-				"          Effective_Date,",
-				"          Create_Date,",
-				"          Lien_Amount",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selecttgtcolumns",
-				"selecttgtcolumns derive(tgtchecksum = sha2(256,AccountNumber,Collateral_identifier,Effective_Date,Create_Date,Lien_Amount)) ~> tgthash",
-				"sourcehash, tgthash exists(sourcechecksum == tgtchecksum,",
+				"sourcehash, tgtAccountCollateral exists(sourcechecksum == tgtchecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists",
 				"exists derive(Cu_System_Created_Date = currentUTC()) ~> derivedColumn1",
+				"tgtAccountCollateral aggregate({Fetching MaxEffectiveDate} = coalesce(max(Effective_Date),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggMaxEffectiveDate",
 				"InputColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
