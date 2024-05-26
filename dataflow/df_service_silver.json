@@ -12,7 +12,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "adxpsvcs",
+					"name": "srcAdXpSvcs",
 					"description": "Import data from ls_adls_bwk_dlake_encur"
 				},
 				{
@@ -20,7 +20,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "tgtservice",
+					"name": "tgtService",
 					"description": "Service entity data to find max effective data. to identify full load or incremental load."
 				}
 			],
@@ -30,13 +30,13 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "service",
+					"name": "snkService",
 					"description": "Loading Service Entity"
 				}
 			],
 			"transformations": [
 				{
-					"name": "SelFinalListColumns"
+					"name": "selFinalListColumns"
 				},
 				{
 					"name": "dcHandlingNullAndSpaces"
@@ -67,7 +67,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
-				"     folderPath: (concat($SourceDir, $Source))) ~> adxpsvcs",
+				"     folderPath: (concat($SourceDir, $Source))) ~> srcAdXpSvcs",
 				"source(output(",
 				"          Service_Identifier as integer,",
 				"          Service_Description as string,",
@@ -83,7 +83,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
-				"     folderPath: ($Target)) ~> tgtservice",
+				"     folderPath: ($Target)) ~> tgtService",
 				"dcHandlingNullAndSpaces select(mapColumn(",
 				"          Service_Identifier,",
 				"          Service_Description,",
@@ -92,19 +92,19 @@
 				"          Silver_Create_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> SelFinalListColumns",
+				"     skipDuplicateMapOutputs: true) ~> selFinalListColumns",
 				"joinMaxEffectiveDate derive(Service_Identifier = coalesce(Service_Identifier,0),",
 				"          Service_Description = coalesce(trim(Service_Description),'NA'),",
 				"          Effective_Date = coalesce(Effective_Date,toTimestamp('1900-01-01 00:00:00.0000000')),",
 				"          Create_Date = coalesce(Create_Date,toTimestamp('1900-01-01 00:00:00.0000000')),",
 				"          Silver_Create_Date = currentTimestamp()) ~> dcHandlingNullAndSpaces",
-				"tgtservice aggregate(MaxEffectiveDate = coalesce(max(Effective_Date),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggMaxEffectiveDate",
-				"adxpsvcs, aggMaxEffectiveDate join(Effective_Date > MaxEffectiveDate,",
+				"tgtService aggregate(MaxEffectiveDate = coalesce(max(Effective_Date),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggMaxEffectiveDate",
+				"srcAdXpSvcs, aggMaxEffectiveDate join(Effective_Date > MaxEffectiveDate,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> joinMaxEffectiveDate",
-				"SelFinalListColumns sink(allowSchemaDrift: true,",
+				"selFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -123,7 +123,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> service"
+				"     skipDuplicateMapOutputs: true) ~> snkService"
 			]
 		}
 	}
