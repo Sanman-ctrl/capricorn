@@ -84,6 +84,12 @@
 				},
 				{
 					"name": "joinLnMaxEffectiveDate"
+				},
+				{
+					"name": "filter1"
+				},
+				{
+					"name": "filter2"
 				}
 			],
 			"scriptLines": [
@@ -406,7 +412,7 @@
 				"          acct_type = coalesce(trim(acct_type),'NA'),",
 				"          crncy_id = coalesce(crncy_id,0),",
 				"          status = coalesce(trim(status),'NA'),",
-				"          Deposit_Loan = 'DP',",
+				"          Deposit_Loan = 'LN',",
 				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
 				"          effective_dt = coalesce(effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
 				"          silver_Create_Date = currentTimestamp()) ~> dcHandlingNullValuesLN",
@@ -445,16 +451,18 @@
 				"tgtAccountClass filter(Deposit_Loan == 'LN') ~> fltLN",
 				"fltLN aggregate(MaxEffectiveDate = coalesce(max(Effective_Date),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggLNMaxEffectiveDate",
 				"fltDP aggregate(MaxEffectiveDate = coalesce(max(Effective_Date),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggDPMaxEffectiveDate",
-				"srcAdDpCls, aggDPMaxEffectiveDate join(effective_dt > MaxEffectiveDate,",
+				"filter1, aggDPMaxEffectiveDate join(effective_dt > MaxEffectiveDate,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> joinDPMaxEffectiveDate",
-				"srcLnCls, aggLNMaxEffectiveDate join(effective_dt > MaxEffectiveDate,",
+				"filter2, aggLNMaxEffectiveDate join(effective_dt > MaxEffectiveDate,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> joinLnMaxEffectiveDate",
+				"srcAdDpCls filter(effective_dt <= toTimestamp('2024-05-07T00:00:00.0000000')) ~> filter1",
+				"srcLnCls filter(effective_dt <= toTimestamp('2021-08-06T00:00:00.0000000')) ~> filter2",
 				"selFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
