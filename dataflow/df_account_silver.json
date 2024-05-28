@@ -67,10 +67,10 @@
 			"sinks": [],
 			"transformations": [
 				{
-					"name": "aggEffectiveDate"
+					"name": "aggDpTsInserted"
 				},
 				{
-					"name": "joinMaxInsertDate"
+					"name": "joinDpMaxTsInsertedDate"
 				},
 				{
 					"name": "joinDpRisk"
@@ -91,7 +91,7 @@
 					"name": "joindpdisplay"
 				},
 				{
-					"name": "joinTgtMaxEffectiveDate"
+					"name": "joinTgtLnMaxTsInserted"
 				},
 				{
 					"name": "wndLnRiskEffectiveEndDate"
@@ -104,6 +104,15 @@
 				},
 				{
 					"name": "selDPacctAllColumns"
+				},
+				{
+					"name": "fltDp"
+				},
+				{
+					"name": "fltLN"
+				},
+				{
+					"name": "aggLNTsInserted"
 				}
 			],
 			"scriptLines": [
@@ -1121,13 +1130,13 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source7)) ~> srcLnDisplay",
-				"tgtAccount aggregate(max_TSinserted_date = coalesce(max(TSInserted),toTimestamp('1990-01-01 00:00:00.0000000'))) ~> aggEffectiveDate",
-				"srcDpAcct, aggEffectiveDate join(TSInserted > max_TSinserted_date,",
+				"fltDp aggregate(max_Dp_TsInserted_Date = coalesce(max(TSInserted),toTimestamp('1990-01-01 00:00:00.0000000'))) ~> aggDpTsInserted",
+				"srcDpAcct, aggDpTsInserted join(TSInserted > max_Dp_TsInserted_Date,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'right')~> joinMaxInsertDate",
-				"joinMaxInsertDate, wndEffectiveDate join(srcDpAcct@acct_no == srcDpRisk@acct_no",
+				"     broadcast: 'right')~> joinDpMaxTsInsertedDate",
+				"joinDpMaxTsInsertedDate, wndEffectiveDate join(srcDpAcct@acct_no == srcDpRisk@acct_no",
 				"     && srcDpAcct@TSInserted >= srcDpRisk@TSInserted",
 				"     && srcDpAcct@TSInserted < DPRisk_TSInsert_end_date,",
 				"     joinType:'left',",
@@ -1158,16 +1167,16 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> joindpdisplay",
-				"srcLnAcct, joinMaxInsertDate join(srcLnAcct@effective_dt == max_TSinserted_date,",
+				"srcLnAcct, aggLNTsInserted join(TSInserted > max_Ln_TsInserted_Date,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinTgtMaxEffectiveDate",
+				"     broadcast: 'auto')~> joinTgtLnMaxTsInserted",
 				"srcLnRisk window(over(acct_no,",
 				"          risk_code),",
 				"     asc(effective_dt, true),",
 				"     lnrisk_effective_end_date = lead(effective_dt)) ~> wndLnRiskEffectiveEndDate",
-				"joinTgtMaxEffectiveDate, wndLnRiskEffectiveEndDate join(srcLnAcct@acct_no == srcLnRisk@acct_no",
+				"joinTgtLnMaxTsInserted, wndLnRiskEffectiveEndDate join(srcLnAcct@acct_no == srcLnRisk@acct_no",
 				"     && srcLnAcct@effective_dt >= srcLnRisk@effective_dt",
 				"     && srcLnAcct@effective_dt < lnrisk_effective_end_date,",
 				"     joinType:'left',",
@@ -1195,7 +1204,10 @@
 				"          {} = srcDpAcct@acct_no",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selDPacctAllColumns"
+				"     skipDuplicateMapOutputs: true) ~> selDPacctAllColumns",
+				"tgtAccount filter(Deposit_Loan=='DP') ~> fltDp",
+				"tgtAccount filter(Deposit_Loan=='LN') ~> fltLN",
+				"fltLN aggregate(max_Ln_TsInserted_Date = coalesce(max(TSInserted),toTimestamp('1990-01-01 00:00:00.0000000'))) ~> aggLNTsInserted"
 			]
 		}
 	}
