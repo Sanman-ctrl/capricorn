@@ -119,6 +119,12 @@
 				},
 				{
 					"name": "joinLnDisplay"
+				},
+				{
+					"name": "unionDpLn"
+				},
+				{
+					"name": "dcHandlingNullValues"
 				}
 			],
 			"scriptLines": [
@@ -1177,7 +1183,7 @@
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinTgtLnMaxTsInserted",
+				"     broadcast: 'right')~> joinTgtLnMaxTsInserted",
 				"srcLnRisk window(over(acct_no,",
 				"          risk_code),",
 				"     asc(TSInserted, true),",
@@ -1185,7 +1191,7 @@
 				"srcLnDisplay window(over(acct_no),",
 				"     asc(TSInserted, true),",
 				"     ln_display_tsinserted_end_date = lead(TSInserted)) ~> wndLnDisplayTsInsertedEndDate",
-				"joindpdisplay select(mapColumn(",
+				"dcHandlingNullValues select(mapColumn(",
 				"          Account_Number = srcDpAcct@acct_no,",
 				"          Account_Title = title_1,",
 				"          Account_Class_Code = srcDpAcct@class_code,",
@@ -1215,21 +1221,23 @@
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinLnRisk",
+				"     broadcast: 'right')~> joinLnRisk",
 				"joinLnRisk, wndAdGbTsInsertedEndDate join(srcLnAcct@acct_type == srcAdGbAcctType@acct_type",
 				"     && srcLnAcct@TSInserted >= srcAdGbAcctType@TSInserted",
 				"     && srcLnAcct@TSInserted < adgb_TSInsert_end_date,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinLnAdgbAcctType",
+				"     broadcast: 'right')~> joinLnAdgbAcctType",
 				"joinLnAdgbAcctType, wndLnDisplayTsInsertedEndDate join(srcLnAcct@acct_no == srcLnDisplay@acct_no",
 				"     && srcLnAcct@TSInserted >= srcLnDisplay@TSInserted",
 				"     && srcLnAcct@TSInserted < ln_display_tsinserted_end_date,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinLnDisplay"
+				"     broadcast: 'right')~> joinLnDisplay",
+				"joindpdisplay, joinLnDisplay union(byName: true)~> unionDpLn",
+				"unionDpLn derive(acct_no = coalesce(acct_no,0)) ~> dcHandlingNullValues"
 			]
 		}
 	}
