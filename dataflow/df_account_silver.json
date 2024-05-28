@@ -184,6 +184,12 @@
 				},
 				{
 					"name": "selectDpFinalColumns"
+				},
+				{
+					"name": "joinTgtAccountForexistingRecords"
+				},
+				{
+					"name": "filterNonexistingRecords"
 				}
 			],
 			"scriptLines": [
@@ -1382,7 +1388,7 @@
 				"     ),",
 				"     errors: true) ~> castDpDataTypes",
 				"selectDpFinalColumns, selectLnFinalColumns union(byName: true)~> unionDpLn",
-				"dcSrcHash select(mapColumn(",
+				"filterNonexistingRecords select(mapColumn(",
 				"          Account_Number = acct_no,",
 				"          Account_Title = title_1,",
 				"          Account_Class_Code = class_code,",
@@ -1396,7 +1402,7 @@
 				"          Overdraft_Payment_Code = od_option,",
 				"          Overlimit_Over_Day_Number = no_days_overlmt_concur,",
 				"          Overdraft_Limit_Amount = od_limit,",
-				"          Deposit_Loan,",
+				"          Deposit_Loan = unionDpLn@Deposit_Loan,",
 				"          Overdraft_Limit_Date = overlmt_dt,",
 				"          Effective_Date = effective_dt,",
 				"          Create_Date = create_dt,",
@@ -1453,6 +1459,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDpFinalColumns",
+				"dcSrcHash, tgtAccount join(SrcCheckSum == ChangeHash,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinTgtAccountForexistingRecords",
+				"joinTgtAccountForexistingRecords filter(isNull(ChangeHash)) ~> filterNonexistingRecords",
 				"selFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
