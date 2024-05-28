@@ -100,9 +100,6 @@
 					"name": "wndLnDisplayTsInsertedEndDate"
 				},
 				{
-					"name": "selDPacctAllColumns"
-				},
-				{
 					"name": "fltDp"
 				},
 				{
@@ -158,6 +155,12 @@
 				},
 				{
 					"name": "castDpDataTypes"
+				},
+				{
+					"name": "unionDpLn"
+				},
+				{
+					"name": "selFinalColumns"
 				}
 			],
 			"scriptLines": [
@@ -1224,27 +1227,6 @@
 				"aggLnDisplayUniqueRecords window(over(acct_no),",
 				"     asc(TSInserted, true),",
 				"     ln_display_tsinserted_end_date = lead(TSInserted)) ~> wndLnDisplayTsInsertedEndDate",
-				"dcHandlingNullValues select(mapColumn(",
-				"          Account_Number = {srcDpAcct@acct_no},",
-				"          Account_Title = title_1,",
-				"          Account_Class_Code = {srcDpAcct@class_code},",
-				"          Account_Type = {srcDpAcct@acct_type},",
-				"          Account_Type_Description = description,",
-				"          Account_Status_Description = {srcDpAcct@status},",
-				"          Customer_Number = {srcDpAcct@rim_no},",
-				"          Branch_Number = {srcDpAcct@branch_no},",
-				"          Risk_Reason_Code = risk_code,",
-				"          Risk_Reason_Description = risk_reason,",
-				"          Overdraft_Payment_Code = {srcDpDisplay@od_option},",
-				"          Overlimit_Over_Day_Number = no_days_overlmt_concur,",
-				"          Overdraft_Limit_Amount = {srcDpDisplay@od_limit},",
-				"          {} = {srcDpAcct@acct_no},",
-				"          {} = {srcDpAcct@acct_no},",
-				"          {} = {srcDpAcct@acct_no},",
-				"          {} = {srcDpAcct@acct_no}",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selDPacctAllColumns",
 				"tgtAccount filter(Deposit_Loan=='DP') ~> fltDp",
 				"tgtAccount filter(Deposit_Loan=='LN') ~> fltLN",
 				"fltLN aggregate(max_Ln_TsInserted_Date = coalesce(max(TSInserted),toTimestamp('1990-01-01 00:00:00.0000000'))) ~> aggLNTsInserted",
@@ -1269,7 +1251,23 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> joinLnDisplay",
-				"castDpDataTypes derive(acct_no = coalesce(acct_no,0)) ~> dcHandlingNullValues",
+				"castDpDataTypes derive(acct_no = coalesce(acct_no,0),",
+				"          title_1 = coalesce(title_1,'NA'),",
+				"          class_code = coalesce(class_code,0),",
+				"          acct_type = coalesce(acct_type,'NA'),",
+				"          description = coalesce(description,'NA'),",
+				"          status = coalesce(status,'NA'),",
+				"          rim_no = coalesce(rim_no,0),",
+				"          branch_no = coalesce(branch_no,0),",
+				"          risk_code = coalesce(risk_code,0),",
+				"          risk_reason = coalesce(risk_reason,'NA'),",
+				"          od_option = coalesce(od_option,'NA'),",
+				"          no_days_overlmt_concur = coalesce(no_days_overlmt_concur,0),",
+				"          od_limit = coalesce(od_limit,0),",
+				"          overlmt_dt = coalesce(overlmt_dt,'1900-01-01 00:00:00.0000000'),",
+				"          effective_dt = coalesce(effective_dt,'1900-01-01 00:00:00.0000000'),",
+				"          create_dt = coalesce(create_dt,'1900-01-01 00:00:00.0000000'),",
+				"          Deposit_Loan = 'DP') ~> dcHandlingNullValues",
 				"joindpdisplay select(mapColumn(",
 				"          acct_no = aggUniqueRecords@acct_no,",
 				"          title_1,",
@@ -1317,11 +1315,11 @@
 				"          branch_no = coalesce(branch_no,0),",
 				"          risk_code = coalesce(risk_code,0),",
 				"          risk_reason = coalesce(risk_reason,'NA'),",
-				"          Overdraft_Payment_Code = 'NA',",
-				"          Overlimit_Over_Day_Number = 0,",
-				"          Overdraft_Limit_Amount = 0.00,",
+				"          od_option = 'NA',",
+				"          no_days_overlmt_concur = 0,",
+				"          od_limit = 0.00,",
 				"          Deposit_Loan = 'LN',",
-				"          ovlimit_dt = coalesce(ovlimit_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
+				"          overlmt_dt = coalesce(ovlimit_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
 				"          effective_dt = coalesce(effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
 				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000'))) ~> dcHandlingLnNullValues",
 				"selLnColumns cast(output(",
@@ -1371,7 +1369,29 @@
 				"selectDpColumns cast(output(",
 				"          acct_no as long",
 				"     ),",
-				"     errors: true) ~> castDpDataTypes"
+				"     errors: true) ~> castDpDataTypes",
+				"dcHandlingNullValues, dcHandlingLnNullValues union(byName: true)~> unionDpLn",
+				"unionDpLn select(mapColumn(",
+				"          Account_Number = acct_no,",
+				"          Account_Title = title_1,",
+				"          Account_Class_Code = class_code,",
+				"          Account_Type = acct_type,",
+				"          Account_Type_Description = description,",
+				"          Account_Status_Description = status,",
+				"          Customer_Number = rim_no,",
+				"          Branch_Number = branch_no,",
+				"          Risk_Reason_Code = risk_code,",
+				"          Risk_Reason_Description = risk_reason,",
+				"          Overdraft_Payment_Code = od_option,",
+				"          Overlimit_Over_Day_Number = no_days_overlmt_concur,",
+				"          Overdraft_Limit_Amount = od_limit,",
+				"          Deposit_Loan,",
+				"          Overdraft_Limit_Date = overlmt_dt,",
+				"          Effective_Date = effective_dt,",
+				"          Create_Date = create_dt",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selFinalColumns"
 			]
 		}
 	}
