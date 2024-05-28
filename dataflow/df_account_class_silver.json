@@ -2,7 +2,7 @@
 	"name": "df_account_class_silver",
 	"properties": {
 		"folder": {
-			"name": "silver_data_load_old"
+			"name": "silver_data_load"
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
@@ -20,7 +20,7 @@
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcLnCls",
+					"name": "srcAdLnCls",
 					"description": "Import data from Phoenix ad_ln_cls source"
 				},
 				{
@@ -74,7 +74,7 @@
 					"name": "fltLN"
 				},
 				{
-					"name": "aggLNMaxEffectiveDate"
+					"name": "aggLNMaxTSInsertedDate"
 				},
 				{
 					"name": "aggDPMaxEffectiveDate"
@@ -84,12 +84,6 @@
 				},
 				{
 					"name": "joinLnMaxEffectiveDate"
-				},
-				{
-					"name": "filter1"
-				},
-				{
-					"name": "filter2"
 				}
 			],
 			"scriptLines": [
@@ -362,7 +356,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: ($SrcDirLN)) ~> srcLnCls",
+				"     folderPath: ($SrcDirLN)) ~> srcAdLnCls",
 				"source(output(",
 				"          Account_Unique_Identifier as integer,",
 				"          Account_Class_Code as integer,",
@@ -449,20 +443,18 @@
 				"     skipDuplicateMapOutputs: true) ~> selFinalListColumns",
 				"tgtAccountClass filter(Deposit_Loan == 'DP') ~> fltDP",
 				"tgtAccountClass filter(Deposit_Loan == 'LN') ~> fltLN",
-				"fltLN aggregate(MaxEffectiveDate = coalesce(max(Effective_Date),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggLNMaxEffectiveDate",
-				"fltDP aggregate(MaxEffectiveDate = coalesce(max(Effective_Date),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggDPMaxEffectiveDate",
-				"filter1, aggDPMaxEffectiveDate join(effective_dt > MaxEffectiveDate,",
+				"fltLN aggregate(MaxLnTSInsertedDate = coalesce(max(TSInserted),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggLNMaxTSInsertedDate",
+				"fltDP aggregate(MaxDPTSInsertedDate = coalesce(max(TSInserted),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggDPMaxEffectiveDate",
+				"srcAdDpCls, aggDPMaxEffectiveDate join(TSInserted > MaxDPTSInsertedDate,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> joinDPMaxEffectiveDate",
-				"filter2, aggLNMaxEffectiveDate join(effective_dt > MaxEffectiveDate,",
+				"srcAdLnCls, aggLNMaxTSInsertedDate join(TSInserted > MaxLnTSInsertedDate,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> joinLnMaxEffectiveDate",
-				"srcAdDpCls filter(effective_dt <= toTimestamp('2024-05-07T00:00:00.0000000')) ~> filter1",
-				"srcLnCls filter(effective_dt <= toTimestamp('2021-08-06T00:00:00.0000000')) ~> filter2",
 				"selFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
