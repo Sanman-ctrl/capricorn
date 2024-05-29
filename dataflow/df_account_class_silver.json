@@ -86,7 +86,23 @@
 					"name": "joinLnMaxEffectiveDate"
 				},
 				{
+					"name": "aggAdDpCls",
+					"description": "grouping AdDpCls  data"
+				},
+				{
+					"name": "aggAdLnCls"
+				},
+				{
+					"name": "dcDPChecksum"
+				},
+				{
+					"name": "dcLNChecksum"
+				},
+				{
 					"name": "filter1"
+				},
+				{
+					"name": "filter2"
 				}
 			],
 			"scriptLines": [
@@ -379,7 +395,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($TgtDir)) ~> tgtAccountClass",
-				"joinDPMaxEffectiveDate derive(ptid = coalesce(ptid,0),",
+				"aggAdDpCls derive(ptid = coalesce(ptid,0),",
 				"          class_code = coalesce(class_code,0),",
 				"          acct_type = coalesce(trim(acct_type),'NA'),",
 				"          description = coalesce(trim(description),'NA'),",
@@ -389,7 +405,7 @@
 				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
 				"          effective_dt = coalesce(effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
 				"          silver_Create_Date = currentTimestamp()) ~> dcHandlingNullValuesDP",
-				"dcHandlingNullValuesDP select(mapColumn(",
+				"dcDPChecksum select(mapColumn(",
 				"          Account_Unique_Identifier = ptid,",
 				"          Account_Class_Code = class_code,",
 				"          Account_Type = acct_type,",
@@ -400,11 +416,12 @@
 				"          Create_Date = create_dt,",
 				"          Effective_Date = effective_dt,",
 				"          silver_Create_Date,",
-				"          TSInserted",
+				"          TSInserted,",
+				"          srcChecksum",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selDPFinalListColumns",
-				"joinLnMaxEffectiveDate derive(ptid = coalesce(ptid,0),",
+				"aggAdLnCls derive(ptid = coalesce(ptid,0),",
 				"          class_code = coalesce(class_code,0),",
 				"          description = coalesce(trim(description),'NA'),",
 				"          acct_type = coalesce(trim(acct_type),'NA'),",
@@ -414,7 +431,7 @@
 				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
 				"          effective_dt = coalesce(effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
 				"          silver_Create_Date = currentTimestamp()) ~> dcHandlingNullValuesLN",
-				"dcHandlingNullValuesLN select(mapColumn(",
+				"dcLNChecksum select(mapColumn(",
 				"          Account_Unique_Identifier = ptid,",
 				"          Account_Class_Code = class_code,",
 				"          Account_Type = acct_type,",
@@ -425,7 +442,8 @@
 				"          Create_Date = create_dt,",
 				"          Effective_Date = effective_dt,",
 				"          silver_Create_Date,",
-				"          TSInserted",
+				"          TSInserted,",
+				"          srcChecksum",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selLnFinalListColumns",
@@ -454,12 +472,33 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> joinDPMaxEffectiveDate",
-				"srcAdLnCls, aggLNMaxTSInsertedDate join(TSInserted > MaxLnTSInsertedDate,",
+				"filter2, aggLNMaxTSInsertedDate join(TSInserted > MaxLnTSInsertedDate,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> joinLnMaxEffectiveDate",
-				"srcAdDpCls filter(TSInserted>= toTimestamp('2024-05-20T04:15:18.3370000')) ~> filter1",
+				"joinDPMaxEffectiveDate aggregate(groupBy(ptid,",
+				"          class_code,",
+				"          acct_type,",
+				"          description,",
+				"          crncy_id,",
+				"          status,",
+				"          create_dt,",
+				"          effective_dt),",
+				"     TSInserted = min(TSInserted)) ~> aggAdDpCls",
+				"joinLnMaxEffectiveDate aggregate(groupBy(ptid,",
+				"          class_code,",
+				"          acct_type,",
+				"          description,",
+				"          crncy_id,",
+				"          status,",
+				"          create_dt,",
+				"          effective_dt),",
+				"     TSInserted = min(TSInserted)) ~> aggAdLnCls",
+				"dcHandlingNullValuesDP derive(srcChecksum = sha2(256, ptid, class_code, acct_type, description, crncy_id, status, create_dt, effective_dt)) ~> dcDPChecksum",
+				"dcHandlingNullValuesLN derive(srcChecksum = sha2(256, ptid, class_code, acct_type, description, crncy_id, status, create_dt, effective_dt)) ~> dcLNChecksum",
+				"srcAdDpCls filter(TSInserted == toTimestamp('2024-04-29T17:03:36.3380000')) ~> filter1",
+				"srcAdLnCls filter(TSInserted == toTimestamp('2024-04-29T17:01:50.4630000')) ~> filter2",
 				"selFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
