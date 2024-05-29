@@ -1,0 +1,128 @@
+{
+	"name": "df_transaction_origin_silver",
+	"properties": {
+		"folder": {
+			"name": "silver_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcPcOrigin",
+					"description": "Filtering rows using expressions on columns 'TSInserted'"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtTransactionOrigin"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "snkTransactionOrigin"
+				}
+			],
+			"transformations": [
+				{
+					"name": "selectpcorigin"
+				},
+				{
+					"name": "SrcHash"
+				},
+				{
+					"name": "InputColumns"
+				},
+				{
+					"name": "dcHandlingNullValues"
+				},
+				{
+					"name": "aggTransactionOrigin"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     Target as string ('curated/transaction_origin'),",
+				"     Source as string ('pc_origin'),",
+				"     SourceDir as string ('phoenix_bwk/dbo/'),",
+				"     Layer as string ('silver')",
+				"}",
+				"source(output(",
+				"          Origin_Identifier as integer,",
+				"          Origin_Description as string,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: (concat($SourceDir, $Source))) ~> srcPcOrigin",
+				"source(output(",
+				"          Origin_Identifier as integer,",
+				"          Origin_Description as string,",
+				"          SourceCheckSum as string,",
+				"          NonKeySrcCheckSum as string,",
+				"          TSInserted as timestamp,",
+				"          Cu_System_Created_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target)) ~> tgtTransactionOrigin",
+				"srcPcOrigin select(mapColumn(",
+				"          Origin_Identifier,",
+				"          Origin_Description,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectpcorigin",
+				"selectpcorigin derive(SrcCheckSum = sha2(256,Origin_Identifier,Origin_Description)) ~> SrcHash",
+				"dcHandlingNullValues select(mapColumn(",
+				"          Origin_Identifier,",
+				"          Origin_Description,",
+				"          ChangeHash = SrcCheckSum,",
+				"          TSInserted,",
+				"          Silver_Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> InputColumns",
+				"SrcHash derive(Silver_Create_Date = currentUTC(),",
+				"          Origin_Identifier = coalesce(Origin_Identifier,0),",
+				"          Origin_Description = coalesce(trim(Origin_Description),'NA')) ~> dcHandlingNullValues",
+				"tgtTransactionOrigin aggregate(max_TO_TsInserted_Date = coalesce(max(TSInserted),toTimestamp('1990-01-01 00:00:00.0000000'))) ~> aggTransactionOrigin",
+				"InputColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($Layer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> snkTransactionOrigin"
+			]
+		}
+	}
+}
