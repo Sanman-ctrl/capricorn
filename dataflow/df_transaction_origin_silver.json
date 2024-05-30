@@ -53,6 +53,12 @@
 				},
 				{
 					"name": "aggPCOrigin"
+				},
+				{
+					"name": "joinTgtTransactionOrigin"
+				},
+				{
+					"name": "fltNonExistingRecords"
 				}
 			],
 			"scriptLines": [
@@ -91,12 +97,12 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> tgtTransactionOrigin",
-				"srcHash select(mapColumn(",
-				"          Origin_Identifier,",
-				"          Origin_Description,",
+				"fltNonExistingRecords select(mapColumn(",
+				"          Origin_Identifier = dcHandlingNullValues@Origin_Identifier,",
+				"          Origin_Description = dcHandlingNullValues@Origin_Description,",
 				"          ChangeHash = SrcCheckSum,",
-				"          TSInserted,",
-				"          Silver_Create_Date",
+				"          TSInserted = selSrcFields@TSInserted,",
+				"          Silver_Create_Date = dcHandlingNullValues@Silver_Create_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> finalInputColumns",
@@ -120,6 +126,12 @@
 				"joinMaxInsertedDate aggregate(groupBy(origin_id,",
 				"          description),",
 				"     TSInserted = min(TSInserted)) ~> aggPCOrigin",
+				"srcHash, tgtTransactionOrigin join(SrcCheckSum == ChangeHash,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinTgtTransactionOrigin",
+				"joinTgtTransactionOrigin filter(isNull(ChangeHash)) ~> fltNonExistingRecords",
 				"finalInputColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
