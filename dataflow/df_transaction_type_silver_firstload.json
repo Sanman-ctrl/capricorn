@@ -1,5 +1,5 @@
 {
-	"name": "df_transaction_type_silver",
+	"name": "df_transaction_type_silver_firstload",
 	"properties": {
 		"folder": {
 			"name": "silver_data_load"
@@ -22,14 +22,6 @@
 					},
 					"name": "srcAdGbCc",
 					"description": "Import data from Phoenix ad_ln_cls source"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "tgtTransactionType",
-					"description": "entity data to find max effectivedate, based on this we can deciding wether full load or incremental load."
 				}
 			],
 			"sinks": [
@@ -68,22 +60,13 @@
 					"description": "Final list of columns and combing both LN and DP data "
 				},
 				{
-					"name": "fltCC"
-				},
-				{
-					"name": "fltTC"
-				},
-				{
 					"name": "aggTCMaxEffectiveDate"
 				},
 				{
 					"name": "aggCCMaxEffectiveDate"
 				},
 				{
-					"name": "joinTcMaxEffectiveDate"
-				},
-				{
-					"name": "joinCcMaxEffectiveDate"
+					"name": "srcHash"
 				}
 			],
 			"scriptLines": [
@@ -229,23 +212,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($SrcDir2)) ~> srcAdGbCc",
-				"source(output(",
-				"          Transaction_Type as integer,",
-				"          Transaction_Type_Description as string,",
-				"          Transaction_Charge as string,",
-				"          Transaction_Teller_Indicator as string,",
-				"          Debit_Credit_Indicator as integer,",
-				"          Effective_Date as timestamp,",
-				"          Create_Date as timestamp,",
-				"          Silver_Create_Date as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($TgtDir)) ~> tgtTransactionType",
-				"joinTcMaxEffectiveDate derive(tran_code = coalesce(tran_code,0),",
+				"srcAdGbTc derive(tran_code = coalesce(tran_code,0),",
 				"          description = coalesce(trim(description),'NA'),",
 				"          transaction_charge = 'TC',",
 				"          teller = coalesce(trim(teller),'NA'),",
@@ -261,11 +228,12 @@
 				"          Debit_Credit_Indicator = debit_credit,",
 				"          Effective_Date = effective_dt,",
 				"          Create_Date = create_dt,",
-				"          Silver_Create_Date = silver_Create_Date",
+				"          Silver_Create_Date = silver_Create_Date,",
+				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selTCFinalListColumns",
-				"joinCcMaxEffectiveDate derive(charge_code = coalesce(charge_code,0),",
+				"srcAdGbCc derive(charge_code = coalesce(charge_code,0),",
 				"          description = coalesce(trim(description),'NA'),",
 				"          transaction_charge = 'CC',",
 				"          teller = 'NA',",
@@ -286,7 +254,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selCCFinalListColumns",
 				"selTCFinalListColumns, selCCFinalListColumns union(byName: true)~> unTcCc",
-				"unTcCc select(mapColumn(",
+				"srcHash select(mapColumn(",
 				"          Transaction_Type,",
 				"          Transaction_Type_Description,",
 				"          Transaction_Charge,",
@@ -294,24 +262,14 @@
 				"          Debit_Credit_Indicator,",
 				"          Effective_Date,",
 				"          Create_Date,",
-				"          Silver_Create_Date",
+				"          Silver_Create_Date,",
+				"          ChangeHash = SrcCheckSum",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selFinalListColumns",
-				"tgtTransactionType filter(Transaction_Charge == 'CC') ~> fltCC",
-				"tgtTransactionType filter(Transaction_Charge == 'TC') ~> fltTC",
-				"fltTC aggregate({max_TC_TSInserted_Date } = coalesce(max(TSInserted),toTimestamp('1990-01-01 00:00:00.0000000'))) ~> aggTCMaxEffectiveDate",
-				"fltCC aggregate(MaxEffectiveDate = coalesce(max(Effective_Date),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggCCMaxEffectiveDate",
-				"srcAdGbTc, aggCCMaxEffectiveDate join(effective_dt > MaxEffectiveDate,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'right')~> joinTcMaxEffectiveDate",
-				"srcAdGbCc, aggTCMaxEffectiveDate join(effective_dt > {max_TC_TSInserted_Date },",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'right')~> joinCcMaxEffectiveDate",
+				" aggregate({max_TC_TSInserted_Date } = coalesce(max(TSInserted),toTimestamp('1990-01-01 00:00:00.0000000'))) ~> aggTCMaxEffectiveDate",
+				" aggregate(MaxEffectiveDate = coalesce(max(Effective_Date),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggCCMaxEffectiveDate",
+				"unTcCc derive(SrcCheckSum = sha2(256,Transaction_Type,Create_Date,Transaction_Type_Description,Transaction_Teller_Indicator,Effective_Date)) ~> srcHash",
 				"selFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
