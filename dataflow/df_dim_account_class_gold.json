@@ -12,21 +12,21 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcaccountclass"
+					"name": "srcAccountClass"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "tgtmaxvalue"
+					"name": "tgtMaxvalue"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "tgtaccountclass"
+					"name": "tgtAccountclass"
 				}
 			],
 			"sinks": [
@@ -35,52 +35,49 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "upddimaccount"
+					"name": "snkUpdateDimAccountClass"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "insaccountclass"
+					"name": "snkAccountClass"
 				}
 			],
 			"transformations": [
 				{
-					"name": "srchash"
+					"name": "dcSourceHashgeneration"
 				},
 				{
-					"name": "outputcoloumn"
+					"name": "selFinalListColumns"
 				},
 				{
 					"name": "surrogateKey"
 				},
 				{
-					"name": "derivedsurrogate"
+					"name": "dcSurrogateKeyGeneration"
 				},
 				{
-					"name": "aggmaxvalue"
+					"name": "aggMaxvalue"
 				},
 				{
 					"name": "joinmaxvalue"
 				},
 				{
-					"name": "tgthash"
+					"name": "tgtHashGeneration"
 				},
 				{
-					"name": "updauidtcol"
+					"name": "dcUpdateAuidtColumns"
 				},
 				{
-					"name": "outputcol"
+					"name": "sltFinalTgtList"
 				},
 				{
-					"name": "alterupd"
+					"name": "alterUpdateActiveFlag"
 				},
 				{
-					"name": "activerecords"
-				},
-				{
-					"name": "selectDistinctrecords"
+					"name": "fltrActiveRecords"
 				},
 				{
 					"name": "wndRecordEndDate"
@@ -89,7 +86,7 @@
 					"name": "dcDefaultAttributes"
 				},
 				{
-					"name": "join1"
+					"name": "joinSourceHash"
 				}
 			],
 			"scriptLines": [
@@ -118,7 +115,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: ($Source)) ~> srcaccountclass",
+				"     folderPath: ($Source)) ~> srcAccountClass",
 				"source(output(",
 				"          Account_Class_Key as long,",
 				"          Account_Unique_Identifier as integer,",
@@ -139,7 +136,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> tgtmaxvalue",
+				"     folderPath: ($Target)) ~> tgtMaxvalue",
 				"source(output(",
 				"          Account_Class_Key as long,",
 				"          Account_Unique_Identifier as integer,",
@@ -160,9 +157,9 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> tgtaccountclass",
-				"dcDefaultAttributes derive(sourcekeychecksum = sha2(256,Account_Unique_Identifier,Account_Class_Code)) ~> srchash",
-				"derivedsurrogate select(mapColumn(",
+				"     folderPath: ($Target)) ~> tgtAccountclass",
+				"dcDefaultAttributes derive(sourcekeychecksum = sha2(256,Account_Unique_Identifier,Account_Class_Code)) ~> dcSourceHashgeneration",
+				"dcSurrogateKeyGeneration select(mapColumn(",
 				"          Account_Class_Key,",
 				"          Account_Unique_Identifier,",
 				"          Account_Class_Code,",
@@ -180,61 +177,43 @@
 				"          silver_Create_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> outputcoloumn",
+				"     skipDuplicateMapOutputs: true) ~> selFinalListColumns",
 				"joinmaxvalue keyGenerate(output(key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"surrogateKey derive(Account_Class_Key = add(key,dummy)) ~> derivedsurrogate",
-				"tgtmaxvalue aggregate(dummy = coalesce(max(Account_Class_Key),0)) ~> aggmaxvalue",
-				"selectDistinctrecords, aggmaxvalue join(1==1,",
+				"surrogateKey derive(Account_Class_Key = add(key,dummy)) ~> dcSurrogateKeyGeneration",
+				"tgtMaxvalue aggregate(dummy = coalesce(max(Account_Class_Key),0)) ~> aggMaxvalue",
+				"dcSourceHashgeneration, aggMaxvalue join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> joinmaxvalue",
-				"activerecords derive(tgtkeychecksum = sha2(256,Account_Unique_Identifier,Account_Class_Code),",
-				"          nonkeytgtchecksum = sha2(256,Account_Type,Account_Class_Description,Currency_Identifier,Account_Class_Status_Code,Deposit_Loan,Create_Date)) ~> tgthash",
-				"join1 derive(gold_Record_Current_Flag = 'N',",
-				"          gold_Record_End_Date = dcDefaultAttributes@Record_Start_Date-milliseconds(1)) ~> updauidtcol",
-				"updauidtcol select(mapColumn(",
+				"fltrActiveRecords derive(tgtkeychecksum = sha2(256,Account_Unique_Identifier,Account_Class_Code),",
+				"          nonkeytgtchecksum = sha2(256,Account_Type,Account_Class_Description,Currency_Identifier,Account_Class_Status_Code,Deposit_Loan,Create_Date)) ~> tgtHashGeneration",
+				"joinSourceHash derive(gold_Record_Current_Flag = 'N',",
+				"          gold_Record_End_Date = dcDefaultAttributes@Record_Start_Date-milliseconds(1)) ~> dcUpdateAuidtColumns",
+				"dcUpdateAuidtColumns select(mapColumn(",
 				"          Account_Class_Key,",
 				"          Record_End_Date = gold_Record_End_Date,",
 				"          Record_Current_Flag = gold_Record_Current_Flag",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> outputcol",
-				"outputcol alterRow(updateIf(true())) ~> alterupd",
-				"tgtaccountclass filter(Record_Current_Flag=='Y') ~> activerecords",
-				"srchash select(mapColumn(",
-				"          Account_Unique_Identifier,",
-				"          Account_Class_Code,",
-				"          Account_Type,",
-				"          Account_Class_Description,",
-				"          Currency_Identifier,",
-				"          Account_Class_Status_Code,",
-				"          Deposit_Loan,",
-				"          Create_Date,",
-				"          Record_Start_Date,",
-				"          Record_End_Date,",
-				"          Record_Current_Flag,",
-				"          System_Created_Date,",
-				"          Effective_Date,",
-				"          silver_Create_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectDistinctrecords",
-				"srcaccountclass window(over(Account_Unique_Identifier,",
+				"     skipDuplicateMapOutputs: true) ~> sltFinalTgtList",
+				"sltFinalTgtList alterRow(updateIf(true())) ~> alterUpdateActiveFlag",
+				"tgtAccountclass filter(Record_Current_Flag=='Y') ~> fltrActiveRecords",
+				"srcAccountClass window(over(Account_Unique_Identifier,",
 				"          Account_Class_Code),",
 				"     asc(TSInserted, true),",
 				"     Record_End_Date = lead(TSInserted,1,toTimestamp('2999-12-31 00:00:01.000'))-milliseconds(1)) ~> wndRecordEndDate",
 				"wndRecordEndDate derive(Record_Start_Date = TSInserted,",
 				"          Record_Current_Flag = iif(Record_End_Date > toTimestamp('2999-12-30 00:00:00.999'), 'Y', 'N'),",
 				"          System_Created_Date = currentTimestamp()) ~> dcDefaultAttributes",
-				"tgthash, srchash join(tgtkeychecksum == sourcekeychecksum,",
+				"tgtHashGeneration, dcSourceHashgeneration join(tgtkeychecksum == sourcekeychecksum,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1",
-				"alterupd sink(allowSchemaDrift: true,",
+				"     broadcast: 'auto')~> joinSourceHash",
+				"alterUpdateActiveFlag sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -260,8 +239,8 @@
 				"          Account_Class_Key,",
 				"          Record_End_Date,",
 				"          Record_Current_Flag",
-				"     )) ~> upddimaccount",
-				"outputcoloumn sink(allowSchemaDrift: true,",
+				"     )) ~> snkUpdateDimAccountClass",
+				"selFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -282,7 +261,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 2) ~> insaccountclass"
+				"     saveOrder: 2) ~> snkAccountClass"
 			]
 		}
 	}
