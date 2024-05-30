@@ -86,9 +86,6 @@
 					"name": "tgtexists"
 				},
 				{
-					"name": "srcexists"
-				},
-				{
 					"name": "updauidtcol"
 				},
 				{
@@ -111,6 +108,9 @@
 				},
 				{
 					"name": "joinDistinctAccountClass"
+				},
+				{
+					"name": "dcTargetHashkey"
 				}
 			],
 			"scriptLines": [
@@ -185,23 +185,21 @@
 				"srcaccountclass select(mapColumn(",
 				"          Account_Unique_Identifier,",
 				"          Account_Class_Code,",
-				"          Account_Class_Description,",
 				"          Account_Type,",
+				"          Account_Class_Description,",
 				"          Currency_Identifier,",
 				"          Account_Class_Status_Code,",
 				"          Deposit_Loan,",
 				"          Create_Date,",
-				"          TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator,",
-				"          Class_Level,",
-				"          product_no,",
-				"          Is_Internal_Product,",
-				"          Is_OldMutual,",
-				"          is_Transactional",
+				"          Effective_Date,",
+				"          silver_Create_Date,",
+				"          TSInserted,",
+				"          SilverChecksum",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selaccountclass",
 				"selaccountclass derive(sourcekeychecksum = sha2(256,Account_Unique_Identifier,Account_Class_Code),",
-				"          nonkeysrcchecksum = sha2(256,Account_Type,Account_Class_Description,Currency_Identifier,Account_Class_Status_Code,Deposit_Loan,Create_Date)) ~> srchash",
+				"          nonkeysrcchecksum = sha2(256,Account_Type,Account_Class_Description,Currency_Identifier,Account_Class_Status_Code,Deposit_Loan,Create_Date,Effective_Date)) ~> srchash",
 				"joinDistinctAccountClass derive(Record_Start_Date = iif(isNull(distinctAccountclass@Account_Unique_Identifier),Create_Date,currentTimestamp()),",
 				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
@@ -260,9 +258,6 @@
 				"tgthash, srchash exists(nonkeytgtchecksum!=nonkeysrcchecksum && tgtkeychecksum==sourcekeychecksum,",
 				"     negate:false,",
 				"     broadcast: 'auto')~> tgtexists",
-				"srchash, tgthash exists(sourcekeychecksum==tgtkeychecksum,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> srcexists",
 				"tgtexists derive(gold_Record_Current_Flag = 'N',",
 				"          gold_Record_End_Date = currentTimestamp()) ~> updauidtcol",
 				"updauidtcol select(mapColumn(",
@@ -322,12 +317,12 @@
 				"tgtaccountclass aggregate(groupBy(Account_Unique_Identifier,",
 				"          Account_Class_Code),",
 				"     dummy = max(Account_Class_Key)) ~> distinctAccountclass",
-				"srcexists, distinctAccountclass join(selaccountclass@Account_Unique_Identifier == distinctAccountclass@Account_Unique_Identifier",
-				"     && selaccountclass@Account_Class_Code == distinctAccountclass@Account_Class_Code,",
+				"srchash, dcTargetHashkey join(sourcekeychecksum == TrgtKeyChecksum,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinDistinctAccountClass",
+				"distinctAccountclass derive(TrgtKeyChecksum = sha2(256, Account_Unique_Identifier,Account_Class_Code)) ~> dcTargetHashkey",
 				"alterupd sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
