@@ -71,6 +71,12 @@
 				},
 				{
 					"name": "aggTransactionType"
+				},
+				{
+					"name": "joinMaxTCTSInsertedDate"
+				},
+				{
+					"name": "joinMaxCCTSInsertedDate"
 				}
 			],
 			"scriptLines": [
@@ -234,7 +240,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($TgtDir)) ~> tgtTransactionType",
-				"srcAdGbTc derive(tran_code = coalesce(tran_code,0),",
+				"joinMaxTCTSInsertedDate derive(tran_code = coalesce(tran_code,0),",
 				"          description = coalesce(trim(description),'NA'),",
 				"          transaction_charge = 'TC',",
 				"          teller = coalesce(trim(teller),'NA'),",
@@ -255,7 +261,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selTCFinalListColumns",
-				"srcAdGbCc derive(charge_code = coalesce(charge_code,0),",
+				"joinMaxCCTSInsertedDate derive(charge_code = coalesce(charge_code,0),",
 				"          description = coalesce(trim(description),'NA'),",
 				"          transaction_charge = 'CC',",
 				"          teller = 'NA',",
@@ -292,7 +298,17 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selFinalListColumns",
 				"unTcCc derive(SrcCheckSum = sha2(256,Transaction_Type,Create_Date,Transaction_Type_Description,Transaction_Teller_Indicator,Effective_Date)) ~> srcHash",
-				"tgtTransactionType aggregate(max_TT_TsInserted_Date = coalesce(max(TSInserted),toTimestamp('1990-01-01 00:00:00.0000000'))) ~> aggTransactionType",
+				"tgtTransactionType aggregate(max_TT_TSInserted_Date = coalesce(max(TSInserted),toTimestamp('1990-01-01 00:00:00.0000000'))) ~> aggTransactionType",
+				"srcAdGbTc, aggTransactionType join(TSInserted > max_TT_TSInserted_Date,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinMaxTCTSInsertedDate",
+				"srcAdGbCc, aggTransactionType join(TSInserted > max_TT_TSInserted_Date,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinMaxCCTSInsertedDate",
 				"selFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
