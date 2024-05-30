@@ -16,13 +16,6 @@
 					"description": "Filtering rows using expressions on columns 'TSInserted'"
 				},
 				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "tgtTransactionOrigin"
-				},
-				{
 					"name": "source1"
 				}
 			],
@@ -43,16 +36,10 @@
 					"name": "dcHandlingNullValues"
 				},
 				{
-					"name": "aggTransactionOrigin"
-				},
-				{
 					"name": "selSrcFields"
 				},
 				{
 					"name": "srcHash"
-				},
-				{
-					"name": "join1"
 				}
 			],
 			"scriptLines": [
@@ -79,12 +66,6 @@
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: (concat($SourceDir, $Source))) ~> srcPcOrigin",
 				"source(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> tgtTransactionOrigin",
-				"source(allowSchemaDrift: true,",
 				"     validateSchema: false) ~> source1",
 				"srcHash select(mapColumn(",
 				"          Origin_Identifier,",
@@ -98,8 +79,7 @@
 				"selSrcFields derive(Silver_Create_Date = currentUTC(),",
 				"          Origin_Identifier = coalesce(Origin_Identifier,0),",
 				"          Origin_Description = coalesce(trim(Origin_Description),'NA')) ~> dcHandlingNullValues",
-				"tgtTransactionOrigin aggregate(max_TO_TsInserted_Date = coalesce(max(TSInserted),toTimestamp('1990-01-01 00:00:00.0000000'))) ~> aggTransactionOrigin",
-				"join1 select(mapColumn(",
+				"srcPcOrigin select(mapColumn(",
 				"          Origin_Identifier = origin_id,",
 				"          Origin_Description = description,",
 				"          TSInserted",
@@ -107,11 +87,6 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selSrcFields",
 				"dcHandlingNullValues derive(SrcCheckSum = sha2(256,Origin_Identifier,Origin_Description)) ~> srcHash",
-				"srcPcOrigin, aggTransactionOrigin join(TSInserted > max_TO_TsInserted_Date,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1",
 				"InputColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
