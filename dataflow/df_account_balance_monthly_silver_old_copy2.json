@@ -1,0 +1,194 @@
+{
+	"name": "df_account_balance_monthly_silver_old_copy2",
+	"properties": {
+		"folder": {
+			"name": "silver_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcGbProfitHistory"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtAccountBalanceMonthly"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "snkAccountBalanceMonthly"
+				}
+			],
+			"transformations": [
+				{
+					"name": "aggMaxTSInsertedDate"
+				},
+				{
+					"name": "joinMaxTSInsertedDate"
+				},
+				{
+					"name": "selFinalListColumns"
+				},
+				{
+					"name": "AggcGbProfitHistory"
+				},
+				{
+					"name": "dcHandlingNullValuesGbProfitHistory"
+				},
+				{
+					"name": "dcsGbProfitHistoryChecksum"
+				},
+				{
+					"name": "joinGbProfitHistoryChecksum"
+				},
+				{
+					"name": "filterNonexistingRecords"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     SrcLayer as string ('bronze'),",
+				"     TgtLayer as string ('silver'),",
+				"     SrcDir as string ('phoenix_bwk/dbo/gb_profit_history'),",
+				"     TgtDir as string ('account_balance_monthly')",
+				"}",
+				"source(output(",
+				"          acct_type as string,",
+				"          period_end_dt as timestamp,",
+				"          empl_id as integer,",
+				"          create_dt as timestamp,",
+				"          row_version as integer,",
+				"          cc_amt_gl_ptd as decimal(21,6),",
+				"          cc_costs_gl_ptd as decimal(21,6),",
+				"          tc_costs_gl_ptd as decimal(21,6),",
+				"          avg_col_gl_ptd as decimal(21,6),",
+				"          avg_cur_gl_ptd as decimal(21,6),",
+				"          int_earn_gl_ptd as decimal(21,6),",
+				"          int_exp_gl_ptd as decimal(21,6),",
+				"          avg_rate as decimal(9,4),",
+				"          dep_loan as string,",
+				"          class_code as integer,",
+				"          min_bal_ptd as decimal(21,6),",
+				"          max_bal_ptd as decimal(21,6),",
+				"          no_days_cr_bal as integer,",
+				"          no_days_dr_bal as integer,",
+				"          reserve1_amt as decimal(21,6),",
+				"          reserve2_amt as decimal(21,6),",
+				"          accr_cof_amt as decimal(21,6),",
+				"          accr_earnc_amt as decimal(21,6),",
+				"          accr_earnd_amt as decimal(21,6),",
+				"          avg_weight_rate as decimal(21,6),",
+				"          acct_no as string,",
+				"          record_no as integer,",
+				"          status as string,",
+				"          ptid as decimal(12,0),",
+				"          int_paid_gl_ptd as decimal(21,6),",
+				"          int_chgd_gl_ptd as decimal(21,6),",
+				"          amt_dr as decimal(21,6),",
+				"          amt_cr as decimal(21,6),",
+				"          no_dr as integer,",
+				"          no_cr as integer,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($SrcDir)) ~> srcGbProfitHistory",
+				"source(output(",
+				"          Transaction_Unique_Identifier as decimal(12,0),",
+				"          Month_End_Date as timestamp,",
+				"          Average_Balance_Amount as decimal(21,6),",
+				"          Interest_Earn_Amount as decimal(21,6),",
+				"          Interest_Paid_Amount as decimal(21,6),",
+				"          Interest_Expense_Amount as decimal(21,6),",
+				"          Credit_Amount as decimal(21,6),",
+				"          Debit_Amount as decimal(21,6)",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir)) ~> tgtAccountBalanceMonthly",
+				"tgtAccountBalanceMonthly aggregate(MaxTSInsertedDate = coalesce(max(TSInserted),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggMaxTSInsertedDate",
+				"srcGbProfitHistory, aggMaxTSInsertedDate join(TSInserted > MaxTSInsertedDate,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinMaxTSInsertedDate",
+				"filterNonexistingRecords select(mapColumn(",
+				"          Transaction_Unique_Identifier = ptid,",
+				"          Month_End_Date = period_end_dt,",
+				"          Average_Balance_Amount = avg_cur_gl_ptd,",
+				"          Interest_Earn_Amount = int_earn_gl_ptd,",
+				"          Interest_Paid_Amount = int_paid_gl_ptd,",
+				"          Interest_Expense_Amount = int_exp_gl_ptd,",
+				"          Credit_Amount = amt_cr,",
+				"          Debit_Amount = amt_dr,",
+				"          SilverChecksum = srcChecksum",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selFinalListColumns",
+				"joinMaxTSInsertedDate aggregate(groupBy(ptid,",
+				"          period_end_dt,",
+				"          avg_cur_gl_ptd,",
+				"          int_earn_gl_ptd,",
+				"          int_paid_gl_ptd,",
+				"          int_exp_gl_ptd,",
+				"          amt_cr,",
+				"          amt_dr),",
+				"     TSInserted = min(TSInserted)) ~> AggcGbProfitHistory",
+				"AggcGbProfitHistory derive(ptid = coalesce(ptid,0),",
+				"          period_end_dt = coalesce(period_end_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
+				"          avg_cur_gl_ptd = coalesce(avg_cur_gl_ptd,0),",
+				"          int_earn_gl_ptd = coalesce(int_earn_gl_ptd,0),",
+				"          int_paid_gl_ptd = coalesce(int_paid_gl_ptd,0),",
+				"          int_exp_gl_ptd = coalesce(int_exp_gl_ptd,0),",
+				"          amt_cr = coalesce(amt_cr,0),",
+				"          amt_dr = coalesce(amt_dr,0)) ~> dcHandlingNullValuesGbProfitHistory",
+				"dcHandlingNullValuesGbProfitHistory derive(srcChecksum = sha2(256,ptid,period_end_dt,avg_cur_gl_ptd,int_earn_gl_ptd,int_paid_gl_ptd,int_exp_gl_ptd,amt_cr,amt_dr)) ~> dcsGbProfitHistoryChecksum",
+				"dcsGbProfitHistoryChecksum join(srcChecksum == ERROR_FUNCTION(''),",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinGbProfitHistoryChecksum",
+				"joinGbProfitHistoryChecksum filter(isNull(SilverChecksum)) ~> filterNonexistingRecords",
+				"selFinalListColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> snkAccountBalanceMonthly"
+			]
+		}
+	}
+}
