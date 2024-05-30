@@ -51,6 +51,12 @@
 				},
 				{
 					"name": "dcSrcHash"
+				},
+				{
+					"name": "joinTgtBranch"
+				},
+				{
+					"name": "fltNonExistingRecords"
 				}
 			],
 			"scriptLines": [
@@ -148,7 +154,7 @@
 				"          Region_Name as string,",
 				"          Effective_Date as timestamp,",
 				"          Create_Date as timestamp,",
-				"          SrcCheckSum as string,",
+				"          ChangeHash as string,",
 				"          TSInserted as timestamp,",
 				"          Silver_Create_Date as timestamp",
 				"     ),",
@@ -170,15 +176,15 @@
 				"          effective_dt = coalesce(effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
 				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
 				"          Silver_Create_Date = currentTimestamp()) ~> dcHandlingNullValues",
-				"dcSrcHash select(mapColumn(",
+				"fltNonExistingRecords select(mapColumn(",
 				"          Branch_Number = branch_no,",
 				"          Branch_Name = name_1,",
 				"          Region_Name = region,",
 				"          Effective_Date = effective_dt,",
 				"          Create_Date = create_dt,",
 				"          ChangeHash = SrcCheckSum,",
-				"          TSInserted,",
-				"          Silver_Create_Date",
+				"          TSInserted = aggUniqueRecords@TSInserted,",
+				"          Silver_Create_Date = dcHandlingNullValues@Silver_Create_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selBranchColumns",
@@ -189,6 +195,12 @@
 				"          create_dt),",
 				"     TSInserted = min(TSInserted)) ~> aggUniqueRecords",
 				"dcHandlingNullValues derive(SrcCheckSum = sha2(256,branch_no,name_1,region,effective_dt,create_dt)) ~> dcSrcHash",
+				"dcSrcHash, tgtBranch join(SrcCheckSum == ChangeHash,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinTgtBranch",
+				"joinTgtBranch filter(isNull(ChangeHash)) ~> fltNonExistingRecords",
 				"selBranchColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
