@@ -1,0 +1,138 @@
+{
+	"name": "df_transaction_origin_silver_copy1",
+	"properties": {
+		"folder": {
+			"name": "silver_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcPcOrigin",
+					"description": "Filtering rows using expressions on columns 'TSInserted'"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtTransactionOrigin"
+				},
+				{
+					"name": "source1"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "snkTransactionOrigin"
+				}
+			],
+			"transformations": [
+				{
+					"name": "InputColumns"
+				},
+				{
+					"name": "dcHandlingNullValues"
+				},
+				{
+					"name": "aggTransactionOrigin"
+				},
+				{
+					"name": "selSrcFields"
+				},
+				{
+					"name": "srcHash"
+				},
+				{
+					"name": "join1"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     Target as string ('transaction_origin'),",
+				"     Source as string ('pc_origin'),",
+				"     SourceDir as string ('phoenix_bwk/dbo/'),",
+				"     TgtLayer as string ('silver'),",
+				"     SrcLayer as string ('bronze')",
+				"}",
+				"source(output(",
+				"          origin_id as integer,",
+				"          description as string,",
+				"          visible_to_xapi as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: (concat($SourceDir, $Source))) ~> srcPcOrigin",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> tgtTransactionOrigin",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false) ~> source1",
+				"srcHash select(mapColumn(",
+				"          Origin_Identifier,",
+				"          Origin_Description,",
+				"          ChangeHash = SrcCheckSum,",
+				"          TSInserted = selSrcFields@TSInserted,",
+				"          Silver_Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> InputColumns",
+				"selSrcFields derive(Silver_Create_Date = currentUTC(),",
+				"          Origin_Identifier = coalesce(Origin_Identifier,0),",
+				"          Origin_Description = coalesce(trim(Origin_Description),'NA')) ~> dcHandlingNullValues",
+				"tgtTransactionOrigin aggregate(max_TO_TsInserted_Date = coalesce(max(TSInserted),toTimestamp('1990-01-01 00:00:00.0000000'))) ~> aggTransactionOrigin",
+				"join1 select(mapColumn(",
+				"          Origin_Identifier = origin_id,",
+				"          Origin_Description = description,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selSrcFields",
+				"dcHandlingNullValues derive(SrcCheckSum = sha2(256,Origin_Identifier,Origin_Description)) ~> srcHash",
+				"srcPcOrigin, aggTransactionOrigin join(TSInserted > max_TO_TsInserted_Date,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"InputColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> snkTransactionOrigin"
+			]
+		}
+	}
+}
