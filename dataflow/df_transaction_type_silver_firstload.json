@@ -22,6 +22,13 @@
 					},
 					"name": "srcAdGbCc",
 					"description": "Import data from Phoenix ad_ln_cls source"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgtTransactionType"
 				}
 			],
 			"sinks": [
@@ -61,6 +68,9 @@
 				},
 				{
 					"name": "srcHash"
+				},
+				{
+					"name": "aggTransactionType"
 				}
 			],
 			"scriptLines": [
@@ -206,6 +216,24 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($SrcDir2)) ~> srcAdGbCc",
+				"source(output(",
+				"          Transaction_Type as integer,",
+				"          Transaction_Type_Description as string,",
+				"          Transaction_Charge as string,",
+				"          Transaction_Teller_Indicator as string,",
+				"          Debit_Credit_Indicator as integer,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Silver_Create_Date as timestamp,",
+				"          ChangeHash as string,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir)) ~> tgtTransactionType",
 				"srcAdGbTc derive(tran_code = coalesce(tran_code,0),",
 				"          description = coalesce(trim(description),'NA'),",
 				"          transaction_charge = 'TC',",
@@ -264,6 +292,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selFinalListColumns",
 				"unTcCc derive(SrcCheckSum = sha2(256,Transaction_Type,Create_Date,Transaction_Type_Description,Transaction_Teller_Indicator,Effective_Date)) ~> srcHash",
+				"tgtTransactionType aggregate(max_TT_TsInserted_Date = coalesce(max(TSInserted),toTimestamp('1990-01-01 00:00:00.0000000'))) ~> aggTransactionType",
 				"selFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
