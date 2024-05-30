@@ -83,6 +83,12 @@
 				},
 				{
 					"name": "aggAdGbCc"
+				},
+				{
+					"name": "joinTgtTransactionType"
+				},
+				{
+					"name": "fltNonexistingRecords"
 				}
 			],
 			"scriptLines": [
@@ -289,17 +295,17 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selCCFinalListColumns",
 				"selTCFinalListColumns, selCCFinalListColumns union(byName: true)~> unTcCc",
-				"srcHash select(mapColumn(",
-				"          Transaction_Type,",
-				"          Transaction_Type_Description,",
-				"          Transaction_Charge,",
-				"          Transaction_Teller_Indicator,",
-				"          Debit_Credit_Indicator,",
-				"          Effective_Date,",
-				"          Create_Date,",
-				"          Silver_Create_Date,",
+				"fltNonexistingRecords select(mapColumn(",
+				"          Transaction_Type = unTcCc@Transaction_Type,",
+				"          Transaction_Type_Description = unTcCc@Transaction_Type_Description,",
+				"          Transaction_Charge = unTcCc@Transaction_Charge,",
+				"          Transaction_Teller_Indicator = unTcCc@Transaction_Teller_Indicator,",
+				"          Debit_Credit_Indicator = unTcCc@Debit_Credit_Indicator,",
+				"          Effective_Date = unTcCc@Effective_Date,",
+				"          Create_Date = unTcCc@Create_Date,",
+				"          Silver_Create_Date = unTcCc@Silver_Create_Date,",
 				"          ChangeHash = SrcCheckSum,",
-				"          TSInserted",
+				"          TSInserted = unTcCc@TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selFinalListColumns",
@@ -327,6 +333,12 @@
 				"          effective_dt,",
 				"          create_dt),",
 				"     TSInserted = min(TSInserted)) ~> aggAdGbCc",
+				"srcHash, tgtTransactionType join(SrcCheckSum == ChangeHash,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinTgtTransactionType",
+				"joinTgtTransactionType filter(isNull(ChangeHash)) ~> fltNonexistingRecords",
 				"selFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
