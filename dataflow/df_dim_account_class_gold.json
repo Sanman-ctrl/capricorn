@@ -87,6 +87,12 @@
 				},
 				{
 					"name": "joinSourceHash"
+				},
+				{
+					"name": "aggMaxLoadDate"
+				},
+				{
+					"name": "joinLoadIncrementalData"
 				}
 			],
 			"scriptLines": [
@@ -201,7 +207,7 @@
 				"     skipDuplicateMapOutputs: true) ~> sltFinalTgtList",
 				"sltFinalTgtList alterRow(updateIf(true())) ~> alterUpdateActiveFlag",
 				"tgtAccountclass filter(Record_Current_Flag=='Y') ~> fltrActiveRecords",
-				"srcAccountClass window(over(Account_Unique_Identifier,",
+				"joinLoadIncrementalData window(over(Account_Unique_Identifier,",
 				"          Account_Class_Code),",
 				"     asc(TSInserted, true),",
 				"     Record_End_Date = lead(TSInserted,1,toTimestamp('2999-12-31 00:00:01.000'))-milliseconds(1)) ~> wndRecordEndDate",
@@ -213,6 +219,12 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinSourceHash",
+				"fltrActiveRecords aggregate(MaxLoadDate = max(Record_Start_Date)) ~> aggMaxLoadDate",
+				"srcAccountClass, aggMaxLoadDate join(TSInserted > MaxLoadDate,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinLoadIncrementalData",
 				"alterUpdateActiveFlag sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
