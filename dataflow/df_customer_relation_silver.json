@@ -2,7 +2,7 @@
 	"name": "df_customer_relation_silver",
 	"properties": {
 		"folder": {
-			"name": "silver_data_load_old"
+			"name": "silver_data_load"
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
@@ -43,7 +43,7 @@
 					"name": "dcHandlingNullValues"
 				},
 				{
-					"name": "wndEffectiveDate"
+					"name": "wndTSinsertEndDate"
 				},
 				{
 					"name": "joinAdRmRel"
@@ -53,6 +53,12 @@
 				},
 				{
 					"name": "aggMaxEffectiveDate"
+				},
+				{
+					"name": "aggRmRel"
+				},
+				{
+					"name": "aggAdRmRel"
 				},
 				{
 					"name": "joinMaxEffectiveDate"
@@ -142,18 +148,18 @@
 				"joinAdRmRel derive(rim_no = coalesce(rim_no,0),",
 				"          rel_rim_no = coalesce(rel_rim_no,0),",
 				"          relationship = coalesce(trim(relationship),'NA'),",
-				"          status = coalesce(trim(srcRmRel@status),'NA'),",
-				"          rel_id = coalesce(srcRmRel@rel_id,0),",
-				"          effective_dt = coalesce(srcRmRel@effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
-				"          create_dt = coalesce(srcRmRel@create_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
+				"          status = coalesce(trim(status),'NA'),",
+				"          rel_id = coalesce(aggRmRel@rel_id,0),",
+				"          effective_dt = coalesce(effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
+				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
 				"          silver_Create_Date = currentTimestamp()) ~> dcHandlingNullValues",
-				"srcAdRmRel window(over(rel_id,",
+				"aggAdRmRel window(over(rel_id,",
 				"          relationship),",
 				"     asc(effective_dt, true),",
-				"     effective_end_date = lead(effective_dt,1,toTimestamp('2999-12-31 00:00:00.0000000'))) ~> wndEffectiveDate",
-				"joinMaxEffectiveDate, wndEffectiveDate join(srcRmRel@rel_id == srcAdRmRel@rel_id",
-				"     && srcRmRel@effective_dt >= srcAdRmRel@effective_dt",
-				"     && srcRmRel@effective_dt < effective_end_date,",
+				"     AdRm_TSInsert_end_date = lead(TSInserted,1,toTimestamp('2999-12-31 00:00:01.0000000')) - milliseconds(1)) ~> wndTSinsertEndDate",
+				"aggRmRel, wndTSinsertEndDate join(aggRmRel@rel_id == aggAdRmRel@rel_id",
+				"     && aggRmRel@TSInserted >= aggAdRmRel@TSInserted",
+				"     && aggRmRel@TSInserted <= AdRm_TSInsert_end_date,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -172,7 +178,17 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selFinalListColumns",
 				"tgtCustomerRelation aggregate(MaxEffectiveDate = coalesce(max(Effective_Date),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggMaxEffectiveDate",
-				"srcRmRel, aggMaxEffectiveDate join(effective_dt > MaxEffectiveDate,",
+				"joinMaxEffectiveDate aggregate(groupBy(rim_no,",
+				"          rel_rim_no,",
+				"          status,",
+				"          rel_id,",
+				"          effective_dt,",
+				"          create_dt),",
+				"     TSInserted = min(TSInserted)) ~> aggRmRel",
+				"srcAdRmRel aggregate(groupBy(rel_id,",
+				"          relationship),",
+				"     TSInserted = min(TSInserted)) ~> aggAdRmRel",
+				"srcRmRel, aggMaxEffectiveDate join(effective_dt == MaxEffectiveDate,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
