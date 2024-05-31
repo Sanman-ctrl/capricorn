@@ -39,6 +39,21 @@
 				},
 				{
 					"name": "aggDPAcctIntTier"
+				},
+				{
+					"name": "wndAdGbRateTSinsertEndDate"
+				},
+				{
+					"name": "wndDPAcctIntTSInsertedEndDate"
+				},
+				{
+					"name": "joinAdGbRate"
+				},
+				{
+					"name": "joinDPAcctIntTier"
+				},
+				{
+					"name": "dcHandlingNullValues"
 				}
 			],
 			"scriptLines": [
@@ -242,7 +257,42 @@
 				"          margin,",
 				"          from_bal,",
 				"          to_bal),",
-				"     TSInserted = min(TSInserted)) ~> aggDPAcctIntTier"
+				"     TSInserted = min(TSInserted)) ~> aggDPAcctIntTier",
+				"aggAdGbRateInt window(over(index_id),",
+				"     asc(TSInserted, true),",
+				"     AdGbRate_TSInsert_end_date = lead(TSInserted,1,toTimestamp('2999-12-31 00:00:01.0000000')) - milliseconds(1)) ~> wndAdGbRateTSinsertEndDate",
+				"aggDPAcctIntTier window(over(acct_no),",
+				"     asc(TSInserted, true),",
+				"     DpAcctintTier_TSInsert_end_date = lead(TSInserted,1,toTimestamp('2999-12-31 00:00:01.0000000')) - milliseconds(1)) ~> wndDPAcctIntTSInsertedEndDate",
+				"aggDpAcctintOpt, wndAdGbRateTSinsertEndDate join(aggDpAcctintOpt@index_id == aggAdGbRateInt@index_id",
+				"     && aggDpAcctintOpt@TSInserted >= aggAdGbRateInt@TSInserted",
+				"     && aggDpAcctintOpt@TSInserted <= AdGbRate_TSInsert_end_date,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinAdGbRate",
+				"joinAdGbRate, wndDPAcctIntTSInsertedEndDate join(aggDpAcctintOpt@acct_no == aggDPAcctIntTier@acct_no",
+				"     && aggDpAcctintOpt@TSInserted >= aggDPAcctIntTier@TSInserted",
+				"     && aggDpAcctintOpt@TSInserted <= DpAcctintTier_TSInsert_end_date,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinDPAcctIntTier",
+				"joinDPAcctIntTier derive(acct_no = ERROR_FUNCTION(''),",
+				"          debit_credit = ERROR_FUNCTION(''),",
+				"          current_rate = ERROR_FUNCTION(''),",
+				"          tiered_rate = ERROR_FUNCTION(''),",
+				"          tiered_index = ERROR_FUNCTION(''),",
+				"          rate_type = ERROR_FUNCTION(''),",
+				"          index_id = ERROR_FUNCTION(''),",
+				"          rate_effective_dt = ERROR_FUNCTION(''),",
+				"          rate = ERROR_FUNCTION(''),",
+				"          tier_id = ERROR_FUNCTION(''),",
+				"          status_sort = ERROR_FUNCTION(''),",
+				"          margin = ERROR_FUNCTION(''),",
+				"          from_bal = ERROR_FUNCTION(''),",
+				"          column3 = ERROR_FUNCTION(''),",
+				"          column2 = ERROR_FUNCTION('')) ~> dcHandlingNullValues"
 			]
 		}
 	}
