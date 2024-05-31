@@ -48,6 +48,12 @@
 				},
 				{
 					"name": "aggUniqueRecords"
+				},
+				{
+					"name": "aggMaxTSInserted"
+				},
+				{
+					"name": "joinMaxTSInserted"
 				}
 			],
 			"scriptLines": [
@@ -217,7 +223,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selFinalColumns",
 				"dcHandlingNullValues derive(SrcCheckSum = sha2(256,tran_id,description,check_no,ptid,tran_code,tran_status,process_status,amt,effective_dt,create_dt,acct_no,rim_no,branch_no)) ~> dcSrcHash",
-				"srcDpCorrection aggregate(groupBy(tran_id,",
+				"joinMaxTSInserted aggregate(groupBy(tran_id,",
 				"          description,",
 				"          check_no,",
 				"          ptid,",
@@ -231,6 +237,12 @@
 				"          rim_no,",
 				"          branch_no),",
 				"     TSInserted = min(TSInserted)) ~> aggUniqueRecords",
+				"tgtTransactionCorrection aggregate(max_tsinserted = coalesce(max(TSInserted),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggMaxTSInserted",
+				"srcDpCorrection, aggMaxTSInserted join(TSInserted > max_tsinserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinMaxTSInserted",
 				"selFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
