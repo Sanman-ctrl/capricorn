@@ -37,7 +37,7 @@
 					"name": "aggMaxTSInserted"
 				},
 				{
-					"name": "joinMaxEffectiveDate"
+					"name": "joinMaxTSInserted"
 				},
 				{
 					"name": "dcHandlingNullValues",
@@ -57,6 +57,9 @@
 				},
 				{
 					"name": "fltNonExistingRecords"
+				},
+				{
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
@@ -165,11 +168,11 @@
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($TgtDir)) ~> tgtBranch",
 				"tgtBranch aggregate(max_tsinserted = coalesce(max(TSInserted),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggMaxTSInserted",
-				"srcAdGbBranch, aggMaxTSInserted join(effective_dt > max_tsinserted,",
+				"filter1, aggMaxTSInserted join(TSInserted > max_tsinserted,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'right')~> joinMaxEffectiveDate",
+				"     broadcast: 'right')~> joinMaxTSInserted",
 				"aggUniqueRecords derive(branch_no = coalesce(branch_no,0),",
 				"          name_1 = coalesce(trim(name_1),'NA'),",
 				"          region = coalesce(trim(region),'NA'),",
@@ -188,7 +191,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selBranchColumns",
-				"joinMaxEffectiveDate aggregate(groupBy(branch_no,",
+				"joinMaxTSInserted aggregate(groupBy(branch_no,",
 				"          name_1,",
 				"          region,",
 				"          effective_dt,",
@@ -201,6 +204,7 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinTgtBranch",
 				"joinTgtBranch filter(isNull(ChangeHash)) ~> fltNonExistingRecords",
+				"srcAdGbBranch filter(TSInserted<toTimestamp('2024-05-20 00:00:00.0000000')) ~> filter1",
 				"selBranchColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
