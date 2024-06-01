@@ -27,14 +27,10 @@
 			],
 			"transformations": [
 				{
-					"name": "output1",
-					"flowlet": {
-						"referenceName": "df_selColumns_NullCheck_Flowlet",
-						"type": "DataFlowReference",
-						"parameters": {
-							"ColumnToBeSelected": "$ColumnList"
-						}
-					}
+					"name": "selRequiedColumns"
+				},
+				{
+					"name": "dcHandlingNullValues"
 				}
 			],
 			"scriptLines": [
@@ -127,11 +123,14 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($SrcDir)) ~> srcAdGbBranch",
-				"srcAdGbBranch compose(mapParameter(",
-				"          ColumnToBeSelected = $ColumnList",
+				"srcAdGbBranch select(mapColumn(",
+				"          each(match(in($ColumnList,name)),",
+				"               toString($$) = $$)",
 				"     ),",
-				"     composition: 'df_selColumns_NullCheck_Flowlet') ~> output1@(temporary)",
-				"output1@temporary sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selRequiedColumns",
+				"selRequiedColumns derive(each(match(type == 'string'), $$ = coalesce(trim($$),'NA'))) ~> dcHandlingNullValues",
+				"dcHandlingNullValues sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
