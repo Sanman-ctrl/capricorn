@@ -14,13 +14,6 @@
 					},
 					"name": "srcAdGbBranch",
 					"description": "Import data from Phoenix ad_gb_branch source"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "tgtBranch"
 				}
 			],
 			"sinks": [
@@ -34,29 +27,7 @@
 			],
 			"transformations": [
 				{
-					"name": "aggMaxTSInserted"
-				},
-				{
-					"name": "joinMaxEffectiveDate"
-				},
-				{
-					"name": "dcHandlingNullValues",
-					"description": "Handling all null values with default values"
-				},
-				{
-					"name": "selBranchColumns"
-				},
-				{
-					"name": "aggUniqueRecords"
-				},
-				{
-					"name": "dcSrcHash"
-				},
-				{
-					"name": "joinTgtBranch"
-				},
-				{
-					"name": "fltNonExistingRecords"
+					"name": "selRequiedColumns"
 				}
 			],
 			"scriptLines": [
@@ -149,60 +120,13 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($SrcDir)) ~> srcAdGbBranch",
-				"source(output(",
-				"          Branch_Number as integer,",
-				"          Branch_Name as string,",
-				"          Region_Name as string,",
-				"          Effective_Date as timestamp,",
-				"          Create_Date as timestamp,",
-				"          ChangeHash as string,",
-				"          TSInserted as timestamp,",
-				"          Silver_Create_Date as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($TgtDir)) ~> tgtBranch",
-				"tgtBranch aggregate(max_tsinserted = coalesce(max(TSInserted),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggMaxTSInserted",
-				"srcAdGbBranch, aggMaxTSInserted join(effective_dt > max_tsinserted,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'right')~> joinMaxEffectiveDate",
-				"aggUniqueRecords derive(branch_no = coalesce(branch_no,0),",
-				"          name_1 = coalesce(trim(name_1),'NA'),",
-				"          region = coalesce(trim(region),'NA'),",
-				"          effective_dt = coalesce(effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
-				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
-				"          Silver_Create_Date = currentTimestamp()) ~> dcHandlingNullValues",
-				"fltNonExistingRecords select(mapColumn(",
-				"          Branch_Number = branch_no,",
-				"          Branch_Name = name_1,",
-				"          Region_Name = region,",
-				"          Effective_Date = effective_dt,",
-				"          Create_Date = create_dt,",
-				"          ChangeHash = SrcCheckSum,",
-				"          TSInserted = aggUniqueRecords@TSInserted,",
-				"          Silver_Create_Date = dcHandlingNullValues@Silver_Create_Date",
+				"srcAdGbBranch select(mapColumn(",
+				"          each(match(in($ColumnList,name)),",
+				"               toString($$) = $$)",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selBranchColumns",
-				"joinMaxEffectiveDate aggregate(groupBy(branch_no,",
-				"          name_1,",
-				"          region,",
-				"          effective_dt,",
-				"          create_dt),",
-				"     TSInserted = min(TSInserted)) ~> aggUniqueRecords",
-				"dcHandlingNullValues derive(SrcCheckSum = sha2(256,branch_no,name_1,region,effective_dt,create_dt)) ~> dcSrcHash",
-				"dcSrcHash, tgtBranch join(SrcCheckSum == ChangeHash,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinTgtBranch",
-				"joinTgtBranch filter(isNull(ChangeHash)) ~> fltNonExistingRecords",
-				"selBranchColumns sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> selRequiedColumns",
+				"selRequiedColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
