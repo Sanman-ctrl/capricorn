@@ -2,7 +2,7 @@
 	"name": "df_currency_silver",
 	"properties": {
 		"folder": {
-			"name": "silver_data_load_old"
+			"name": "silver_data_load"
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
@@ -36,7 +36,7 @@
 			],
 			"transformations": [
 				{
-					"name": "joinMaxEffectiveDate"
+					"name": "joinMaxTSInsertedDate"
 				},
 				{
 					"name": "dcHandlingNullAndSpaces"
@@ -45,7 +45,7 @@
 					"name": "selFinalListColumns"
 				},
 				{
-					"name": "aggMaxEffectiveDate",
+					"name": "aggMaxTSInsertedDate",
 					"description": "Fetching MaxEffectiveDate"
 				}
 			],
@@ -95,7 +95,8 @@
 				"          Currency_Description as string,",
 				"          Effective_Date as timestamp,",
 				"          Create_Date as timestamp,",
-				"          silver_Create_Date as date",
+				"          silver_Create_Date as timestamp,",
+				"          TSInserted as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -103,12 +104,12 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($TgtDir)) ~> tgtCurrency",
-				"srcAdGbCrncy, aggMaxEffectiveDate join(effective_dt > MaxEffectiveDate,",
+				"srcAdGbCrncy, aggMaxTSInsertedDate join(TSInserted > MaxTSInsertedDate,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'right')~> joinMaxEffectiveDate",
-				"joinMaxEffectiveDate derive(crncy_id = coalesce(crncy_id,0),",
+				"     broadcast: 'right')~> joinMaxTSInsertedDate",
+				"joinMaxTSInsertedDate derive(crncy_id = coalesce(crncy_id,0),",
 				"          description = coalesce(trim(description),'NA'),",
 				"          effective_dt = coalesce(effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
 				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
@@ -124,7 +125,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selFinalListColumns",
-				"tgtCurrency aggregate(MaxEffectiveDate = coalesce(max(Effective_Date),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggMaxEffectiveDate",
+				"tgtCurrency aggregate(MaxTSInsertedDate = coalesce(max(TSInserted),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggMaxTSInsertedDate",
 				"selFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
