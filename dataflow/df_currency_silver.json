@@ -53,6 +53,12 @@
 				},
 				{
 					"name": "dcSourceChecksum"
+				},
+				{
+					"name": "joinAdGbCrncy"
+				},
+				{
+					"name": "fltNewRecords"
 				}
 			],
 			"scriptLines": [
@@ -102,7 +108,8 @@
 				"          Effective_Date as timestamp,",
 				"          Create_Date as timestamp,",
 				"          silver_Create_Date as timestamp,",
-				"          TSInserted as timestamp",
+				"          TSInserted as timestamp,",
+				"          SilverChecksum as string",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -121,13 +128,13 @@
 				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
 				"          silver_Create_Date = currentTimestamp(),",
 				"          TSInserted = TSInserted) ~> dcHandlingNullAndSpaces",
-				"dcSourceChecksum select(mapColumn(",
+				"fltNewRecords select(mapColumn(",
 				"          Currency_Identifier = crncy_id,",
 				"          Currency_Description = description,",
 				"          Effective_Date = effective_dt,",
 				"          Create_Date = create_dt,",
-				"          silver_Create_Date,",
-				"          TSInserted,",
+				"          silver_Create_Date = dcHandlingNullAndSpaces@silver_Create_Date,",
+				"          TSInserted = dcHandlingNullAndSpaces@TSInserted,",
 				"          SilverChecksum = sourceChecksum",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
@@ -139,6 +146,12 @@
 				"          create_dt),",
 				"     TSInserted = min(TSInserted)) ~> aggAdGbCrncy",
 				"dcHandlingNullAndSpaces derive(sourceChecksum = sha2(256, crncy_id,description,effective_dt,create_dt)) ~> dcSourceChecksum",
+				"dcSourceChecksum, tgtCurrency join(sourceChecksum == SilverChecksum,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinAdGbCrncy",
+				"joinAdGbCrncy filter(isNull(SilverChecksum)) ~> fltNewRecords",
 				"selFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
