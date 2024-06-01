@@ -16,21 +16,33 @@
 					"description": "Import data from Phoenix ad_gb_branch source"
 				}
 			],
-			"sinks": [
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "snkBranch"
-				}
-			],
+			"sinks": [],
 			"transformations": [
 				{
-					"name": "selRequiedColumns"
+					"name": "flowlet1",
+					"flowlet": {
+						"referenceName": "flowlet_selectcolumns_nullhandle",
+						"type": "DataFlowReference",
+						"parameters": {
+							"SourceLayer": "'bronze'",
+							"SourceDir": "'phoenix_bwk/dbo/ad_gb_branch'",
+							"TgtLayer": "'silver'",
+							"TgtDir": "'branch'"
+						}
+					}
 				},
 				{
-					"name": "dcHandlingNullValues"
+					"name": "flowlet2",
+					"flowlet": {
+						"referenceName": "df_branch_silver_flowlet_new",
+						"type": "DataFlowReference",
+						"parameters": {
+							"SourceLayer": "'bronze'",
+							"SourceDir": "'phoenix_bwk/dbo/ad_gb_branch'",
+							"TgtLayer": "'silver'",
+							"TgtDir": "'branch'"
+						}
+					}
 				}
 			],
 			"scriptLines": [
@@ -123,31 +135,25 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($SrcDir)) ~> srcAdGbBranch",
-				"srcAdGbBranch select(mapColumn(",
-				"          each(match(in($ColumnList,name)),",
-				"               toString($$) = $$)",
+				"flowlet2 compose(mapParameter(",
+				"          SourceLayer = 'bronze',",
+				"          SourceDir = 'phoenix_bwk/dbo/ad_gb_branch',",
+				"          TgtLayer = 'silver',",
+				"          TgtDir = 'branch',",
+				"          ColumnList = ",
 				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selRequiedColumns",
-				"selRequiedColumns derive(each(match(type=='string'), $$ = coalesce(trim($$),'NA'))) ~> dcHandlingNullValues",
-				"dcHandlingNullValues sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($TgtDir),",
-				"     mergeSchema: true,",
-				"     autoCompact: true,",
-				"     optimizedWrite: true,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: true,",
-				"     updateable: false,",
-				"     upsertable: false,",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> snkBranch"
+				"     mapColumn(",
+				"          {$$} = branch_no",
+				"     ),",
+				"     composition: 'flowlet_selectcolumns_nullhandle') ~> flowlet1@(snk)",
+				"srcAdGbBranch compose(mapParameter(",
+				"          SourceLayer = 'bronze',",
+				"          SourceDir = 'phoenix_bwk/dbo/ad_gb_branch',",
+				"          TgtLayer = 'silver',",
+				"          TgtDir = 'branch',",
+				"          ColumnList = ",
+				"     ),",
+				"     composition: 'df_branch_silver_flowlet_new') ~> flowlet2@()"
 			]
 		}
 	}
