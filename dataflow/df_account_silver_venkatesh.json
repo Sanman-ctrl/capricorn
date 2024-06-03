@@ -78,6 +78,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "snkAdGbCcTypeConfiguration"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "snkDpRiskConfiguration"
 				}
 			],
 			"transformations": [
@@ -194,6 +201,15 @@
 				},
 				{
 					"name": "alterRow2"
+				},
+				{
+					"name": "dcDpRiskTableName"
+				},
+				{
+					"name": "aggDpRiskMaxTSInserted"
+				},
+				{
+					"name": "alterRow3"
 				}
 			],
 			"scriptLines": [
@@ -1450,6 +1466,10 @@
 				"dcAdGbAcctTypeTableName aggregate(groupBy(TableName),",
 				"     max_Load_Date = max(TSInserted)) ~> aggAdGbCcTypeMaxTsInserted",
 				"aggAdGbCcTypeMaxTsInserted alterRow(upsertIf(true())) ~> alterRow2",
+				"srcDpRisk derive(TableName = 'acct_dprisk') ~> dcDpRiskTableName",
+				"dcDpRiskTableName aggregate(groupBy(TableName),",
+				"     max_Load_Date = max(TSInserted)) ~> aggDpRiskMaxTSInserted",
+				"aggDpRiskMaxTSInserted alterRow(upsertIf(true())) ~> alterRow3",
 				"selFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -1505,7 +1525,26 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> snkAdGbCcTypeConfiguration"
+				"     skipDuplicateMapOutputs: true) ~> snkAdGbCcTypeConfiguration",
+				"alterRow3 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtConfiguration),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: false,",
+				"     upsertable: true,",
+				"     keys:['TableName'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> snkDpRiskConfiguration"
 			]
 		}
 	}
