@@ -1,0 +1,96 @@
+{
+	"name": "testDateConfiguration",
+	"properties": {
+		"folder": {
+			"name": "silver_data_load"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcDPRisk"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink1"
+				}
+			],
+			"transformations": [
+				{
+					"name": "Max"
+				},
+				{
+					"name": "dcTableName"
+				},
+				{
+					"name": "alterRow1"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     SrcLayer as string ('bronze'),",
+				"     source2 as string ('phoenix_bwk/dbo/dp_risk'),",
+				"     TgtLayer as string ('silver'),",
+				"     TgtTable as string ('Configure_DataLoad')",
+				"}",
+				"source(output(",
+				"          acct_no as string,",
+				"          acct_type as string,",
+				"          effective_dt as timestamp,",
+				"          status_sort as integer,",
+				"          status as string,",
+				"          empl_id as integer,",
+				"          create_dt as timestamp,",
+				"          row_version as integer,",
+				"          ptid as integer,",
+				"          memo_type as string,",
+				"          loan_percent as decimal(9,4),",
+				"          risk_reason as string,",
+				"          risk_code as integer,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($source2)) ~> srcDPRisk",
+				"dcTableName aggregate(groupBy(TableName),",
+				"     TSInserted = max(TSInserted)) ~> Max",
+				"srcDPRisk derive(TableName = 'acct_dprisk') ~> dcTableName",
+				"Max alterRow(upsertIf(true())) ~> alterRow1",
+				"alterRow1 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtTable),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: false,",
+				"     upsertable: true,",
+				"     keys:['TableName'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink1"
+			]
+		}
+	}
+}
