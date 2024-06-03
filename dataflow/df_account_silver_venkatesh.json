@@ -19,13 +19,6 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "tgtAccount"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
 					"name": "srcDpRisk"
 				},
 				{
@@ -75,12 +68,6 @@
 			],
 			"transformations": [
 				{
-					"name": "aggDpTsInserted"
-				},
-				{
-					"name": "joinDpMaxTsInsertedDate"
-				},
-				{
 					"name": "joinDpRisk"
 				},
 				{
@@ -103,15 +90,6 @@
 				},
 				{
 					"name": "wndLnDisplayTsInsertedEndDate"
-				},
-				{
-					"name": "fltDp"
-				},
-				{
-					"name": "fltLN"
-				},
-				{
-					"name": "aggLNTsInserted"
 				},
 				{
 					"name": "joinLnRisk"
@@ -184,6 +162,9 @@
 				},
 				{
 					"name": "filterNonexistingRecords"
+				},
+				{
+					"name": "wndDpAcctTSInsertedEndDate"
 				}
 			],
 			"scriptLines": [
@@ -381,34 +362,6 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source1)) ~> srcDpAcct",
-				"source(output(",
-				"          Account_Number as long,",
-				"          Account_Title as string,",
-				"          Account_Class_Code as integer,",
-				"          Account_Type as string,",
-				"          Account_Type_Description as string,",
-				"          Account_Status_Description as string,",
-				"          Customer_Number as integer,",
-				"          Branch_Number as integer,",
-				"          Risk_Reason_Code as integer,",
-				"          Risk_Reason_Description as string,",
-				"          Overdraft_Payment_Code as string,",
-				"          Overlimit_Over_Day_Number as integer,",
-				"          Overdraft_Limit_Amount as decimal(21,6),",
-				"          Deposit_Loan as string,",
-				"          Overdraft_Limit_Date as timestamp,",
-				"          Effective_Date as timestamp,",
-				"          Create_Date as timestamp,",
-				"          ChangeHash as string,",
-				"          TSInserted as timestamp,",
-				"          Silver_Create_Date as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($TgtDir)) ~> tgtAccount",
 				"source(output(",
 				"          acct_no as string,",
 				"          acct_type as string,",
@@ -1196,12 +1149,6 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source7)) ~> srcLnDisplay",
-				"fltDp aggregate(max_Dp_TsInserted_Date = coalesce(max(TSInserted),toTimestamp('1990-01-01 00:00:00.0000000'))) ~> aggDpTsInserted",
-				"srcDpAcct, aggDpTsInserted join(TSInserted > max_Dp_TsInserted_Date,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'right')~> joinDpMaxTsInsertedDate",
 				"aggUniqueRecords, wndDpRiskTsInsertedEndDate join(aggUniqueRecords@acct_no == aggDpRiskUniqueRecords@acct_no",
 				"     && aggUniqueRecords@TSInserted >= aggDpRiskUniqueRecords@TSInserted",
 				"     && aggUniqueRecords@TSInserted < DPRisk_TSInsert_end_date,",
@@ -1240,9 +1187,6 @@
 				"aggLnDisplayUniqueRecords window(over(acct_no),",
 				"     asc(TSInserted, true),",
 				"     ln_display_tsinserted_end_date = lead(TSInserted)) ~> wndLnDisplayTsInsertedEndDate",
-				"tgtAccount filter(Deposit_Loan=='DP') ~> fltDp",
-				"tgtAccount filter(Deposit_Loan=='LN') ~> fltLN",
-				"fltLN aggregate(max_Ln_TsInserted_Date = coalesce(max(TSInserted),toTimestamp('1990-01-01 00:00:00.0000000'))) ~> aggLNTsInserted",
 				"aggLnAcctUniqueRecords, wndLnRiskTsInsertedEndDate join(aggLnAcctUniqueRecords@acct_no == aggLnRiskUniqueRecords@acct_no",
 				"     && aggLnAcctUniqueRecords@TSInserted >= aggLnRiskUniqueRecords@TSInserted",
 				"     && aggLnAcctUniqueRecords@TSInserted < ln_risk_tsinserted_end_date,",
@@ -1342,7 +1286,7 @@
 				"          acct_no as long",
 				"     ),",
 				"     errors: true) ~> castDataTypes",
-				"joinDpMaxTsInsertedDate aggregate(groupBy(acct_no,",
+				"srcDpAcct aggregate(groupBy(acct_no,",
 				"          title_1,",
 				"          class_code,",
 				"          acct_type,",
@@ -1374,7 +1318,7 @@
 				"          branch_no,",
 				"          effective_dt,",
 				"          create_dt),",
-				"     TSInserted = min(TSInserted)) ~> aggLnAcctUniqueRecords",
+				"     TSInserted = min(srcLnAcct@TSInserted)) ~> aggLnAcctUniqueRecords",
 				"srcLnRisk aggregate(groupBy(acct_no,",
 				"          risk_code,",
 				"          risk_reason),",
@@ -1401,17 +1345,17 @@
 				"          Overdraft_Payment_Code = od_option,",
 				"          Overlimit_Over_Day_Number = no_days_overlmt_concur,",
 				"          Overdraft_Limit_Amount = od_limit,",
-				"          Deposit_Loan = unionDpLn@Deposit_Loan,",
+				"          Deposit_Loan,",
 				"          Overdraft_Limit_Date = overlmt_dt,",
 				"          Effective_Date = effective_dt,",
 				"          Create_Date = create_dt,",
 				"          ChangeHash = SrcCheckSum,",
-				"          TSInserted = unionDpLn@TSInserted,",
-				"          Silver_Create_Date = unionDpLn@Silver_Create_Date",
+				"          TSInserted,",
+				"          Silver_Create_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selFinalColumns",
-				"srcLnAcct, aggLNTsInserted join(TSInserted > max_Ln_TsInserted_Date,",
+				"srcLnAcct join(srcLnAcct@TSInserted > max_Ln_TsInserted_Date,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -1462,12 +1406,15 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDpFinalColumns",
-				"dcSrcHash, tgtAccount join(SrcCheckSum == ChangeHash,",
+				"dcSrcHash join(SrcCheckSum == ChangeHash,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinTgtAccountForexistingRecords",
 				"joinTgtAccountForexistingRecords filter(isNull(ChangeHash)) ~> filterNonexistingRecords",
+				"aggUniqueRecords window(over(acct_no),",
+				"     asc(TSInserted, true),",
+				"     DpAcctTSInsertedEndDate = lead(TSInserted,1,toTimestamp('2999-12-31 00:00:00.0000000'))) ~> wndDpAcctTSInsertedEndDate",
 				"selFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
