@@ -33,6 +33,12 @@
 				},
 				{
 					"name": "castSrcFields"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "derivedColumn2"
 				}
 			],
 			"scriptLines": [
@@ -230,7 +236,7 @@
 				"          Service_Type_Number = coalesce(Service_Type_Number,0),",
 				"          Transaction_Code = coalesce(Transaction_Code,0),",
 				"          Transaction_Description = coalesce(trim(Transaction_Description),'NA'),",
-				"          Transaction_Account_Number = coalesce(toLong(Transaction_Account_Number),0) ,",
+				"          Transaction_Account_Number = coalesce(toLong(Transaction_Account_Number),0),",
 				"          Reference_AlfaNumber = coalesce(trim(Reference_AlfaNumber),'NA'),",
 				"          Origin_Reference_AlfaNumber = coalesce(trim(Origin_Reference_AlfaNumber),'NA'),",
 				"          Transaction_Reversal_Indicator = coalesce(trim(Transaction_Reversal_Indicator),'NA'),",
@@ -243,13 +249,16 @@
 				"          Create_Date = coalesce(Create_Date,toTimestamp('1900-01-01 00:00:00.0000000')),",
 				"          tran_crncy_id = coalesce(tran_crncy_id,0),",
 				"          tran_rim_no = coalesce(tran_rim_no,0),",
-				"          orig_branch_no = coalesce(orig_branch_no,0)) ~> dcHandlingNullValues",
+				"          orig_branch_no = coalesce(orig_branch_no,0),",
+				"          silver_Create_Date = currentTimestamp()) ~> dcHandlingNullValues",
 				"selSourceFields cast(output(",
 				"          Transaction_Unique_Id as long,",
 				"          Transaction_History_Unique_Id as long",
 				"     ),",
 				"     errors: true) ~> castSrcFields",
-				"dcHandlingNullValues sink(allowSchemaDrift: true,",
+				"dcHandlingNullValues derive(srcCheckSum = sha2(256,Transaction_Unique_Id,Transaction_History_Unique_Id,Service_Type_Number,Transaction_Code,Transaction_Description,Transaction_Account_Number,Transaction_Reversal_Indicator,Transaction_Status_Code,Posting_Method_Value,Transaction_Amount,Transaction_Local_Equivalent_Amount,Effective_Date,Posting_Date,tran_rim_no,orig_branch_no,Service_Identifier,tran_crncy_id,Create_Date)) ~> derivedColumn1",
+				"derivedColumn1 derive(ChangeHash = sha2(256,Transaction_Unique_Id,Transaction_History_Unique_Id,Service_Type_Number,Transaction_Code,Transaction_Description,Transaction_Account_Number,Transaction_Reversal_Indicator,Transaction_Status_Code,Posting_Method_Value,Transaction_Amount,Transaction_Local_Equivalent_Amount,Effective_Date,Posting_Date,tran_rim_no,orig_branch_no,Service_Identifier,tran_crncy_id,Create_Date)) ~> derivedColumn2",
+				"derivedColumn2 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
