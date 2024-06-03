@@ -64,6 +64,20 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "snkAccount"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "snkConfigurationTable"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "snkAdGbCcTypeConfiguration"
 				}
 			],
 			"transformations": [
@@ -162,6 +176,24 @@
 				},
 				{
 					"name": "filterNonexistingRecords"
+				},
+				{
+					"name": "dcDpdisplayTableName"
+				},
+				{
+					"name": "aggMaxTSInSerted"
+				},
+				{
+					"name": "alterRow1"
+				},
+				{
+					"name": "dcAdGbAcctTypeTableName"
+				},
+				{
+					"name": "aggAdGbCcTypeMaxTsInserted"
+				},
+				{
+					"name": "alterRow2"
 				}
 			],
 			"scriptLines": [
@@ -175,7 +207,8 @@
 				"     Source4 as string ('phoenix_bwk/dbo/dp_display'),",
 				"     Source5 as string ('phoenix_bwk/dbo/ln_acct'),",
 				"     Source7 as string ('phoenix_bwk/dbo/ln_display'),",
-				"     Source6 as string ('phoenix_bwk/dbo/ln_risk')",
+				"     Source6 as string ('phoenix_bwk/dbo/ln_risk'),",
+				"     TgtConfiguration as string ('Configure_DataLoad')",
 				"}",
 				"source(output(",
 				"          acct_no as string,",
@@ -1409,6 +1442,14 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinTgtAccountForexistingRecords",
 				"joinTgtAccountForexistingRecords filter(isNull(ChangeHash)) ~> filterNonexistingRecords",
+				"srcDpDisplay derive(TableName = 'acct_dpdisplay') ~> dcDpdisplayTableName",
+				"dcDpdisplayTableName aggregate(groupBy(TableName),",
+				"     maxLoadDate = max(TSInserted)) ~> aggMaxTSInSerted",
+				"aggMaxTSInSerted alterRow(upsertIf(true())) ~> alterRow1",
+				"srcAdGbAcctType derive(TableName = 'acct_AdgbAcctType') ~> dcAdGbAcctTypeTableName",
+				"dcAdGbAcctTypeTableName aggregate(groupBy(TableName),",
+				"     max_Load_Date = max(TSInserted)) ~> aggAdGbCcTypeMaxTsInserted",
+				"aggAdGbCcTypeMaxTsInserted alterRow(upsertIf(true())) ~> alterRow2",
 				"selFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -1426,7 +1467,45 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> snkAccount"
+				"     skipDuplicateMapOutputs: true) ~> snkAccount",
+				"alterRow1 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtConfiguration),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: false,",
+				"     upsertable: true,",
+				"     keys:['TableName'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> snkConfigurationTable",
+				"alterRow2 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtConfiguration),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: false,",
+				"     upsertable: true,",
+				"     keys:['TableName'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> snkAdGbCcTypeConfiguration"
 			]
 		}
 	}
