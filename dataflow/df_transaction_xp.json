@@ -12,7 +12,7 @@
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcXpTranLog"
+					"name": "tgtTransactionXp"
 				}
 			],
 			"sinks": [
@@ -32,7 +32,7 @@
 					"name": "selSourceFields"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "dcHandlingNullValues"
 				},
 				{
 					"name": "select2"
@@ -199,18 +199,18 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: ($Source)) ~> srcXpTranLog",
-				"srcXpTranLog aggregate(groupBy(TablePrimaryKey),",
+				"     folderPath: ($Source)) ~> tgtTransactionXp",
+				"tgtTransactionXp aggregate(groupBy(TablePrimaryKey),",
 				"     TSInserted = max(TSInserted)) ~> aggregate1",
-				"srcXpTranLog select(mapColumn(",
-				"          {Transaction_Unique_Identifier } = ptid,",
-				"          {Transaction_History_Unique_Identifier } = history_ptid,",
+				"tgtTransactionXp select(mapColumn(",
+				"          Transaction_Unique_Identifier = ptid,",
+				"          Transaction_History_Unique_Identifier = history_ptid,",
 				"          Service_Type_Number = service_type,",
 				"          Transaction_Code = xapi_tc,",
 				"          Transaction_Description = description,",
 				"          Transaction_Account_Number = tran_acct_no,",
 				"          Reference_AlfaNumber = reference_no,",
-				"          orig_reference_no,",
+				"          Origin_Reference_AlfaNumber = orig_reference_no,",
 				"          Transaction_Reversal_Indicator = reversal,",
 				"          Transaction_Status_Code = tran_status,",
 				"          Posting_Method_Value = posting_method,",
@@ -229,14 +229,27 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selSourceFields",
-				"selSourceFields derive({Transaction_Unique_Identifier } = ERROR_FUNCTION(''),",
-				"          {Transaction_History_Unique_Identifier } = ERROR_FUNCTION(''),",
+				"selSourceFields derive({Transaction_Unique_Identifier } = coalesce(toLong(Transaction_Unique_Identifier),0) ,",
+				"          {Transaction_History_Unique_Identifier } = coalesce(toLong(Transaction_History_Unique_Identifier),0) ,",
 				"          Service_Identifier = coalesce(Service_Identifier,0),",
 				"          Service_Type_Number = coalesce(Service_Type_Number,0),",
 				"          Transaction_Code = coalesce(Transaction_Code,0),",
 				"          Transaction_Description = coalesce(trim(Transaction_Description),'NA'),",
-				"          Transaction_Account_Number = coalesce(Transaction_Account_Number,0)) ~> derivedColumn1",
-				"derivedColumn1 select(mapColumn(",
+				"          Transaction_Account_Number = coalesce(toLong(Transaction_Account_Number),0) ,",
+				"          Reference_AlfaNumber = coalesce(trim(Reference_AlfaNumber),'NA'),",
+				"          Origin_Reference_AlfaNumber = coalesce(trim(Origin_Reference_AlfaNumber),'NA'),",
+				"          Transaction_Reversal_Indicator = coalesce(trim(Transaction_Reversal_Indicator),'NA'),",
+				"          Transaction_Status_Code = coalesce(Transaction_Status_Code,0),",
+				"          Posting_Method_Value = coalesce(trim(Posting_Method_Value),'NA'),",
+				"          Transaction_Amount = coalesce(Transaction_Amount,0),",
+				"          Transaction_Local_Equivalent_Amount = coalesce(Transaction_Local_Equivalent_Amount,0),",
+				"          Effective_Date = coalesce(Effective_Date,toTimestamp('1900-01-01 00:00:00.0000000')),",
+				"          Posting_Date = coalesce(Posting_Date,toTimestamp('1900-01-01 00:00:00.0000000')),",
+				"          Create_Date = coalesce(Create_Date,toTimestamp('1900-01-01 00:00:00.0000000')),",
+				"          tran_crncy_id = coalesce(tran_crncy_id,0),",
+				"          tran_rim_no = coalesce(tran_rim_no,0),",
+				"          orig_branch_no = coalesce(orig_branch_no,0)) ~> dcHandlingNullValues",
+				"dcHandlingNullValues select(mapColumn(",
 				"          Transaction_Unique_Identifier = {ptid },",
 				"          Transaction_History_Unique_Identifier = history_ptid,",
 				"          Service_Type_Number,",
@@ -244,7 +257,7 @@
 				"          Transaction_Description = description,",
 				"          Transaction_Account_Number = tran_acct_no,",
 				"          Reference_Number = reference_no,",
-				"          Origin_Reference_Number = orig_reference_no,",
+				"          Origin_Reference_Number = Transaction_Account_Number,",
 				"          Transaction_Reversal_Indicator = reversal,",
 				"          Transaction_Status_Code,",
 				"          Posting_Method_Value = posting_method,",
