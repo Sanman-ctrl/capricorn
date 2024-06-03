@@ -21,7 +21,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "tgtTransactionXpLog"
+					"name": "tgtTransactionXp"
 				}
 			],
 			"transformations": [
@@ -30,6 +30,9 @@
 				},
 				{
 					"name": "dcHandlingNullValues"
+				},
+				{
+					"name": "cast1"
 				}
 			],
 			"scriptLines": [
@@ -195,8 +198,8 @@
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source)) ~> srcXpTranLog",
 				"srcXpTranLog select(mapColumn(",
-				"          Transaction_Unique_Identifier = ptid,",
-				"          Transaction_History_Unique_Identifier = history_ptid,",
+				"          Transaction_Unique_Id = ptid,",
+				"          Transaction_History_Unique_Id = history_ptid,",
 				"          Service_Type_Number = service_type,",
 				"          Transaction_Code = xapi_tc,",
 				"          Transaction_Description = description,",
@@ -221,8 +224,8 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selSourceFields",
-				"selSourceFields derive({Transaction_Unique_Identifier } = coalesce(toLong(Transaction_Unique_Identifier),0) ,",
-				"          {Transaction_History_Unique_Identifier } = coalesce(toLong(Transaction_History_Unique_Identifier),0) ,",
+				"cast1 derive(Transaction_Unique_Id = coalesce(Transaction_Unique_Id,0),",
+				"          Transaction_History_Unique_Id = coalesce(Transaction_History_Unique_Id,0),",
 				"          Service_Identifier = coalesce(Service_Identifier,0),",
 				"          Service_Type_Number = coalesce(Service_Type_Number,0),",
 				"          Transaction_Code = coalesce(Transaction_Code,0),",
@@ -241,17 +244,19 @@
 				"          tran_crncy_id = coalesce(tran_crncy_id,0),",
 				"          tran_rim_no = coalesce(tran_rim_no,0),",
 				"          orig_branch_no = coalesce(orig_branch_no,0)) ~> dcHandlingNullValues",
+				"selSourceFields cast(output(",
+				"          Transaction_Unique_Id as long,",
+				"          Transaction_History_Unique_Id as long",
+				"     ),",
+				"     errors: true) ~> cast1",
 				"dcHandlingNullValues sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
-				"     compressionType: 'snappy',",
-				"     compressionLevel: 'Fastest',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target),",
-				"     deltaTruncate: true,",
-				"     mergeSchema: true,",
-				"     autoCompact: true,",
-				"     optimizedWrite: true,",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
 				"     vacuum: 0,",
 				"     deletable: false,",
 				"     insertable: true,",
@@ -261,7 +266,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> tgtTransactionXpLog"
+				"     skipDuplicateMapOutputs: true) ~> tgtTransactionXp"
 			]
 		}
 	}
