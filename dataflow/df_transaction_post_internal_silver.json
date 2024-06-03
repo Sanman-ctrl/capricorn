@@ -12,21 +12,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "posttranleginternal"
+					"name": "srcPosttranleginternal"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "posttrantypes"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "atm"
+					"name": "srcPosttrantypes"
 				},
 				{
 					"linkedService": {
@@ -34,20 +27,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "transactionpostinternal"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "xptranlog"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "dphistory"
 				}
 			],
 			"sinks": [
@@ -91,12 +70,6 @@
 					"name": "derivedColumn1"
 				},
 				{
-					"name": "derivedColumn2"
-				},
-				{
-					"name": "selectxptranlog"
-				},
-				{
 					"name": "derivedColumn3"
 				},
 				{
@@ -104,15 +77,6 @@
 				},
 				{
 					"name": "selectjoinxptranlogcolumns"
-				},
-				{
-					"name": "selectdphistorycolumns"
-				},
-				{
-					"name": "dphistoryleftjoinxptranlog"
-				},
-				{
-					"name": "selectxpcolumns"
 				},
 				{
 					"name": "sequencenorank"
@@ -123,16 +87,11 @@
 			],
 			"scriptLines": [
 				"parameters{",
-				"     Layer as string ('silver'),",
-				"     Target as string ('curated/transaction_post_internal'),",
-				"     SourceDir as string ('postilion_office/dbo/'),",
-				"     Source1 as string ('post_tran_leg_internal'),",
-				"     Source2 as string ('post_tran_types'),",
-				"     Source3 as string ('atm_journal'),",
-				"     SourceDir1 as string ('atm_journal/dbo/'),",
-				"     Xptranlog as string ('xp_tran_log'),",
-				"     SourceDirxptranlog as string ('phoenix_bwk/dbo/'),",
-				"     Sourcedphistory as string ('dp_history')",
+				"     TgtLayer as string ('silver'),",
+				"     Target as string ('transaction_post_internal'),",
+				"     SrcDirPosttranleginternal as string ('postilion_office/dbo/post_tran_leg_internal'),",
+				"     SrcDirPosttrantypes as string ('postilion_office/dbo/post_tran_types'),",
+				"     SrcLayer as string ('bronze')",
 				"}",
 				"source(output(",
 				"          Post_Transaction_Identifier as long,",
@@ -165,30 +124,14 @@
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($Layer),",
-				"     folderPath: (concat($SourceDir, $Source1))) ~> posttranleginternal",
-				"source(output(",
-				"          Code as string,",
-				"          Transaction_Type_Description as string,",
-				"          TSInserted as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($SrcDirPosttranleginternal)) ~> srcPosttranleginternal",
+				"source(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($Layer),",
-				"     folderPath: (concat($SourceDir, $Source2))) ~> posttrantypes",
-				"source(output(",
-				"          Terminal_Activity_Name as string,",
-				"          Retrieval_Reference_Number as string,",
-				"          TSInserted as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($Layer),",
-				"     folderPath: (concat($SourceDir1, $Source3))) ~> atm",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($SrcDirPosttrantypes)) ~> srcPosttrantypes",
 				"source(output(",
 				"          Post_Transaction_Identifier as long,",
 				"          Post_Customer_Number as long,",
@@ -227,60 +170,6 @@
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
 				"     folderPath: ($Target)) ~> transactionpostinternal",
-				"source(output(",
-				"          Transaction_Unique_Identifier as long,",
-				"          Transaction_History_Unique_Identifier as long,",
-				"          Service_Type_Number as integer,",
-				"          Transaction_Code as integer,",
-				"          Transaction_Description as string,",
-				"          Transaction_Account_Number as long,",
-				"          Reference_Number as string,",
-				"          Origin_Reference_Number as string,",
-				"          Transaction_Reversal_Indicator as string,",
-				"          Transaction_Status_Code as integer,",
-				"          Posting_Method_Value as string,",
-				"          Transaction_Amount as decimal(21,6),",
-				"          Transaction_Local_Equivalent_Amount as decimal(21,6),",
-				"          Effective_Date as timestamp,",
-				"          Posting_Date as timestamp,",
-				"          tran_rim_no as integer,",
-				"          orig_branch_no as integer,",
-				"          service_id as integer,",
-				"          tran_crncy_id as integer,",
-				"          TSInserted as timestamp,",
-				"          Create_Date as timestamp,",
-				"          sequence_no as integer",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: false,",
-				"     format: 'delta',",
-				"     fileSystem: ($Layer),",
-				"     folderPath: ($SourceDirxptranlog+$Xptranlog)) ~> xptranlog",
-				"source(output(",
-				"          Account_Number as long,",
-				"          Transaction_Unique_Identifier as long,",
-				"          Reversal_Code as integer,",
-				"          Transaction_Code as integer,",
-				"          Transaction_Amount as decimal(21,6),",
-				"          Origin_Id as integer,",
-				"          Origin_Tracer_Number as string,",
-				"          Receiver_Account_Number as long,",
-				"          Receiver_Account_Type as string,",
-				"          TSInserted as timestamp,",
-				"          Effective_Date as timestamp,",
-				"          Capitalize_Indicator as string,",
-				"          local_equiv_amt as decimal(21,6),",
-				"          Transaction_History_Unique_Identifier as long,",
-				"          Transaction_Description as string,",
-				"          Create_Date as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: false,",
-				"     format: 'delta',",
-				"     fileSystem: ($Layer),",
-				"     folderPath: ($SourceDirxptranlog+$Sourcedphistory)) ~> dphistory",
 				"derivedColumn3 select(mapColumn(",
 				"          Post_Transaction_Identifier,",
 				"          Post_Customer_Number,",
@@ -310,7 +199,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectposttranleginternal",
-				"posttrantypes select(mapColumn(",
+				"srcPosttrantypes select(mapColumn(",
 				"          Code,",
 				"          Transaction_Type_Description,",
 				"          TSInserted",
@@ -347,13 +236,13 @@
 				"          Transaction_Date,",
 				"          from_account_id,",
 				"          rsp_code_rsp,",
-				"          TSInserted = selectjoinxptranlogcolumns@TSInserted,",
+				"          TSInserted,",
 				"          Code,",
 				"          Transaction_Type_Description",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select",
-				"select, atm join(select@Retrieval_Reference_Number == atm@Retrieval_Reference_Number,",
+				"select join(select@Retrieval_Reference_Number == atm@Retrieval_Reference_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -367,7 +256,7 @@
 				"          Sink_Node_Name,",
 				"          Source_Node_Name,",
 				"          Transaction_Origin_Indicator,",
-				"          Retrieval_Reference_Number = select@Retrieval_Reference_Number,",
+				"          Retrieval_Reference_Number,",
 				"          Terminal_Activity_Name,",
 				"          Settle_Amount,",
 				"          Card_Acceptor_Location_Description,",
@@ -385,7 +274,7 @@
 				"          Transaction_Date,",
 				"          from_account_id,",
 				"          rsp_code_rsp,",
-				"          TSInserted = select@TSInserted,",
+				"          TSInserted,",
 				"          Code,",
 				"          Retrieval_Reference_Number = atm@Retrieval_Reference_Number,",
 				"          TSInserted = atm@TSInserted",
@@ -398,18 +287,8 @@
 				"     negate:true,",
 				"     broadcast: 'auto')~> recordexists",
 				"recordexists derive(Cu_System_Created_Date = currentUTC()) ~> derivedColumn1",
-				"xptranlog derive(ReferenceNumber = right('0000000000'+toString(Reference_Number),10)) ~> derivedColumn2",
-				"derivedColumn2 select(mapColumn(",
-				"          ReferenceNumber,",
-				"          Transaction_History_Unique_Identifier,",
-				"          service_id,",
-				"          Transaction_Unique_Identifier,",
-				"          sequence_no",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectxptranlog",
-				"posttranleginternal derive(Transaction_Number = right('0000000000'+toString(Transaction_Number),10)) ~> derivedColumn3",
-				"selectposttranleginternal, selectxpcolumns join(Transaction_Number == ReferenceNumber,",
+				"srcPosttranleginternal derive(Transaction_Number = right('0000000000'+toString(Transaction_Number),10)) ~> derivedColumn3",
+				"selectposttranleginternal join(Transaction_Number == ReferenceNumber,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -444,23 +323,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectjoinxptranlogcolumns",
-				"dphistory select(mapColumn(",
-				"          Transaction_Unique_Identifier,",
-				"          Transaction_History_Unique_Identifier",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectdphistorycolumns",
-				"selectdphistorycolumns, selectxptranlog join(selectdphistorycolumns@Transaction_History_Unique_Identifier == selectxptranlog@Transaction_Unique_Identifier,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> dphistoryleftjoinxptranlog",
-				"dphistoryleftjoinxptranlog select(mapColumn(",
-				"          sequence_no,",
-				"          ReferenceNumber",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectxpcolumns",
 				"selectjoinxptranlogcolumns window(desc(sequence_no, true),",
 				"     rnk = denseRank()) ~> sequencenorank",
 				"sequencenorank filter(rnk==1) ~> sequenceno",
