@@ -55,6 +55,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "srcLnDisplay"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "srcConfiguration"
 				}
 			],
 			"sinks": [
@@ -125,7 +132,7 @@
 					"name": "dcHandlingNullValues"
 				},
 				{
-					"name": "selectDpColumns"
+					"name": "selectDpAcctBaseColumns"
 				},
 				{
 					"name": "selLnColumns"
@@ -210,6 +217,48 @@
 				},
 				{
 					"name": "alterRow3"
+				},
+				{
+					"name": "joinDpRiskConfiguration"
+				},
+				{
+					"name": "joinRiskDpAcct"
+				},
+				{
+					"name": "wndDpAcctTSInsertedEndDate"
+				},
+				{
+					"name": "joinDpRiskAdGbCcType"
+				},
+				{
+					"name": "joinDpRiskDpDisplay"
+				},
+				{
+					"name": "joinAdGbAcctTypeConfiguration"
+				},
+				{
+					"name": "joinAdGbAcctTypeDpAcct"
+				},
+				{
+					"name": "joinAdGbAcctTypeDpRisk"
+				},
+				{
+					"name": "joinAdGbAcctTypeDpDisplay"
+				},
+				{
+					"name": "joinDpDisplayConfiguration"
+				},
+				{
+					"name": "joinDpDisplayDpAcct"
+				},
+				{
+					"name": "joinDpDisplayDpRisk"
+				},
+				{
+					"name": "joinDpDisplayAdGbAcctType"
+				},
+				{
+					"name": "selectDpRiskBaseColumns"
 				}
 			],
 			"scriptLines": [
@@ -1195,6 +1244,16 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source7)) ~> srcLnDisplay",
+				"source(output(",
+				"          TableName as string,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtConfiguration)) ~> srcConfiguration",
 				"aggUniqueRecords, wndDpRiskTsInsertedEndDate join(aggUniqueRecords@acct_no == aggDpRiskUniqueRecords@acct_no",
 				"     && aggUniqueRecords@TSInserted >= aggDpRiskUniqueRecords@TSInserted",
 				"     && aggUniqueRecords@TSInserted < DPRisk_TSInsert_end_date,",
@@ -1292,7 +1351,7 @@
 				"          TSInserted = aggUniqueRecords@TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectDpColumns",
+				"     skipDuplicateMapOutputs: true) ~> selectDpAcctBaseColumns",
 				"joinLnDisplay select(mapColumn(",
 				"          acct_no = aggLnAcctUniqueRecords@acct_no,",
 				"          title_1,",
@@ -1372,7 +1431,7 @@
 				"srcLnDisplay aggregate(groupBy(acct_no,",
 				"          ovlimit_dt),",
 				"     TSInserted = min(TSInserted)) ~> aggLnDisplayUniqueRecords",
-				"selectDpColumns cast(output(",
+				"selectDpAcctBaseColumns cast(output(",
 				"          acct_no as long",
 				"     ),",
 				"     errors: true) ~> castDpDataTypes",
@@ -1470,6 +1529,97 @@
 				"dcDpRiskTableName aggregate(groupBy(TableName),",
 				"     max_Load_Date = max(TSInserted)) ~> aggDpRiskMaxTSInserted",
 				"aggDpRiskMaxTSInserted alterRow(upsertIf(true())) ~> alterRow3",
+				"srcDpRisk, srcConfiguration join('acct_dprisk' == TableName",
+				"     && srcDpRisk@TSInserted > srcConfiguration@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinDpRiskConfiguration",
+				"joinDpRiskConfiguration, wndDpAcctTSInsertedEndDate join(srcDpRisk@acct_no == aggUniqueRecords@acct_no",
+				"     && srcDpRisk@TSInserted >= aggUniqueRecords@TSInserted",
+				"     && srcDpRisk@TSInserted < max_TSInsertedEndDate,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinRiskDpAcct",
+				"aggUniqueRecords window(over(acct_no),",
+				"     asc(TSInserted, true),",
+				"     max_TSInsertedEndDate = lead(TSInserted,1,toTimestamp('2999-12-31 00:00:00.0000000'))) ~> wndDpAcctTSInsertedEndDate",
+				"joinRiskDpAcct, wndAdGbTsInsertedEndDate join(aggUniqueRecords@acct_type == aggAdGbCcTypeUniqueRecords@acct_type",
+				"     && srcDpRisk@TSInserted >= aggAdGbCcTypeUniqueRecords@TSInserted",
+				"     && srcDpRisk@TSInserted < adgb_TSInsert_end_date,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinDpRiskAdGbCcType",
+				"joinDpRiskAdGbCcType, wndDpDisplayTsInsertedEndDate join(aggUniqueRecords@acct_no == aggDpDisplayUniqueRecords@acct_no",
+				"     && srcDpRisk@TSInserted >= aggDpDisplayUniqueRecords@TSInserted",
+				"     && srcDpRisk@TSInserted < dpdisplay_TSInsert_end_date,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinDpRiskDpDisplay",
+				"srcAdGbAcctType, srcConfiguration join('acct_AdgbAcctType' == TableName",
+				"     && srcAdGbAcctType@TSInserted > srcConfiguration@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinAdGbAcctTypeConfiguration",
+				"joinAdGbAcctTypeConfiguration, wndDpAcctTSInsertedEndDate join(srcAdGbAcctType@acct_type == aggUniqueRecords@acct_type",
+				"     && srcAdGbAcctType@TSInserted >= aggUniqueRecords@TSInserted",
+				"     && srcAdGbAcctType@TSInserted < max_TSInsertedEndDate,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinAdGbAcctTypeDpAcct",
+				"joinAdGbAcctTypeDpAcct, wndDpRiskTsInsertedEndDate join(aggUniqueRecords@acct_no == aggDpRiskUniqueRecords@acct_no",
+				"     && srcAdGbAcctType@TSInserted >= aggDpRiskUniqueRecords@TSInserted",
+				"     && srcAdGbAcctType@TSInserted < DPRisk_TSInsert_end_date,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinAdGbAcctTypeDpRisk",
+				"joinAdGbAcctTypeDpRisk, wndDpDisplayTsInsertedEndDate join(aggUniqueRecords@acct_no == aggDpDisplayUniqueRecords@acct_no",
+				"     && srcAdGbAcctType@TSInserted >= aggDpDisplayUniqueRecords@TSInserted",
+				"     && srcAdGbAcctType@TSInserted < dpdisplay_TSInsert_end_date",
+				"     && ERROR_FUNCTION('') == ERROR_FUNCTION('')",
+				"     && ERROR_FUNCTION('') == ERROR_FUNCTION(''),",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinAdGbAcctTypeDpDisplay",
+				"srcDpDisplay, srcConfiguration join('acct_dpdisplay' == TableName",
+				"     && srcDpDisplay@TSInserted > srcConfiguration@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinDpDisplayConfiguration",
+				"joinDpDisplayConfiguration, wndDpAcctTSInsertedEndDate join(srcDpDisplay@acct_no == aggUniqueRecords@acct_no",
+				"     && srcDpDisplay@TSInserted >= aggUniqueRecords@TSInserted",
+				"     && srcDpDisplay@TSInserted <= max_TSInsertedEndDate,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinDpDisplayDpAcct",
+				"joinDpDisplayDpAcct, wndDpRiskTsInsertedEndDate join(aggUniqueRecords@acct_no == aggDpRiskUniqueRecords@acct_no",
+				"     && srcDpDisplay@TSInserted >= aggDpRiskUniqueRecords@TSInserted",
+				"     && srcDpDisplay@TSInserted <= DPRisk_TSInsert_end_date,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinDpDisplayDpRisk",
+				"joinDpDisplayDpRisk, wndAdGbTsInsertedEndDate join(aggUniqueRecords@acct_type == aggAdGbCcTypeUniqueRecords@acct_type",
+				"     && srcDpDisplay@TSInserted >= aggAdGbCcTypeUniqueRecords@TSInserted",
+				"     && srcDpDisplay@TSInserted < adgb_TSInsert_end_date,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinDpDisplayAdGbAcctType",
+				"joinDpRiskDpDisplay select(mapColumn(",
+				"          {} = srcDpRisk@acct_no",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectDpRiskBaseColumns",
 				"selFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
