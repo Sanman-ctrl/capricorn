@@ -20,13 +20,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "srcPosttrantypes"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "transactionpostinternal"
 				}
 			],
 			"sinks": [
@@ -43,9 +36,6 @@
 					"name": "selectposttranleginternal"
 				},
 				{
-					"name": "selectposttrantypes"
-				},
-				{
 					"name": "join1"
 				},
 				{
@@ -59,9 +49,6 @@
 				},
 				{
 					"name": "sourcehash"
-				},
-				{
-					"name": "Tgthash"
 				},
 				{
 					"name": "recordexists"
@@ -83,6 +70,12 @@
 				},
 				{
 					"name": "sequenceno"
+				},
+				{
+					"name": "aggPosttrantypes"
+				},
+				{
+					"name": "Posttrantypes"
 				}
 			],
 			"scriptLines": [
@@ -289,44 +282,6 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($SrcDirPosttrantypes)) ~> srcPosttrantypes",
-				"source(output(",
-				"          Post_Transaction_Identifier as long,",
-				"          Post_Customer_Number as long,",
-				"          Receiver_Account_Number as long,",
-				"          Message_Type_Code as string,",
-				"          Card_Status_Indicator as string,",
-				"          Sink_Node_Name as string,",
-				"          Source_Node_Name as string,",
-				"          Transaction_Origin_Indicator as integer,",
-				"          Retrieval_Reference_Number as string,",
-				"          Terminal_Activity_Name as string,",
-				"          Settle_Amount as decimal(16,0),",
-				"          Card_Acceptor_Location_Description as string,",
-				"          Transaction_Type_Code as string,",
-				"          Transaction_Type_Description as string,",
-				"          Structured_Data_Request as string,",
-				"          Bin_Reference_Number as integer,",
-				"          Settle_Impact_Amount as decimal(16,0),",
-				"          Merchant_Type_Code as integer,",
-				"          Transaction_Number as string,",
-				"          Card_Product_Description as string,",
-				"          Transaction_Currency_Code as integer,",
-				"          Pos_Entry_Code as integer,",
-				"          Transaction_Amount as decimal(16,0),",
-				"          Transaction_Date as timestamp,",
-				"          from_account_id as string,",
-				"          rsp_code_rsp as string,",
-				"          TSInserted as timestamp,",
-				"          Code as string,",
-				"          sourcehashkey as string,",
-				"          Cu_System_Created_Date as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($Layer),",
-				"     folderPath: ($Target)) ~> transactionpostinternal",
 				"derivedColumn3 select(mapColumn(",
 				"          Post_Transaction_Identifier,",
 				"          Post_Customer_Number,",
@@ -356,14 +311,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectposttranleginternal",
-				"srcPosttrantypes select(mapColumn(",
-				"          Code,",
-				"          Transaction_Type_Description,",
-				"          TSInserted",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectposttrantypes",
-				"sequenceno, selectposttrantypes join(Transaction_Type_Code == Code,",
+				"sequenceno, srcPosttrantypes join(Transaction_Type_Code == Code,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -439,8 +387,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
 				"selectcolumns derive(sourcehashkey = sha2(256,Post_Transaction_Identifier,Post_Customer_Number,Receiver_Account_Number,Message_Type_Code,Card_Status_Indicator,Sink_Node_Name,Source_Node_Name,Transaction_Origin_Indicator,Retrieval_Reference_Number,Terminal_Activity_Name,Settle_Amount,Card_Acceptor_Location_Description,Transaction_Type_Code,Transaction_Type_Description,Structured_Data_Request,Bin_Reference_Number,Settle_Impact_Amount,Merchant_Type_Code,Transaction_Number,Card_Product_Description,Transaction_Currency_Code,Pos_Entry_Code,Transaction_Amount,Transaction_Date)) ~> sourcehash",
-				"transactionpostinternal derive(tgtshashkey = sha2(256,Post_Transaction_Identifier,Post_Customer_Number,Receiver_Account_Number,Message_Type_Code,Card_Status_Indicator,Sink_Node_Name,Source_Node_Name,Transaction_Origin_Indicator,Retrieval_Reference_Number,Terminal_Activity_Name,Settle_Amount,Card_Acceptor_Location_Description,Transaction_Type_Code,Transaction_Type_Description,Structured_Data_Request,Bin_Reference_Number,Settle_Impact_Amount,Merchant_Type_Code,Transaction_Number,Card_Product_Description,Transaction_Currency_Code,Pos_Entry_Code,Transaction_Amount,Transaction_Date)) ~> Tgthash",
-				"sourcehash, Tgthash exists(sourcehash@sourcehashkey==tgtshashkey,",
+				"sourcehash exists(sourcehash@sourcehashkey==tgtshashkey,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> recordexists",
 				"recordexists derive(Cu_System_Created_Date = currentUTC()) ~> derivedColumn1",
@@ -483,6 +430,12 @@
 				"selectjoinxptranlogcolumns window(desc(sequence_no, true),",
 				"     rnk = denseRank()) ~> sequencenorank",
 				"sequencenorank filter(rnk==1) ~> sequenceno",
+				"srcPosttrantypes aggregate(groupBy(code,",
+				"          description),",
+				"     TSInserted = min(TSInserted)) ~> aggPosttrantypes",
+				"aggPosttrantypes window(over(code),",
+				"     asc(TSInserted, true),",
+				"     PosttrantypeTSInserted_End_Date = lead(TSInserted,1,toTimestamp('2999-12-31 00:00:00.0000000'))) ~> Posttrantypes",
 				"derivedColumn1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
