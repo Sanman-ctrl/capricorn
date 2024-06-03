@@ -60,9 +60,6 @@
 				},
 				{
 					"name": "castDataTypes"
-				},
-				{
-					"name": "filter1"
 				}
 			],
 			"scriptLines": [
@@ -98,7 +95,7 @@
 				"          Customer_Number as long,",
 				"          TSInserted as timestamp,",
 				"          Silver_Create_Date as timestamp,",
-				"          ChangeHash as string",
+				"          Change_Hash as string",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -107,7 +104,7 @@
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($TgtDir)) ~> tgtEverestCustomer",
 				"tgtEverestCustomer aggregate(max_tsinserted = coalesce(max(TSInserted),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggMaxTSInserted",
-				"filter1, aggMaxTSInserted join(TSInserted > max_tsinserted,",
+				"srcEverestCustomer, aggMaxTSInserted join(TSInserted > max_tsinserted,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -125,17 +122,16 @@
 				"joinMaxTSInserted aggregate(groupBy(CUST_ID),",
 				"     TSInserted = min(TSInserted)) ~> aggUniqueRecords",
 				"dcHandlingNullValues derive(SrcCheckSum = sha2(256,CUST_ID)) ~> dcSrcHash",
-				"dcSrcHash, tgtEverestCustomer join(SrcCheckSum == ChangeHash,",
+				"dcSrcHash, tgtEverestCustomer join(SrcCheckSum == Change_Hash,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinTgtEverestCustomer",
-				"joinTgtEverestCustomer filter(isNull(ChangeHash)) ~> fltNonExistingRecords",
+				"joinTgtEverestCustomer filter(isNull(Change_Hash)) ~> fltNonExistingRecords",
 				"aggUniqueRecords cast(output(",
 				"          CUST_ID as long",
 				"     ),",
 				"     errors: true) ~> castDataTypes",
-				"srcEverestCustomer filter(TSInserted< toTimestamp('2024-05-14 00:00:00.0000000')) ~> filter1",
 				"selEverestCustomerColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
