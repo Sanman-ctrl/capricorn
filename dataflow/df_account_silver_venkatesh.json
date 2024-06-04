@@ -85,6 +85,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "snkDpAcctConfiguration"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink1"
 				}
 			],
 			"transformations": [
@@ -233,9 +240,6 @@
 					"name": "joinDpAcctConfiguration"
 				},
 				{
-					"name": "aggAcctUniqueRecords"
-				},
-				{
 					"name": "aggDpRiskRecords"
 				},
 				{
@@ -276,6 +280,18 @@
 				},
 				{
 					"name": "fltUniqueRecords"
+				},
+				{
+					"name": "dcAcctHash"
+				},
+				{
+					"name": "wndDpAcctUniqueRecords"
+				},
+				{
+					"name": "fltNonMatchingRecords"
+				},
+				{
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
@@ -290,7 +306,8 @@
 				"     Source5 as string ('phoenix_bwk/dbo/ln_acct'),",
 				"     Source7 as string ('phoenix_bwk/dbo/ln_display'),",
 				"     Source6 as string ('phoenix_bwk/dbo/ln_risk'),",
-				"     TgtConfiguration as string ('Configure_DataLoad')",
+				"     TgtConfiguration as string ('Configure_DataLoad'),",
+				"     TgtAccountHash as string ('account_8021213046')",
 				"}",
 				"source(output(",
 				"          acct_no as string,",
@@ -808,7 +825,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($TgtDir)) ~> TgtAccount",
-				"castDpAcctTSInserted, wndDpRiskTsInsertedEndDate join(aggAcctUniqueRecords@acct_no == aggDpRiskUniqueRecords@acct_no",
+				"castDpAcctTSInserted, wndDpRiskTsInsertedEndDate join(srcDpAcct@acct_no == aggDpRiskUniqueRecords@acct_no",
 				"     && castDpAcctTSInserted@TSInserted >= castRiskTsInserted@TSInserted",
 				"     && castDpAcctTSInserted@TSInserted < DPRisk_TSInsert_end_date,",
 				"     joinType:'left',",
@@ -822,7 +839,7 @@
 				"castGbAcctTypeTsInserted window(over(acct_type),",
 				"     asc(TSInserted, true),",
 				"     adgb_TSInsert_end_date = lead(TSInserted,1,toDate('2999-12-31'))) ~> wndAdGbTsInsertedEndDate",
-				"joinDpRisk, wndAdGbTsInsertedEndDate join(aggAcctUniqueRecords@acct_type == aggAdGbCcTypeUniqueRecords@acct_type",
+				"joinDpRisk, wndAdGbTsInsertedEndDate join(srcDpAcct@acct_type == aggAdGbCcTypeUniqueRecords@acct_type",
 				"     && castDpAcctTSInserted@TSInserted >= castGbAcctTypeTsInserted@TSInserted",
 				"     && castDpAcctTSInserted@TSInserted < adgb_TSInsert_end_date,",
 				"     joinType:'left',",
@@ -832,7 +849,7 @@
 				"castDisplayTSInserted window(over(acct_no),",
 				"     asc(TSInserted, true),",
 				"     dpdisplay_TSInsert_end_date = lead(TSInserted,1,toDate('2999-12-31'))) ~> wndDpDisplayTsInsertedEndDate",
-				"joinAdGbAcctType, wndDpDisplayTsInsertedEndDate join(aggAcctUniqueRecords@acct_no == aggDpDisplayUniqueRecords@acct_no",
+				"joinAdGbAcctType, wndDpDisplayTsInsertedEndDate join(srcDpAcct@acct_no == aggDpDisplayUniqueRecords@acct_no",
 				"     && castDpAcctTSInserted@TSInserted >= castDisplayTSInserted@TSInserted",
 				"     && castDpAcctTSInserted@TSInserted < dpdisplay_TSInsert_end_date,",
 				"     joinType:'left',",
@@ -868,9 +885,9 @@
 				"          branch_no,",
 				"          risk_code,",
 				"          risk_reason,",
-				"          od_option,",
+				"          od_option = aggDpDisplayUniqueRecords@od_option,",
 				"          no_days_overlmt_concur,",
-				"          od_limit,",
+				"          od_limit = aggDpDisplayUniqueRecords@od_limit,",
 				"          overlmt_dt,",
 				"          effective_dt,",
 				"          create_dt,",
@@ -1129,16 +1146,6 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> joinDpAcctConfiguration",
-				"joinDpAcctConfiguration aggregate(groupBy(acct_no,",
-				"          title_1,",
-				"          class_code,",
-				"          acct_type,",
-				"          status,",
-				"          rim_no,",
-				"          branch_no,",
-				"          effective_dt,",
-				"          create_dt),",
-				"     TSInserted = min(srcDpAcct@TSInserted)) ~> aggAcctUniqueRecords",
 				"joinDpRiskConfiguration aggregate(groupBy(acct_no,",
 				"          risk_code,",
 				"          risk_reason),",
@@ -1152,7 +1159,7 @@
 				"          od_limit,",
 				"          overlmt_dt),",
 				"     TSInserted = min(srcDpDisplay@TSInserted)) ~> aggDpDisplayRecords",
-				"aggAcctUniqueRecords cast(output(",
+				"fltNonMatchingRecords cast(output(",
 				"          TSInserted as date",
 				"     ),",
 				"     errors: true) ~> castDpAcctTSInserted",
@@ -1189,6 +1196,13 @@
 				"     asc(SrcCheckSum, true),",
 				"     rnk = rowNumber()) ~> wndUniqueRecords",
 				"wndUniqueRecords filter(rnk==1) ~> fltUniqueRecords",
+				"filter1 derive(dpAcctHash = sha2(256,acct_no, title_1, class_code, acct_type, status, rim_no, branch_no, effective_dt, create_dt)) ~> dcAcctHash",
+				"dcAcctHash window(over(dpAcctHash,",
+				"          acct_no),",
+				"     asc(srcDpAcct@TSInserted, true),",
+				"     dpAcctPreviousRecord = lag(dpAcctHash,1,'NA')) ~> wndDpAcctUniqueRecords",
+				"wndDpAcctUniqueRecords filter(dpAcctHash!=dpAcctPreviousRecord) ~> fltNonMatchingRecords",
+				"joinDpAcctConfiguration filter(acct_no=='8021213046') ~> filter1",
 				"selFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -1287,7 +1301,25 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 2) ~> snkDpAcctConfiguration"
+				"     saveOrder: 2) ~> snkDpAcctConfiguration",
+				"fltNonMatchingRecords sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtAccountHash),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink1"
 			]
 		}
 	}
