@@ -65,6 +65,12 @@
 				},
 				{
 					"name": "dcBinnumber"
+				},
+				{
+					"name": "aggMaxTSInsertedDate"
+				},
+				{
+					"name": "joinMaxTSInsertedDate"
 				}
 			],
 			"scriptLines": [
@@ -314,7 +320,7 @@
 				"aggPosttrantypes window(over(code),",
 				"     asc(TSInserted, true),",
 				"     PosttrantypeTSInserted_End_Date = lead(TSInserted,1,toTimestamp('2999-12-31 00:00:00.0000000'))) ~> wndPosttrantypes",
-				"srcPosttranleginternal aggregate(groupBy(post_tran_id,",
+				"joinMaxTSInsertedDate aggregate(groupBy(post_tran_id,",
 				"          post_tran_cust_id,",
 				"          to_account_id,",
 				"          message_type,",
@@ -438,6 +444,12 @@
 				"     skipDuplicateMapOutputs: true) ~> selectFinalList",
 				"dcHandlingNullValues derive(structured_data_req = 'NA',",
 				"          Bin_Reference_Number = 'NA') ~> dcBinnumber",
+				"Tgttransactionpostinternal aggregate(MaxTSInsertedDate = coalesce(max(TSInserted),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggMaxTSInsertedDate",
+				"srcPosttranleginternal, aggMaxTSInsertedDate join(TSInserted > MaxTSInsertedDate,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinMaxTSInsertedDate",
 				"selectFinalList sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
