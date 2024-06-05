@@ -105,9 +105,6 @@
 					"name": "joinTo02"
 				},
 				{
-					"name": "selectFinalColumns"
-				},
-				{
 					"name": "select03Columns"
 				},
 				{
@@ -151,6 +148,12 @@
 				},
 				{
 					"name": "joinTo04"
+				},
+				{
+					"name": "dcHadnlingNullvalues"
+				},
+				{
+					"name": "selectFinalColumns"
 				}
 			],
 			"scriptLines": [
@@ -699,7 +702,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01MapColumns",
-				"selectFinalColumns derive(TSInserted = currentUTC(),",
+				"dcHadnlingNullvalues derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
 				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
@@ -749,27 +752,6 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinTo02",
-				"joinTo04 select(mapColumn(",
-				"          Account_Number = select01MapColumns@Account_Number,",
-				"          Account_Title,",
-				"          Account_Class_Code,",
-				"          Account_Type = select01MapColumns@Account_Type,",
-				"          Account_Type_Description,",
-				"          Account_Status_Description,",
-				"          Customer_Number,",
-				"          Branch_Number,",
-				"          Risk_Reason_Code,",
-				"          Risk_Reason_Description,",
-				"          Overdraft_Payment_Code,",
-				"          Overlimit_Over_Day_Number,",
-				"          Overdraft_Limit_Amount,",
-				"          Deposit_Loan,",
-				"          Overdraft_Limit_Date,",
-				"          Effective_Date,",
-				"          Create_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
 				"castSource3 select(mapColumn(",
 				"          acct_no,",
 				"          risk_code,",
@@ -835,6 +817,31 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinTo04",
+				"selectFinalColumns derive(each(match(type=='string'), $$ = coalesce(trim($$),'NA')),",
+				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
+				"          each(match(type=='decimal'), $$ = coalesce($$,0)),",
+				"          each(match(type=='long'), $$ = coalesce($$,0))) ~> dcHadnlingNullvalues",
+				"joinTo04 select(mapColumn(",
+				"          Account_Number = select01MapColumns@Account_Number,",
+				"          Account_Title,",
+				"          Account_Class_Code,",
+				"          Account_Type = select01MapColumns@Account_Type,",
+				"          Account_Type_Description,",
+				"          Account_Status_Description,",
+				"          Customer_Number,",
+				"          Branch_Number,",
+				"          Risk_Reason_Code,",
+				"          Risk_Reason_Description,",
+				"          Overdraft_Payment_Code,",
+				"          Overlimit_Over_Day_Number,",
+				"          Overdraft_Limit_Amount,",
+				"          Deposit_Loan,",
+				"          Overdraft_Limit_Date,",
+				"          Effective_Date,",
+				"          Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
 				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
