@@ -5,7 +5,14 @@
 			{
 				"name": "LookupDates",
 				"type": "Lookup",
-				"dependsOn": [],
+				"dependsOn": [
+					{
+						"activity": "GetWaterMarkvalue",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"timeout": "0.12:00:00",
 					"retry": 0,
@@ -18,7 +25,7 @@
 					"source": {
 						"type": "AzureSqlSource",
 						"sqlReaderQuery": {
-							"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey>=(\nSELECT LoadStartDate\nFROM dbo.LoadTable_Silver lt\nJOIN dbo.SourceSystem s ON s.SourceSystemID=lt.SourceSystemID\nWHERE s.SourceSystemName=@{pipeline().parameters.SourceSystemName}) \nAND\nFullDateAlternateKey<=(\nSELECT LoadEndDate\nFROM dbo.LoadTable_Silver lt\nJOIN dbo.SourceSystem s ON s.SourceSystemID=lt.SourceSystemID\nWHERE s.SourceSystemName='phoenix_bwk') \nORDER BY TheDay\n",
+							"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey BETWEEN '@{activity('GetWaterMarkvalue').output.resultSets[0].rows[0].LoadStartDate}' AND '@{activity('GetWaterMarkvalue').output.resultSets[0].rows[0].LoadEndDate}'\nORDER BY TheDay",
 							"type": "Expression"
 						},
 						"queryTimeout": "02:00:00",
@@ -120,7 +127,40 @@
 						{
 							"type": "Query",
 							"text": {
-								"value": "UPDATE lt\nSET LoadStatusMessage='Success',\nLoadTS='@{pipeline().TriggerTime}',\nLoadStartDate=@{addDays(activity('LookupDates').output.value[activity('LookupDates').output.count],1)},\nLoadEndDate = @{addDays(activity('LookupDates').output.value[activity('LookupDates').output.count],1)}\nFROM dbo.LoadTable_Silver lt\nJOIN dbo.SourceSystem s ON lt.SourceSystemID=s.SourceSystemID\nWHERE s.SourceSystemName=@{pipeline().parameters.SourceSystemName}",
+								"value": "UPDATE lt\nSET LoadStatusMessage='Success',\nLoadTS='@{pipeline().TriggerTime}',\nLoadStartDate=@{addDays(formatDateTime(activity('GetWaterMarkvalue').output.resultSets[0].rows[0].LoadEndDate,'yyyy-MM-dd'),1)},\nLoadEndDate =@{addDays(formatDateTime(activity('GetWaterMarkvalue').output.resultSets[0].rows[0].LoadEndDate,'yyyy-MM-dd'),1)}\nFROM dbo.LoadTable_Silver lt\nJOIN dbo.SourceSystem s ON lt.SourceSystemID=s.SourceSystemID\nWHERE s.SourceSystemName=@{pipeline().parameters.SourceSystemName}",
+								"type": "Expression"
+							}
+						}
+					],
+					"scriptBlockExecutionTimeout": "02:00:00"
+				}
+			},
+			{
+				"name": "GetWaterMarkvalue",
+				"type": "Script",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"linkedServiceName": {
+					"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+					"type": "LinkedServiceReference",
+					"parameters": {
+						"DBName": "AdfMetastoreDb",
+						"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+					}
+				},
+				"typeProperties": {
+					"scripts": [
+						{
+							"type": "Query",
+							"text": {
+								"value": "SELECT LoadStartDate,LoadEndDate\nFROM dbo.LoadTable_Silver lt\nJOIN dbo.SourceSystem s ON s.SourceSystemID=lt.SourceSystemID\nWHERE s.SourceSystemName=@{pipeline().parameters.SourceSystemName}",
 								"type": "Expression"
 							}
 						}
@@ -133,6 +173,11 @@
 			"SourceSystemName": {
 				"type": "string",
 				"defaultValue": "'phoenix_bwk'"
+			}
+		},
+		"variables": {
+			"LoadEndDate": {
+				"type": "String"
 			}
 		},
 		"folder": {
