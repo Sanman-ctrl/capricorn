@@ -71,6 +71,12 @@
 				},
 				{
 					"name": "joinMaxTSInsertedDate"
+				},
+				{
+					"name": "jointransactioneverestChecksum"
+				},
+				{
+					"name": "filterNonexistingRecords"
 				}
 			],
 			"scriptLines": [
@@ -204,10 +210,10 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selecteveresttransactionscolumns",
-				"dcSrcHash select(mapColumn(",
+				"filterNonexistingRecords select(mapColumn(",
 				"          Transaction_Identifier = log_id,",
 				"          Transaction_Type = Tran_Type,",
-				"          From_Acctno = from_Acctno,",
+				"          From_Acctno = dcHandlingNullValues@from_Acctno,",
 				"          Receiver_Account_Number = to_acctno,",
 				"          Receiver_Branch_Number = to_branchno,",
 				"          Transaction_Amount = amount,",
@@ -215,7 +221,7 @@
 				"          Transaction_Reference_AlphaNumber = refno,",
 				"          Transaction_Medium_Name = transactionMedium,",
 				"          Transaction_Date = rsp_datetime,",
-				"          TSInserted,",
+				"          TSInserted = dcHandlingNullValues@TSInserted,",
 				"          Transaction_Type_Description = TranCode_Description,",
 				"          SilverCheckSum = SrcCheckSum",
 				"     ),",
@@ -231,6 +237,12 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> joinMaxTSInsertedDate",
+				"dcSrcHash, tgttransactioneverest join(SrcCheckSum == SilverCheckSum,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> jointransactioneverestChecksum",
+				"jointransactioneverestChecksum filter(isNull(SilverCheckSum)) ~> filterNonexistingRecords",
 				"selectFinalList sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
