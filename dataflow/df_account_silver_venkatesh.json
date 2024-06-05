@@ -85,13 +85,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "snkDpAcctConfiguration"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "sink1"
 				}
 			],
 			"transformations": [
@@ -292,6 +285,9 @@
 				},
 				{
 					"name": "select1"
+				},
+				{
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
@@ -306,8 +302,7 @@
 				"     Source5 as string ('phoenix_bwk/dbo/ln_acct'),",
 				"     Source7 as string ('phoenix_bwk/dbo/ln_display'),",
 				"     Source6 as string ('phoenix_bwk/dbo/ln_risk'),",
-				"     TgtConfiguration as string ('Configure_DataLoad'),",
-				"     TgtAccountHash as string ('account_8021213046')",
+				"     TgtConfiguration as string ('Configure_DataLoad')",
 				"}",
 				"source(output(",
 				"          acct_no as string,",
@@ -1197,7 +1192,7 @@
 				"     asc(SrcCheckSum, true),",
 				"     rnk = rowNumber()) ~> wndUniqueRecords",
 				"wndUniqueRecords filter(rnk==1) ~> fltUniqueRecords",
-				"joinDpAcctConfiguration derive(dpAcctHash = sha2(256,acct_no, title_1, class_code, acct_type, status, rim_no, branch_no, effective_dt, create_dt)) ~> dcAcctHash",
+				"filter1 derive(dpAcctHash = sha2(256,acct_no, title_1, class_code, acct_type, status, rim_no, branch_no, effective_dt, create_dt)) ~> dcAcctHash",
 				"dcAcctHash window(over(acct_no),",
 				"     asc(srcDpAcct@TSInserted, true),",
 				"     dpAcctPreviousRecord = lag(dpAcctHash,1,'NA')) ~> wndDpAcctUniqueRecords",
@@ -1384,6 +1379,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
+				"joinDpAcctConfiguration filter(trim(acct_no)=='8021213046') ~> filter1",
 				"selFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -1402,7 +1398,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 1) ~> snkAccount",
+				"     saveOrder: 0) ~> snkAccount",
 				"alterRow1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -1422,7 +1418,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 5) ~> snkDpDisplayConfigurationTable",
+				"     saveOrder: 4) ~> snkDpDisplayConfigurationTable",
 				"alterRow2 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -1442,7 +1438,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 4) ~> snkAdGbCcTypeConfiguration",
+				"     saveOrder: 3) ~> snkAdGbCcTypeConfiguration",
 				"alterRow3 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -1462,7 +1458,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 3) ~> snkDpRiskConfiguration",
+				"     saveOrder: 2) ~> snkDpRiskConfiguration",
 				"alterRow4 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -1482,25 +1478,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 2) ~> snkDpAcctConfiguration",
-				"fltNonMatchingRecords sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($TgtAccountHash),",
-				"     mergeSchema: true,",
-				"     autoCompact: true,",
-				"     optimizedWrite: true,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: true,",
-				"     updateable: false,",
-				"     upsertable: false,",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"     saveOrder: 1) ~> snkDpAcctConfiguration"
 			]
 		}
 	}
