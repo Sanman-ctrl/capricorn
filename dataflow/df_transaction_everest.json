@@ -20,6 +20,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "srcTranType"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "tgttransactioneverest"
 				}
 			],
 			"sinks": [
@@ -58,6 +65,12 @@
 				},
 				{
 					"name": "castTranCodeId"
+				},
+				{
+					"name": "aggTtransactionEverest"
+				},
+				{
+					"name": "joinMaxTSInsertedDate"
 				}
 			],
 			"scriptLines": [
@@ -117,6 +130,27 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($SrcDirTranType)) ~> srcTranType",
+				"source(output(",
+				"          Transaction_Identifier as string,",
+				"          Transaction_Type as integer,",
+				"          From_Acctno as string,",
+				"          Receiver_Account_Number as string,",
+				"          Receiver_Branch_Number as string,",
+				"          Transaction_Amount as double,",
+				"          Transaction_Charge as double,",
+				"          Transaction_Reference_AlphaNumber as string,",
+				"          Transaction_Medium_Name as string,",
+				"          Transaction_Date as timestamp,",
+				"          TSInserted as timestamp,",
+				"          Transaction_Type_Description as string,",
+				"          SilverCheckSum as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> tgttransactioneverest",
 				"dcHandlingNullValues derive(SrcCheckSum = sha2(256,log_id,Tran_Type,from_Acctno,to_acctno,to_branchno,amount,charge,refno,transactionMedium,rsp_datetime,TSInserted,TranCode_Description)) ~> dcSrcHash",
 				"castTranCodeId aggregate(groupBy(TranCode_ID,",
 				"          TranCode_Description),",
@@ -124,7 +158,7 @@
 				"aggTranType window(over(Trancode_ID = TranCode_ID),",
 				"     asc(TSInserted, true),",
 				"     TranTypeTSInserted_End_Date = lead(TSInserted,1,toTimestamp('2999-12-31 00:00:00.0000000'))) ~> wndTranType",
-				"srcEveresttransactions aggregate(groupBy(log_id,",
+				"joinMaxTSInsertedDate aggregate(groupBy(log_id,",
 				"          Tran_Type,",
 				"          from_Acctno,",
 				"          to_acctno,",
@@ -191,6 +225,12 @@
 				"          TranCode_ID as integer",
 				"     ),",
 				"     errors: true) ~> castTranCodeId",
+				"tgttransactioneverest aggregate(MaxTSInsertedDate = coalesce(max(TSInserted),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggTtransactionEverest",
+				"srcEveresttransactions, aggTtransactionEverest join(TSInserted > MaxTSInsertedDate,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinMaxTSInsertedDate",
 				"selectFinalList sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
