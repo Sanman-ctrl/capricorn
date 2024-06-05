@@ -43,9 +43,6 @@
 					"name": "dcSrcHash"
 				},
 				{
-					"name": "aggTranType"
-				},
-				{
 					"name": "wndTranType"
 				},
 				{
@@ -70,7 +67,7 @@
 					"name": "filterNonexistingRecords"
 				},
 				{
-					"name": "window01SCD"
+					"name": "wndEveresttransactions"
 				},
 				{
 					"name": "filter01ForDate"
@@ -80,6 +77,9 @@
 				},
 				{
 					"name": "srcTranTypeColumns"
+				},
+				{
+					"name": "dcHandlingNullValuesTrantype"
 				}
 			],
 			"scriptLines": [
@@ -162,12 +162,9 @@
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> tgttransactioneverest",
 				"select01MapColumns derive(SrcCheckSum = sha2(256,{},Transaction_Type,from_Acctno,{},{},{},{},{},{},Transaction_Date,TSInserted,TranCode_Description)) ~> dcSrcHash",
-				"castTranCodeId aggregate(groupBy(TranCode_ID,",
-				"          TranCode_Description),",
-				"     TSInserted = min(TSInserted)) ~> aggTranType",
-				"aggTranType window(over(Trancode_ID = TranCode_ID),",
+				"dcHandlingNullValuesTrantype window(over(Trancode_ID = TranCode_ID),",
 				"     asc(TSInserted, true),",
-				"     TranTypeTSInserted_End_Date = lead(TSInserted,1,toTimestamp('2999-12-31 00:00:00.0000000'))) ~> wndTranType",
+				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('TSInserted'))),-1),toDate('2999-12-31'))) ~> wndTranType",
 				"selecteveresttransactionscolumns derive(each(match(type=='string'), $$ = coalesce(trim($$),'NA')),",
 				"          each(match(in(['effective_dt','create_dt','TSInserted'],name)), $$ = toDate(toString($$)))) ~> dcHandlingNullValues",
 				"srcEveresttransactions select(mapColumn(",
@@ -196,7 +193,7 @@
 				"          Transaction_Reference_AlphaNumber = Transaction_Reference_AlfaNumber,",
 				"          Transaction_Medium_Name = select01MapColumns@Transaction_Medium_Name,",
 				"          Transaction_Date = select01MapColumns@Transaction_Date,",
-				"          TSInserted = dcHandlingNullValues@TSInserted,",
+				"          TSInserted = {dcHandlingNullValues@TSInserted},",
 				"          Transaction_Type_Description = TranCode_Description,",
 				"          SilverCheckSum = SrcCheckSum",
 				"     ),",
@@ -215,8 +212,8 @@
 				"jointransactioneverestChecksum filter(isNull(SilverCheckSum)) ~> filterNonexistingRecords",
 				"dcHandlingNullValues window(over(log_id),",
 				"     asc(toDate(byName('TSInserted')), true),",
-				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('TSInserted'))),-1),toDate('2999-12-31'))) ~> window01SCD",
-				"window01SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), TSInserted,RecordEndDate)) ~> filter01ForDate",
+				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('TSInserted'))),-1),toDate('2999-12-31'))) ~> wndEveresttransactions",
+				"wndEveresttransactions filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), TSInserted,RecordEndDate)) ~> filter01ForDate",
 				"filter01ForDate select(mapColumn(",
 				"          Transaction_Identifier = log_id,",
 				"          Transaction_Type = Tran_Type,",
@@ -234,23 +231,14 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01MapColumns",
 				"srcTranType select(mapColumn(",
-				"          External_Tran_Code_Key,",
-				"          isOrphan,",
 				"          TranCode_ID,",
-				"          TranCode_Name,",
 				"          TranCode_Description,",
-				"          TranCode_Category,",
-				"          Source_System,",
-				"          TranCode_Type,",
-				"          isInterchangeIncome,",
-				"          isEasy_Wallet,",
-				"          SourceSystemName,",
-				"          TSInserted,",
-				"          ChangeHash,",
-				"          TablePrimaryKey",
+				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> srcTranTypeColumns",
+				"castTranCodeId derive(each(match(type=='string'), $$ = coalesce(trim($$),'NA')),",
+				"          each(match(in(['TSInserted'],name)), $$ = toDate(toString($$)))) ~> dcHandlingNullValuesTrantype",
 				"selectFinalList sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
