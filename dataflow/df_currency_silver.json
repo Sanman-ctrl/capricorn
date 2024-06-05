@@ -59,6 +59,12 @@
 				},
 				{
 					"name": "fltNewRecords"
+				},
+				{
+					"name": "dcHashGeneration"
+				},
+				{
+					"name": "wndLag"
 				}
 			],
 			"scriptLines": [
@@ -140,7 +146,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selFinalListColumns",
 				"tgtCurrency aggregate(MaxTSInsertedDate = coalesce(max(TSInserted),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggMaxTSInsertedDate",
-				"joinMaxTSInsertedDate aggregate(groupBy(crncy_id,",
+				"wndLag aggregate(groupBy(crncy_id,",
 				"          description,",
 				"          effective_dt,",
 				"          create_dt),",
@@ -152,6 +158,10 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinAdGbCrncy",
 				"joinAdGbCrncy filter(isNull(SilverChecksum)) ~> fltNewRecords",
+				"joinMaxTSInsertedDate derive(srcAdGbCrncyHash = sha2(256, crncy_id, description, effective_dt, create_dt)) ~> dcHashGeneration",
+				"dcHashGeneration window(over(srcAdGbCrncyHash),",
+				"     asc(TSInserted, true),",
+				"     LagHash = lag(srcAdGbCrncyHash,1,0)) ~> wndLag",
 				"selFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
