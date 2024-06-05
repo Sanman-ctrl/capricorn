@@ -18,7 +18,7 @@
 					"source": {
 						"type": "AzureSqlSource",
 						"sqlReaderQuery": {
-							"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey BETWEEN '2024-04-29' AND '2024-05-31'\n ORDER BY TheDay",
+							"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey>=(\nSELECT LoadStartDate\nFROM dbo.LoadTable_Silver lt\nJOIN dbo.SourceSystem s ON s.SourceSystemID=lt.SourceSystemID\nWHERE s.SourceSystemName=@{pipeline().parameters.SourceSystemName}) \nAND\nFullDateAlternateKey<=(\nSELECT LoadEndDate\nFROM dbo.LoadTable_Silver lt\nJOIN dbo.SourceSystem s ON s.SourceSystemID=lt.SourceSystemID\nWHERE s.SourceSystemName='phoenix_bwk') \nORDER BY TheDay\n",
 							"type": "Expression"
 						},
 						"queryTimeout": "02:00:00",
@@ -38,6 +38,8 @@
 			{
 				"name": "ForEachDate",
 				"type": "ForEach",
+				"state": "Inactive",
+				"onInactiveMarkAs": "Succeeded",
 				"dependsOn": [
 					{
 						"activity": "LookupDates",
@@ -87,6 +89,12 @@
 				}
 			}
 		],
+		"parameters": {
+			"SourceSystemName": {
+				"type": "string",
+				"defaultValue": "'phoenix_bwk'"
+			}
+		},
 		"folder": {
 			"name": "sample"
 		},
