@@ -1,0 +1,192 @@
+{
+	"name": "pl_bronze_silver_AK",
+	"properties": {
+		"activities": [
+			{
+				"name": "LookupDates",
+				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "GetWaterMarkvalue",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey BETWEEN '@{activity('GetWaterMarkvalue').output.resultSets[0].rows[0].LoadStartDate}' AND '@{activity('GetWaterMarkvalue').output.resultSets[0].rows[0].LoadEndDate}'\nORDER BY TheDay",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "dbo",
+							"TableName": "TblDate"
+						}
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "ForEachDate",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "LookupDates",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('LookupDates').output.value",
+						"type": "Expression"
+					},
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "df_branch_silver_new",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_branch_silver_new",
+									"type": "DataFlowReference",
+									"parameters": {
+										"SrcLayer": "'bronze'",
+										"SrcDir": "'phoenix_bwk/dbo/ad_gb_branch'",
+										"TgtLayer": "'silver'",
+										"TgtDir": "'branch'",
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"SourceEntityPrimaryKey": "'branch_no'"
+									}
+								},
+								"compute": {
+									"coreCount": 8,
+									"computeType": "General"
+								},
+								"traceLevel": "Fine"
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "WaterMarkUpdate",
+				"type": "Script",
+				"dependsOn": [
+					{
+						"activity": "ForEachDate",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"linkedServiceName": {
+					"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+					"type": "LinkedServiceReference",
+					"parameters": {
+						"DBName": "AdfMetastoreDb",
+						"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+					}
+				},
+				"typeProperties": {
+					"scripts": [
+						{
+							"type": "Query",
+							"text": {
+								"value": "UPDATE lt\nSET LoadStatusMessage='Success',\nLoadTS='@{pipeline().TriggerTime}',\nLoadStartDate='@{formatDateTime(addDays(activity('GetWaterMarkvalue').output.resultSets[0].rows[0].LoadEndDate,1),'yyyy-MM-dd')}',\nLoadEndDate ='@{formatDateTime(addDays(activity('GetWaterMarkvalue').output.resultSets[0].rows[0].LoadEndDate,1),'yyyy-MM-dd')}'\nFROM dbo.LoadTable_Silver lt\nJOIN dbo.SourceSystem s ON lt.SourceSystemID=s.SourceSystemID\nWHERE s.SourceSystemName=@{pipeline().parameters.SourceSystemName}",
+								"type": "Expression"
+							}
+						}
+					],
+					"scriptBlockExecutionTimeout": "02:00:00"
+				}
+			},
+			{
+				"name": "GetWaterMarkvalue",
+				"type": "Script",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"linkedServiceName": {
+					"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+					"type": "LinkedServiceReference",
+					"parameters": {
+						"DBName": "AdfMetastoreDb",
+						"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+					}
+				},
+				"typeProperties": {
+					"scripts": [
+						{
+							"type": "Query",
+							"text": {
+								"value": "SELECT LoadStartDate,LoadEndDate\nFROM dbo.LoadTable_Silver lt\nJOIN dbo.SourceSystem s ON s.SourceSystemID=lt.SourceSystemID\nWHERE s.SourceSystemName=@{pipeline().parameters.SourceSystemName}",
+								"type": "Expression"
+							}
+						}
+					],
+					"scriptBlockExecutionTimeout": "02:00:00"
+				}
+			}
+		],
+		"parameters": {
+			"SourceSystemName": {
+				"type": "string",
+				"defaultValue": "'phoenix_bwk'"
+			}
+		},
+		"variables": {
+			"LoadEndDate": {
+				"type": "String"
+			}
+		},
+		"folder": {
+			"name": "sample"
+		},
+		"annotations": []
+	}
+}
