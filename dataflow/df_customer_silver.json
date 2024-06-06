@@ -55,6 +55,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "source07Bronze"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source1Current"
 				}
 			],
 			"sinks": [
@@ -201,6 +208,18 @@
 				},
 				{
 					"name": "filter1"
+				},
+				{
+					"name": "aggregateLastCurrentRecord"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "joinLast"
+				},
+				{
+					"name": "exists1"
 				}
 			],
 			"scriptLines": [
@@ -542,6 +561,53 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: (concat($SourceDir,'/',$Source7))) ~> source07Bronze",
+				"source(output(",
+				"          Customer_Number as integer,",
+				"          Customer_Title_Identifier as integer,",
+				"          Customer_Title as string,",
+				"          Customer_First_name as string,",
+				"          Customer_Last_Name as string,",
+				"          Customer_Status_Description as string,",
+				"          Customer_Branch_Number as integer,",
+				"          Customer_Class_Code as integer,",
+				"          Customer_Class_Description as string,",
+				"          Customer_Type as string,",
+				"          Customer_Gender_Type as string,",
+				"          Birth_Date as timestamp,",
+				"          Citizenship_Country_Code as string,",
+				"          Birth_Country_Name as string,",
+				"          Birth_City_Name as string,",
+				"          Customer_Identifier as string,",
+				"          Customer_Unique_Identifier as integer,",
+				"          Tax_Identification_number as string,",
+				"          Standard_Industrial_Classification_Code as integer,",
+				"          Standard_Industrial_Classification_Description as string,",
+				"          Closing_Reason_Identifier as integer,",
+				"          Opening_Reason_Identifier as integer,",
+				"          Country_Code as string,",
+				"          Identity_Issue_Country_Code as string,",
+				"          Customer_Residency_Indicator as string,",
+				"          Restrict_Identifier as integer,",
+				"          Marital_Status_Description as string,",
+				"          Education_Identifier as integer,",
+				"          Education_Description as string,",
+				"          Employement_Identifier as integer,",
+				"          Employement_Description as string,",
+				"          Employement_Type_Description as string,",
+				"          Effective_Date as timestamp,",
+				"          Closed_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> source1Current",
 				"filter1 select(mapColumn(",
 				"          Customer_Number = rim_no,",
 				"          Customer_Title_Identifier = title_id,",
@@ -811,7 +877,26 @@
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
 				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
 				"source01Bronze filter(rim_no == 10270109) ~> filter1",
-				"derivedColumnMeta sink(allowSchemaDrift: true,",
+				"source1Current aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
+				"source1Current select(mapColumn(",
+				"          TablePrimaryKey,",
+				"          TSInserted,",
+				"          ChangeHash",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1, aggregateLastCurrentRecord join(select1@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
+				"     && select1@TSInserted == aggregateLastCurrentRecord@TSInserted,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLast",
+				"derivedColumnMeta, joinLast exists(derivedColumnMeta@TablePrimaryKey == select1@TablePrimaryKey",
+				"     && derivedColumnMeta@ChangeHash == select1@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists1",
+				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
