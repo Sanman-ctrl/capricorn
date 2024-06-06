@@ -27,6 +27,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "source03Bronze"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source01Current"
 				}
 			],
 			"sinks": [
@@ -110,6 +117,15 @@
 				},
 				{
 					"name": "filter1"
+				},
+				{
+					"name": "aggregateLastCurrentRecord"
+				},
+				{
+					"name": "selectColumns"
+				},
+				{
+					"name": "joinLast"
 				}
 			],
 			"scriptLines": [
@@ -296,6 +312,33 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source3)) ~> source03Bronze",
+				"source(output(",
+				"          Account_Number as long,",
+				"          Debit_Credit as string,",
+				"          Current_Rate as decimal(9,4),",
+				"          Tiered_Rate_Indicator as string,",
+				"          Tiered_Index_Indicator as string,",
+				"          Rate_Type as string,",
+				"          Index_Identifier as integer,",
+				"          Rate_Effective_Date as timestamp,",
+				"          Rate as decimal(9,4),",
+				"          Tier_Identifier as integer,",
+				"          Status_Sort_Number as integer,",
+				"          Margin_Rate as decimal(9,4),",
+				"          Lower_Balance_Tier as decimal(21,6),",
+				"          Upper_Balance_Tier as decimal(21,6),",
+				"          Create_Date as timestamp,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> source01Current",
 				"filter1 select(mapColumn(",
 				"          acct_no,",
 				"          acct_type,",
@@ -425,6 +468,21 @@
 				"derived02Columns derive(each(match(in(['acct_no'],name)), $$ = toLong($$))) ~> derivedColumn02Numeric",
 				"derived03Columns derive(each(match(in(['acct_no'],name)), $$ = toLong($$))) ~> derivedColumn03Numeric",
 				"source01Bronze filter(trim(acct_no)=='1000166313') ~> filter1",
+				"source01Current aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
+				"source01Current select(mapColumn(",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectColumns",
+				"selectColumns, aggregateLastCurrentRecord join(selectColumns@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
+				"     && selectColumns@TSInserted == aggregateLastCurrentRecord@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLast",
 				"derivedColumnMeta sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
