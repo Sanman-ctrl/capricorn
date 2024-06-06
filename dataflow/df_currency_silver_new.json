@@ -55,6 +55,18 @@
 				},
 				{
 					"name": "selCurrencyColumns"
+				},
+				{
+					"name": "selTgtCurrency"
+				},
+				{
+					"name": "aggregateLastCurrentRecord"
+				},
+				{
+					"name": "joinLast"
+				},
+				{
+					"name": "existsingRecCheck"
 				}
 			],
 			"scriptLines": [
@@ -103,11 +115,13 @@
 				"source(output(",
 				"          Currency_Identifier as integer,",
 				"          Currency_Description as string,",
-				"          Effective_Date as timestamp,",
 				"          Create_Date as timestamp,",
-				"          silver_Create_Date as timestamp,",
+				"          TablePrimaryKey as string,",
+				"          ChangeHash as string,",
+				"          Effective_Date as timestamp,",
 				"          TSInserted as timestamp,",
-				"          SilverChecksum as string",
+				"          RecordEndDate as date,",
+				"          RecordEffectiveDate as date",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -161,7 +175,26 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selCurrencyColumns",
-				"selCurrencyColumns sink(allowSchemaDrift: true,",
+				"tgtCurrency select(mapColumn(",
+				"          TablePrimaryKey,",
+				"          ChangeHash,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selTgtCurrency",
+				"tgtCurrency aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
+				"selTgtCurrency, aggregateLastCurrentRecord join(selTgtCurrency@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
+				"     && selTgtCurrency@TSInserted == aggregateLastCurrentRecord@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLast",
+				"selCurrencyColumns, joinLast exists(selCurrencyColumns@TablePrimaryKey == selTgtCurrency@TablePrimaryKey",
+				"     && selCurrencyColumns@ChangeHash == selTgtCurrency@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'right')~> existsingRecCheck",
+				"existsingRecCheck sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
