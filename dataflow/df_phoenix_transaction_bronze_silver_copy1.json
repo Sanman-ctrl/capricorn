@@ -16,24 +16,10 @@
 				},
 				{
 					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "source01Current"
-				},
-				{
-					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
 					"name": "source02Bronze"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_raw",
-						"type": "LinkedServiceReference"
-					},
-					"name": "source03Bronze"
 				}
 			],
 			"sinks": [
@@ -65,18 +51,6 @@
 					"name": "derivedColumnMeta"
 				},
 				{
-					"name": "select1"
-				},
-				{
-					"name": "aggregateLastCurrentRecord"
-				},
-				{
-					"name": "joinLast"
-				},
-				{
-					"name": "exists1"
-				},
-				{
 					"name": "select02Columns"
 				},
 				{
@@ -95,24 +69,6 @@
 					"name": "joinTo02"
 				},
 				{
-					"name": "select03Columns"
-				},
-				{
-					"name": "derived03Columns"
-				},
-				{
-					"name": "window03SCD"
-				},
-				{
-					"name": "filter03ForDate"
-				},
-				{
-					"name": "select03MapColumns"
-				},
-				{
-					"name": "castSource3"
-				},
-				{
 					"name": "dcHadnlingNullvalues"
 				},
 				{
@@ -123,6 +79,9 @@
 				},
 				{
 					"name": "derivedColumn2"
+				},
+				{
+					"name": "select1"
 				}
 			],
 			"scriptLines": [
@@ -218,36 +177,6 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source1)) ~> source01Bronze",
-				"source(output(",
-				"          Account_Number as long,",
-				"          Account_Title as string,",
-				"          Account_Class_Code as integer,",
-				"          Account_Type as string,",
-				"          Account_Type_Description as string,",
-				"          Account_Status_Description as string,",
-				"          Customer_Number as long,",
-				"          Branch_Number as integer,",
-				"          Risk_Reason_Code as integer,",
-				"          Risk_Reason_Description as string,",
-				"          Overdraft_Payment_Code as string,",
-				"          Overlimit_Over_Day_Number as integer,",
-				"          Overdraft_Limit_Amount as decimal(21,6),",
-				"          Deposit_Loan as string,",
-				"          Overdraft_Limit_Date as timestamp,",
-				"          Employee_Identifier as integer,",
-				"          Effective_Date as timestamp,",
-				"          Create_Date as timestamp,",
-				"          TSInserted as timestamp,",
-				"          ChangeHash as string,",
-				"          TablePrimaryKey as string,",
-				"          RecordEffectiveDate as date",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> source01Current",
 				"source(output(",
 				"          service_id as integer,",
 				"          effective_dt as timestamp,",
@@ -403,31 +332,6 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source2)) ~> source02Bronze",
-				"source(output(",
-				"          acct_no as string,",
-				"          acct_type as string,",
-				"          effective_dt as timestamp,",
-				"          status_sort as integer,",
-				"          status as string,",
-				"          empl_id as integer,",
-				"          create_dt as timestamp,",
-				"          row_version as integer,",
-				"          ptid as integer,",
-				"          memo_type as string,",
-				"          loan_percent as decimal(9,4),",
-				"          risk_reason as string,",
-				"          risk_code as integer,",
-				"          SourceSystemName as string,",
-				"          TSInserted as timestamp,",
-				"          ChangeHash as string,",
-				"          TablePrimaryKey as string",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: false,",
-				"     format: 'delta',",
-				"     fileSystem: ($SrcLayer),",
-				"     folderPath: ($Source3)) ~> source03Bronze",
 				"source01Bronze select(mapColumn(",
 				"          tran_code,",
 				"          origin_id,",
@@ -479,25 +383,6 @@
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
 				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
-				"source01Current select(mapColumn(",
-				"          TablePrimaryKey,",
-				"          TSInserted,",
-				"          ChangeHash",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"source01Current aggregate(groupBy(TablePrimaryKey),",
-				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
-				"select1, aggregateLastCurrentRecord join(select1@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
-				"     && select1@TSInserted == aggregateLastCurrentRecord@TSInserted,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinLast",
-				"derivedColumnMeta, joinLast exists(derivedColumnMeta@TablePrimaryKey == select1@TablePrimaryKey",
-				"     && derivedColumnMeta@ChangeHash == select1@ChangeHash,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> exists1",
 				"source02Bronze select(mapColumn(",
 				"          service_id,",
 				"          service_type,",
@@ -550,31 +435,6 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinTo02",
-				"castSource3 select(mapColumn(",
-				"          acct_no,",
-				"          risk_code,",
-				"          risk_reason,",
-				"          TSInserted",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select03Columns",
-				"select03Columns derive(each(match(type=='string'), $$ = trim($$)),",
-				"          each(match(in(['TSInserted'],name)), $$ = toDate(toString($$)))) ~> derived03Columns",
-				"derived03Columns window(over(acct_no),",
-				"     asc(TSInserted, true),",
-				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('TSInserted'))),-1),toDate('2999-12-31'))) ~> window03SCD",
-				"window03SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), TSInserted,RecordEndDate)) ~> filter03ForDate",
-				"filter03ForDate select(mapColumn(",
-				"          Account_Number = acct_no,",
-				"          Risk_Reason_Code = risk_code,",
-				"          Risk_Reason_Description = risk_reason",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select03MapColumns",
-				"source03Bronze cast(output(",
-				"          acct_no as long",
-				"     ),",
-				"     errors: true) ~> castSource3",
 				"selectFinalColumns derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
@@ -620,7 +480,48 @@
 				"          Principal_Amount = 'N/A') ~> derivedColumn1",
 				"derived01Columns derive(column1 = ERROR_FUNCTION(''),",
 				"          each(match(in(['acct_no','ptid','xp_ptid'],name)), $$ = toLong($$))) ~> derivedColumn2",
-				"exists1 sink(allowSchemaDrift: true,",
+				"derivedColumnMeta select(mapColumn(",
+				"          Acct_no,",
+				"          Origin_id,",
+				"          Create_Date,",
+				"          Effective_Date,",
+				"          Transaction_Unique_Identifier,",
+				"          Origin_Tracer_Number,",
+				"          Receiver_Account_Number,",
+				"          Receiver_Account_Type,",
+				"          Reversal_Code,",
+				"          Transaction_Code,",
+				"          Capitalize_Indicator,",
+				"          Escrow_Amount,",
+				"          Principal_Amount,",
+				"          Transaction_Description,",
+				"          Transaction_History_Unique_Identifier,",
+				"          Local_Equivalent_Amount,",
+				"          Transaction_Amount,",
+				"          XP_Service_Identifier,",
+				"          XP_Service_Type_Number,",
+				"          XP_Transaction_Code,",
+				"          XP_Transaction_Description,",
+				"          XP_Transaction_Account_Number,",
+				"          XP_Reference_AlphaNumber,",
+				"          XP_Origin_Reference_AlphaNumber,",
+				"          XP_Transaction_Reversal_Indicator,",
+				"          XP_Transaction_Status_Code,",
+				"          XP_Posting_Method_Value,",
+				"          XP_Transaction_Amount,",
+				"          XP_Transaction_Local_Equivalent_Amount,",
+				"          XP_Effective_Date,",
+				"          XP_Posting_Date,",
+				"          XP_Create_Date,",
+				"          History_ptid,",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey,",
+				"          RecordEffectiveDate",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
