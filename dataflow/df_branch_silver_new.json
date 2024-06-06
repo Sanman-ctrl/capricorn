@@ -54,6 +54,18 @@
 				},
 				{
 					"name": "selFinalColumnList"
+				},
+				{
+					"name": "aggregateLastCurrentRecord"
+				},
+				{
+					"name": "selTgtBranch"
+				},
+				{
+					"name": "joinLast"
+				},
+				{
+					"name": "exists1"
 				}
 			],
 			"scriptLines": [
@@ -63,7 +75,7 @@
 				"     TgtLayer as string ('silver'),",
 				"     TgtDir as string ('branch'),",
 				"     LoadDate as string ('2024-06-05'),",
-				"     SourceEntityPrimaryKey as string ('Branch_Number')",
+				"     SourceEntityPrimaryKey as string ('branch_no')",
 				"}",
 				"source(output(",
 				"          branch_no as integer,",
@@ -155,7 +167,8 @@
 				"          Create_Date as timestamp,",
 				"          ChangeHash as string,",
 				"          TSInserted as timestamp,",
-				"          Silver_Create_Date as timestamp",
+				"          Silver_Create_Date as timestamp,",
+				"          TablePrimaryKey as string",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -213,7 +226,26 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selFinalColumnList",
-				"selBranchColumns sink(allowSchemaDrift: true,",
+				"tgtBranch aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
+				"tgtBranch select(mapColumn(",
+				"          TablePrimaryKey,",
+				"          TSInserted,",
+				"          ChangeHash",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selTgtBranch",
+				"selTgtBranch, aggregateLastCurrentRecord join(selTgtBranch@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
+				"     && selTgtBranch@TSInserted == aggregateLastCurrentRecord@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLast",
+				"selBranchColumns, joinLast exists(selBranchColumns@TablePrimaryKey == selTgtBranch@TablePrimaryKey",
+				"     && selBranchColumns@ChangeHash == selTgtBranch@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists1",
+				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
