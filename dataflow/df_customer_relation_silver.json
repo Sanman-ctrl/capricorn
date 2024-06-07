@@ -20,6 +20,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "srcAdRmRel"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source1current"
 				}
 			],
 			"sinks": [
@@ -73,6 +80,18 @@
 				},
 				{
 					"name": "derivedColumnMeta"
+				},
+				{
+					"name": "aggregateLatestRecords"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "joinLatestRecords"
+				},
+				{
+					"name": "existsNewRecords"
 				}
 			],
 			"scriptLines": [
@@ -142,6 +161,25 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($SrcDir1)) ~> srcAdRmRel",
+				"source(output(",
+				"          Customer_Number as integer,",
+				"          Relation_Customer_Number as integer,",
+				"          Relation_Customer_Status_Description as string,",
+				"          Relationship_Identifier as integer,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Customer_Relationship as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir)) ~> source1current",
 				"srcRmRel select(mapColumn(",
 				"          Customer_Number = rim_no,",
 				"          Relation_Customer_Number = rel_rim_no,",
@@ -213,7 +251,34 @@
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
 				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
-				"derivedColumnMeta sink(allowSchemaDrift: true,",
+				"source1current aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLatestRecords",
+				"source1current select(mapColumn(",
+				"          Customer_Number,",
+				"          Relation_Customer_Number,",
+				"          Relation_Customer_Status_Description,",
+				"          Relationship_Identifier,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          Customer_Relationship,",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey,",
+				"          RecordEffectiveDate",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1, aggregateLatestRecords join(select1@TablePrimaryKey == aggregateLatestRecords@TablePrimaryKey",
+				"     && select1@TSInserted == aggregateLatestRecords@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLatestRecords",
+				"derivedColumnMeta, joinLatestRecords exists(derivedColumnMeta@TablePrimaryKey == select1@TablePrimaryKey",
+				"     && derivedColumnMeta@ChangeHash == select1@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> existsNewRecords",
+				"existsNewRecords sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
