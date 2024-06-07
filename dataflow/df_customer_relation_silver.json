@@ -20,16 +20,17 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "srcAdRmRel"
-				},
+				}
+			],
+			"sinks": [
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "tgtCustomerRelation"
+					"name": "sinkCustomerRelation"
 				}
 			],
-			"sinks": [],
 			"transformations": [
 				{
 					"name": "selRmRelColumns"
@@ -66,6 +67,12 @@
 				},
 				{
 					"name": "selectFinalListColumns"
+				},
+				{
+					"name": "dcHandlingNullValues"
+				},
+				{
+					"name": "derivedColumnMeta"
 				}
 			],
 			"scriptLines": [
@@ -76,7 +83,7 @@
 				"     TgtDir as string ('phoenix_bwk/dbo/Customer_Relation'),",
 				"     SrcDir1 as string ('phoenix_bwk/dbo/ad_rm_rel'),",
 				"     LoadDate as string ('2024-04-29 00:00:00'),",
-				"     SourceEntityPrimaryKey as string",
+				"     SourceEntityPrimaryKey as string ('Customer_Number,Relation_Customer_Number')",
 				"}",
 				"source(output(",
 				"          rim_no as integer,",
@@ -135,22 +142,6 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($SrcDir1)) ~> srcAdRmRel",
-				"source(output(",
-				"          Customer_Number as integer,",
-				"          Relation_Customer_Number as integer,",
-				"          Relation_Customer_Status_Description as string,",
-				"          Relationship_Identifier as integer,",
-				"          Customer_Relationship as string,",
-				"          Effective_Date as timestamp,",
-				"          Create_Date as timestamp,",
-				"          silver_Create_Date as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($TgtDir)) ~> tgtCustomerRelation",
 				"srcRmRel select(mapColumn(",
 				"          Customer_Number = rim_no,",
 				"          Relation_Customer_Number = rel_rim_no,",
@@ -214,7 +205,32 @@
 				"          Customer_Relationship",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectFinalListColumns"
+				"     skipDuplicateMapOutputs: true) ~> selectFinalListColumns",
+				"selectFinalListColumns derive(each(match(type=='string'), $$ = coalesce(trim($$),'NA')),",
+				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
+				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000')))) ~> dcHandlingNullValues",
+				"dcHandlingNullValues derive(TSInserted = currentUTC(),",
+				"          ChangeHash = sha2(256, toString(columns())),",
+				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
+				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
+				"derivedColumnMeta sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sinkCustomerRelation"
 			]
 		}
 	}
