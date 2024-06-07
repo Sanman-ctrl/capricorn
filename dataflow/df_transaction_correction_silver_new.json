@@ -54,6 +54,18 @@
 				},
 				{
 					"name": "selSrourceFiledsforHash"
+				},
+				{
+					"name": "aggregateLastCurrentRecord"
+				},
+				{
+					"name": "selTgtColumns"
+				},
+				{
+					"name": "existsingRecCheck"
+				},
+				{
+					"name": "joinLast"
 				}
 			],
 			"scriptLines": [
@@ -166,10 +178,10 @@
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($SrcDir)) ~> srcDpCorrection",
 				"source(output(",
-				"          Transaction_Identifier as decimal(12,0),",
+				"          Transaction_Identifier as long,",
 				"          Transaction_Description as string,",
-				"          Check_Number as decimal(20,0),",
-				"          Transaction_Unique_Identifier as decimal(12,0),",
+				"          Check_Number as long,",
+				"          Transaction_Unique_Identifier as long,",
 				"          Transaction_Code as integer,",
 				"          Transaction_Correction_Status_Code as integer,",
 				"          Process_Status_Code as integer,",
@@ -181,7 +193,8 @@
 				"          Create_Date as timestamp,",
 				"          ChangeHash as string,",
 				"          TSInserted as timestamp,",
-				"          Silver_Create_Date as timestamp",
+				"          RecordEffectiveDate as date,",
+				"          TablePrimaryKey as string",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -217,7 +230,8 @@
 				"          Create_Date = create_dt,",
 				"          ChangeHash,",
 				"          TSInserted,",
-				"          RecordEffectiveDate",
+				"          RecordEffectiveDate,",
+				"          TablePrimaryKey",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selFinalColumns",
@@ -261,7 +275,26 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selSrourceFiledsforHash",
-				"selFinalColumns sink(allowSchemaDrift: true,",
+				"tgtTransactionCorrection aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
+				"tgtTransactionCorrection select(mapColumn(",
+				"          ChangeHash,",
+				"          TSInserted,",
+				"          TablePrimaryKey",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selTgtColumns",
+				"selFinalColumns, joinLast exists(selFinalColumns@TablePrimaryKey == selTgtColumns@TablePrimaryKey",
+				"     && selFinalColumns@ChangeHash == selTgtColumns@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> existsingRecCheck",
+				"selTgtColumns, aggregateLastCurrentRecord join(selTgtColumns@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
+				"     && selTgtColumns@TSInserted == aggregateLastCurrentRecord@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLast",
+				"existsingRecCheck sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
