@@ -42,9 +42,6 @@
 					"name": "derivedColumnMeta"
 				},
 				{
-					"name": "dcHadnlingNullvalues"
-				},
-				{
 					"name": "selectFinalColumns"
 				},
 				{
@@ -60,9 +57,6 @@
 					"name": "fltUniqueRecords"
 				},
 				{
-					"name": "derivedColumn01Empty"
-				},
-				{
 					"name": "filter01Date"
 				},
 				{
@@ -76,6 +70,9 @@
 				},
 				{
 					"name": "exists"
+				},
+				{
+					"name": "derivedColumnHandlingNullValues"
 				}
 			],
 			"scriptLines": [
@@ -196,13 +193,10 @@
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
 				"select01Columns derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
 				"          each(match(in(['TSInserted'],name)), $$ = toDate(toString($$)))) ~> derived01Columns",
-				"derivedColumn01Empty derive(TSInserted = currentUTC(),",
+				"selectFinalColumns derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
 				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
-				"selectFinalColumns derive(each(match(type=='string'), $$ = iif($$=='-','N/A',$$)),",
-				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
-				"          each(match(type=='integer'), $$ = coalesce($$,-2))) ~> dcHadnlingNullvalues",
 				"fltUniqueRecords select(mapColumn(",
 				"          Customer_Number = txtRIMNumber,",
 				"          Business_Phone_Number = txtBusinessPhoneNumber,",
@@ -220,8 +214,7 @@
 				"     asc(TSInserted, true),",
 				"     rnk = rowNumber()) ~> windowUniqueRecords",
 				"windowUniqueRecords filter(rnk==1) ~> fltUniqueRecords",
-				"dcHadnlingNullvalues derive(each(match(type=='string'), $$ = iif(length($$)==0,'N/A',$$))) ~> derivedColumn01Empty",
-				"derivedColumn01Numeric filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')==TSInserted) ~> filter01Date",
+				"derivedColumnHandlingNullValues filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')==TSInserted) ~> filter01Date",
 				"source01Current aggregate(groupBy(TablePrimaryKey),",
 				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
 				"source01Current select(mapColumn(",
@@ -241,6 +234,7 @@
 				"     && derivedColumnMeta@ChangeHash == selectColumns@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists",
+				"derivedColumn01Numeric derive(each(match(type=='string'), $$ = iif($$=='-' || length($$)==0,'N/A',$$))) ~> derivedColumnHandlingNullValues",
 				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
