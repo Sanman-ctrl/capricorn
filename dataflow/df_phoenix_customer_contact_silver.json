@@ -13,6 +13,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "source01Bronze"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source01Current"
 				}
 			],
 			"sinks": [
@@ -48,6 +55,15 @@
 				},
 				{
 					"name": "filter1"
+				},
+				{
+					"name": "aggregateLastCurrentRecord"
+				},
+				{
+					"name": "selectColumns"
+				},
+				{
+					"name": "joinLast"
 				}
 			],
 			"scriptLines": [
@@ -119,6 +135,24 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source1)) ~> source01Bronze",
+				"source(output(",
+				"          Customer_Number as integer,",
+				"          Address_Identifier as integer,",
+				"          Phoenix_Contact_Number_1 as string,",
+				"          Phoenix_Contact_Number_2 as string,",
+				"          Phoenix_Contact_Number_3 as string,",
+				"          TSInserted as timestamp,",
+				"          RecordEndDate as date,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> source01Current",
 				"filter1 select(mapColumn(",
 				"          rim_no,",
 				"          addr_id,",
@@ -155,6 +189,21 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
 				"source01Bronze filter(rim_no==10176650) ~> filter1",
+				"source01Current aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
+				"source01Current select(mapColumn(",
+				"          TablePrimaryKey,",
+				"          TSInserted,",
+				"          ChangeHash",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectColumns",
+				"selectColumns, aggregateLastCurrentRecord join(selectColumns@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
+				"     && selectColumns@TSInserted == aggregateLastCurrentRecord@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLast",
 				"derivedColumnMeta sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
