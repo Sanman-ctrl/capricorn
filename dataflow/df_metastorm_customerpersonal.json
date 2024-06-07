@@ -48,6 +48,15 @@
 				},
 				{
 					"name": "derivedColumn1"
+				},
+				{
+					"name": "filter1"
+				},
+				{
+					"name": "windowUniqueRecords"
+				},
+				{
+					"name": "fltUniqueRecords"
 				}
 			],
 			"scriptLines": [
@@ -176,7 +185,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source1)) ~> source01Bronze",
-				"source01Bronze select(mapColumn(",
+				"filter1 select(mapColumn(",
 				"          txtRIMNumber,",
 				"          txtHomePhoneNumber,",
 				"          txtWorkPhoneNumber,",
@@ -199,7 +208,7 @@
 				"selectFinalColumns derive(each(match(type=='string'), $$ = iif($$=='-' || $$==' ','N/A',$$)),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2))) ~> dcHadnlingNullvalues",
-				"filter01ForDate select(mapColumn(",
+				"fltUniqueRecords select(mapColumn(",
 				"          Customer_Number = txtRIMNumber,",
 				"          Home_Contact_Number = txtHomePhoneNumber,",
 				"          Work_Contact_Number = txtWorkPhoneNumber,",
@@ -209,6 +218,15 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
 				"derived01Columns derive(each(match(in(['txtRIMNumber'],name)), $$ = toLong($$))) ~> derivedColumn1",
+				"source01Bronze filter(trim(txtRIMNumber)=='10711954') ~> filter1",
+				"filter01ForDate window(over(txtRIMNumber,",
+				"          txtHomePhoneNumber,",
+				"          txtWorkPhoneNumber,",
+				"          txtMobilePhoneCode,",
+				"          txtMobilePhoneNumber),",
+				"     asc(txtRIMNumber, true),",
+				"     rnk = rowNumber()) ~> windowUniqueRecords",
+				"windowUniqueRecords filter(rnk==1) ~> fltUniqueRecords",
 				"derivedColumnMeta sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
