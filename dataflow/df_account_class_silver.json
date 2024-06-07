@@ -12,7 +12,7 @@
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcAdDpCls",
+					"name": "source01Bronze",
 					"description": "Import data from Phoenix ad_dp_cls source"
 				},
 				{
@@ -20,7 +20,7 @@
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcAdLnCls",
+					"name": "source02Bronze",
 					"description": "Import data from Phoenix ad_ln_cls source"
 				},
 				{
@@ -44,7 +44,7 @@
 			],
 			"transformations": [
 				{
-					"name": "dcHandlingNullValuesDP",
+					"name": "derived01Columns",
 					"description": "Handling all null values with default values"
 				},
 				{
@@ -52,7 +52,7 @@
 					"description": "AdDpCls required list of columns"
 				},
 				{
-					"name": "dcHandlingNullValuesLN",
+					"name": "derived02Columns",
 					"description": "Handling all null values with default values"
 				},
 				{
@@ -98,10 +98,10 @@
 					"name": "fltrLNNewRecords"
 				},
 				{
-					"name": "select1"
+					"name": "select01Columns"
 				},
 				{
-					"name": "select2"
+					"name": "select02Columns"
 				}
 			],
 			"scriptLines": [
@@ -233,7 +233,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: ($SrcDirDP)) ~> srcAdDpCls",
+				"     folderPath: ($SrcDirDP)) ~> source01Bronze",
 				"source(output(",
 				"          effective_dt as timestamp,",
 				"          status_sort as integer,",
@@ -374,7 +374,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: ($SrcDirLN)) ~> srcAdLnCls",
+				"     folderPath: ($SrcDirLN)) ~> source02Bronze",
 				"source(output(",
 				"          Account_Unique_Identifier as integer,",
 				"          Account_Class_Code as integer,",
@@ -395,16 +395,10 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($TgtDir)) ~> tgtAccountClass",
-				"select1 derive(ptid = coalesce(ptid,0),",
-				"          class_code = coalesce(class_code,0),",
-				"          acct_type = coalesce(trim({}),'NA'),",
-				"          description = coalesce(trim(description),'NA'),",
-				"          crncy_id = coalesce(crncy_id,0),",
-				"          status = coalesce(trim(status),'NA'),",
-				"          Deposit_Loan = 'DP',",
-				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
-				"          effective_dt = coalesce(effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
-				"          silver_Create_Date = currentTimestamp()) ~> dcHandlingNullValuesDP",
+				"select01Columns derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
+				"          each(match(in(['TSInserted'],name)), $$ = toDate(toString($$))),",
+				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
+				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000')))) ~> derived01Columns",
 				"fltrDPNewRecords select(mapColumn(",
 				"          Account_Unique_Identifier = ptid,",
 				"          Account_Class_Code = class_code,",
@@ -412,25 +406,19 @@
 				"          Account_Class_Description = description,",
 				"          Currency_Identifier = crncy_id,",
 				"          Account_Class_Status_Code = status,",
-				"          Deposit_Loan = dcHandlingNullValuesDP@Deposit_Loan,",
+				"          Deposit_Loan = derived01Columns@Deposit_Loan,",
 				"          Create_Date = create_dt,",
 				"          Effective_Date = effective_dt,",
-				"          silver_Create_Date = dcHandlingNullValuesDP@silver_Create_Date,",
+				"          silver_Create_Date = derived01Columns@silver_Create_Date,",
 				"          TSInserted = aggAdDpCls@TSInserted,",
 				"          srcChecksum",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selDPFinalListColumns",
-				"select2 derive(ptid = coalesce(ptid,0),",
-				"          class_code = coalesce(class_code,0),",
-				"          description = coalesce(trim(description),'NA'),",
-				"          acct_type = coalesce(trim(acct_type),'NA'),",
-				"          crncy_id = coalesce(crncy_id,0),",
-				"          status = coalesce(trim(status),'NA'),",
-				"          Deposit_Loan = 'LN',",
-				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
-				"          effective_dt = coalesce({},toTimestamp('1900-01-01 00:00:00.0000000')),",
-				"          silver_Create_Date = currentTimestamp()) ~> dcHandlingNullValuesLN",
+				"select02Columns derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
+				"          each(match(in(['TSInserted'],name)), $$ = toDate(toString($$))),",
+				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
+				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000')))) ~> derived02Columns",
 				"fltrLNNewRecords select(mapColumn(",
 				"          Account_Unique_Identifier = ptid,",
 				"          Account_Class_Code = class_code,",
@@ -438,10 +426,10 @@
 				"          Account_Class_Description = description,",
 				"          Currency_Identifier = crncy_id,",
 				"          Account_Class_Status_Code = status,",
-				"          Deposit_Loan = dcHandlingNullValuesLN@Deposit_Loan,",
+				"          Deposit_Loan = derived02Columns@Deposit_Loan,",
 				"          Create_Date = create_dt,",
 				"          Effective_Date = effective_dt,",
-				"          silver_Create_Date = dcHandlingNullValuesLN@silver_Create_Date,",
+				"          silver_Create_Date = derived02Columns@silver_Create_Date,",
 				"          TSInserted = aggAdLnCls@TSInserted,",
 				"          srcChecksum",
 				"     ),",
@@ -468,8 +456,8 @@
 				"tgtAccountClass filter(Deposit_Loan == 'LN') ~> fltLN",
 				"fltLN aggregate(MaxLnTSInsertedDate = coalesce(max(TSInserted),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggLNMaxTSInsertedDate",
 				"fltDP aggregate(MaxDPTSInsertedDate = coalesce(max(TSInserted),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggDPMaxEffectiveDate",
-				"dcHandlingNullValuesDP derive(srcChecksum = sha2(256, dcHandlingNullValuesDP@ptid, class_code, dcHandlingNullValuesDP@acct_type, description, crncy_id, dcHandlingNullValuesDP@status, create_dt, effective_dt)) ~> dcDPChecksum",
-				"dcHandlingNullValuesLN derive(srcChecksum = sha2(256, ptid, class_code, acct_type, description, crncy_id, status, create_dt, effective_dt)) ~> dcLNChecksum",
+				"derived01Columns derive(srcChecksum = sha2(256, dcHandlingNullValuesDP@ptid, class_code, dcHandlingNullValuesDP@acct_type, description, crncy_id, dcHandlingNullValuesDP@status, create_dt, effective_dt)) ~> dcDPChecksum",
+				"derived02Columns derive(srcChecksum = sha2(256, ptid, class_code, acct_type, description, crncy_id, status, create_dt, effective_dt)) ~> dcLNChecksum",
 				"dcLNChecksum, fltLN join(srcChecksum == SilverChecksum,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
@@ -482,7 +470,7 @@
 				"     broadcast: 'auto')~> joinDPChecksum",
 				"joinDPChecksum filter(isNull(SilverChecksum)) ~> fltrDPNewRecords",
 				"joinLNChecksum filter(isNull(SilverChecksum)) ~> fltrLNNewRecords",
-				"srcAdDpCls select(mapColumn(",
+				"source01Bronze select(mapColumn(",
 				"          ptid,",
 				"          class_code,",
 				"          acct_type,",
@@ -492,8 +480,8 @@
 				"          create_dt",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"srcAdLnCls select(mapColumn(",
+				"     skipDuplicateMapOutputs: true) ~> select01Columns",
+				"source02Bronze select(mapColumn(",
 				"          ptid,",
 				"          class_code,",
 				"          description,",
@@ -503,7 +491,7 @@
 				"          create_dt",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select2",
+				"     skipDuplicateMapOutputs: true) ~> select02Columns",
 				"selFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
