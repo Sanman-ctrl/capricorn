@@ -34,13 +34,10 @@
 			],
 			"transformations": [
 				{
-					"name": "finalInputColumns"
+					"name": "selFinalColumnList"
 				},
 				{
 					"name": "dcHandlingNullValues"
-				},
-				{
-					"name": "aggTransactionOrigin"
 				},
 				{
 					"name": "selSrcFields"
@@ -49,16 +46,13 @@
 					"name": "srcHash"
 				},
 				{
-					"name": "joinMaxInsertedDate"
+					"name": "winSrc01SCD"
 				},
 				{
-					"name": "aggPCOrigin"
+					"name": "filterSrcForDate"
 				},
 				{
-					"name": "joinTgtTransactionOrigin"
-				},
-				{
-					"name": "fltNonExistingRecords"
+					"name": "selColumnHash"
 				}
 			],
 			"scriptLines": [
@@ -67,7 +61,9 @@
 				"     Source as string ('pc_origin'),",
 				"     SourceDir as string ('phoenix_bwk/dbo/'),",
 				"     TgtLayer as string ('silver'),",
-				"     SrcLayer as string ('bronze')",
+				"     SrcLayer as string ('bronze'),",
+				"     LoadDate as string,",
+				"     SourceEntityPrimaryKey as string ('origin_id')",
 				"}",
 				"source(output(",
 				"          origin_id as integer,",
@@ -97,42 +93,44 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> tgtTransactionOrigin",
-				"fltNonExistingRecords select(mapColumn(",
-				"          Origin_Identifier = dcHandlingNullValues@Origin_Identifier,",
-				"          Origin_Description = dcHandlingNullValues@Origin_Description,",
-				"          ChangeHash = SrcCheckSum,",
-				"          TSInserted = selSrcFields@TSInserted,",
-				"          Silver_Create_Date = dcHandlingNullValues@Silver_Create_Date",
+				"srcHash select(mapColumn(",
+				"          Origin_Identifier,",
+				"          Origin_Description,",
+				"          ChangeHash,",
+				"          TSInserted,",
+				"          RecordEffectiveDate,",
+				"          TablePrimaryKey",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> finalInputColumns",
-				"selSrcFields derive(Silver_Create_Date = currentUTC(),",
-				"          Origin_Identifier = coalesce(Origin_Identifier,0),",
-				"          Origin_Description = coalesce(trim(Origin_Description),'NA')) ~> dcHandlingNullValues",
-				"tgtTransactionOrigin aggregate(max_TO_TsInserted_Date = coalesce(max(TSInserted),toTimestamp('1990-01-01 00:00:00.0000000'))) ~> aggTransactionOrigin",
-				"aggPCOrigin select(mapColumn(",
+				"     skipDuplicateMapOutputs: true) ~> selFinalColumnList",
+				"selSrcFields derive(Origin_Identifier = coalesce(Origin_Identifier,-2),",
+				"          Origin_Description = coalesce(trim(Origin_Description),'N/A'),",
+				"          TSInserted = toDate(toString(TSInserted))) ~> dcHandlingNullValues",
+				"srcPcOrigin select(mapColumn(",
 				"          Origin_Identifier = origin_id,",
 				"          Origin_Description = description,",
-				"          TSInserted",
+				"          TSInserted,",
+				"          TablePrimaryKey",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selSrcFields",
-				"dcHandlingNullValues derive(SrcCheckSum = sha2(256,Origin_Identifier,Origin_Description)) ~> srcHash",
-				"srcPcOrigin, aggTransactionOrigin join(TSInserted > max_TO_TsInserted_Date,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'right')~> joinMaxInsertedDate",
-				"joinMaxInsertedDate aggregate(groupBy(origin_id,",
-				"          description),",
-				"     TSInserted = min(TSInserted)) ~> aggPCOrigin",
-				"srcHash, tgtTransactionOrigin join(SrcCheckSum == ChangeHash,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinTgtTransactionOrigin",
-				"joinTgtTransactionOrigin filter(isNull(ChangeHash)) ~> fltNonExistingRecords",
-				"finalInputColumns sink(allowSchemaDrift: true,",
+				"selColumnHash derive(TSInserted = currentUTC(),",
+				"          ChangeHash = sha2(256, toString(columns())),",
+				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
+				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd')) ~> srcHash",
+				"dcHandlingNullValues window(over(Origin_Identifier),",
+				"     asc(toDate(byName('TSInserted')), true),",
+				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('TSInserted'))),-1),toDate('2999-12-31'))) ~> winSrc01SCD",
+				"winSrc01SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), TSInserted,RecordEndDate)) ~> filterSrcForDate",
+				"filterSrcForDate select(mapColumn(",
+				"          Origin_Identifier,",
+				"          Origin_Description,",
+				"          TablePrimaryKey,",
+				"          RecordEndDate",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selColumnHash",
+				"selFinalColumnList sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
