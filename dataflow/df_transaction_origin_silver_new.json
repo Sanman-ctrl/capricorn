@@ -53,6 +53,18 @@
 				},
 				{
 					"name": "selColumnHash"
+				},
+				{
+					"name": "aggregateLastCurrentRecord"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "joinLast"
+				},
+				{
+					"name": "existsingRecCheck"
 				}
 			],
 			"scriptLines": [
@@ -85,7 +97,8 @@
 				"          Origin_Description as string,",
 				"          ChangeHash as string,",
 				"          TSInserted as timestamp,",
-				"          Silver_Create_Date as timestamp",
+				"          RecordEffectiveDate as date,",
+				"          TablePrimaryKey as string",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -130,7 +143,26 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selColumnHash",
-				"selFinalColumnList sink(allowSchemaDrift: true,",
+				"tgtTransactionOrigin aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
+				"tgtTransactionOrigin select(mapColumn(",
+				"          ChangeHash,",
+				"          TSInserted,",
+				"          TablePrimaryKey",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1, aggregateLastCurrentRecord join(select1@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
+				"     && select1@TSInserted == aggregateLastCurrentRecord@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLast",
+				"selFinalColumnList, joinLast exists(selFinalColumnList@TablePrimaryKey == select1@TablePrimaryKey",
+				"     && selFinalColumnList@ChangeHash == select1@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'right')~> existsingRecCheck",
+				"existsingRecCheck sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
