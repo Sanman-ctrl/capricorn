@@ -33,7 +33,7 @@
 			],
 			"transformations": [
 				{
-					"name": "selFinalListColumns"
+					"name": "selFinalColumns"
 				},
 				{
 					"name": "dcHandlingNullValuesGbProfitHistory"
@@ -49,6 +49,18 @@
 				},
 				{
 					"name": "srcHash"
+				},
+				{
+					"name": "aggregateLastCurrentRecord"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "joinLast"
+				},
+				{
+					"name": "existsingRecCheck"
 				}
 			],
 			"scriptLines": [
@@ -107,7 +119,22 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($SrcDir)) ~> srcGbProfitHistory",
-				"source(allowSchemaDrift: true,",
+				"source(output(",
+				"          Transaction_Unique_Identifier as long,",
+				"          Month_End_Date as timestamp,",
+				"          Average_Balance_Amount as decimal(21,6),",
+				"          Interest_Earn_Amount as decimal(21,6),",
+				"          Interest_Paid_Amount as decimal(21,6),",
+				"          Interest_Expense_Amount as decimal(21,6),",
+				"          Credit_Amount as decimal(21,6),",
+				"          Debit_Amount as decimal(21,6),",
+				"          Acct_No as long,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          RecordEffectiveDate as date,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: false,",
 				"     format: 'delta',",
@@ -129,7 +156,7 @@
 				"          TablePrimaryKey",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selFinalListColumns",
+				"     skipDuplicateMapOutputs: true) ~> selFinalColumns",
 				"castSrcFields derive(ptid = coalesce(ptid,0),",
 				"          period_end_dt = coalesce(period_end_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
 				"          avg_cur_gl_ptd = coalesce(avg_cur_gl_ptd,0),",
@@ -166,7 +193,27 @@
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
 				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> srcHash",
-				"selFinalListColumns sink(allowSchemaDrift: true,",
+				"tgtAcctBalMontly aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
+				"tgtAcctBalMontly select(mapColumn(",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1, aggregateLastCurrentRecord join(select1@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
+				"     && select1@TSInserted == aggregateLastCurrentRecord@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLast",
+				"selFinalColumns, joinLast exists(selFinalColumns@TablePrimaryKey == select1@TablePrimaryKey",
+				"     && ",
+				"selFinalListColumns@ChangeHash == select1@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> existsingRecCheck",
+				"existsingRecCheck sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
