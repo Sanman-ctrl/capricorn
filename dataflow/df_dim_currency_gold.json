@@ -67,7 +67,7 @@
 					"name": "TgtRecordExists"
 				},
 				{
-					"name": "derivedColumn01AuditColumns"
+					"name": "derivedColumn02AuditColumns"
 				},
 				{
 					"name": "selectUpdateColumns"
@@ -82,7 +82,7 @@
 					"name": "join01"
 				},
 				{
-					"name": "derived01AuditColumns"
+					"name": "derived01StartDate"
 				},
 				{
 					"name": "select01Columns"
@@ -104,6 +104,9 @@
 				},
 				{
 					"name": "select01FinalColumns"
+				},
+				{
+					"name": "derived01ColumnAuditColumns"
 				}
 			],
 			"scriptLines": [
@@ -172,8 +175,8 @@
 				"     negate:false,",
 				"     broadcast: 'auto')~> TgtRecordExists",
 				"TgtRecordExists derive(Record_Currenct_Flag = 'N',",
-				"          Record_End_Date = currentTimestamp()) ~> derivedColumn01AuditColumns",
-				"derivedColumn01AuditColumns select(mapColumn(",
+				"          Record_End_Date = Record_Start_Date-milliseconds(1)) ~> derivedColumn02AuditColumns",
+				"derivedColumn02AuditColumns select(mapColumn(",
 				"          Currency_Key,",
 				"          Record_Current_Flag,",
 				"          Record_End_Date",
@@ -181,7 +184,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectUpdateColumns",
 				"selectUpdateColumns alterRow(updateIf(true())) ~> alterExistingRow",
-				"derived01ColumnHash, derivedColumn01TgtHash exists(sourceCheckSum==tgtKeyCheckSum,",
+				"derived01ColumnAuditColumns, derivedColumn01TgtHash exists(sourceCheckSum==tgtKeyCheckSum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> source01Exists",
 				"source01Exists, aggregateDistinctRecords join(selSourceFields@Currency_Identifier == aggregateDistinctRecords@Currency_Identifier,",
@@ -189,11 +192,8 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join01",
-				"join01 derive(Record_Current_Flag = 'Y',",
-				"          Record_Start_Date = iif(isNull(aggregateDistinctRecords@Currency_Identifier),toTimestamp(RecordEffectiveDate),currentTimestamp()),",
-				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
-				"          System_Created_Date = currentTimestamp()) ~> derived01AuditColumns",
-				"derived01AuditColumns select(mapColumn(",
+				"join01 derive(Record_Start_Date = iif(isNull(aggregateDistinctRecords@Currency_Identifier),toTimestamp(RecordEffectiveDate),Record_Start_Date)) ~> derived01StartDate",
+				"derived01StartDate select(mapColumn(",
 				"          Currency_Identifier = selSourceFields@Currency_Identifier,",
 				"          Currency_Description,",
 				"          Create_Date,",
@@ -230,6 +230,10 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01FinalColumns",
+				"derived01ColumnHash derive(Record_Start_Date = currentTimestamp(),",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Current_Flag = 'Y',",
+				"          System_Created_Date = currentTimestamp()) ~> derived01ColumnAuditColumns",
 				"select01FinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
