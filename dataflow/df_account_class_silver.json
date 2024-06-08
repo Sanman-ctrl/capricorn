@@ -28,7 +28,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "tgtAccountClass",
+					"name": "source01Current",
 					"description": "entity data to find max effectivedate, based on this we can deciding wether full load or incremental load."
 				}
 			],
@@ -51,16 +51,7 @@
 					"description": "Handling all null values with default values"
 				},
 				{
-					"name": "fltDP"
-				},
-				{
-					"name": "fltLN"
-				},
-				{
-					"name": "aggLNMaxTSInsertedDate"
-				},
-				{
-					"name": "aggDPMaxEffectiveDate"
+					"name": "aggregateLastCurrentRecord"
 				},
 				{
 					"name": "select01Columns"
@@ -85,6 +76,15 @@
 				},
 				{
 					"name": "derivedColumnMeta"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "joinLast"
+				},
+				{
+					"name": "exists1"
 				}
 			],
 			"scriptLines": [
@@ -363,23 +363,24 @@
 				"source(output(",
 				"          Account_Unique_Identifier as integer,",
 				"          Account_Class_Code as integer,",
-				"          Account_Type as string,",
 				"          Account_Class_Description as string,",
+				"          Account_Type as string,",
 				"          Currency_Identifier as integer,",
 				"          Account_Class_Status_Code as string,",
-				"          Deposit_Loan as string,",
 				"          Create_Date as timestamp,",
-				"          Effective_Date as timestamp,",
-				"          silver_Create_Date as timestamp,",
 				"          TSInserted as timestamp,",
-				"          SilverChecksum as string",
+				"          Deposit_Loan as string,",
+				"          RecordEndDate as date,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($TgtDir)) ~> tgtAccountClass",
+				"     folderPath: ($TgtDir)) ~> source01Current",
 				"select01Columns derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
 				"          each(match(in(['TSInserted'],name)), $$ = toDate(toString($$))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
@@ -388,10 +389,8 @@
 				"          each(match(in(['TSInserted'],name)), $$ = toDate(toString($$))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          Deposit_Loan = 'LN') ~> derived02Columns",
-				"tgtAccountClass filter(Deposit_Loan == 'DP') ~> fltDP",
-				"tgtAccountClass filter(Deposit_Loan == 'LN') ~> fltLN",
-				"fltLN aggregate(MaxLnTSInsertedDate = coalesce(max(TSInserted),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggLNMaxTSInsertedDate",
-				"fltDP aggregate(MaxDPTSInsertedDate = coalesce(max(TSInserted),toTimestamp('1900-01-01 00:00:00.0000000'))) ~> aggDPMaxEffectiveDate",
+				"source01Current aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
 				"source01Bronze select(mapColumn(",
 				"          Account_Unique_Identifier = ptid,",
 				"          Account_Class_Code = class_code,",
@@ -431,7 +430,24 @@
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
 				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
-				"derivedColumnMeta sink(allowSchemaDrift: true,",
+				"source01Current select(mapColumn(",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1, aggregateLastCurrentRecord join(select1@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
+				"     && select1@TSInserted == aggregateLastCurrentRecord@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLast",
+				"derivedColumnMeta, joinLast exists(derivedColumnMeta@TablePrimaryKey == select1@TablePrimaryKey",
+				"     && derivedColumnMeta@ChangeHash == select1@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists1",
+				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
