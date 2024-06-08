@@ -97,7 +97,7 @@
 					"name": "select01Columns"
 				},
 				{
-					"name": "join01Hash"
+					"name": "TgtExists"
 				}
 			],
 			"scriptLines": [
@@ -151,8 +151,8 @@
 				"target01Gold filter(Record_Current_Flag=='Y') ~> flt01ActiveRecords",
 				"flt01ActiveRecords derive(tgtKeyCheckSum = sha2(256,Currency_Identifier),",
 				"          tgtNonKeyCheckSum = sha2(256,Currency_Description,Create_Date,Effective_Date)) ~> derivedColumn01TgtHash",
-				"join01Hash derive(Record_Current_Flag = 'N',",
-				"          Record_End_Date = toTimestamp(RecordEffectiveDate)-milliseconds(1)) ~> derivedColumn02AuditColumns",
+				"TgtExists derive(Record_Current_Flag = 'N',",
+				"          Record_End_Date = toTimestamp($LoadDate)-milliseconds(1)) ~> derivedColumn02AuditColumns",
 				"derivedColumn02AuditColumns select(mapColumn(",
 				"          Currency_Key,",
 				"          Record_Current_Flag,",
@@ -202,12 +202,9 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
-				"derivedColumn01TgtHash, derived01ColumnHash join(tgtKeyCheckSum == sourceCheckSum",
-				"     && tgtNonKeyCheckSum != sourceNonKeyCheckSum,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'right')~> join01Hash",
+				"derivedColumn01TgtHash, derived01ColumnHash exists(tgtKeyCheckSum==sourceCheckSum && tgtNonKeyCheckSum!=sourceNonKeyCheckSum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> TgtExists",
 				"select01FinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
