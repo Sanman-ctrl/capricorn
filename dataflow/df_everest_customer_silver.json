@@ -48,16 +48,10 @@
 					"name": "derivedColumnMeta"
 				},
 				{
-					"name": "dcHadnlingNullvalues"
-				},
-				{
 					"name": "selectFinalColumns"
 				},
 				{
 					"name": "derived01ColumnNumeric"
-				},
-				{
-					"name": "filter1"
 				},
 				{
 					"name": "aggregateLastCurrentRecord"
@@ -116,7 +110,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> source01Current",
-				"filter1 select(mapColumn(",
+				"source01Bronze select(mapColumn(",
 				"          CUST_ID,",
 				"          TSInserted",
 				"     ),",
@@ -128,21 +122,16 @@
 				"select01Columns derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
 				"          each(match(in(['TSInserted'],name)), $$ = toDate(toString($$)))) ~> derived01Columns",
 				"window01SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), TSInserted,RecordEndDate)) ~> filter01ForDate",
-				"dcHadnlingNullvalues derive(TSInserted = currentUTC(),",
+				"selectFinalColumns derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
 				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
-				"selectFinalColumns derive(each(match(type=='string'), $$ = iif($$=='-','N/A',$$)),",
-				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
-				"          each(match(in(['Customer_Number'],name)), $$ = coalesce($$,-2)),",
-				"          each(match(type=='integer'), $$ = coalesce($$,-2))) ~> dcHadnlingNullvalues",
 				"filter01ForDate select(mapColumn(",
 				"          Customer_Number = CUST_ID",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
 				"derived01Columns derive(each(match(in(['CUST_ID'],name)), $$ = toLong($$))) ~> derived01ColumnNumeric",
-				"source01Bronze filter(trim(CUST_ID)=='10104837') ~> filter1",
 				"source01Current aggregate(groupBy(TablePrimaryKey),",
 				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
 				"source01Current select(mapColumn(",
