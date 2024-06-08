@@ -46,16 +46,10 @@
 					"name": "derived01ColumnHash"
 				},
 				{
-					"name": "selSourceFields"
-				},
-				{
 					"name": "winSrc01SCD"
 				},
 				{
 					"name": "filter01Date"
-				},
-				{
-					"name": "aggregateDistinctRecords"
 				},
 				{
 					"name": "flt01ActiveRecords"
@@ -79,13 +73,7 @@
 					"name": "source01Exists"
 				},
 				{
-					"name": "join01"
-				},
-				{
 					"name": "derived01StartDate"
-				},
-				{
-					"name": "select01Columns"
 				},
 				{
 					"name": "join01SurrogateKey"
@@ -106,10 +94,10 @@
 					"name": "select01FinalColumns"
 				},
 				{
-					"name": "derived01ColumnAuditColumns"
+					"name": "filter1"
 				},
 				{
-					"name": "filter1"
+					"name": "select01Columns"
 				}
 			],
 			"scriptLines": [
@@ -156,21 +144,10 @@
 				"     folderPath: ($TgtDir)) ~> target01Gold",
 				"filter01Date derive(sourceCheckSum = sha2(256,Currency_Identifier),",
 				"          sourceNonKeyCheckSum = sha2(256,Currency_Description,Create_Date,Effective_Date)) ~> derived01ColumnHash",
-				"filter1 select(mapColumn(",
-				"          Currency_Identifier,",
-				"          Currency_Description,",
-				"          Create_Date,",
-				"          Effective_Date,",
-				"          RecordEffectiveDate",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selSourceFields",
-				"selSourceFields window(over(Currency_Identifier),",
+				"select01Columns window(over(Currency_Identifier),",
 				"     asc(toDate(byName('RecordEffectiveDate')), true),",
 				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('RecordEffectiveDate'))),-1),toDate('2999-12-31'))) ~> winSrc01SCD",
 				"winSrc01SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), RecordEffectiveDate,RecordEndDate)) ~> filter01Date",
-				"target01Gold aggregate(groupBy(Currency_Identifier),",
-				"     dummy = max(Currency_Identifier)) ~> aggregateDistinctRecords",
 				"target01Gold filter(Record_Current_Flag=='Y') ~> flt01ActiveRecords",
 				"flt01ActiveRecords derive(tgtKeyCheckSum = sha2(256,Currency_Identifier),",
 				"          tgtNonKeyCheckSum = sha2(256,Currency_Description,Create_Date,Effective_Date)) ~> derivedColumn01TgtHash",
@@ -187,29 +164,14 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectUpdateColumns",
 				"selectUpdateColumns alterRow(updateIf(true())) ~> alterExistingRow",
-				"derived01ColumnAuditColumns, derivedColumn01TgtHash exists(sourceCheckSum==tgtKeyCheckSum,",
+				"derived01ColumnHash, derivedColumn01TgtHash exists(sourceCheckSum==tgtKeyCheckSum,",
 				"     negate:true,",
 				"     broadcast: 'right')~> source01Exists",
-				"source01Exists, aggregateDistinctRecords join(selSourceFields@Currency_Identifier == aggregateDistinctRecords@Currency_Identifier,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join01",
-				"join01 derive(Record_Start_Date = iif(isNull(aggregateDistinctRecords@Currency_Identifier),toTimestamp(RecordEffectiveDate),Record_Start_Date)) ~> derived01StartDate",
-				"derived01StartDate select(mapColumn(",
-				"          Currency_Identifier = selSourceFields@Currency_Identifier,",
-				"          Currency_Description,",
-				"          Create_Date,",
-				"          Effective_Date,",
-				"          RecordEffectiveDate,",
-				"          Record_Current_Flag,",
-				"          Record_Start_Date,",
-				"          Record_End_Date,",
-				"          System_Created_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select01Columns",
-				"select01Columns, derivedColumn01SurrogateKey join(1==1,",
+				"source01Exists derive(Record_Start_Date = RecordEffectiveDate,",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Current_Flag = 'Y',",
+				"          System_Created_Date = currentTimestamp()) ~> derived01StartDate",
+				"derived01StartDate, derivedColumn01SurrogateKey join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -233,11 +195,16 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01FinalColumns",
-				"derived01ColumnHash derive(Record_Start_Date = currentTimestamp(),",
-				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
-				"          Record_Current_Flag = 'Y',",
-				"          System_Created_Date = currentTimestamp()) ~> derived01ColumnAuditColumns",
 				"source01Silver filter(Currency_Identifier==31) ~> filter1",
+				"filter1 select(mapColumn(",
+				"          Currency_Identifier,",
+				"          Currency_Description,",
+				"          Create_Date,",
+				"          Effective_Date,",
+				"          RecordEffectiveDate",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select01Columns",
 				"select01FinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
