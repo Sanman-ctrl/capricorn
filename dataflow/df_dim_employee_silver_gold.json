@@ -47,9 +47,6 @@
 			],
 			"transformations": [
 				{
-					"name": "Inputcoluns"
-				},
-				{
 					"name": "golddata"
 				},
 				{
@@ -113,16 +110,7 @@
 					"name": "selectnewrecords"
 				},
 				{
-					"name": "window1"
-				},
-				{
-					"name": "CurrentRecord"
-				},
-				{
-					"name": "DistinctEmployee"
-				},
-				{
-					"name": "join1"
+					"name": "filter2"
 				}
 			],
 			"scriptLines": [
@@ -130,7 +118,7 @@
 				"     TgtLayer as string ('gold'),",
 				"     Target as string ('dim_employee'),",
 				"     SrcLayer as string ('silver'),",
-				"     Source as string ('curated/employee')",
+				"     Source as string ('phoenix_bwk/dbo/employee')",
 				"}",
 				"source(output(",
 				"          Employee_Key as long,",
@@ -156,12 +144,11 @@
 				"          Employee_Identifier as integer,",
 				"          Employee_Name as string,",
 				"          Restrict_Identifier as integer,",
-				"          User_Name as string,",
-				"          Create_Date as timestamp,",
-				"          sourcechecksum as string,",
-				"          nonkeysrcchecksum as string,",
+				"          user_name as string,",
 				"          TSInserted as timestamp,",
-				"          Cu_System_Created_Date as timestamp",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -187,15 +174,6 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> source3",
-				"CurrentRecord select(mapColumn(",
-				"          Employee_Identifier,",
-				"          Employee_Name,",
-				"          Restrict_Identifier,",
-				"          User_Name,",
-				"          Create_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> Inputcoluns",
 				"source3 select(mapColumn(",
 				"          Employee_Key,",
 				"          Employee_Identifier,",
@@ -213,11 +191,11 @@
 				"select2 keyGenerate(output(KEY as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"Inputcoluns derive(sourcekeychecksum = sha2(256,Employee_Identifier),",
+				"filter2 derive(sourcekeychecksum = sha2(256,Employee_Identifier),",
 				"          nonkeysrcchecksum = sha2(256,Employee_Name,Restrict_Identifier,User_Name,Create_Date)) ~> sourcehash",
 				"filter1 derive(tgtkeychecksum = sha2(256,Employee_Identifier),",
 				"          nonkeytgtchecksum = sha2(256,Employee_Name,Restrict_Identifier,User_Name,Create_Date)) ~> targethash",
-				"sourcehash, targethash exists(sourcekeychecksum == tgtkeychecksum,",
+				"sourcehash, targethash exists(sourcekeychecksum == tgtkeychecksum && nonkeysrcchecksum == nonkeytgtchecksum,",
 				"     negate:true,",
 				"     broadcast: 'off')~> sourceexists",
 				"derivedColumn1 aggregate(dummy = max(Employee_Key)) ~> agg",
@@ -291,12 +269,12 @@
 				"     negate:false,",
 				"     broadcast: 'auto')~> exists1",
 				"golddata filter(Record_Current_Flag=='Y') ~> filter1",
-				"join1 derive(Record_Start_Date = iif(isNull(DistinctEmployee@Employee_Identifier),Create_Date,currentTimestamp()),",
+				"sourceexists derive(Record_Start_Date = RecordEffectiveDate,",
 				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp()) ~> derivedColumn4",
 				"derivedColumn4 select(mapColumn(",
-				"          Employee_Identifier = Inputcoluns@Employee_Identifier,",
+				"          Employee_Identifier,",
 				"          Employee_Name,",
 				"          Restrict_Identifier,",
 				"          User_Name,",
@@ -308,17 +286,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectnewrecords",
-				"curatedEmployee window(over(Employee_Identifier),",
-				"     desc(Cu_System_Created_Date, true),",
-				"     rno = rowNumber()) ~> window1",
-				"window1 filter(rno == 1) ~> CurrentRecord",
-				"source3 aggregate(groupBy(Employee_Identifier),",
-				"     dummy = max(Employee_Key)) ~> DistinctEmployee",
-				"sourceexists, DistinctEmployee join(Inputcoluns@Employee_Identifier == DistinctEmployee@Employee_Identifier,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1",
+				"curatedEmployee filter(ERROR_FUNCTION('')) ~> filter2",
 				"alterRow2 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
