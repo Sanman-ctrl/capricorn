@@ -12,7 +12,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcaccount"
+					"name": "source01Silver"
 				},
 				{
 					"linkedService": {
@@ -33,7 +33,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "DimCurrency"
+					"name": "Source01Gold"
 				},
 				{
 					"linkedService": {
@@ -104,9 +104,6 @@
 					"name": "ActiveEmployee"
 				},
 				{
-					"name": "ActiveCurrencyFilter"
-				},
-				{
 					"name": "RequiredDimCurrencyColumns"
 				},
 				{
@@ -134,22 +131,7 @@
 					"name": "select2"
 				},
 				{
-					"name": "cast1"
-				},
-				{
-					"name": "window1"
-				},
-				{
-					"name": "filter1"
-				},
-				{
 					"name": "filter2"
-				},
-				{
-					"name": "DistinctAccountNumbers"
-				},
-				{
-					"name": "join2"
 				},
 				{
 					"name": "derivedColumn4"
@@ -162,18 +144,24 @@
 				},
 				{
 					"name": "dimcustomerjoin"
+				},
+				{
+					"name": "window01SCD"
+				},
+				{
+					"name": "filter3"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
 				"     SrcLayer as string ('silver'),",
-				"     Source1 as string ('Account'),",
+				"     Source1 as string ('phoenix_bwk/dbo/account'),",
 				"     TargetDir as string ('dim_account'),",
-				"     TargetLayer as string ('gold'),",
-				"     SourceDir as string ('phoenix_bwk/dbo/'),",
-				"     Source2 as string ('dim_currency'),",
+				"     Target as string ('gold'),",
+				"     Source2 as string ('dim_currency_new'),",
 				"     Source3 as string ('dim_employee'),",
-				"     Source4 as string ('dim_customer')",
+				"     Source4 as string ('dim_customer'),",
+				"     LoadDate as string",
 				"}",
 				"source(output(",
 				"          Account_Number as long,",
@@ -191,7 +179,7 @@
 				"          Overdraft_Limit_Amount as decimal(21,6),",
 				"          Deposit_Loan as string,",
 				"          Overdraft_Limit_Date as timestamp,",
-				"          Employee_Identifier as integer,",
+				"          Rsm_Identifier as integer,",
 				"          Effective_Date as timestamp,",
 				"          Create_Date as timestamp,",
 				"          TSInserted as timestamp,",
@@ -204,7 +192,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: (concat($SourceDir,$Source1))) ~> srcaccount",
+				"     folderPath: ($Source1)) ~> source01Silver",
 				"source(output(",
 				"          Account_Key as long,",
 				"          Record_End_Date as timestamp,",
@@ -271,36 +259,13 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($TargetDir)) ~> dimaccount",
-				"source(output(",
-				"          Currency_Key as long,",
-				"          Currency_Identifier as integer,",
-				"          Currency_Description as string,",
-				"          Effective_Date as timestamp,",
-				"          Create_Date as timestamp,",
-				"          Record_Start_Date as timestamp,",
-				"          Record_End_Date as timestamp,",
-				"          Record_Current_Flag as string,",
-				"          System_Create_Date as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
+				"source(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
-				"     folderPath: ($Source2)) ~> DimCurrency",
-				"source(output(",
-				"          Employee_Key as long,",
-				"          Employee_Identifier as integer,",
-				"          Employee_Name as string,",
-				"          Restrict_Identifier as integer,",
-				"          User_Name as string,",
-				"          Create_Date as timestamp,",
-				"          Record_Start_Date as timestamp,",
-				"          Record_End_Date as timestamp,",
-				"          Record_Current_Flag as string,",
-				"          System_Created_Date as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
+				"     folderPath: ($Source2)) ~> Source01Gold",
+				"source(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
@@ -396,7 +361,7 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join1",
 				"join1 derive(Account_Key = Account_Key+iifNull(maxsurrogatedval,0)) ~> derivedColumn2",
-				"cast1 derive(srckeychecksum = sha2(256, Account_Number),",
+				"AuditColumnDerivation derive(srckeychecksum = sha2(256, Account_Number),",
 				"          srcnonkeychecksum = sha2(256, Account_Title,Account_Class_Code,Account_Type,Account_Type_Description,Account_Status_Description,Branch_Number,Risk_Reason_Code,Risk_Reason_Description,Overdraft_Payment_Code,Overlimit_Over_Day_Number,Overdraft_Limit_Amount,Employee_Key,Overdraft_Limit_Date,Effective_Date,Create_Date,Customer_Key)) ~> sourcehash",
 				"filter2 derive(tgtkeychecksum = sha2(256, Account_Number),",
 				"          tgtnonkeychecksum = sha2(256, Account_Title,Account_Class_Code,Account_Type,Account_Type_Description,Account_Status_Description,Branch_Number,Risk_Reason_Code,Risk_Reason_Description,Overdraft_Payment_Code,Overlimit_Over_Day_Number,Overdraft_Limit_Amount,Employee_Key,Overdraft_Limit_Date,Effective_Date,Create_Date,Customer_Key)) ~> tgtchecksum",
@@ -431,14 +396,13 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectrequiredcolumns",
-				"filter1, RequiredDimCurrencyColumns join(srcaccount@Currency_Identifier == RequiredDimCurrencyColumns@Currency_Identifier,",
+				"filter3, RequiredDimCurrencyColumns join(srcaccount@Currency_Identifier == RequiredDimCurrencyColumns@Currency_Identifier,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> dimcurrencyjoin",
 				"DimEmployee filter(Record_Current_Flag=='Y') ~> ActiveEmployee",
-				"DimCurrency filter(Record_Current_Flag == 'Y') ~> ActiveCurrencyFilter",
-				"ActiveCurrencyFilter select(mapColumn(",
+				"Source01Gold select(mapColumn(",
 				"          Currency_Key,",
 				"          Currency_Identifier",
 				"     ),",
@@ -479,7 +443,7 @@
 				"          Account_Class_Code,",
 				"          Account_Type,",
 				"          Account_Status_Description,",
-				"          Customer_Number = srcaccount@Customer_Number,",
+				"          Customer_Number = source01Silver@Customer_Number,",
 				"          Branch_Number,",
 				"          Effective_Date,",
 				"          Create_Date,",
@@ -498,27 +462,12 @@
 				"          Currency_Key,",
 				"          Currency_Identifier,",
 				"          Employee_Key,",
-				"          Employee_Identifier = dimEmployeeFinalList@Employee_Identifier",
+				"          Employee_Identifier",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
-				"AuditColumnDerivation cast(output(",
-				"          Account_Number as long",
-				"     ),",
-				"     errors: true) ~> cast1",
-				"srcaccount window(over(Account_Number),",
-				"     desc(Cu_System_Created_Date, true),",
-				"     rno = rowNumber()) ~> window1",
-				"window1 filter(rno==1) ~> filter1",
 				"dimaccount filter(Record_Current_Flag == 'Y') ~> filter2",
-				"dimaccount aggregate(groupBy(Account_Number),",
-				"     dummy = max(Account_Number)) ~> DistinctAccountNumbers",
-				"newrecords, DistinctAccountNumbers join(cast1@Account_Number == DistinctAccountNumbers@Account_Number,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join2",
-				"join2 derive(Record_Start_Date = iif(isNull(DistinctAccountNumbers@Account_Number),Record_Start_Date,currentTimestamp())) ~> derivedColumn4",
+				"newrecords derive(Record_Start_Date = iif(isNull(DistinctAccountNumbers@Account_Number),AuditColumnDerivation@Record_Start_Date,currentTimestamp())) ~> derivedColumn4",
 				"DimCustomer filter(Record_Current_Flag=='Y') ~> ActiveCustomer",
 				"ActiveCustomer select(mapColumn(",
 				"          Customer_Key,",
@@ -526,11 +475,15 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> dimcustomerselect",
-				"dimemployeejoin, dimcustomerselect join(srcaccount@Customer_Number == dimcustomerselect@Customer_Number,",
+				"dimemployeejoin, dimcustomerselect join(source01Silver@Customer_Number == dimcustomerselect@Customer_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> dimcustomerjoin",
+				"source01Silver window(over(Account_Number),",
+				"     asc(RecordEffectiveDate, true),",
+				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('RecordEffectiveDate'))),-1),toDate('2999-12-31'))) ~> window01SCD",
+				"window01SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), RecordEffectiveDate,RecordEndDate)) ~> filter3",
 				"selectFinalListofcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
