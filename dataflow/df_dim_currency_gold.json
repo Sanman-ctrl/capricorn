@@ -70,7 +70,7 @@
 					"name": "source01Exists"
 				},
 				{
-					"name": "join01SurrogateKey"
+					"name": "join02SurrogateKey"
 				},
 				{
 					"name": "aggregateSurrogateKey"
@@ -95,6 +95,18 @@
 				},
 				{
 					"name": "TgtExists"
+				},
+				{
+					"name": "aggregate01DistinctRecords"
+				},
+				{
+					"name": "join01"
+				},
+				{
+					"name": "derived01AuditColumn"
+				},
+				{
+					"name": "selectColumns"
 				}
 			],
 			"scriptLines": [
@@ -141,7 +153,6 @@
 				"     folderPath: ($TgtDir)) ~> target01Gold",
 				"filter01Date derive(sourceCheckSum = sha2(256,Currency_Identifier),",
 				"          sourceNonKeyCheckSum = sha2(256,Currency_Description,Create_Date,Effective_Date),",
-				"          Record_Start_Date = toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),",
 				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp()) ~> derived01ColumnHash",
@@ -153,7 +164,7 @@
 				"flt01ActiveRecords derive(tgtKeyCheckSum = sha2(256,Currency_Identifier),",
 				"          tgtNonKeyCheckSum = sha2(256,Currency_Description,Create_Date,Effective_Date)) ~> derivedColumn01TgtHash",
 				"TgtExists derive(Record_Current_Flag = 'N',",
-				"          Record_End_Date = toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')-milliseconds(1)) ~> derivedColumn02AuditColumns",
+				"          Record_End_Date = subDays(toDate($LoadDate), 1)) ~> derivedColumn02AuditColumns",
 				"derivedColumn02AuditColumns select(mapColumn(",
 				"          Currency_Key,",
 				"          Record_Current_Flag,",
@@ -165,24 +176,24 @@
 				"derived01ColumnHash, derivedColumn01TgtHash exists(sourceCheckSum==tgtKeyCheckSum,",
 				"     negate:true,",
 				"     broadcast: 'right')~> source01Exists",
-				"source01Exists, derivedColumn01SurrogateKey join(1==1,",
+				"derived01AuditColumn, derivedColumn01SurrogateKey join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join01SurrogateKey",
+				"     broadcast: 'auto')~> join02SurrogateKey",
 				"target01Gold aggregate(Key = max(Currency_Key)) ~> aggregateSurrogateKey",
 				"aggregateSurrogateKey derive(Key = coalesce(Key,0)) ~> derivedColumn01SurrogateKey",
-				"join01SurrogateKey keyGenerate(output(CurrencyKey as long),",
+				"selectColumns keyGenerate(output(CurrencyKey as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
 				"surrogateKey1 derive(Currency_Key = add(CurrencyKey,Key)) ~> derivedColumn01FinalSurrogateKey",
 				"derivedColumn01FinalSurrogateKey select(mapColumn(",
 				"          Currency_Key,",
-				"          Currency_Identifier,",
+				"          Currency_Identifier = select01Columns@Currency_Identifier,",
 				"          Currency_Description,",
 				"          Effective_Date,",
 				"          Create_Date,",
-				"          Record_Start_Date,",
+				"          Record_Start_Date = derived01ColumnHash@Record_Start_Date,",
 				"          Record_End_Date,",
 				"          Record_Current_Flag,",
 				"          System_Created_Date",
@@ -202,6 +213,27 @@
 				"derivedColumn01TgtHash, derived01ColumnHash exists(tgtKeyCheckSum==sourceCheckSum && tgtNonKeyCheckSum!=sourceNonKeyCheckSum,",
 				"     negate:false,",
 				"     broadcast: 'auto')~> TgtExists",
+				"target01Gold aggregate(groupBy(Currency_Identifier),",
+				"     dummy = max(Currency_Identifier)) ~> aggregate01DistinctRecords",
+				"source01Exists, aggregate01DistinctRecords join(select01Columns@Currency_Identifier == aggregate01DistinctRecords@Currency_Identifier,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join01",
+				"join01 derive(Record_Start_Date = iif(isNull(aggregate01DistinctRecords@Currency_Identifier),toDate(Create_Date),RecordEffectiveDate)) ~> derived01AuditColumn",
+				"join02SurrogateKey select(mapColumn(",
+				"          Currency_Identifier = select01Columns@Currency_Identifier,",
+				"          Currency_Description,",
+				"          Create_Date,",
+				"          Effective_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          System_Created_Date,",
+				"          Record_Start_Date,",
+				"          Key",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectColumns",
 				"select01FinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
