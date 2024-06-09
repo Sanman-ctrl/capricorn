@@ -34,6 +34,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "source03Bronze"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source4Bronze"
 				}
 			],
 			"sinks": [
@@ -102,6 +109,12 @@
 				},
 				{
 					"name": "filterjoin02"
+				},
+				{
+					"name": "select04Columns"
+				},
+				{
+					"name": "derivedColumn04columns"
 				}
 			],
 			"scriptLines": [
@@ -404,6 +417,21 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source3)) ~> source03Bronze",
+				"source(output(",
+				"          category as string,",
+				"          code as string,",
+				"          description as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($Source4)) ~> source4Bronze",
 				"source01Bronze select(mapColumn(",
 				"          acct_no,",
 				"          ptid,",
@@ -492,6 +520,14 @@
 				"derived02Columns filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')==TSInserted) ~> filter02ForDate",
 				"select02Columns filter(service_id==1006||service_id==1009||service_id==1019||service_id==1021||service_id==1023) ~> filter02Serviceid",
 				"joinTo02 filter(reversal==0 &&amt!=0) ~> filterjoin02",
+				"source4Bronze select(mapColumn(",
+				"          code,",
+				"          description,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select04Columns",
+				"select04Columns derive() ~> derivedColumn04columns",
 				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
