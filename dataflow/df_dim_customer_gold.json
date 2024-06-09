@@ -27,6 +27,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "goldSource2"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source3Silver"
 				}
 			],
 			"sinks": [
@@ -89,13 +96,10 @@
 					"name": "filter01ForDate"
 				},
 				{
-					"name": "filter2"
-				},
-				{
 					"name": "srcHashgeneration"
 				},
 				{
-					"name": "join1"
+					"name": "joinSource2"
 				},
 				{
 					"name": "selectListOfColumns"
@@ -105,6 +109,24 @@
 				},
 				{
 					"name": "selectSource02Columns"
+				},
+				{
+					"name": "filterActiveRecords"
+				},
+				{
+					"name": "filter03ForDate"
+				},
+				{
+					"name": "aggregateCustomerNumbers"
+				},
+				{
+					"name": "select03EverestCustomers"
+				},
+				{
+					"name": "joinSource3"
+				},
+				{
+					"name": "derivedColumnForEverestCustomerIndicator"
 				}
 			],
 			"scriptLines": [
@@ -114,7 +136,8 @@
 				"     SrcDir as string ('phoenix_bwk/dbo/customer'),",
 				"     TgtDir as string ('dim_customer'),",
 				"     TgtDir2 as string ('dim_employee'),",
-				"     LoadDate as string ('2024-04-30T00:00:00')",
+				"     LoadDate as string ('2024-04-30T00:00:00'),",
+				"     source3 as string ('everest/default/customer')",
 				"}",
 				"source(output(",
 				"          Customer_Number as long,",
@@ -230,6 +253,19 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($TgtDir2)) ~> goldSource2",
+				"source(output(",
+				"          Customer_Number as long,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($source3)) ~> source3Silver",
 				"aggregatemax keyGenerate(output(keyval as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
@@ -278,7 +314,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalListOfColumns",
-				"filter2 derive(tgtkeychecksum = sha2(256, Customer_Number),",
+				"source1Current derive(tgtkeychecksum = sha2(256, Customer_Number),",
 				"          tgtnonkeychecksum = sha2(256,Customer_Title_Identifier,Customer_Title,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Class_Description,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Customer_Identifier,Customer_Unique_Identifier,Tax_Identification_Number,Standard_Industrial_Classification_Code,Standard_Industrial_Classification_Description,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Marital_Status_Description,Education_Identifier,Education_Description,Employement_Identifier,Employement_Description,Employement_Type_Description,Employee_Key,Effective_Date,Closed_Date,Create_Date)) ~> targetchecksum",
 				"surrogateKey1 derive(Customer_key = keyval + coalesce(maxval,0)) ~> derivedColumnIdentityGeneration",
 				"AuditColumns, targetchecksum exists(srckeychecksum == tgtkeychecksum && srcnonchecksum == tgtnonkeychecksum,",
@@ -288,7 +324,7 @@
 				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp()) ~> AuditColumns",
-				"targetchecksum, srcHashgeneration exists((srckeychecksum == tgtkeychecksum )&& (srcnonchecksum != tgtnonkeychecksum),",
+				"filterActiveRecords, srcHashgeneration exists((srckeychecksum == tgtkeychecksum )&& (srcnonchecksum != tgtnonkeychecksum),",
 				"     negate:false,",
 				"     broadcast: 'auto')~> targetexists",
 				"targetexists derive(Record_End_Date = toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')-milliseconds(1),",
@@ -312,16 +348,15 @@
 				"     asc(RecordEffectiveDate, true),",
 				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('RecordEffectiveDate'))),-1),toDate('2999-12-31'))) ~> windowSource1SCD",
 				"windowSource1SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), RecordEffectiveDate,RecordEndDate)) ~> filter01ForDate",
-				"source1Current filter(Record_Current_Flag == 'Y') ~> filter2",
 				"selectListOfColumns derive(srckeychecksum = sha2(256, Customer_Number),",
 				"          srcnonchecksum = sha2(256,Customer_Title_Identifier,Customer_Title,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Class_Description,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Customer_Identifier,Customer_Unique_Identifier,Tax_Identification_Number,Standard_Industrial_Classification_Code,Standard_Industrial_Classification_Description,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Marital_Status_Description,Education_Identifier,Education_Description,Employement_Identifier,Employement_Description,Employement_Type_Description,Employee_Key,Effective_Date,Closed_Date,Create_Date)) ~> srcHashgeneration",
 				"filter01ForDate, selectSource02Columns join(Employement_Identifier == Employee_Identifier,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1",
-				"join1 select(mapColumn(",
-				"          Customer_Number,",
+				"     broadcast: 'auto')~> joinSource2",
+				"derivedColumnForEverestCustomerIndicator select(mapColumn(",
+				"          Customer_Number = silversource1@Customer_Number,",
 				"          Customer_Title_Identifier,",
 				"          Customer_Title,",
 				"          Customer_First_Name = Customer_First_name,",
@@ -367,6 +402,21 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource02Columns",
+				"targetchecksum filter(Record_Current_Flag == 'Y') ~> filterActiveRecords",
+				"source3Silver filter(toTimestamp(RecordEffectiveDate)<=toTimestamp($LoadDate)) ~> filter03ForDate",
+				"filter03ForDate aggregate(groupBy(Customer_Number),",
+				"     dummy = count()) ~> aggregateCustomerNumbers",
+				"aggregateCustomerNumbers select(mapColumn(",
+				"          Customer_Number",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select03EverestCustomers",
+				"joinSource2, select03EverestCustomers join(silversource1@Customer_Number == select03EverestCustomers@Customer_Number,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinSource3",
+				"joinSource3 derive(Everest_Customer_Indicator = iif(isNull(select03EverestCustomers@Customer_Number),0,1)) ~> derivedColumnForEverestCustomerIndicator",
 				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
