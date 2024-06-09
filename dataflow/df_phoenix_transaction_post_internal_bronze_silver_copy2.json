@@ -151,6 +151,9 @@
 				},
 				{
 					"name": "selectJoin04MapColumns"
+				},
+				{
+					"name": "derivedColumn02"
 				}
 			],
 			"scriptLines": [
@@ -699,13 +702,13 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select02Columns",
-				"filter02Serviceid derive(reference_no = right('0000000000'+toString(reference_no),10),",
-				"          each(match(in(['TSInserted'],name)), $$ = toDate(toString($$))),",
+				"filter02Serviceid derive(each(match(in(['TSInserted'],name)), $$ = toDate(toString($$))),",
+				"          each(match(in(['reference_no'],name)), $$ = toLong($$)),",
 				"          each(match(in(['ptid'],name)), $$ = toLong($$))) ~> derived02Columns",
 				"filter02ForDate select(mapColumn(",
 				"          service_id,",
 				"          ptid,",
-				"          reference_no",
+				"          reference_no = derived02Columns@reference_no",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select02MapColumns",
@@ -730,7 +733,7 @@
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
 				"derived01Columns derive(each(match(in(['acct_no','ptid','xp_ptid'],name)), $$ = toLong($$))) ~> derivedColumn2",
 				"derivedColumn2 filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')==TSInserted) ~> filter01date",
-				"derived02Columns filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')==TSInserted) ~> filter02ForDate",
+				"derivedColumn02 filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')==TSInserted) ~> filter02ForDate",
 				"select02Columns filter(service_id==1006||service_id==1009||service_id==1019||service_id==1021||service_id==1023) ~> filter02Serviceid",
 				"joinTo02 filter(reversal==0 &&amt!=0) ~> filterjoin02",
 				"source4Bronze select(mapColumn(",
@@ -816,11 +819,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joino4",
-				"filterjoin02, joino4 join(Transaction_History_Unique_Identifier == ERROR_FUNCTION('')",
-				"     && ERROR_FUNCTION('') == ERROR_FUNCTION('')",
-				"     && ERROR_FUNCTION('') == ERROR_FUNCTION('')",
-				"     && ERROR_FUNCTION('') == ERROR_FUNCTION('')",
-				"     && ERROR_FUNCTION('') == ERROR_FUNCTION(''),",
+				"filterjoin02, joino4 join(reference_no == Transaction_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -858,6 +857,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectJoin04MapColumns",
+				"derived02Columns derive(reference_no = right('0000000000'+toString(coalesce(reference_no,0)),10)) ~> derivedColumn02",
 				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
