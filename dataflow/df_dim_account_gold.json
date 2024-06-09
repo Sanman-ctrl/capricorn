@@ -19,13 +19,6 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcdimaccount"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
 					"name": "dimaccount"
 				},
 				{
@@ -68,34 +61,25 @@
 			],
 			"transformations": [
 				{
-					"name": "derivedColumn1"
-				},
-				{
 					"name": "surrogateKey"
 				},
 				{
 					"name": "selectFinalListofcolumns"
 				},
 				{
-					"name": "maxsurrogatedkey"
-				},
-				{
 					"name": "join1"
 				},
 				{
-					"name": "derivedColumn2"
+					"name": "derived01ColumnSurrogateKey"
 				},
 				{
-					"name": "sourcehash"
+					"name": "derived01Columns"
 				},
 				{
 					"name": "tgtchecksum"
 				},
 				{
 					"name": "newrecords"
-				},
-				{
-					"name": "selectrequiredcolumns"
 				},
 				{
 					"name": "dimcurrencyjoin"
@@ -113,9 +97,6 @@
 					"name": "exists1"
 				},
 				{
-					"name": "AuditColumnDerivation"
-				},
-				{
 					"name": "derivedColumn3"
 				},
 				{
@@ -128,13 +109,10 @@
 					"name": "dimEmployeeFinalList"
 				},
 				{
-					"name": "select2"
+					"name": "selectColumns"
 				},
 				{
 					"name": "filter2"
-				},
-				{
-					"name": "derivedColumn4"
 				},
 				{
 					"name": "ActiveCustomer"
@@ -150,6 +128,9 @@
 				},
 				{
 					"name": "filter3"
+				},
+				{
+					"name": "aggregateSurrogateKey"
 				}
 			],
 			"scriptLines": [
@@ -193,39 +174,6 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source1)) ~> source01Silver",
-				"source(output(",
-				"          Account_Key as long,",
-				"          Record_End_Date as timestamp,",
-				"          Record_Current_Flag as string,",
-				"          Customer_Key as long,",
-				"          Account_Number as long,",
-				"          Account_Title as string,",
-				"          Account_Class_Code as integer,",
-				"          Account_Type as string,",
-				"          Account_Type_Description as string,",
-				"          Account_Status_Description as string,",
-				"          Customer_Number as integer,",
-				"          Branch_Number as integer,",
-				"          Risk_Reason_Code as integer,",
-				"          Risk_Reason_Description as string,",
-				"          Currency_Key as long,",
-				"          Overdraft_Payment_Code as string,",
-				"          Overlimit_Over_Day_Number as integer,",
-				"          Overdraft_Limit_Amount as decimal(21,6),",
-				"          Deposit_Loan as string,",
-				"          Employee_key as long,",
-				"          Overdraft_Limit_Date as timestamp,",
-				"          Effective_Date as timestamp,",
-				"          Create_Date as timestamp,",
-				"          Record_Start_Date as timestamp,",
-				"          System_Created_Date as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($TargetLayer),",
-				"     folderPath: ($TargetDir)) ~> srcdimaccount",
 				"source(output(",
 				"          Account_Key as long,",
 				"          Record_End_Date as timestamp,",
@@ -321,11 +269,10 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($Source4)) ~> DimCustomer",
-				"srcdimaccount derive(maxsurrogatedval = 'dummy') ~> derivedColumn1",
-				"selectrequiredcolumns keyGenerate(output(Account_Key as long),",
+				"newrecords keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"derivedColumn2 select(mapColumn(",
+				"derived01ColumnSurrogateKey select(mapColumn(",
 				"          Account_Key,",
 				"          Customer_Key,",
 				"          Account_Number,",
@@ -354,48 +301,23 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalListofcolumns",
-				"derivedColumn1 aggregate(maxsurrogatedval = max(Account_Key)) ~> maxsurrogatedkey",
-				"surrogateKey, maxsurrogatedkey join('1'=='1',",
+				"surrogateKey, aggregateSurrogateKey join('1'=='1',",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1",
-				"join1 derive(Account_Key = Account_Key+iifNull(maxsurrogatedval,0)) ~> derivedColumn2",
-				"AuditColumnDerivation derive(srckeychecksum = sha2(256, Account_Number),",
-				"          srcnonkeychecksum = sha2(256, Account_Title,Account_Class_Code,Account_Type,Account_Type_Description,Account_Status_Description,Branch_Number,Risk_Reason_Code,Risk_Reason_Description,Overdraft_Payment_Code,Overlimit_Over_Day_Number,Overdraft_Limit_Amount,Employee_Key,Overdraft_Limit_Date,Effective_Date,Create_Date,Customer_Key)) ~> sourcehash",
+				"     broadcast: 'right')~> join1",
+				"join1 derive(Account_Key = add(Key,AccountKey)) ~> derived01ColumnSurrogateKey",
+				"selectColumns derive(srckeychecksum = sha2(256, Account_Number),",
+				"          srcnonkeychecksum = sha2(256, Account_Title,Account_Class_Code,Account_Type,Account_Type_Description,Account_Status_Description,Branch_Number,Risk_Reason_Code,Risk_Reason_Description,Overdraft_Payment_Code,Overlimit_Over_Day_Number,Overdraft_Limit_Amount,Employee_Key,Overdraft_Limit_Date,Effective_Date,Create_Date,Customer_Key),",
+				"          Record_Start_Date = toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),",
+				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Current_Flag = 'Y',",
+				"          System_Created_Date = currentUTC()) ~> derived01Columns",
 				"filter2 derive(tgtkeychecksum = sha2(256, Account_Number),",
 				"          tgtnonkeychecksum = sha2(256, Account_Title,Account_Class_Code,Account_Type,Account_Type_Description,Account_Status_Description,Branch_Number,Risk_Reason_Code,Risk_Reason_Description,Overdraft_Payment_Code,Overlimit_Over_Day_Number,Overdraft_Limit_Amount,Employee_Key,Overdraft_Limit_Date,Effective_Date,Create_Date,Customer_Key)) ~> tgtchecksum",
-				"sourcehash, tgtchecksum exists(srckeychecksum == tgtkeychecksum,",
+				"derived01Columns, tgtchecksum exists(srckeychecksum == tgtkeychecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> newrecords",
-				"derivedColumn4 select(mapColumn(",
-				"          Account_Number = {cast1@Account_Number},",
-				"          Customer_Key,",
-				"          Account_Title,",
-				"          Account_Class_Code,",
-				"          Account_Type,",
-				"          Account_Type_Description,",
-				"          Account_Status_Description,",
-				"          Customer_Number,",
-				"          Branch_Number,",
-				"          Risk_Reason_Code,",
-				"          Risk_Reason_Description,",
-				"          Currency_Key,",
-				"          Overdraft_Payment_Code,",
-				"          Overlimit_Over_Day_Number,",
-				"          Overdraft_Limit_Amount,",
-				"          Deposit_Loan,",
-				"          Employee_key = Employee_Key,",
-				"          Overdraft_Limit_Date,",
-				"          Effective_Date,",
-				"          Create_Date,",
-				"          Record_Start_Date,",
-				"          Record_End_Date,",
-				"          Record_Current_Flag,",
-				"          System_Created_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectrequiredcolumns",
 				"filter3, RequiredDimCurrencyColumns join(srcaccount@Currency_Identifier == RequiredDimCurrencyColumns@Currency_Identifier,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
@@ -413,13 +335,9 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> dimemployeejoin",
-				"tgtchecksum, sourcehash exists(srckeychecksum ==tgtkeychecksum && srcnonkeychecksum != tgtnonkeychecksum,",
+				"tgtchecksum, derived01Columns exists(srckeychecksum ==tgtkeychecksum && srcnonkeychecksum != tgtnonkeychecksum,",
 				"     negate:false,",
 				"     broadcast: 'auto')~> exists1",
-				"select2 derive(Record_Start_Date = Create_Date,",
-				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
-				"          Record_Current_Flag = 'Y',",
-				"          System_Created_Date = currentTimestamp()) ~> AuditColumnDerivation",
 				"exists1 derive(Record_End_Date = currentTimestamp(),",
 				"          Record_Current_Flag = 'N') ~> derivedColumn3",
 				"derivedColumn3 select(mapColumn(",
@@ -465,9 +383,8 @@
 				"          Employee_Identifier",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select2",
+				"     skipDuplicateMapOutputs: true) ~> selectColumns",
 				"dimaccount filter(Record_Current_Flag == 'Y') ~> filter2",
-				"newrecords derive(Record_Start_Date = iif(isNull(DistinctAccountNumbers@Account_Number),AuditColumnDerivation@Record_Start_Date,currentTimestamp())) ~> derivedColumn4",
 				"DimCustomer filter(Record_Current_Flag=='Y') ~> ActiveCustomer",
 				"ActiveCustomer select(mapColumn(",
 				"          Customer_Key,",
@@ -484,6 +401,7 @@
 				"     asc(RecordEffectiveDate, true),",
 				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('RecordEffectiveDate'))),-1),toDate('2999-12-31'))) ~> window01SCD",
 				"window01SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), RecordEffectiveDate,RecordEndDate)) ~> filter3",
+				"dimaccount aggregate(AccountKey = coalesce(max(Account_Key),0)) ~> aggregateSurrogateKey",
 				"selectFinalListofcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
