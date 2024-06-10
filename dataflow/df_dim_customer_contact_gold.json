@@ -19,7 +19,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "silversource"
+					"name": "source01Silver"
 				},
 				{
 					"linkedService": {
@@ -33,7 +33,28 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcdimcustomer"
+					"name": "source05Gold"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source02Silver"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source03Silver"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source04Silver"
 				}
 			],
 			"sinks": [
@@ -53,9 +74,6 @@
 				}
 			],
 			"transformations": [
-				{
-					"name": "selectcolumns"
-				},
 				{
 					"name": "dummycolumn"
 				},
@@ -111,10 +129,7 @@
 					"name": "targetexists"
 				},
 				{
-					"name": "customeractiverecords"
-				},
-				{
-					"name": "selectcustomer"
+					"name": "select05MapColumns"
 				},
 				{
 					"name": "joincustomer"
@@ -123,31 +138,62 @@
 					"name": "select1"
 				},
 				{
-					"name": "derivedColumn1"
-				},
-				{
 					"name": "select2"
-				},
-				{
-					"name": "window1"
-				},
-				{
-					"name": "filter3"
 				},
 				{
 					"name": "distinctcustomercontact"
 				},
 				{
 					"name": "join1"
+				},
+				{
+					"name": "window01SCD"
+				},
+				{
+					"name": "filter01Date"
+				},
+				{
+					"name": "window02SCD"
+				},
+				{
+					"name": "filter02Date"
+				},
+				{
+					"name": "select02MapColumns"
+				},
+				{
+					"name": "window03SCD"
+				},
+				{
+					"name": "filter03Date"
+				},
+				{
+					"name": "select03MapColumns"
+				},
+				{
+					"name": "window04SCD"
+				},
+				{
+					"name": "filter04Date"
+				},
+				{
+					"name": "select04MapColumns"
+				},
+				{
+					"name": "filter05Date"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
 				"     SrcLayer as string ('silver'),",
-				"     SrcDir as string ('curated/customer_contact'),",
+				"     Source1 as string ('phoenix_bwk/dbo/phoenix_customer_contact'),",
 				"     TgtLayer as string ('gold'),",
 				"     TgtDir as string ('dim_customer_contact'),",
-				"     TgtDir1 as string ('dim_customer')",
+				"     TgtDir1 as string ('dim_customer'),",
+				"     Source2 as string ('everest/default/customer_contact'),",
+				"     Source3 as string ('metastorm/dbo/customernonpersonal'),",
+				"     Source4 as string ('metastorm/dbo/metastorm_customerpersonal'),",
+				"     LoadDate as string ('2024-04-29T00:00:00')",
 				"}",
 				"source(output(",
 				"          Customer_Contact_Key as long,",
@@ -179,30 +225,23 @@
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($TgtDir)) ~> maxsurrogatekey",
 				"source(output(",
-				"          Customer_Number as string,",
+				"          Customer_Number as long,",
 				"          Address_Identifier as integer,",
 				"          Phoenix_Contact_Number_1 as string,",
 				"          Phoenix_Contact_Number_2 as string,",
 				"          Phoenix_Contact_Number_3 as string,",
-				"          Everest_Contact_Number as string,",
-				"          Home_Contact_Number as string,",
-				"          Work_Contact_Number as string,",
-				"          Personal_Mobile_Phone_Code as string,",
-				"          Personal_Mobile_Phone_Number as string,",
-				"          Business_Phone_Number as string,",
-				"          NonPersonal_Mobile_Phone_Code as string,",
-				"          NonPersonal_Mobile_Phone_Number as string,",
-				"          Postilion_Contact_Number as string,",
 				"          Create_Date as timestamp,",
 				"          TSInserted as timestamp,",
-				"          Cu_System_Created_Date as timestamp",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: ($SrcDir)) ~> silversource",
+				"     folderPath: ($Source1)) ~> source01Silver",
 				"source(output(",
 				"          Customer_Contact_Key as long,",
 				"          Customer_Key as long,",
@@ -234,8 +273,8 @@
 				"     folderPath: ($TgtDir)) ~> targetsource",
 				"source(output(",
 				"          Customer_Key as long,",
-				"          Customer_Number as integer,",
-				"          Record_End_Date as timestamp,",
+				"          Customer_Number as long,",
+				"          Record_End_Date as date,",
 				"          Record_Current_Flag as string,",
 				"          Customer_Title_Identifier as integer,",
 				"          Customer_Title as string,",
@@ -268,12 +307,12 @@
 				"          Employement_Identifier as integer,",
 				"          Employement_Description as string,",
 				"          Employement_Type_Description as string,",
-				"          Everest_Customer_Indicator as string,",
+				"          Everest_Customer_Indicator as integer,",
 				"          Employee_Key as long,",
 				"          Effective_Date as timestamp,",
 				"          Closed_Date as timestamp,",
 				"          Create_Date as timestamp,",
-				"          Record_Start_Date as timestamp,",
+				"          Record_Start_Date as date,",
 				"          System_Created_Date as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
@@ -281,27 +320,54 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($TgtDir1)) ~> srcdimcustomer",
-				"filter3 select(mapColumn(",
-				"          Customer_Number,",
-				"          Address_Identifier,",
-				"          Phoenix_Contact_Number_1,",
-				"          Phoenix_Contact_Number_2,",
-				"          Phoenix_Contact_Number_3,",
-				"          Everest_Contact_Number,",
-				"          Home_Contact_Number,",
-				"          Work_Contact_Number,",
-				"          Personal_Mobile_Phone_Code,",
-				"          Personal_Mobile_Phone_Number,",
-				"          Business_Phone_Number,",
-				"          NonPersonal_Mobile_Phone_Code,",
-				"          NonPersonal_Mobile_Phone_Number,",
-				"          Postilion_Contact_Number,",
-				"          Create_Date,",
-				"          TSInserted",
+				"     folderPath: ($TgtDir1)) ~> source05Gold",
+				"source(output(",
+				"          Customer_Number as long,",
+				"          Everest_Contact_Number as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
 				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($Source2)) ~> source02Silver",
+				"source(output(",
+				"          Customer_Number as long,",
+				"          Business_Phone_Number as string,",
+				"          NonPersonal_Mobile_Phone_Code as string,",
+				"          NonPersonal_Mobile_Phone_Number as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($Source3)) ~> source03Silver",
+				"source(output(",
+				"          Customer_Number as long,",
+				"          Home_Contact_Number as string,",
+				"          Work_Contact_Number as string,",
+				"          Personal_Mobile_Phone_Code as string,",
+				"          Personal_Mobile_Phone_Number as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($Source4)) ~> source04Silver",
 				"maxsurrogatekey derive(dummy = 'dummy',",
 				"          dummystartdate = 'dummystartdate') ~> dummycolumn",
 				"dummycolumn aggregate(dummy = max(Customer_Contact_Key)) ~> aggregate",
@@ -395,14 +461,13 @@
 				"targethash, sourcehash exists(tgtkeychecksum==srckeychecksum && nontgtkeychecksum!=nonsrckeychecksum,",
 				"     negate:false,",
 				"     broadcast: 'auto')~> targetexists",
-				"srcdimcustomer filter(Record_Current_Flag=='Y') ~> customeractiverecords",
-				"customeractiverecords select(mapColumn(",
+				"filter05Date select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectcustomer",
-				"derivedColumn1, selectcustomer join(derivedColumn1@Customer_Number == selectcustomer@Customer_Number,",
+				"     skipDuplicateMapOutputs: true) ~> select05MapColumns",
+				"filter01Date, select05MapColumns join(derivedColumn1@Customer_Number == select05MapColumns@Customer_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -427,7 +492,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
-				"selectcolumns derive(Customer_Number = toInteger(Customer_Number)) ~> derivedColumn1",
 				"derivedColumns select(mapColumn(",
 				"          Customer_Key = select1@Customer_Key,",
 				"          Customer_Number,",
@@ -452,19 +516,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
-				"silversource window(over(Customer_Number,",
-				"          Phoenix_Contact_Number_1,",
-				"          Phoenix_Contact_Number_2,",
-				"          Phoenix_Contact_Number_3,",
-				"          Everest_Contact_Number,",
-				"          Home_Contact_Number,",
-				"          Work_Contact_Number,",
-				"          Personal_Mobile_Phone_Number,",
-				"          Business_Phone_Number,",
-				"          NonPersonal_Mobile_Phone_Number),",
-				"     desc(Cu_System_Created_Date, true),",
-				"     rno = rowNumber()) ~> window1",
-				"window1 filter(rno == 1) ~> filter3",
 				"targetsource aggregate(groupBy(Customer_Key,",
 				"          Phoenix_Contact_Number_1,",
 				"          Phoenix_Contact_Number_2,",
@@ -490,6 +541,55 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join1",
+				"source01Silver window(over(Customer_Number,",
+				"          Address_Identifier),",
+				"     asc(RecordEffectiveDate, true),",
+				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('RecordEffectiveDate'))),-1),toDate('2999-12-31'))) ~> window01SCD",
+				"window01SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), RecordEffectiveDate,RecordEndDate)) ~> filter01Date",
+				"source02Silver window(over(Customer_Number,",
+				"          Everest_Contact_Number),",
+				"     asc(RecordEffectiveDate, true),",
+				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('RecordEffectiveDate'))),-1),toDate('2999-12-31'))) ~> window02SCD",
+				"window02SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), RecordEffectiveDate,RecordEndDate)) ~> filter02Date",
+				"filter02Date select(mapColumn(",
+				"          Customer_Number,",
+				"          Everest_Contact_Number",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select02MapColumns",
+				"source03Silver window(over(Customer_Number,",
+				"          Business_Phone_Number,",
+				"          NonPersonal_Mobile_Phone_Code,",
+				"          NonPersonal_Mobile_Phone_Number),",
+				"     asc(RecordEffectiveDate, true),",
+				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('RecordEffectiveDate'))),-1),toDate('2999-12-31'))) ~> window03SCD",
+				"window03SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), RecordEffectiveDate,RecordEndDate)) ~> filter03Date",
+				"filter03Date select(mapColumn(",
+				"          Customer_Number,",
+				"          Business_Phone_Number,",
+				"          NonPersonal_Mobile_Phone_Code,",
+				"          NonPersonal_Mobile_Phone_Number",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select03MapColumns",
+				"source04Silver window(over(Customer_Number,",
+				"          Home_Contact_Number,",
+				"          Work_Contact_Number,",
+				"          Personal_Mobile_Phone_Code,",
+				"          Personal_Mobile_Phone_Number),",
+				"     asc(RecordEffectiveDate, true),",
+				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('RecordEffectiveDate'))),-1),toDate('2999-12-31'))) ~> window04SCD",
+				"window04SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), RecordEffectiveDate,RecordEndDate)) ~> filter04Date",
+				"filter04Date select(mapColumn(",
+				"          Customer_Number,",
+				"          Home_Contact_Number,",
+				"          Work_Contact_Number,",
+				"          Personal_Mobile_Phone_Code,",
+				"          Personal_Mobile_Phone_Number",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select04MapColumns",
+				"source05Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), Record_Start_Date,Record_End_Date)) ~> filter05Date",
 				"selectingcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
