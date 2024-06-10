@@ -111,7 +111,7 @@
 					"name": "alterRowupdate"
 				},
 				{
-					"name": "sourcehash"
+					"name": "source01Hash"
 				},
 				{
 					"name": "targethash"
@@ -123,7 +123,7 @@
 					"name": "filter2"
 				},
 				{
-					"name": "sourceexists"
+					"name": "source01exists"
 				},
 				{
 					"name": "targetexists"
@@ -141,7 +141,7 @@
 					"name": "distinctcustomercontact"
 				},
 				{
-					"name": "join1"
+					"name": "join05"
 				},
 				{
 					"name": "window01SCD"
@@ -190,6 +190,9 @@
 				},
 				{
 					"name": "join04"
+				},
+				{
+					"name": "derived01Column"
 				}
 			],
 			"scriptLines": [
@@ -386,10 +389,10 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectmax",
-				"join1 derive(Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"join05 derive(Record_End_Date = toDate('2999-12-31','yyyy-MM-dd'),",
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp(),",
-				"          Record_Start_Date = iif(isNull(distinctcustomercontact@Customer_Key),Create_Date,currentTimestamp())) ~> derivedColumns",
+				"          Record_Start_Date = iif(isNull(distinctcustomercontact@Customer_Number),Create_Date,currentTimestamp())) ~> derivedColumns",
 				"surrogateKey derive(Customer_Contact_Key = add(Key,MaxValue)) ~> derivedcurrencykey",
 				"targetsource select(mapColumn(",
 				"          Customer_Contact_Key,",
@@ -456,18 +459,18 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectupdatecolumns",
 				"selectupdatecolumns alterRow(updateIf(true())) ~> alterRowupdate",
-				"selectColumns derive(srckeychecksum = sha2(256,Customer_Key,Phoenix_Contact_Number_1,Phoenix_Contact_Number_2,Phoenix_Contact_Number_3,Everest_Contact_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Number),",
-				"          nonsrckeychecksum = sha2(256,Address_Identifier,Personal_Mobile_Phone_Code,NonPersonal_Mobile_Phone_Code,Postilion_Contact_Number)) ~> sourcehash",
+				"derived01Column derive(srckeychecksum = sha2(256,Customer_Number,Phoenix_Contact_Number_1,Phoenix_Contact_Number_2,Phoenix_Contact_Number_3,Everest_Contact_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Number),",
+				"          nonsrckeychecksum = sha2(256,Address_Identifier,Personal_Mobile_Phone_Code,NonPersonal_Mobile_Phone_Code,Postilion_Contact_Number)) ~> source01Hash",
 				"filter2 derive(tgtkeychecksum = sha2(256,Customer_Key,Phoenix_Contact_Number_1,Phoenix_Contact_Number_2,Phoenix_Contact_Number_3,Everest_Contact_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Number),",
 				"          nontgtkeychecksum = sha2(256,Address_Identifier,Personal_Mobile_Phone_Code,NonPersonal_Mobile_Phone_Code,Postilion_Contact_Number)) ~> targethash",
 				"joinselectmax keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
 				"targetselect filter(Record_Current_Flag=='Y') ~> filter2",
-				"sourcehash, targethash exists(srckeychecksum==tgtkeychecksum,",
+				"source01Hash, targethash exists(srckeychecksum==tgtkeychecksum,",
 				"     negate:true,",
-				"     broadcast: 'auto')~> sourceexists",
-				"targethash, sourcehash exists(tgtkeychecksum==srckeychecksum && nontgtkeychecksum!=nonsrckeychecksum,",
+				"     broadcast: 'right')~> source01exists",
+				"targethash, source01Hash exists(tgtkeychecksum==srckeychecksum && nontgtkeychecksum!=nonsrckeychecksum,",
 				"     negate:false,",
 				"     broadcast: 'auto')~> targetexists",
 				"filter05Date select(mapColumn(",
@@ -496,8 +499,8 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectColumns",
 				"derivedColumns select(mapColumn(",
-				"          Customer_Key = selectColumns@Customer_Key,",
-				"          Customer_Number,",
+				"          Customer_Key,",
+				"          Customer_Number = selectColumns@Customer_Number,",
 				"          Address_Identifier,",
 				"          Phoenix_Contact_Number_1 = selectColumns@Phoenix_Contact_Number_1,",
 				"          Phoenix_Contact_Number_2 = selectColumns@Phoenix_Contact_Number_2,",
@@ -519,7 +522,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
-				"targetsource aggregate(groupBy(Customer_Key,",
+				"targetsource aggregate(groupBy(Customer_Number,",
 				"          Phoenix_Contact_Number_1,",
 				"          Phoenix_Contact_Number_2,",
 				"          Phoenix_Contact_Number_3,",
@@ -530,7 +533,7 @@
 				"          Business_Phone_Number,",
 				"          NonPersonal_Mobile_Phone_Number),",
 				"     sdummy = max(Customer_Contact_Key)) ~> distinctcustomercontact",
-				"sourceexists, distinctcustomercontact join(selectColumns@Customer_Key == distinctcustomercontact@Customer_Key",
+				"source01exists, distinctcustomercontact join(selectColumns@Customer_Number == distinctcustomercontact@Customer_Number",
 				"     && selectColumns@Phoenix_Contact_Number_1 == distinctcustomercontact@Phoenix_Contact_Number_1",
 				"     && selectColumns@Phoenix_Contact_Number_2 == distinctcustomercontact@Phoenix_Contact_Number_2",
 				"     && selectColumns@Phoenix_Contact_Number_3 == distinctcustomercontact@Phoenix_Contact_Number_3",
@@ -543,7 +546,7 @@
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1",
+				"     broadcast: 'auto')~> join05",
 				"source01Silver window(over(Customer_Number,",
 				"          Address_Identifier),",
 				"     asc(RecordEffectiveDate, true),",
@@ -613,6 +616,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join04",
+				"selectColumns derive(Postilion_Contact_Number = 'N/A') ~> derived01Column",
 				"selectingcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
