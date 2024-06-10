@@ -2,7 +2,7 @@
 	"name": "df_dim_account_rate_gold",
 	"properties": {
 		"folder": {
-			"name": "gold_curated_data_load"
+			"name": "gold_data_load_new"
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
@@ -12,28 +12,21 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcaccountrate"
+					"name": "Source01Silver"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcdiimaccount"
+					"name": "Source02Gold"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "source1"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "source2"
+					"name": "source01Current"
 				}
 			],
 			"sinks": [
@@ -54,25 +47,19 @@
 			],
 			"transformations": [
 				{
-					"name": "seldpacctintopt"
+					"name": "selectListOfColumns"
 				},
 				{
-					"name": "selsource"
-				},
-				{
-					"name": "srchash"
+					"name": "dcSourceHash"
 				},
 				{
 					"name": "derivedkey"
 				},
 				{
-					"name": "joinaccount"
+					"name": "Source02Attributes"
 				},
 				{
-					"name": "accountactive"
-				},
-				{
-					"name": "join1"
+					"name": "joinDimAccount"
 				},
 				{
 					"name": "select1"
@@ -81,25 +68,19 @@
 					"name": "surrogateKey1"
 				},
 				{
-					"name": "selectun"
+					"name": "selectRequiredColumns"
 				},
 				{
 					"name": "join2"
 				},
 				{
-					"name": "tgtcol"
-				},
-				{
-					"name": "activerecords"
-				},
-				{
-					"name": "tgthash"
+					"name": "Source01CurrentHash"
 				},
 				{
 					"name": "newrecords"
 				},
 				{
-					"name": "auditcol"
+					"name": "dcSource01CurrentAuditColumns"
 				},
 				{
 					"name": "select3"
@@ -108,101 +89,103 @@
 					"name": "upd"
 				},
 				{
-					"name": "existstgt"
+					"name": "existstUpdateCurrentRecords"
 				},
 				{
-					"name": "select4"
-				},
-				{
-					"name": "derivedColumn2"
-				},
-				{
-					"name": "aggregate1"
-				},
-				{
-					"name": "derivedmax"
+					"name": "aggregateSource01CurrentMaxkey"
 				},
 				{
 					"name": "derivedColumn4"
 				},
 				{
-					"name": "window1"
+					"name": "window01SCD"
 				},
 				{
-					"name": "filter2"
+					"name": "filter01OnDate"
 				},
 				{
 					"name": "DistinctAccountRate"
 				},
 				{
-					"name": "join3"
+					"name": "joinSource01CurrentRecords"
+				},
+				{
+					"name": "dcHandlingKeyNull"
+				},
+				{
+					"name": "filter02OnDate"
+				},
+				{
+					"name": "filter01CurrentActiveRecords"
 				},
 				{
 					"name": "cast1"
 				},
 				{
-					"name": "derivedColumn5"
+					"name": "join01CurrentDimAccount"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
-				"     Source1 as string ('curated/account_rate'),",
+				"     Source1 as string ('phoenix_bwk_bkp/dbo/account_rate'),",
 				"     Source2 as string ('dim_account'),",
 				"     SrcLayer as string ('silver'),",
 				"     TgtLayer as string ('gold'),",
-				"     Target as string ('dim_account_rate')",
+				"     Target as string ('dim_account_rate'),",
+				"     LoadDate as string ('2024-04-29T00:00:00')",
 				"}",
 				"source(output(",
+				"          Account_Number as long,",
 				"          Debit_Credit as string,",
-				"          Current_Rate as decimal(9,4),",
+				"          Current_Rate as decimal(14,4),",
 				"          Tiered_Rate_Indicator as string,",
 				"          Tiered_Index_Indicator as string,",
 				"          Rate_Type as string,",
 				"          Index_Identifier as integer,",
 				"          Rate_Effective_Date as timestamp,",
-				"          Rate as decimal(9,4),",
+				"          Rate as decimal(14,4),",
 				"          Tier_Identifier as integer,",
 				"          Status_Sort_Number as integer,",
-				"          Margin_Rate as decimal(9,4),",
+				"          Margin_Rate as decimal(14,4),",
 				"          Lower_Balance_Tier as decimal(21,6),",
 				"          Upper_Balance_Tier as decimal(21,6),",
 				"          Create_Date as timestamp,",
-				"          acct_no as string,",
-				"          sourcechecksum as string,",
-				"          nonkeysrcchecksum as string,",
 				"          TSInserted as timestamp,",
-				"          Cu_System_Created_Date as timestamp",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: ($Source1)) ~> srcaccountrate",
+				"     folderPath: ($Source1)) ~> Source01Silver",
 				"source(output(",
 				"          Account_Key as long,",
-				"          Record_End_Date as timestamp,",
+				"          Record_End_Date as date,",
 				"          Record_Current_Flag as string,",
+				"          Customer_Key as long,",
 				"          Account_Number as long,",
 				"          Account_Title as string,",
 				"          Account_Class_Code as integer,",
 				"          Account_Type as string,",
 				"          Account_Type_Description as string,",
 				"          Account_Status_Description as string,",
-				"          Customer_Number as integer,",
+				"          Customer_Number as long,",
 				"          Branch_Number as integer,",
 				"          Risk_Reason_Code as integer,",
 				"          Risk_Reason_Description as string,",
 				"          Currency_Key as long,",
 				"          Overdraft_Payment_Code as string,",
 				"          Overlimit_Over_Day_Number as integer,",
-				"          Overdraft_Limit_Amount as double,",
+				"          Overdraft_Limit_Amount as decimal(21,6),",
 				"          Deposit_Loan as string,",
-				"          Employee_key as long,",
+				"          Employee_Key as long,",
 				"          Overdraft_Limit_Date as timestamp,",
 				"          Effective_Date as timestamp,",
 				"          Create_Date as timestamp,",
-				"          Record_Start_Date as timestamp,",
+				"          Record_Start_Date as date,",
 				"          System_Created_Date as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
@@ -210,7 +193,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Source2)) ~> srcdiimaccount",
+				"     folderPath: ($Source2)) ~> Source02Gold",
 				"source(output(",
 				"          Account_Rate_Key as long,",
 				"          Account_Key as long,",
@@ -238,58 +221,10 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> source1",
-				"source(output(",
-				"          Account_Rate_Key as long,",
-				"          Account_Key as long,",
-				"          Debit_Credit as string,",
-				"          Current_Rate as decimal(9,4),",
-				"          Tiered_Rate_Indicator as string,",
-				"          Tiered_Index_Indicator as string,",
-				"          Rate_Type as string,",
-				"          Index_Identifier as integer,",
-				"          Rate_Effective_Date as timestamp,",
-				"          Rate as decimal(9,4),",
-				"          Tier_Identifier as integer,",
-				"          Status_Sort_Number as integer,",
-				"          Margin_Rate as decimal(9,4),",
-				"          Lower_Balance_Tier as decimal(21,6),",
-				"          Upper_Balance_Tier as decimal(21,6),",
-				"          Create_Date as timestamp,",
-				"          Record_Start_Date as timestamp,",
-				"          Record_End_Date as timestamp,",
-				"          Record_Current_Flag as string,",
-				"          System_Created_Date as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> source2",
-				"filter2 select(mapColumn(",
-				"          Debit_Credit,",
-				"          Current_Rate,",
-				"          Tiered_Rate_Indicator,",
-				"          Tiered_Index_Indicator,",
-				"          Rate_Type,",
-				"          Index_Identifier,",
-				"          Rate_Effective_Date,",
-				"          Rate,",
-				"          Tier_Identifier,",
-				"          Status_Sort_Number,",
-				"          Margin_Rate,",
-				"          Lower_Balance_Tier,",
-				"          Upper_Balance_Tier,",
-				"          Create_Date,",
-				"          acct_no,",
-				"          sourcechecksum,",
-				"          nonkeysrcchecksum",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> seldpacctintopt",
-				"derivedColumn5 select(mapColumn(",
+				"     folderPath: ($Target)) ~> source01Current",
+				"dcHandlingKeyNull select(mapColumn(",
 				"          Account_Key,",
+				"          Account_Number = Source01Silver@Account_Number,",
 				"          Debit_Credit,",
 				"          Current_Rate,",
 				"          Tiered_Rate_Indicator,",
@@ -303,27 +238,24 @@
 				"          Margin_Rate,",
 				"          Lower_Balance_Tier,",
 				"          Upper_Balance_Tier,",
-				"          Create_Date,",
-				"          acct_no",
+				"          Create_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selsource",
-				"selsource derive(srckeychecksum = sha2(256,Account_Key,Debit_Credit,Lower_Balance_Tier,Upper_Balance_Tier,Tier_Identifier),",
-				"          nonkeysrcchecksum = sha2(256,Current_Rate,Tiered_Rate_Indicator,Tiered_Index_Indicator,Rate_Type,Index_Identifier,Rate_Effective_Date,Rate,Status_Sort_Number,Margin_Rate,Create_Date)) ~> srchash",
+				"     skipDuplicateMapOutputs: true) ~> selectListOfColumns",
+				"selectListOfColumns derive(srckeychecksum = sha2(256,Account_Number,Debit_Credit,Tier_Identifier,Lower_Balance_Tier,Upper_Balance_Tier),",
+				"          nonkeysrcchecksum = sha2(256,Current_Rate,Tiered_Rate_Indicator,Tiered_Index_Indicator,Rate_Type,Index_Identifier,Rate_Effective_Date,Rate,Status_Sort_Number,Margin_Rate,Create_Date)) ~> dcSourceHash",
 				"surrogateKey1 derive(Account_Rate_Key = add(dummy,key)) ~> derivedkey",
-				"srcdiimaccount select(mapColumn(",
+				"filter02OnDate select(mapColumn(",
 				"          Account_Key,",
-				"          Account_Number,",
-				"          Record_Current_Flag",
+				"          Account_Number",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> joinaccount",
-				"joinaccount filter(Record_Current_Flag=='Y') ~> accountactive",
-				"cast1, accountactive join(acct_no == Account_Number,",
+				"     skipDuplicateMapOutputs: true) ~> Source02Attributes",
+				"filter01OnDate, Source02Attributes join(Source01Silver@Account_Number == Source02Attributes@Account_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1",
+				"     broadcast: 'auto')~> joinDimAccount",
 				"derivedkey select(mapColumn(",
 				"          Account_Rate_Key,",
 				"          Account_Key,",
@@ -352,8 +284,8 @@
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
 				"derivedColumn4 select(mapColumn(",
-				"          Account_Key = selsource@Account_Key,",
-				"          Debit_Credit = selsource@Debit_Credit,",
+				"          Account_Key,",
+				"          Debit_Credit = selectListOfColumns@Debit_Credit,",
 				"          Current_Rate,",
 				"          Tiered_Rate_Indicator,",
 				"          Tiered_Index_Indicator,",
@@ -361,11 +293,11 @@
 				"          Index_Identifier,",
 				"          Rate_Effective_Date,",
 				"          Rate,",
-				"          Tier_Identifier = selsource@Tier_Identifier,",
+				"          Tier_Identifier = selectListOfColumns@Tier_Identifier,",
 				"          Status_Sort_Number,",
 				"          Margin_Rate,",
-				"          Lower_Balance_Tier = selsource@Lower_Balance_Tier,",
-				"          Upper_Balance_Tier = selsource@Upper_Balance_Tier,",
+				"          Lower_Balance_Tier = selectListOfColumns@Lower_Balance_Tier,",
+				"          Upper_Balance_Tier = selectListOfColumns@Upper_Balance_Tier,",
 				"          Create_Date,",
 				"          Record_Start_Date,",
 				"          Record_End_Date,",
@@ -373,45 +305,20 @@
 				"          System_Created_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectun",
-				"selectun, derivedmax join(1==1,",
+				"     skipDuplicateMapOutputs: true) ~> selectRequiredColumns",
+				"selectRequiredColumns, aggregateSource01CurrentMaxkey join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join2",
-				"source1 select(mapColumn(",
-				"          Account_Rate_Key,",
-				"          Account_Key,",
-				"          Debit_Credit,",
-				"          Current_Rate,",
-				"          Tiered_Rate_Indicator,",
-				"          Tiered_Index_Indicator,",
-				"          Rate_Type,",
-				"          Index_Identifier,",
-				"          Rate_Effective_Date,",
-				"          Rate,",
-				"          Tier_Identifier,",
-				"          Status_Sort_Number,",
-				"          Margin_Rate,",
-				"          Lower_Balance_Tier,",
-				"          Upper_Balance_Tier,",
-				"          Create_Date,",
-				"          Record_Start_Date,",
-				"          Record_End_Date,",
-				"          Record_Current_Flag,",
-				"          System_Created_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> tgtcol",
-				"tgtcol filter(Record_Current_Flag=='Y') ~> activerecords",
-				"activerecords derive(tgtkeychecksum = sha2(256,Account_Key,Debit_Credit,Lower_Balance_Tier,Upper_Balance_Tier,Tier_Identifier),",
-				"          tgtnonkeychecksum = sha2(256,Current_Rate,Tiered_Rate_Indicator,Tiered_Index_Indicator,Rate_Type,Index_Identifier,Rate_Effective_Date,Rate,Status_Sort_Number,Margin_Rate,Create_Date)) ~> tgthash",
-				"srchash, tgthash exists(srckeychecksum==tgtkeychecksum,",
+				"cast1 derive(tgtkeychecksum = sha2(256,Account_Number,Debit_Credit,Tier_Identifier,Lower_Balance_Tier,Upper_Balance_Tier),",
+				"          tgtnonkeychecksum = sha2(256,Current_Rate,Tiered_Rate_Indicator,Tiered_Index_Indicator,Rate_Type,Index_Identifier,Rate_Effective_Date,Rate,Status_Sort_Number,Margin_Rate,source01Current@Create_Date)) ~> Source01CurrentHash",
+				"dcSourceHash, Source01CurrentHash exists(srckeychecksum==tgtkeychecksum && nonkeysrcchecksum == tgtnonkeychecksum,",
 				"     negate:true,",
 				"     broadcast: 'both')~> newrecords",
-				"existstgt derive(Record_End_Date = currentTimestamp(),",
-				"          Record_Current_Flag = 'N') ~> auditcol",
-				"auditcol select(mapColumn(",
+				"existstUpdateCurrentRecords derive(Record_End_Date = subDays(toDate($LoadDate), 1),",
+				"          Record_Current_Flag = 'N') ~> dcSource01CurrentAuditColumns",
+				"dcSource01CurrentAuditColumns select(mapColumn(",
 				"          Account_Rate_Key,",
 				"          Record_End_Date,",
 				"          Record_Current_Flag",
@@ -419,69 +326,50 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select3",
 				"select3 alterRow(updateIf(true())) ~> upd",
-				"tgthash, srchash exists(tgtnonkeychecksum!=nonkeysrcchecksum &&\r",
+				"filter01CurrentActiveRecords, dcSourceHash exists(tgtnonkeychecksum!=nonkeysrcchecksum &&\r",
 				"tgtkeychecksum==srckeychecksum,",
 				"     negate:false,",
-				"     broadcast: 'both')~> existstgt",
-				"source2 select(mapColumn(",
-				"          Account_Rate_Key,",
-				"          Account_Key,",
-				"          Debit_Credit,",
-				"          Current_Rate,",
-				"          Tiered_Rate_Indicator,",
-				"          Tiered_Index_Indicator,",
-				"          Rate_Type,",
-				"          Index_Identifier,",
-				"          Rate_Effective_Date,",
-				"          Rate,",
-				"          Tier_Identifier,",
-				"          Status_Sort_Number,",
-				"          Margin_Rate,",
-				"          Lower_Balance_Tier,",
-				"          Upper_Balance_Tier,",
-				"          Create_Date,",
-				"          Record_Start_Date,",
-				"          Record_End_Date,",
-				"          Record_Current_Flag,",
-				"          System_Created_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select4",
-				"select4 derive(dummy = 'dummy') ~> derivedColumn2",
-				"derivedColumn2 aggregate(dummy = max(Account_Rate_Key)) ~> aggregate1",
-				"aggregate1 derive(dummy = iifNull(dummy,0)) ~> derivedmax",
-				"join3 derive(Record_Start_Date = iif(isNull(DistinctAccountRate@Account_Key),Create_Date,currentTimestamp()),",
-				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"     broadcast: 'both')~> existstUpdateCurrentRecords",
+				"source01Current aggregate(dummy = coalesce(max(Account_Rate_Key),0)) ~> aggregateSource01CurrentMaxkey",
+				"joinSource01CurrentRecords derive(Record_Start_Date = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),",
+				"          Record_End_Date = toDate('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp()) ~> derivedColumn4",
-				"srcaccountrate window(over(acct_no,",
+				"Source01Silver window(over(Account_Number,",
 				"          Debit_Credit,",
 				"          Tier_Identifier,",
 				"          Lower_Balance_Tier,",
 				"          Upper_Balance_Tier),",
-				"     desc(Cu_System_Created_Date, true),",
-				"     rno = rowNumber()) ~> window1",
-				"window1 filter(rno ==1) ~> filter2",
-				"source1 aggregate(groupBy(Account_Key,",
+				"     asc(toDate(byName('RecordEffectiveDate')), true),",
+				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('RecordEffectiveDate'))),-1),toDate('2999-12-31'))) ~> window01SCD",
+				"window01SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), RecordEffectiveDate,RecordEndDate)) ~> filter01OnDate",
+				"join01CurrentDimAccount aggregate(groupBy(Account_Number,",
 				"          Debit_Credit,",
 				"          Lower_Balance_Tier,",
 				"          Upper_Balance_Tier,",
 				"          Tier_Identifier),",
 				"     sampl = max(Account_Rate_Key)) ~> DistinctAccountRate",
-				"newrecords, DistinctAccountRate join(selsource@Account_Key == DistinctAccountRate@Account_Key",
-				"     && selsource@Debit_Credit == DistinctAccountRate@Debit_Credit",
-				"     && selsource@Lower_Balance_Tier == DistinctAccountRate@Lower_Balance_Tier",
-				"     && selsource@Upper_Balance_Tier == DistinctAccountRate@Upper_Balance_Tier",
-				"     && selsource@Tier_Identifier == DistinctAccountRate@Tier_Identifier,",
+				"newrecords, DistinctAccountRate join(selectListOfColumns@Account_Number == DistinctAccountRate@Account_Number",
+				"     && selectListOfColumns@Debit_Credit == DistinctAccountRate@Debit_Credit",
+				"     && selectListOfColumns@Lower_Balance_Tier == DistinctAccountRate@Lower_Balance_Tier",
+				"     && selectListOfColumns@Upper_Balance_Tier == DistinctAccountRate@Upper_Balance_Tier",
+				"     && selectListOfColumns@Tier_Identifier == DistinctAccountRate@Tier_Identifier,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join3",
-				"seldpacctintopt cast(output(",
-				"          acct_no as long",
+				"     broadcast: 'auto')~> joinSource01CurrentRecords",
+				"joinDimAccount derive(Account_Key = coalesce(Account_Key,-1)) ~> dcHandlingKeyNull",
+				"Source02Gold filter(between(toTimestamp($LoadDate), Record_Start_Date,Record_End_Date)) ~> filter02OnDate",
+				"Source01CurrentHash filter(source01Current@Record_Current_Flag=='Y') ~> filter01CurrentActiveRecords",
+				"join01CurrentDimAccount cast(output(",
+				"          Account_Rate_Key as long",
 				"     ),",
 				"     errors: true) ~> cast1",
-				"join1 derive(Account_Key = coalesce(Account_Key,-1)) ~> derivedColumn5",
+				"source01Current, Source02Gold join(source01Current@Account_Key == Source02Gold@Account_Key,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join01CurrentDimAccount",
 				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
