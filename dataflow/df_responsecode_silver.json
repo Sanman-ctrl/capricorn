@@ -13,14 +13,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcresponsecode"
+					"name": "source01Bronze"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "tgtresponsecode"
+					"name": "source01Current"
 				}
 			],
 			"sinks": [
@@ -29,27 +29,24 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "freshresponsecode"
+					"name": "snkResponse"
 				}
 			],
 			"transformations": [
 				{
-					"name": "selectcolumns"
+					"name": "tgt01Hash"
 				},
 				{
-					"name": "tgtchecksum"
+					"name": "source01Hash"
 				},
 				{
-					"name": "srcchecksum"
+					"name": "exists"
 				},
 				{
-					"name": "exists1"
+					"name": "selectFinalColumns"
 				},
 				{
-					"name": "select1"
-				},
-				{
-					"name": "derivedColumn1"
+					"name": "derived01Column"
 				}
 			],
 			"scriptLines": [
@@ -70,7 +67,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
-				"     folderPath: ($Source)) ~> srcresponsecode",
+				"     folderPath: ($Source)) ~> source01Bronze",
 				"source(output(",
 				"          Response_Code as string,",
 				"          Response_Description as string,",
@@ -82,28 +79,22 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($Layer),",
-				"     folderPath: ($Target)) ~> tgtresponsecode",
-				"srcresponsecode select(mapColumn(",
-				"          Response_Code,",
-				"          Response_Description",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
-				"tgtresponsecode derive(tgtchecksum = sha2(256,Response_Code,Response_Description)) ~> tgtchecksum",
-				"selectcolumns derive(srcchecksum = sha2(256,Response_Code,Response_Description)) ~> srcchecksum",
-				"srcchecksum, tgtchecksum exists(srcchecksum@srcchecksum==tgtchecksum,",
+				"     folderPath: ($Target)) ~> source01Current",
+				"source01Current derive(tgtchecksum = sha2(256,Response_Code,Response_Description)) ~> tgt01Hash",
+				"derived01Column derive(srcchecksum = sha2(256,Response_Code,Response_Description)) ~> source01Hash",
+				"source01Hash, tgt01Hash exists(source01Hash@srcchecksum == tgtchecksum,",
 				"     negate:true,",
-				"     broadcast: 'auto')~> exists1",
-				"derivedColumn1 select(mapColumn(",
+				"     broadcast: 'right')~> exists",
+				"exists select(mapColumn(",
 				"          Response_Code,",
 				"          Response_Description,",
-				"          srcchecksum,",
-				"          Cu_System_Created_Date",
+				"          Cu_System_Created_Date = TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"exists1 derive(Cu_System_Created_Date = currentUTC()) ~> derivedColumn1",
-				"select1 sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"source01Bronze derive(each(match(type=='string'), $$ = coalesce(trim(iif($$=='-' || length($$)==0,'N/A',$$)),'N/A')),",
+				"          TSInserted = currentTimestamp()) ~> derived01Column",
+				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -124,7 +115,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 1) ~> freshresponsecode"
+				"     saveOrder: 1) ~> snkResponse"
 			]
 		}
 	}
