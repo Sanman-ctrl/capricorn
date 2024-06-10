@@ -2,7 +2,7 @@
 	"name": "df_dim_response_gold",
 	"properties": {
 		"folder": {
-			"name": "gold_curated_data_load"
+			"name": "gold_data_load_new"
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
@@ -12,14 +12,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcresponse"
+					"name": "source01Silver"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "dimresponse"
+					"name": "source01Current"
 				}
 			],
 			"sinks": [
@@ -33,15 +33,6 @@
 			],
 			"transformations": [
 				{
-					"name": "derivedColumn"
-				},
-				{
-					"name": "aggregate"
-				},
-				{
-					"name": "maxSurrogatekey"
-				},
-				{
 					"name": "surrogateKeyjoin"
 				},
 				{
@@ -51,37 +42,39 @@
 					"name": "keycolumn"
 				},
 				{
-					"name": "select"
+					"name": "selectFinalColumns"
 				},
 				{
-					"name": "srchash"
+					"name": "source01Hash"
 				},
 				{
-					"name": "tgthash"
+					"name": "tgt01Hash"
 				},
 				{
 					"name": "dupliacteRecordscheck"
+				},
+				{
+					"name": "aggregateSurrogateKey"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
 				"     SrcLayer as string ('silver'),",
 				"     TgtLayer as string ('gold'),",
-				"     SourceDir as string ('curated/processed/'),",
-				"     Source as string ('response'),",
+				"     Source as string ('lookup/response_code'),",
 				"     Target as string ('dim_response')",
 				"}",
 				"source(output(",
 				"          Response_Code as string,",
 				"          Response_Description as string,",
-				"          srcchecksum as string",
+				"          TSInserted as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: (concat($SourceDir,$Source))) ~> srcresponse",
+				"     folderPath: ($Source)) ~> source01Silver",
 				"source(output(",
 				"          Response_Key as long,",
 				"          Response_Code as string,",
@@ -93,34 +86,32 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> dimresponse",
-				"tgthash derive(dummy = 'dummy') ~> derivedColumn",
-				"derivedColumn aggregate(dummy = max(Response_Key)) ~> aggregate",
-				"aggregate derive(dummy = iifNull(dummy,0)) ~> maxSurrogatekey",
-				"dupliacteRecordscheck, maxSurrogatekey join(1==1,",
+				"     folderPath: ($Target)) ~> source01Current",
+				"dupliacteRecordscheck, aggregateSurrogateKey join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> surrogateKeyjoin",
+				"     broadcast: 'right')~> surrogateKeyjoin",
 				"surrogateKeyjoin keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"surrogateKey derive(Response_Key = add(Key,dummy),",
-				"          System_created_date = currentTimestamp()) ~> keycolumn",
+				"surrogateKey derive(Response_Key = add(Key,ResponseKey),",
+				"          System_Created_Date = currentTimestamp()) ~> keycolumn",
 				"keycolumn select(mapColumn(",
 				"          Response_Key,",
 				"          Response_Code,",
 				"          Response_Description,",
-				"          System_created_date",
+				"          System_Created_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select",
-				"srcresponse derive(srcchecksum = sha2(256,Response_Code,Response_Description)) ~> srchash",
-				"dimresponse derive(tgtchecksum = sha2(256,Response_Code,Response_Description)) ~> tgthash",
-				"srchash, tgthash exists(srcchecksum==tgtchecksum,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"source01Silver derive(srcchecksum = sha2(256,Response_Code,Response_Description)) ~> source01Hash",
+				"source01Current derive(tgtchecksum = sha2(256,Response_Code,Response_Description)) ~> tgt01Hash",
+				"source01Hash, tgt01Hash exists(srcchecksum==tgtchecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> dupliacteRecordscheck",
-				"select sink(allowSchemaDrift: true,",
+				"tgt01Hash aggregate(ResponseKey = coalesce(max(Response_Key),0)) ~> aggregateSurrogateKey",
+				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
