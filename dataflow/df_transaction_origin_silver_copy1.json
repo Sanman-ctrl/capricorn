@@ -14,13 +14,6 @@
 					},
 					"name": "srcPcOrigin",
 					"description": "Filtering rows using expressions on columns 'TSInserted'"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "tgtTransactionOrigin"
 				}
 			],
 			"sinks": [
@@ -53,18 +46,6 @@
 				},
 				{
 					"name": "selColumnHash"
-				},
-				{
-					"name": "aggregateLastCurrentRecord"
-				},
-				{
-					"name": "selTgtTranOrigin"
-				},
-				{
-					"name": "joinLast"
-				},
-				{
-					"name": "existingRecCheck"
 				}
 			],
 			"scriptLines": [
@@ -92,20 +73,6 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: (concat($SourceDir, $Source))) ~> srcPcOrigin",
-				"source(output(",
-				"          Origin_Identifier as integer,",
-				"          Origin_Description as string,",
-				"          ChangeHash as string,",
-				"          TSInserted as timestamp,",
-				"          RecordEffectiveDate as date,",
-				"          TablePrimaryKey as string",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> tgtTransactionOrigin",
 				"srcHash select(mapColumn(",
 				"          Origin_Identifier,",
 				"          Origin_Description,",
@@ -145,26 +112,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selColumnHash",
-				"tgtTransactionOrigin aggregate(groupBy(TablePrimaryKey),",
-				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
-				"tgtTransactionOrigin select(mapColumn(",
-				"          ChangeHash,",
-				"          TSInserted,",
-				"          TablePrimaryKey",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selTgtTranOrigin",
-				"selTgtTranOrigin, aggregateLastCurrentRecord join(selTgtTranOrigin@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
-				"     && selTgtTranOrigin@TSInserted == aggregateLastCurrentRecord@TSInserted,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinLast",
-				"selFinalColumnList, joinLast exists(selFinalColumnList@TablePrimaryKey == selTgtTranOrigin@TablePrimaryKey",
-				"     && selFinalColumnList@ChangeHash == selTgtTranOrigin@ChangeHash,",
-				"     negate:true,",
-				"     broadcast: 'right')~> existingRecCheck",
-				"existingRecCheck sink(allowSchemaDrift: true,",
+				"selFinalColumnList sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
