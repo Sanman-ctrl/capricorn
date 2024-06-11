@@ -41,13 +41,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "source05Gold"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "tgtfactaactbalance"
 				}
 			],
 			"sinks": [
@@ -100,12 +93,6 @@
 					"name": "srchash"
 				},
 				{
-					"name": "tgthash"
-				},
-				{
-					"name": "newrecordscheck"
-				},
-				{
 					"name": "selectFinalListcolumns"
 				},
 				{
@@ -113,12 +100,6 @@
 				},
 				{
 					"name": "derivedAccountBalanceKey"
-				},
-				{
-					"name": "aggregate1"
-				},
-				{
-					"name": "maxkey"
 				},
 				{
 					"name": "filter01onLoadDate"
@@ -291,27 +272,6 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Source5)) ~> source05Gold",
-				"source(output(",
-				"          Fact_Account_Balance_key as long,",
-				"          Account_Key as long,",
-				"          Customer_Key as long,",
-				"          Branch_Key as long,",
-				"          Currency_Key as integer,",
-				"          Balance_From_Date as timestamp,",
-				"          Balance_To_Date as timestamp,",
-				"          Current_Process_Date as timestamp,",
-				"          Deposit_Date as timestamp,",
-				"          Deposit_Amount as decimal(21,6),",
-				"          Closed_Date as timestamp,",
-				"          Current_Balance_Amount as decimal(21,6),",
-				"          System_Create_Date as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> tgtfactaactbalance",
 				"joinSource1, source03Attributes join(source02Attributes@Customer_Number == source03Attributes@Customer_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
@@ -377,10 +337,6 @@
 				"     skipDuplicateMapOutputs: true) ~> selectReqColumns",
 				"selectReqColumns derive(ChangeHash = sha2(256, toString(columns())),",
 				"          TSInserted = currentUTC()) ~> srchash",
-				"tgtfactaactbalance derive(tgtchecksum = sha2(256,Account_Key,Customer_Key,Branch_Key,Currency_Key,Effective_Date,Balance_From_Date,Balance_To_Date,Current_Process_Date,Deposit_Date,Deposit_Amount,Closed_Date,Create_Date,Current_Balance_Amount)) ~> tgthash",
-				"srchash, tgthash exists(ChangeHash==tgtchecksum,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> newrecordscheck",
 				"derivedAccountBalanceKey select(mapColumn(",
 				"          Fact_Account_Balance_key,",
 				"          Account_Key,",
@@ -400,16 +356,10 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalListcolumns",
-				"maxkey keyGenerate(output(key as long),",
+				"srchash keyGenerate(output(key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
-				"surrogateKey1 derive(Fact_Account_Balance_key = add(dummy,key)) ~> derivedAccountBalanceKey",
-				"tgthash aggregate(dummy = coalesce(max(Fact_Account_Balance_key),0)) ~> aggregate1",
-				"newrecordscheck, aggregate1 join(1==1,",
-				"     joinType:'cross',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> maxkey",
+				"surrogateKey1 derive(Fact_Account_Balance_key = key) ~> derivedAccountBalanceKey",
 				"source01Silver filter(between(toTimestamp($LoadDate), Balance_From_Date,addDays(Balance_To_Date,-1))) ~> filter01onLoadDate",
 				"source02Attributes, filter01onLoadDate join(source02Attributes@Account_Number == source01Silver@Account_Number,",
 				"     joinType:'left',",
