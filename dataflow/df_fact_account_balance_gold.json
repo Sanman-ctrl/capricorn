@@ -2,7 +2,7 @@
 	"name": "df_fact_account_balance_gold",
 	"properties": {
 		"folder": {
-			"name": "gold_curated_data_load"
+			"name": "gold_data_load_new"
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
@@ -12,35 +12,35 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcaccountbalance"
+					"name": "source01Silver"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "dimaccount"
+					"name": "source02Gold"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "dimcustomer"
+					"name": "source03Gold"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "dimbranch"
+					"name": "source04Gold"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "dimcurrency"
+					"name": "source05Gold"
 				},
 				{
 					"linkedService": {
@@ -61,40 +61,37 @@
 			],
 			"transformations": [
 				{
-					"name": "dimaccountjoin"
+					"name": "joinSource03"
 				},
 				{
-					"name": "dimcustjoin"
+					"name": "filter02OnDate"
 				},
 				{
-					"name": "filteracct"
+					"name": "source02Attributes"
 				},
 				{
-					"name": "selectacctrecords"
+					"name": "filter03OnDate"
 				},
 				{
-					"name": "filtercust"
+					"name": "source03Attributes"
 				},
 				{
-					"name": "selectcustrecords"
+					"name": "filter04OnDate"
 				},
 				{
-					"name": "filterbranch"
+					"name": "source04Attributes"
 				},
 				{
-					"name": "selectbranch"
+					"name": "filter05OnDate"
 				},
 				{
-					"name": "filtercurrency"
+					"name": "source05Attributes"
 				},
 				{
-					"name": "selectcurrency"
+					"name": "joinSource04"
 				},
 				{
-					"name": "dimbranchjoin"
-				},
-				{
-					"name": "dimcurrencyjoin"
+					"name": "joinSource05"
 				},
 				{
 					"name": "selectReqColumns"
@@ -110,9 +107,6 @@
 				},
 				{
 					"name": "selectfinalcolumns"
-				},
-				{
-					"name": "filternotnullcolumns"
 				},
 				{
 					"name": "deriveddummy"
@@ -134,70 +128,91 @@
 				},
 				{
 					"name": "join1"
+				},
+				{
+					"name": "filter01onLoadDate"
+				},
+				{
+					"name": "joinSource1"
+				},
+				{
+					"name": "dcHandlingNullKeys"
+				},
+				{
+					"name": "dcHandlingNullValues"
+				},
+				{
+					"name": "selectHandlingKeyNulls"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
 				"     SrcLayer as string ('silver'),",
-				"     SourceDir as string ('curated/'),",
+				"     SourceDir as string ('phoenix_bwk/dbo/'),",
 				"     Source1 as string ('account_balance'),",
 				"     Source2 as string ('dim_account'),",
 				"     Source3 as string ('dim_customer'),",
 				"     Source4 as string ('dim_branch'),",
 				"     Source5 as string ('dim_currency'),",
 				"     TgtLayer as string ('gold'),",
-				"     Target as string ('fact_account_balance')",
+				"     Target as string ('fact_account_balance'),",
+				"     LoadDate as string ('2024-04-29T00:00:00')",
 				"}",
 				"source(output(",
-				"          Account_Number as string,",
-				"          Current_Balance_Amount as decimal(21,6),",
-				"          Balance_From_Date as timestamp,",
-				"          TSInserted as timestamp,",
-				"          Balance_To_Date as timestamp,",
-				"          Current_Process_Date as timestamp,",
-				"          Cu_System_Created_Date as timestamp,",
+				"          Account_Number as long,",
 				"          Deposit_Date as timestamp,",
 				"          Deposit_Amount as decimal(21,6),",
-				"          Closed_Date as timestamp",
+				"          Closed_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Effective_Date as timestamp,",
+				"          Current_Balance_Amount as decimal(21,6),",
+				"          Balance_From_Date as timestamp,",
+				"          Balance_To_Date as timestamp,",
+				"          Current_Process_Date as timestamp,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: (concat($SourceDir,$Source1))) ~> srcaccountbalance",
+				"     folderPath: (concat($SourceDir,$Source1))) ~> source01Silver",
 				"source(output(",
 				"          Account_Key as long,",
-				"          Account_Number as string,",
+				"          Record_End_Date as date,",
+				"          Record_Current_Flag as string,",
+				"          Customer_Key as long,",
+				"          Account_Number as long,",
 				"          Account_Title as string,",
 				"          Account_Class_Code as integer,",
 				"          Account_Type as string,",
 				"          Account_Type_Description as string,",
 				"          Account_Status_Description as string,",
-				"          Customer_Number as integer,",
+				"          Customer_Number as long,",
 				"          Branch_Number as integer,",
 				"          Risk_Reason_Code as integer,",
 				"          Risk_Reason_Description as string,",
-				"          Currency_Key as integer,",
+				"          Currency_Key as long,",
 				"          Overdraft_Payment_Code as string,",
 				"          Overlimit_Over_Day_Number as integer,",
 				"          Overdraft_Limit_Amount as decimal(21,6),",
 				"          Deposit_Loan as string,",
-				"          Employee_key as long,",
+				"          Employee_Key as long,",
 				"          Overdraft_Limit_Date as timestamp,",
 				"          Effective_Date as timestamp,",
 				"          Create_Date as timestamp,",
-				"          Record_End_Date as timestamp,",
-				"          Record_Current_Flag as string,",
-				"          System_Created_Date as timestamp,",
-				"          Record_Start_Date as timestamp",
+				"          Record_Start_Date as date,",
+				"          System_Created_Date as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Source2)) ~> dimaccount",
+				"     folderPath: ($Source2)) ~> source02Gold",
 				"source(output(",
 				"          Customer_Key as long,",
 				"          Customer_Number as integer,",
@@ -246,7 +261,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Source3)) ~> dimcustomer",
+				"     folderPath: ($Source3)) ~> source03Gold",
 				"source(output(",
 				"          Branch_Key as long,",
 				"          Branch_Number as integer,",
@@ -264,7 +279,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Source4)) ~> dimbranch",
+				"     folderPath: ($Source4)) ~> source04Gold",
 				"source(output(",
 				"          Currency_Key as long,",
 				"          Currency_Identifier as integer,",
@@ -281,7 +296,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Source5)) ~> dimcurrency",
+				"     folderPath: ($Source5)) ~> source05Gold",
 				"source(output(",
 				"          Fact_Account_Balance_key as long,",
 				"          Account_Key as long,",
@@ -303,18 +318,13 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> tgtfactaactbalance",
-				"selectacctrecords, srcaccountbalance join(srcaccountbalance@Account_Number == selectacctrecords@Account_Number,",
+				"joinSource1, source03Attributes join(source02Attributes@Customer_Number == source03Attributes@Customer_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> dimaccountjoin",
-				"dimaccountjoin, selectcustrecords join(selectacctrecords@Customer_Number == selectcustrecords@Customer_Number,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> dimcustjoin",
-				"dimaccount filter(Record_Current_Flag=='Y') ~> filteracct",
-				"filteracct select(mapColumn(",
+				"     broadcast: 'auto')~> joinSource03",
+				"source02Gold filter(between(toTimestamp($LoadDate), Record_Start_Date,Record_End_Date)) ~> filter02OnDate",
+				"filter02OnDate select(mapColumn(",
 				"          Account_Key,",
 				"          Account_Number,",
 				"          Customer_Number,",
@@ -322,43 +332,43 @@
 				"          Currency_Key",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectacctrecords",
-				"dimcustomer filter(Record_Current_Flag=='Y') ~> filtercust",
-				"filtercust select(mapColumn(",
+				"     skipDuplicateMapOutputs: true) ~> source02Attributes",
+				"source03Gold filter(between(toTimestamp($LoadDate), Record_Start_Date,Record_End_Date)) ~> filter03OnDate",
+				"filter03OnDate select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectcustrecords",
-				"dimbranch filter(Record_Current_Flag=='Y') ~> filterbranch",
-				"filterbranch select(mapColumn(",
+				"     skipDuplicateMapOutputs: true) ~> source03Attributes",
+				"source04Gold filter(between(toTimestamp($LoadDate), Record_Start_Date,Record_End_Date)) ~> filter04OnDate",
+				"filter04OnDate select(mapColumn(",
 				"          Branch_Key,",
 				"          Branch_Number",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectbranch",
-				"dimcurrency filter(Record_Current_Flag=='Y') ~> filtercurrency",
-				"filtercurrency select(mapColumn(",
+				"     skipDuplicateMapOutputs: true) ~> source04Attributes",
+				"source05Gold filter(between(toTimestamp($LoadDate), Record_Start_Date,Record_End_Date)) ~> filter05OnDate",
+				"filter05OnDate select(mapColumn(",
 				"          Currency_Key,",
 				"          Currency_Identifier",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectcurrency",
-				"dimcustjoin, selectbranch join(selectacctrecords@Branch_Number == selectbranch@Branch_Number,",
+				"     skipDuplicateMapOutputs: true) ~> source05Attributes",
+				"joinSource03, source04Attributes join(source02Attributes@Branch_Number == source04Attributes@Branch_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> dimbranchjoin",
-				"dimbranchjoin, selectcurrency join(selectacctrecords@Currency_Key == selectcurrency@Currency_Key,",
+				"     broadcast: 'auto')~> joinSource04",
+				"joinSource04, source05Attributes join(source02Attributes@Currency_Key == source05Attributes@Currency_Key,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> dimcurrencyjoin",
-				"dimcurrencyjoin select(mapColumn(",
+				"     broadcast: 'auto')~> joinSource05",
+				"dcHandlingNullValues select(mapColumn(",
 				"          Account_Key,",
 				"          Customer_Key,",
 				"          Branch_Key,",
-				"          Currency_Key = selectacctrecords@Currency_Key,",
+				"          Currency_Key = source02Attributes@Currency_Key,",
 				"          Balance_From_Date,",
 				"          Balance_To_Date,",
 				"          Current_Process_Date,",
@@ -369,7 +379,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectReqColumns",
-				"filternotnullcolumns derive(srcchecksum = sha2(256,Account_Key,Customer_Key,Branch_Key,Currency_Key,Balance_From_Date,Balance_To_Date,Current_Process_Date,Current_Balance_Amount,Deposit_Date,Deposit_Amount,Closed_Date)) ~> srchash",
+				"selectReqColumns derive(srcchecksum = sha2(256,Account_Key,Customer_Key,Branch_Key,Currency_Key,Balance_From_Date,Balance_To_Date,Current_Process_Date,Current_Balance_Amount,Deposit_Date,Deposit_Amount,Closed_Date)) ~> srchash",
 				"tgtfactaactbalance derive(tgtchecksum = sha2(256,Account_Key,Customer_Key,Branch_Key,Currency_Key,Balance_From_Date,Balance_To_Date,Current_Process_Date,Current_Balance_Amount,Deposit_Date,Deposit_Amount,Closed_Date)) ~> tgthash",
 				"srchash, tgthash exists(srcchecksum==tgtchecksum,",
 				"     negate:true,",
@@ -391,7 +401,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectfinalcolumns",
-				"selectReqColumns filter(!isNull(Account_Key) && !isNull(Customer_Key) && !isNull(Branch_Key) && !isNull(Currency_Key) && !isNull(Current_Process_Date)) ~> filternotnullcolumns",
 				"tgthash derive(dummy = 'dummy') ~> deriveddummy",
 				"join1 keyGenerate(output(key as long),",
 				"     startAt: 1L,",
@@ -410,6 +419,37 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join1",
+				"source01Silver filter(between(toTimestamp($LoadDate), Balance_From_Date,addDays(Balance_To_Date,-1))) ~> filter01onLoadDate",
+				"source02Attributes, filter01onLoadDate join(source02Attributes@Account_Number == source01Silver@Account_Number,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinSource1",
+				"joinSource05 derive(Account_Key = coalesce(Account_Key,-1),",
+				"          Currency_Key = coalesce(source05Attributes@Currency_Key,-1),",
+				"          Branch_Key = coalesce(Branch_Key,-1),",
+				"          Customer_Key = coalesce(Customer_Key,-1)) ~> dcHandlingNullKeys",
+				"selectHandlingKeyNulls derive(each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
+				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
+				"          each(match(in(['Deposit_Amount','Current_Balance_Amount'],name)), $$ = coalesce($$,0))) ~> dcHandlingNullValues",
+				"dcHandlingNullKeys select(mapColumn(",
+				"          Account_Key,",
+				"          Customer_Key,",
+				"          Branch_Key,",
+				"          Currency_Key,",
+				"          Effective_Date,",
+				"          Balance_From_Date,",
+				"          Balance_To_Date,",
+				"          Current_Process_Date,",
+				"          Deposit_Date,",
+				"          Deposit_Amount,",
+				"          Closed_Date,",
+				"          Effective_Date,",
+				"          Create_Date,",
+				"          Current_Balance_Amount",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectHandlingKeyNulls",
 				"selectfinalcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
