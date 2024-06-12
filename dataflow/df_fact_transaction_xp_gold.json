@@ -12,14 +12,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcTransactionxp"
+					"name": "source01Silver"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcDimService"
+					"name": "source02Gold"
 				},
 				{
 					"linkedService": {
@@ -47,7 +47,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcfactTransactionXP"
+					"name": "source01Current"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source06"
 				}
 			],
 			"sinks": [
@@ -91,7 +98,7 @@
 					"name": "joinDimcurrency"
 				},
 				{
-					"name": "select1"
+					"name": "selectListofColumns"
 				},
 				{
 					"name": "sourcehash"
@@ -109,13 +116,7 @@
 					"name": "select2"
 				},
 				{
-					"name": "derivedColumn1"
-				},
-				{
-					"name": "aggregate1"
-				},
-				{
-					"name": "maxsurrogatekey"
+					"name": "aggregateMaxKey"
 				},
 				{
 					"name": "maxsurrogatejoin"
@@ -125,27 +126,38 @@
 				},
 				{
 					"name": "derivedColumn3"
+				},
+				{
+					"name": "filter01OnDate"
+				},
+				{
+					"name": "filter02OnDate"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
 				"     SrcLayer as string ('silver'),",
-				"     Source1 as string ('phoenix_bwk/transaction_xp'),",
+				"     Source1 as string ('phoenix_bwk/dbo/Transaction_xp'),",
 				"     Source2 as string ('dim_service'),",
 				"     Source3 as string ('dim_customer'),",
 				"     Source4 as string ('dim_branch'),",
 				"     Source5 as string ('dim_currency'),",
 				"     TargetLayer as string ('gold'),",
 				"     TargetDir as string ('fact_transaction_xp'),",
-				"     LoadDate as string ('2024-04-30T00:00:00')",
+				"     LoadDate as string ('2024-04-30T00:00:00.000'),",
+				"     Source6 as string ('dim_date')",
 				"}",
 				"source(output(",
 				"          Transaction_Unique_Identifier as long,",
+				"          Tran_Rim_No as integer,",
+				"          Orig_Branch_No as integer,",
+				"          Tran_Crncy_Id as integer,",
 				"          Transaction_History_Unique_Identifier as long,",
+				"          Service_Identifier as integer,",
 				"          Service_Type_Number as integer,",
 				"          Transaction_Code as integer,",
 				"          Transaction_Description as string,",
-				"          Transaction_Account_Number as long,",
+				"          Transaction_Account_Number as string,",
 				"          Reference_AlphaNumber as string,",
 				"          Origin_Reference_AlphaNumber as string,",
 				"          Transaction_Reversal_Indicator as string,",
@@ -155,20 +167,18 @@
 				"          Transaction_Local_Equivalent_Amount as decimal(21,6),",
 				"          Effective_Date as timestamp,",
 				"          Posting_Date as timestamp,",
-				"          tran_rim_no as integer,",
-				"          orig_branch_no as integer,",
-				"          service_id as integer,",
-				"          tran_crncy_id as integer,",
-				"          TSInserted as timestamp,",
 				"          Create_Date as timestamp,",
-				"          Cu_System_Created_Date as timestamp",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: ($Source1)) ~> srcTransactionxp",
+				"     folderPath: ($Source1)) ~> source01Silver",
 				"source(output(",
 				"          Service_Key as long,",
 				"          Service_Identifier as integer,",
@@ -181,7 +191,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
-				"     folderPath: ($Source2)) ~> srcDimService",
+				"     folderPath: ($Source2)) ~> source02Gold",
 				"source(output(",
 				"          Customer_Key as long,",
 				"          Customer_Number as long,",
@@ -297,7 +307,13 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
-				"     folderPath: ($TargetDir)) ~> srcfactTransactionXP",
+				"     folderPath: ($TargetDir)) ~> source01Current",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TargetLayer),",
+				"     folderPath: ($TargetDir)) ~> source06",
 				"source03Gold filter(between(toDate($LoadDate), Record_Start_Date,Record_End_Date)) ~> filter03OnDate",
 				"source04Gold filter(between(toDate($LoadDate), Record_Start_Date,Record_End_Date)) ~> filter04OnDate",
 				"source05Gold filter(between(toDate($LoadDate), Record_Start_Date,Record_End_Date)) ~> filter05OnDate",
@@ -319,22 +335,22 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource05Attributes",
-				"srcTransactionxp, srcDimService join(service_id == Service_Identifier,",
+				"filter01OnDate, filter02OnDate join(source01Silver@Service_Identifier == source02Gold@Service_Identifier,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinDimService",
-				"joinDimService, selectSource03Attributes join(tran_rim_no == Customer_Number,",
+				"joinDimService, selectSource03Attributes join(Tran_Rim_No == Customer_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joiDimCustomer",
-				"joiDimCustomer, selectSource04Attributes join(orig_branch_no == Branch_Number,",
+				"joiDimCustomer, selectSource04Attributes join(Orig_Branch_No == Branch_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinDimBranch",
-				"joinDimBranch, selectSource05Attributes join(tran_crncy_id == Currency_Identifier,",
+				"joinDimBranch, selectSource05Attributes join(Tran_Crncy_Id == Currency_Identifier,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -346,7 +362,7 @@
 				"          Service_Key,",
 				"          Currency_Key,",
 				"          Transaction_History_Unique_Identifier,",
-				"          Service_Identifier = service_id,",
+				"          Service_Identifier = source01Silver@Service_Identifier,",
 				"          Service_Type_Number,",
 				"          Transaction_Code,",
 				"          Transaction_Description,",
@@ -358,18 +374,18 @@
 				"          Posting_Method_Value,",
 				"          Transaction_Amount,",
 				"          Transaction_Local_Equivalent_Amount,",
-				"          Effective_Date = srcTransactionxp@Effective_Date,",
+				"          Effective_Date = source01Silver@Effective_Date,",
 				"          Posting_Date,",
-				"          Create_Date = srcTransactionxp@Create_Date",
+				"          Create_Date = source01Silver@Create_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"joinDimcurrency derive(srchashkey = sha2(256, Transaction_Unique_Identifier,Customer_Key,Branch_Key,Service_Key,Currency_Key,Transaction_History_Unique_Identifier,srcTransactionxp@Effective_Date)) ~> sourcehash",
-				"srcfactTransactionXP derive(tgthashkey = sha2(256, Transaction_Unique_Identifier,Customer_Key,Branch_Key,Service_Key,Currency_Key,Transaction_History_Unique_Identifier,Effective_Date)) ~> targethash",
+				"     skipDuplicateMapOutputs: true) ~> selectListofColumns",
+				"joinDimcurrency derive(srchashkey = sha2(256, Transaction_Unique_Identifier)) ~> sourcehash",
+				"source01Current derive(tgthashkey = sha2(256, Transaction_Unique_Identifier)) ~> targethash",
 				"sourcehash, targethash exists(srchashkey == tgthashkey,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> newrecords",
-				"select1 keyGenerate(output(Key as long),",
+				"selectListofColumns keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
 				"derivedColumn3 select(mapColumn(",
@@ -399,16 +415,16 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
-				"targethash derive(dummy = 'dummy') ~> derivedColumn1",
-				"derivedColumn1 aggregate(dummy = max(Fact_Transaction_Xp_Key)) ~> aggregate1",
-				"aggregate1 derive(dummy = iifNull(dummy,0)) ~> maxsurrogatekey",
-				"surrogateKey1, maxsurrogatekey join(1==1,",
+				"targethash aggregate(dummy = coalesce(max(Fact_Transaction_Xp_Key),0)) ~> aggregateMaxKey",
+				"surrogateKey1, aggregateMaxKey join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> maxsurrogatejoin",
 				"maxsurrogatejoin derive(Fact_Transaction_Xp_Key = add(Key, dummy)) ~> derivedColumn2",
 				"derivedColumn2 derive(System_Create_Date = currentUTC()) ~> derivedColumn3",
+				"source01Silver filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') == toDate(Effective_Date)) ~> filter01OnDate",
+				"source02Gold filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') == toDate(Effective_Date)) ~> filter02OnDate",
 				"select2 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
