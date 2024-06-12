@@ -28,14 +28,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "instransactiontype"
+					"name": "snkAddTransactionType"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "updtransactiontype"
+					"name": "snkUpdTransactionType"
 				}
 			],
 			"transformations": [
@@ -67,13 +67,10 @@
 					"name": "tgtexists"
 				},
 				{
-					"name": "select1"
+					"name": "selectUpdateColumns"
 				},
 				{
-					"name": "select2"
-				},
-				{
-					"name": "derivedColumn4"
+					"name": "derived02ColumnAudit"
 				},
 				{
 					"name": "fltactiverecords"
@@ -173,7 +170,7 @@
 				",",
 				"     negate:true,",
 				"     broadcast: 'right')~> srcexists",
-				"select1 alterRow(updateIf(true())) ~> upd",
+				"selectUpdateColumns alterRow(updateIf(true())) ~> upd",
 				"select01Columns keyGenerate(output(key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
@@ -185,34 +182,16 @@
 				"surrogateKey derive(Transaction_Type_Key = add(TransactionTypeKey,key)) ~> derived03Column",
 				"derived02ColumnHash, derived01ColumnHash exists(srckeychecksum==tgtckeychecksum && nonkeytgtchecksum!=nonkeysrcchecksum,",
 				"     negate:false,",
-				"     broadcast: 'auto')~> tgtexists",
-				"derivedColumn4 select(mapColumn(",
-				"          Transaction_Type_Key = gold_Transaction_Type_Key,",
-				"          Record_End_Date = gold_Record_End_Date,",
-				"          Record_Current_Flag = gold_Record_Current_Flag",
+				"     broadcast: 'right')~> tgtexists",
+				"derived02ColumnAudit select(mapColumn(",
+				"          Transaction_Type_Key,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"tgtexists select(mapColumn(",
-				"          gold_Transaction_Type_Key = Transaction_Type_Key,",
-				"          gold_Transaction_Type = Transaction_Type,",
-				"          gold_Transaction_Type_Description = Transaction_Type_Description,",
-				"          gold_Transaction_Charge = Transaction_Charge,",
-				"          gold_Transaction_Teller_Indicator = Transaction_Teller_Indicator,",
-				"          gold_Debit_Credit_Indicator = Debit_Credit_Indicator,",
-				"          gold_Effective_Date = Effective_Date,",
-				"          gold_Create_Date = Create_Date,",
-				"          gold_Record_Start_Date = Record_Start_Date,",
-				"          gold_Record_End_Date = Record_End_Date,",
-				"          gold_Record_Current_Flag = Record_Current_Flag,",
-				"          gold_System_Created_Date = System_Created_Date,",
-				"          tgtchecksum,",
-				"          nonkeytgtchecksum",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select2",
-				"select2 derive(gold_Record_Current_Flag = 'N',",
-				"          gold_Record_End_Date = currentTimestamp()) ~> derivedColumn4",
+				"     skipDuplicateMapOutputs: true) ~> selectUpdateColumns",
+				"tgtexists derive(Record_Current_Flag = 'N',",
+				"          Record_End_Date = subDays(toDate($LoadDate), 1)) ~> derived02ColumnAudit",
 				"source02Gold filter(Record_Current_Flag=='Y') ~> fltactiverecords",
 				"srcexists, aggregateDistinctRecords join(source01Bronze@Transaction_Type == aggregateDistinctRecords@Transaction_Type,",
 				"     joinType:'left',",
@@ -282,7 +261,7 @@
 				"          Record_End_Date,",
 				"          Record_Current_Flag,",
 				"          System_Created_Date",
-				"     )) ~> instransactiontype",
+				"     )) ~> snkAddTransactionType",
 				"upd sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -304,7 +283,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 1) ~> updtransactiontype"
+				"     saveOrder: 1) ~> snkUpdTransactionType"
 			]
 		}
 	}
