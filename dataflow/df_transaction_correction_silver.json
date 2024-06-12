@@ -12,7 +12,7 @@
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcDpCorrection",
+					"name": "source01Bronze",
 					"description": "Import data from DpCorrection"
 				},
 				{
@@ -35,16 +35,10 @@
 			],
 			"transformations": [
 				{
-					"name": "dcHandlingNullValues"
+					"name": "derived01Column"
 				},
 				{
-					"name": "castDataTypes"
-				},
-				{
-					"name": "selFinalColumns"
-				},
-				{
-					"name": "dcSrcHash"
+					"name": "derivedColumnMeta"
 				},
 				{
 					"name": "filterSrcForDate"
@@ -53,19 +47,22 @@
 					"name": "selSourceFields"
 				},
 				{
-					"name": "selSrourceFiledsforHash"
-				},
-				{
 					"name": "aggregateLastCurrentRecord"
 				},
 				{
 					"name": "selTgtColumns"
 				},
 				{
-					"name": "existingRecCheck"
+					"name": "joinLast"
 				},
 				{
-					"name": "joinLast"
+					"name": "derived01ColumnNullHandling"
+				},
+				{
+					"name": "selectFinalColumns"
+				},
+				{
+					"name": "exists"
 				}
 			],
 			"scriptLines": [
@@ -176,7 +173,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: ($SrcDir)) ~> srcDpCorrection",
+				"     folderPath: ($SrcDir)) ~> source01Bronze",
 				"source(output(",
 				"          Transaction_Identifier as long,",
 				"          Transaction_Description as string,",
@@ -202,45 +199,15 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($TgtDir)) ~> tgtTransactionCorrection",
-				"castDataTypes derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
-				"          each(match(in(['effective_dt','create_dt'],name)), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
-				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
-				"          each(match(in(['amt'],name)), $$ = coalesce($$,0)),",
-				"          each(match(type=='long'), $$ = coalesce($$,0)),",
-				"          each(match(in(['TSInserted'],name)), $$ = toDate(toString($$)))) ~> dcHandlingNullValues",
-				"selSourceFields cast(output(",
-				"          tran_id as long,",
-				"          check_no as long,",
-				"          ptid as long",
-				"     ),",
-				"     errors: true) ~> castDataTypes",
-				"dcSrcHash select(mapColumn(",
-				"          Transaction_Identifier = tran_id,",
-				"          Transaction_Description = description,",
-				"          Check_Number = check_no,",
-				"          Transaction_Unique_Identifier = ptid,",
-				"          Transaction_Code = tran_code,",
-				"          Transaction_Correction_Status_Code = tran_status,",
-				"          Process_Status_Code = process_status,",
-				"          Transaction_Amount = amt,",
-				"          Account_Number = acct_no,",
-				"          Customer_Number = rim_no,",
-				"          Branch_Number = branch_no,",
-				"          Effective_Date = effective_dt,",
-				"          Create_Date = create_dt,",
-				"          ChangeHash,",
-				"          TSInserted,",
-				"          RecordEffectiveDate,",
-				"          TablePrimaryKey",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selFinalColumns",
-				"selSrourceFiledsforHash derive(TSInserted = currentUTC(),",
+				"selSourceFields derive(each(match(type=='string'), $$ = trim($$)),",
+				"          each(match(in(['TSInserted'],name)), $$ = toDate(toString($$))),",
+				"          each(match(in(['tran_id','ptid'],name)), $$ = toInteger($$))) ~> derived01Column",
+				"selectFinalColumns derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
-				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> dcSrcHash",
-				"dcHandlingNullValues filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') ==TSInserted) ~> filterSrcForDate",
-				"srcDpCorrection select(mapColumn(",
+				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
+				"derived01Column filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') ==TSInserted) ~> filterSrcForDate",
+				"source01Bronze select(mapColumn(",
 				"          tran_id,",
 				"          description,",
 				"          check_no,",
@@ -258,23 +225,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selSourceFields",
-				"filterSrcForDate select(mapColumn(",
-				"          tran_id,",
-				"          description,",
-				"          check_no,",
-				"          ptid,",
-				"          tran_code,",
-				"          rim_no,",
-				"          branch_no,",
-				"          acct_no,",
-				"          tran_status,",
-				"          process_status,",
-				"          amt,",
-				"          effective_dt,",
-				"          create_dt",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selSrourceFiledsforHash",
 				"tgtTransactionCorrection aggregate(groupBy(TablePrimaryKey),",
 				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
 				"tgtTransactionCorrection select(mapColumn(",
@@ -284,17 +234,38 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selTgtColumns",
-				"selFinalColumns, joinLast exists(selFinalColumns@TablePrimaryKey == selTgtColumns@TablePrimaryKey",
-				"     && selFinalColumns@ChangeHash == selTgtColumns@ChangeHash,",
-				"     negate:true,",
-				"     broadcast: 'right')~> existingRecCheck",
 				"selTgtColumns, aggregateLastCurrentRecord join(selTgtColumns@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
 				"     && selTgtColumns@TSInserted == aggregateLastCurrentRecord@TSInserted,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinLast",
-				"existingRecCheck sink(allowSchemaDrift: true,",
+				"filterSrcForDate derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+				"          each(match(type=='integer'), $$ = toInteger($$)),",
+				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
+				"          each(match(in(['check_no,amt'],name)), $$ = coalesce($$,0))) ~> derived01ColumnNullHandling",
+				"derived01ColumnNullHandling select(mapColumn(",
+				"          Transaction_Identifier = tran_id,",
+				"          Transaction_Description = description,",
+				"          Check_Number = check_no,",
+				"          Transaction_Unique_Identifier = ptid,",
+				"          Customer_Number = rim_no,",
+				"          Account_Number = acct_no,",
+				"          Branch_Number = branch_no,",
+				"          Transaction_Code = tran_code,",
+				"          Transaction_Correction_Status_Code = tran_status,",
+				"          Process_Status_Code = process_status,",
+				"          Transaction_Amount = amt,",
+				"          Effective_Date = effective_dt,",
+				"          Create_Date = create_dt",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"derivedColumnMeta, joinLast exists(derivedColumnMeta@TablePrimaryKey == selTgtColumns@TablePrimaryKey\r",
+				"     && derivedColumnMeta@ChangeHash == selTgtColumns@ChangeHash,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> exists",
+				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
