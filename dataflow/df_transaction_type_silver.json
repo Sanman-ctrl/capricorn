@@ -12,7 +12,7 @@
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcAdGbTc",
+					"name": "source01Bronze",
 					"description": "Import data from Phoenix ad_dp_cls source"
 				},
 				{
@@ -20,7 +20,7 @@
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcAdGbCc",
+					"name": "source02Bronze",
 					"description": "Import data from Phoenix ad_ln_cls source"
 				},
 				{
@@ -43,7 +43,7 @@
 			],
 			"transformations": [
 				{
-					"name": "dcHandlingNullValuesTc",
+					"name": "derived01Column",
 					"description": "Handling all null values with default values"
 				},
 				{
@@ -51,7 +51,7 @@
 					"description": "AdDpCls required list of columns"
 				},
 				{
-					"name": "dcHandlingNullValuesLN",
+					"name": "derived02Column",
 					"description": "Handling all null values with default values"
 				},
 				{
@@ -67,7 +67,7 @@
 					"description": "Final list of columns and combing both LN and DP data "
 				},
 				{
-					"name": "srcHash"
+					"name": "derived01ColumnMeta"
 				},
 				{
 					"name": "selSource01Fields"
@@ -99,6 +99,9 @@
 				},
 				{
 					"name": "existingRecCheck"
+				},
+				{
+					"name": "derivedNullHandling"
 				}
 			],
 			"scriptLines": [
@@ -155,7 +158,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: ($SrcDir1)) ~> srcAdGbTc",
+				"     folderPath: ($SrcDir1)) ~> source01Bronze",
 				"source(output(",
 				"          charge_code as integer,",
 				"          effective_dt as timestamp,",
@@ -245,7 +248,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: ($SrcDir2)) ~> srcAdGbCc",
+				"     folderPath: ($SrcDir2)) ~> source02Bronze",
 				"source(output(",
 				"          Transaction_Type as integer,",
 				"          Transaction_Type_Description as string,",
@@ -261,21 +264,17 @@
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
-				"     ignoreNoFilesFound: false,",
+				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($TgtDir)) ~> tgtTransactionType",
-				"selSource01Fields derive(tran_code = coalesce(tran_code,-2),",
-				"          transaction_charge = 'TC',",
-				"          each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
-				"          debit_credit = coalesce(debit_credit,0),",
-				"          effective_dt = coalesce(effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
-				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
-				"          TSInserted = toDate(toString(TSInserted))) ~> dcHandlingNullValuesTc",
+				"selSource01Fields derive(each(match(type=='string'), $$ = trim($$)),",
+				"          Transaction_Charge = 'TC',",
+				"          each(match(in(['TSInserted'],name)), $$ = toDate(toString($$)))) ~> derived01Column",
 				"filterSrc01ForDate select(mapColumn(",
 				"          Transaction_Type = tran_code,",
 				"          Transaction_Type_Description = description,",
-				"          Transaction_Charge = transaction_charge,",
+				"          Transaction_Charge,",
 				"          Transaction_Teller_Indicator = teller,",
 				"          Debit_Credit_Indicator = debit_credit,",
 				"          Effective_Date = effective_dt,",
@@ -283,27 +282,20 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selTCFinalColumns",
-				"selSource02Fields derive(charge_code = coalesce(charge_code,-2),",
-				"          transaction_charge = 'CC',",
+				"selSource02Fields derive(transaction_charge = 'CC',",
 				"          each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
-				"          teller = 'N/A',",
-				"          debit_credit = 0,",
-				"          create_dt = coalesce(create_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
-				"          effective_dt = coalesce(effective_dt,toTimestamp('1900-01-01 00:00:00.0000000')),",
-				"          TSInserted = toDate(toString(TSInserted))) ~> dcHandlingNullValuesLN",
+				"          each(match(in(['TSInserted'],name)), $$ = toDate(toString($$)))) ~> derived02Column",
 				"filterSrc02ForDate select(mapColumn(",
 				"          Transaction_Type = charge_code,",
 				"          Transaction_Type_Description = description,",
 				"          Transaction_Charge = transaction_charge,",
-				"          Transaction_Teller_Indicator = teller,",
-				"          Debit_Credit_Indicator = debit_credit,",
 				"          Effective_Date = effective_dt,",
 				"          Create_Date = create_dt",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selCCFinalColumns",
 				"selTCFinalColumns, selCCFinalColumns union(byName: true)~> unTcCc",
-				"srcHash select(mapColumn(",
+				"derived01ColumnMeta select(mapColumn(",
 				"          Transaction_Type,",
 				"          Transaction_Type_Description,",
 				"          Transaction_Charge,",
@@ -318,11 +310,11 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selFinalListColumns",
-				"unTcCc derive(TSInserted = currentUTC(),",
+				"derivedNullHandling derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
-				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd')) ~> srcHash",
-				"srcAdGbTc select(mapColumn(",
+				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd')) ~> derived01ColumnMeta",
+				"source01Bronze select(mapColumn(",
 				"          tran_code,",
 				"          effective_dt,",
 				"          create_dt,",
@@ -335,7 +327,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selSource01Fields",
-				"srcAdGbCc select(mapColumn(",
+				"source02Bronze select(mapColumn(",
 				"          charge_code,",
 				"          effective_dt,",
 				"          create_dt,",
@@ -346,10 +338,10 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selSource02Fields",
-				"dcHandlingNullValuesTc window(over(tran_code),",
+				"derived01Column window(over(tran_code),",
 				"     asc(toDate(byName('TSInserted')), true),",
 				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('TSInserted'))),-1),toDate('2999-12-31'))) ~> winSrc01SCD",
-				"dcHandlingNullValuesLN window(over(charge_code),",
+				"derived02Column window(over(charge_code),",
 				"     asc(toDate(byName('TSInserted')), true),",
 				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('TSInserted'))),-1),toDate('2999-12-31'))) ~> winSrc02SCD",
 				"winSrc01SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), TSInserted,RecordEndDate)) ~> filterSrc01ForDate",
@@ -363,8 +355,8 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selTgtTranType",
-				"selTgtTranType, tgtTransactionType join(selTgtTranType@TablePrimaryKey == tgtTransactionType@TablePrimaryKey",
-				"     && selTgtTranType@TSInserted == tgtTransactionType@TSInserted,",
+				"selTgtTranType, aggregateLastCurrentRecord join(selTgtTranType@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
+				"     && selTgtTranType@TSInserted == aggregateLastCurrentRecord@TSInserted,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -373,6 +365,9 @@
 				"     && selFinalListColumns@ChangeHash == selTgtTranType@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'right')~> existingRecCheck",
+				"unTcCc derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
+				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000')))) ~> derivedNullHandling",
 				"existingRecCheck sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
