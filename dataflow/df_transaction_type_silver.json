@@ -102,6 +102,12 @@
 				},
 				{
 					"name": "derivedNullHandling"
+				},
+				{
+					"name": "filter1"
+				},
+				{
+					"name": "filter2"
 				}
 			],
 			"scriptLines": [
@@ -111,7 +117,7 @@
 				"     SrcDir1 as string ('phoenix_bwk/dbo/ad_gb_tc'),",
 				"     SrcDir2 as string ('phoenix_bwk/dbo/ad_gb_cc'),",
 				"     TgtDir as string ('phoenix_bwk/dbo/transaction_type'),",
-				"     LoadDate as string ('2024-06-07'),",
+				"     LoadDate as string ('2024-04-29T00:00:00'),",
 				"     SourceEntityPrimaryKey as string ('Transaction_Type')",
 				"}",
 				"source(output(",
@@ -314,7 +320,7 @@
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
 				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd')) ~> derived01ColumnMeta",
-				"source01Bronze select(mapColumn(",
+				"filter1 select(mapColumn(",
 				"          tran_code,",
 				"          effective_dt,",
 				"          create_dt,",
@@ -327,7 +333,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selSource01Fields",
-				"source02Bronze select(mapColumn(",
+				"filter2 select(mapColumn(",
 				"          charge_code,",
 				"          effective_dt,",
 				"          create_dt,",
@@ -368,6 +374,8 @@
 				"unTcCc derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000')))) ~> derivedNullHandling",
+				"source01Bronze filter(tran_code==125) ~> filter1",
+				"source02Bronze filter(charge_code==675) ~> filter2",
 				"existingRecCheck sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
