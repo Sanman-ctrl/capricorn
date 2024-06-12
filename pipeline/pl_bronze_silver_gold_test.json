@@ -62,32 +62,8 @@
 					"isSequential": true,
 					"activities": [
 						{
-							"name": "df_account_bronze_silver_demo",
+							"name": "df_dim_employee_gold",
 							"type": "ExecuteDataFlow",
-							"state": "Inactive",
-							"onInactiveMarkAs": "Succeeded",
-							"dependsOn": [],
-							"policy": {
-								"timeout": "0.12:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"compute": {
-									"coreCount": 8,
-									"computeType": "General"
-								},
-								"traceLevel": "Fine"
-							}
-						},
-						{
-							"name": "df_account_balance_silver",
-							"type": "ExecuteDataFlow",
-							"state": "Inactive",
-							"onInactiveMarkAs": "Succeeded",
 							"dependsOn": [],
 							"policy": {
 								"timeout": "0.12:00:00",
@@ -99,20 +75,17 @@
 							"userProperties": [],
 							"typeProperties": {
 								"dataflow": {
-									"referenceName": "df_account_balance_silver",
+									"referenceName": "df_dim_employee_gold",
 									"type": "DataFlowReference",
 									"parameters": {
+										"TgtLayer": "'gold'",
+										"Target": "'dim_employee'",
+										"SrcLayer": "'silver'",
+										"Source": "'phoenix_bwk/dbo/employee'",
 										"LoadDate": {
 											"value": "'@{item().TheDay}'",
 											"type": "Expression"
-										},
-										"SrcLayer": "'bronze'",
-										"TgtLayer": "'silver'",
-										"Source1": "'phoenix_bwk/dbo/dp_display'",
-										"Source2": "'phoenix_bwk/dbo/ov_control'",
-										"Source3": "'phoenix_bwk/dbo/ln_display'",
-										"Target": "'phoenix_bwk/dbo/account_balance'",
-										"SourceEntityPrimaryKey": "'Account_Number,Current_Process_Date'"
+										}
 									}
 								},
 								"compute": {
@@ -126,11 +99,16 @@
 							}
 						},
 						{
-							"name": "df_phoenix_customer_contact_silver",
+							"name": "df_dim_customer_gold",
 							"type": "ExecuteDataFlow",
-							"state": "Inactive",
-							"onInactiveMarkAs": "Succeeded",
-							"dependsOn": [],
+							"dependsOn": [
+								{
+									"activity": "df_dim_employee_gold",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
 							"policy": {
 								"timeout": "0.12:00:00",
 								"retry": 0,
@@ -141,18 +119,19 @@
 							"userProperties": [],
 							"typeProperties": {
 								"dataflow": {
-									"referenceName": "df_phoenix_customer_contact_silver",
+									"referenceName": "df_dim_customer_gold",
 									"type": "DataFlowReference",
 									"parameters": {
+										"SrcLayer": "'silver'",
+										"TgtLayer": "'gold'",
+										"SrcDir": "'phoenix_bwk/dbo/customer'",
+										"TgtDir": "'dim_customer'",
+										"TgtDir2": "'dim_employee'",
 										"LoadDate": {
 											"value": "'@{item().TheDay}'",
 											"type": "Expression"
 										},
-										"SrcLayer": "'bronze'",
-										"TgtLayer": "'silver'",
-										"Source1": "'phoenix_bwk/dbo/rm_address'",
-										"Target": "'phoenix_bwk/dbo/phoenix_customer_contact'",
-										"SourceEntityPrimaryKey": "'Customer_Number,Address_Identifier'"
+										"source3": "'everest/default/customer'"
 									}
 								},
 								"compute": {
@@ -166,11 +145,16 @@
 							}
 						},
 						{
-							"name": "df_metastorm_customer_personal",
+							"name": "df_dim_currency_gold",
 							"type": "ExecuteDataFlow",
-							"state": "Inactive",
-							"onInactiveMarkAs": "Succeeded",
-							"dependsOn": [],
+							"dependsOn": [
+								{
+									"activity": "df_dim_customer_gold",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
 							"policy": {
 								"timeout": "0.12:00:00",
 								"retry": 0,
@@ -181,18 +165,17 @@
 							"userProperties": [],
 							"typeProperties": {
 								"dataflow": {
-									"referenceName": "df_metastorm_customerpersonal",
+									"referenceName": "df_dim_currency_gold",
 									"type": "DataFlowReference",
 									"parameters": {
+										"SrcLayer": "'silver'",
+										"TgtLayer": "'gold'",
+										"TgtDir": "'dim_currency'",
+										"Source1": "'phoenix_bwk/dbo/currency'",
 										"LoadDate": {
 											"value": "'@{item().TheDay}'",
 											"type": "Expression"
-										},
-										"SrcLayer": "'bronze'",
-										"TgtLayer": "'silver'",
-										"Source1": "'metastorm/dbo/CCMS2_SLN_CustomerPersonal'",
-										"Target": "'metastorm/dbo/metastorm_customerpersonal'",
-										"SourceEntityPrimaryKey": "'Customer_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Code,Personal_Mobile_Phone_Number'"
+										}
 									}
 								},
 								"compute": {
@@ -206,11 +189,16 @@
 							}
 						},
 						{
-							"name": "df_metastorm_customernonpersonal",
+							"name": "df_dim_account_gold",
 							"type": "ExecuteDataFlow",
-							"state": "Inactive",
-							"onInactiveMarkAs": "Succeeded",
-							"dependsOn": [],
+							"dependsOn": [
+								{
+									"activity": "df_dim_currency_gold",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
 							"policy": {
 								"timeout": "0.12:00:00",
 								"retry": 0,
@@ -221,18 +209,20 @@
 							"userProperties": [],
 							"typeProperties": {
 								"dataflow": {
-									"referenceName": "df_metastorm_customernonpersonal",
+									"referenceName": "df_dim_account_gold",
 									"type": "DataFlowReference",
 									"parameters": {
+										"SrcLayer": "'silver'",
+										"Source1": "'phoenix_bwk/dbo/account'",
+										"TargetDir": "'dim_account'",
+										"TargetLayer": "'gold'",
+										"Source2": "'dim_currency'",
+										"Source3": "'dim_employee'",
+										"Source4": "'dim_customer'",
 										"LoadDate": {
 											"value": "'@{item().TheDay}'",
 											"type": "Expression"
-										},
-										"SrcLayer": "'bronze'",
-										"TgtLayer": "'silver'",
-										"Source1": "'metastorm/dbo/CCMS2_SLN_CustomerNonPersonal'",
-										"Target": "'metastorm/dbo/customernonpersonal'",
-										"SourceEntityPrimaryKey": "'Customer_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Code,NonPersonal_Mobile_Phone_Number'"
+										}
 									}
 								},
 								"compute": {
@@ -246,51 +236,16 @@
 							}
 						},
 						{
-							"name": "df_everest_customer_silver",
+							"name": "df_fact_account_balance",
 							"type": "ExecuteDataFlow",
-							"state": "Inactive",
-							"onInactiveMarkAs": "Succeeded",
-							"dependsOn": [],
-							"policy": {
-								"timeout": "0.12:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"dataflow": {
-									"referenceName": "df_everest_customer_silver",
-									"type": "DataFlowReference",
-									"parameters": {
-										"LoadDate": {
-											"value": "'@{item().TheDay}'",
-											"type": "Expression"
-										},
-										"SrcLayer": "'bronze'",
-										"TgtLayer": "'silver'",
-										"Source1": "'everest/default/customer'",
-										"Target": "'everest/default/customer'",
-										"SourceEntityPrimaryKey": "'Customer_Number'"
-									}
-								},
-								"compute": {
-									"coreCount": 32,
-									"computeType": "MemoryOptimized"
-								},
-								"traceLevel": "None",
-								"cacheSinks": {
-									"firstRowOnly": true
+							"dependsOn": [
+								{
+									"activity": "df_dim_account_gold",
+									"dependencyConditions": [
+										"Succeeded"
+									]
 								}
-							}
-						},
-						{
-							"name": "df_everest_customer_contact_silver",
-							"type": "ExecuteDataFlow",
-							"state": "Inactive",
-							"onInactiveMarkAs": "Succeeded",
-							"dependsOn": [],
+							],
 							"policy": {
 								"timeout": "0.12:00:00",
 								"retry": 0,
@@ -301,299 +256,23 @@
 							"userProperties": [],
 							"typeProperties": {
 								"dataflow": {
-									"referenceName": "df_everest_customer_contact_silver",
+									"referenceName": "df_fact_account_balance_gold",
 									"type": "DataFlowReference",
 									"parameters": {
+										"SrcLayer": "'silver'",
+										"SourceDir": "'phoenix_bwk/dbo/'",
+										"Source1": "'account_balance'",
+										"Source2": "'dim_account'",
+										"Source3": "'dim_customer'",
+										"Source4": "'dim_branch'",
+										"Source5": "'dim_currency'",
+										"TgtLayer": "'gold'",
+										"Target": "'fact_account_balance'",
 										"LoadDate": {
 											"value": "'@{item().TheDay}'",
 											"type": "Expression"
 										},
-										"SrcLayer": "'bronze'",
-										"TgtLayer": "'silver'",
-										"Source1": "'everest/default/customer_new'",
-										"Target": "'everest/default/customer_contact'",
-										"SourceEntityPrimaryKey": "'Customer_Number'"
-									}
-								},
-								"compute": {
-									"coreCount": 32,
-									"computeType": "MemoryOptimized"
-								},
-								"traceLevel": "None",
-								"cacheSinks": {
-									"firstRowOnly": true
-								}
-							}
-						},
-						{
-							"name": "Data flow1",
-							"type": "ExecuteDataFlow",
-							"state": "Inactive",
-							"onInactiveMarkAs": "Succeeded",
-							"dependsOn": [],
-							"policy": {
-								"timeout": "0.12:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"dataflow": {
-									"referenceName": "df_service_silver",
-									"type": "DataFlowReference",
-									"parameters": {
-										"LoadDate": {
-											"value": "'@{item().TheDay}'",
-											"type": "Expression"
-										},
-										"SrcLayer": "'bronze'",
-										"TgtLayer": "'silver'",
-										"Source1": "'phoenix_bwk/dbo/ad_xp_svcs'",
-										"Target": "'phoenix_bwk/dbo/service'",
-										"SourceEntityPrimaryKey": "'Service_Identifier'"
-									}
-								},
-								"compute": {
-									"coreCount": 32,
-									"computeType": "MemoryOptimized"
-								},
-								"traceLevel": "None",
-								"cacheSinks": {
-									"firstRowOnly": true
-								}
-							}
-						},
-						{
-							"name": "Data flow2",
-							"type": "ExecuteDataFlow",
-							"state": "Inactive",
-							"onInactiveMarkAs": "Succeeded",
-							"dependsOn": [],
-							"policy": {
-								"timeout": "0.12:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"dataflow": {
-									"referenceName": "df_account_ln_silver",
-									"type": "DataFlowReference",
-									"parameters": {
-										"LoadDate": {
-											"value": "'@{item().TheDay}'",
-											"type": "Expression"
-										},
-										"SrcLayer": "'bronze'",
-										"TgtLayer": "'silver'",
-										"Source1": "'phoenix_bwk/dbo/ln_acct'",
-										"Source2": "'phoenix_bwk/dbo/ad_gb_acct_type'",
-										"Source3": "'phoenix_bwk/dbo/ln_risk'",
-										"Source4": "'phoenix_bwk/dbo/ln_display'",
-										"Target": "'phoenix_bwk/dbo/Account'",
-										"SourceEntityPrimaryKey": "'Account_Number'"
-									}
-								},
-								"compute": {
-									"coreCount": 32,
-									"computeType": "MemoryOptimized"
-								},
-								"traceLevel": "None",
-								"cacheSinks": {
-									"firstRowOnly": true
-								}
-							}
-						},
-						{
-							"name": "df_dp_account_silver",
-							"type": "ExecuteDataFlow",
-							"state": "Inactive",
-							"onInactiveMarkAs": "Succeeded",
-							"dependsOn": [],
-							"policy": {
-								"timeout": "0.12:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"dataflow": {
-									"referenceName": "df_dp_account_silver",
-									"type": "DataFlowReference",
-									"parameters": {
-										"LoadDate": {
-											"value": "'@{item().TheDay}'",
-											"type": "Expression"
-										},
-										"SrcLayer": "'bronze'",
-										"TgtLayer": "'silver'",
-										"Source1": "'phoenix_bwk/dbo/dp_acct'",
-										"Source2": "'phoenix_bwk/dbo/ad_gb_acct_type'",
-										"Source3": "'phoenix_bwk/dbo/dp_risk'",
-										"Source4": "'phoenix_bwk/dbo/dp_display'",
-										"Target": "'phoenix_bwk/dbo/account'",
-										"SourceEntityPrimaryKey": "'Account_Number'"
-									}
-								},
-								"compute": {
-									"coreCount": 8,
-									"computeType": "General"
-								},
-								"traceLevel": "Fine"
-							}
-						},
-						{
-							"name": "df_ln_account_silver",
-							"type": "ExecuteDataFlow",
-							"state": "Inactive",
-							"onInactiveMarkAs": "Succeeded",
-							"dependsOn": [],
-							"policy": {
-								"timeout": "0.12:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"dataflow": {
-									"referenceName": "df_account_ln_silver",
-									"type": "DataFlowReference",
-									"parameters": {
-										"LoadDate": {
-											"value": "'@{item().TheDay}'",
-											"type": "Expression"
-										},
-										"SrcLayer": "'bronze'",
-										"TgtLayer": "'silver'",
-										"Source1": "'phoenix_bwk/dbo/ln_acct'",
-										"Source2": "'phoenix_bwk/dbo/ad_gb_acct_type'",
-										"Source3": "'phoenix_bwk/dbo/ln_risk'",
-										"Source4": "'phoenix_bwk/dbo/ln_display'",
-										"Target": "'phoenix_bwk/dbo/account'",
-										"SourceEntityPrimaryKey": "'Account_Number'"
-									}
-								},
-								"compute": {
-									"coreCount": 32,
-									"computeType": "MemoryOptimized"
-								},
-								"traceLevel": "Fine"
-							}
-						},
-						{
-							"name": "Data flow3",
-							"type": "ExecuteDataFlow",
-							"state": "Inactive",
-							"onInactiveMarkAs": "Succeeded",
-							"dependsOn": [],
-							"policy": {
-								"timeout": "0.12:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"dataflow": {
-									"referenceName": "df_currency_silver",
-									"type": "DataFlowReference",
-									"parameters": {
-										"SrcLayer": "'bronze'",
-										"TgtLayer": "'silver'",
-										"TgtDir": "'phoenix_bwk/dbo/currency'",
-										"SrcDir": "'phoenix_bwk/dbo/ad_gb_crncy'",
-										"LoadDate": {
-											"value": "'@{item().TheDay}'",
-											"type": "Expression"
-										},
-										"SourceEntityPrimaryKey": "'Currency_Identifier'"
-									}
-								},
-								"compute": {
-									"coreCount": 32,
-									"computeType": "MemoryOptimized"
-								},
-								"traceLevel": "None",
-								"cacheSinks": {
-									"firstRowOnly": true
-								}
-							}
-						},
-						{
-							"name": "Data flow4",
-							"type": "ExecuteDataFlow",
-							"state": "Inactive",
-							"onInactiveMarkAs": "Succeeded",
-							"dependsOn": [],
-							"policy": {
-								"timeout": "0.12:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"dataflow": {
-									"referenceName": "df_account_rate_silver_copy1",
-									"type": "DataFlowReference",
-									"parameters": {
-										"LoadDate": {
-											"value": "'@{item().TheDay}'",
-											"type": "Expression"
-										},
-										"SrcLayer": "'bronze'",
-										"TgtLayer": "'silver'",
-										"Source1": "'phoenix_bwk/dbo/dp_acct_int_opt'",
-										"Source2": "'phoenix_bwk/dbo/dp_acct_int_tier_l'",
-										"Source3": "'phoenix_bwk/dbo/ad_gb_rate_index'",
-										"Target": "'phoenix_bwk_bkp/dbo/account_rate'",
-										"SourceEntityPrimaryKey": "'Account_Number,Debit_Credit,Lower_Balance_Tier,Upper_Balance_Tier,Tier_Identifier'"
-									}
-								},
-								"compute": {
-									"coreCount": 8,
-									"computeType": "General"
-								},
-								"traceLevel": "Fine"
-							}
-						},
-						{
-							"name": "df_transaction_type_silver",
-							"type": "ExecuteDataFlow",
-							"dependsOn": [],
-							"policy": {
-								"timeout": "0.12:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"dataflow": {
-									"referenceName": "df_transaction_type_silver",
-									"type": "DataFlowReference",
-									"parameters": {
-										"SrcLayer": "'bronze'",
-										"TgtLayer": "'silver'",
-										"SrcDir1": "'phoenix_bwk/dbo/ad_gb_tc'",
-										"SrcDir2": "'phoenix_bwk/dbo/ad_gb_cc'",
-										"TgtDir": "'phoenix_bwk/dbo/transaction_type'",
-										"LoadDate": {
-											"value": "'@{item().TheDay}'",
-											"type": "Expression"
-										},
-										"SourceEntityPrimaryKey": "'Transaction_Type'"
+										"Source6": "'dim_date'"
 									}
 								},
 								"compute": {
