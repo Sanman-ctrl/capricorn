@@ -34,6 +34,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "source01Current"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source03Gold"
 				}
 			],
 			"sinks": [
@@ -132,6 +139,36 @@
 				},
 				{
 					"name": "filter2"
+				},
+				{
+					"name": "join4"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "filter3"
+				},
+				{
+					"name": "filter4"
+				},
+				{
+					"name": "filter03LoadDate"
+				},
+				{
+					"name": "join03MissingDates"
+				},
+				{
+					"name": "join01MissingData"
+				},
+				{
+					"name": "select03DateColumns"
+				},
+				{
+					"name": "select01MissingDataColumns"
+				},
+				{
+					"name": "derivedColumn2"
 				}
 			],
 			"scriptLines": [
@@ -140,10 +177,11 @@
 				"     SrcLayer as string ('bronze'),",
 				"     TgtLayer as string ('silver'),",
 				"     Source1 as string ('phoenix_bwk/dbo/dp_display'),",
-				"     Source2 as string ('phoenix_bwk/dbo/ov_control'),",
 				"     Source3 as string ('phoenix_bwk/dbo/ln_display'),",
 				"     Target as string ('phoenix_bwk/dbo/account_balance'),",
-				"     SourceEntityPrimaryKey as string ('Account_Number,Current_Process_Date')",
+				"     SourceEntityPrimaryKey as string ('Account_Number,Current_Process_Date'),",
+				"     GoldLayer as string ('gold'),",
+				"     DateDir as string ('dim_date')",
 				"}",
 				"source(output(",
 				"          acct_no as string,",
@@ -703,6 +741,47 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> source01Current",
+				"source(output(",
+				"          Date_Key as integer,",
+				"          Date_Id as integer,",
+				"          Year_Month as string,",
+				"          Date_Name as date,",
+				"          Year as integer,",
+				"          DayNumberOfWeek as integer,",
+				"          DayNameOfWeek as string,",
+				"          WeekDayType as integer,",
+				"          DayNumberOfMonth as integer,",
+				"          DayNumberOfYear as integer,",
+				"          WeekNumberOfYear as integer,",
+				"          MonthNameOfYear as string,",
+				"          MonthNumberOfYear as integer,",
+				"          QuarterNumberCalendar as integer,",
+				"          QuarterNameCalendar as string,",
+				"          SemesterNumberCalendar as integer,",
+				"          SemesterNameCalendar as integer,",
+				"          YearCalendar as integer,",
+				"          MonthNumberFiscal as integer,",
+				"          QuarterNumberFiscal as integer,",
+				"          QuarterNameFiscal as integer,",
+				"          SemesterNumberFiscal as integer,",
+				"          SemesterNameFiscal as integer,",
+				"          YearFiscal as integer,",
+				"          Is_FirstDayOfMonth as integer,",
+				"          Is_LastDayOfMonth as integer,",
+				"          Next_Date as date,",
+				"          Previous_Date as date,",
+				"          This_Month_End as integer,",
+				"          Next_Month_End as integer,",
+				"          Last_Month_End as integer,",
+				"          WeekNumberOfMonth as integer,",
+				"          Project_Increment as integer",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($GoldLayer),",
+				"     folderPath: ($DateDir)) ~> source03Gold",
 				"source01Bronze select(mapColumn(",
 				"          acct_no,",
 				"          last_dep_dt,",
@@ -828,7 +907,8 @@
 				"selectDpFinalColumns, selectLnFinalColumns union(byName: true)~> union01",
 				"derived03Columns derive(each(match(in(['acct_no'],name)), $$ = toLong($$))) ~> derived03ColumnsNumeric",
 				"source01Current aggregate(groupBy(TablePrimaryKey),",
-				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
+				"     TSInserted = max(toTimestamp(byName('TSInserted'))),",
+				"          maxRecordEffectiveDate = max(RecordEffectiveDate)) ~> aggregateLastCurrentRecord",
 				"source01Current select(mapColumn(",
 				"          TablePrimaryKey,",
 				"          TSInserted,",
@@ -847,6 +927,47 @@
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists",
 				"source03Bronze filter(trim(acct_no)=='7000071999') ~> filter2",
+				"window01SCD, aggregateLastCurrentRecord join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join4",
+				"filter4 derive(dateDifferenceFlag = iif(minus(toDate($LoadDate),maxRecordEffectiveDate)>1,1,0)) ~> derivedColumn1",
+				"derivedColumn1 filter(dateDifferenceFlag==1) ~> filter3",
+				"join4 filter(between(maxRecordEffectiveDate, derived01Columns@TSInserted,RecordEndDate)) ~> filter4",
+				"source03Gold filter(Date_Name<toDate($LoadDate)) ~> filter03LoadDate",
+				"filter03LoadDate, aggregateLastCurrentRecord join(Date_Name > maxRecordEffectiveDate,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> join03MissingDates",
+				"filter3, select03DateColumns join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join01MissingData",
+				"join03MissingDates select(mapColumn(",
+				"          Date_Name",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select03DateColumns",
+				"derivedColumn2 select(mapColumn(",
+				"          acct_no,",
+				"          last_dep_dt,",
+				"          last_dep_amt,",
+				"          closed_dt,",
+				"          create_dt,",
+				"          effective_dt,",
+				"          cur_bal,",
+				"          last_from_dt,",
+				"          last_to_dt,",
+				"          cur_proc_date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select01MissingDataColumns",
+				"join01MissingData derive(last_from_dt = Date_Name,",
+				"          last_to_dt = Date_Name,",
+				"          cur_proc_date = Date_Name) ~> derivedColumn2",
 				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
