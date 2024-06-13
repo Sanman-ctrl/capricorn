@@ -16,13 +16,6 @@
 				},
 				{
 					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "source01Current"
-				},
-				{
-					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
@@ -50,18 +43,6 @@
 				},
 				{
 					"name": "derivedColumnMeta"
-				},
-				{
-					"name": "select1"
-				},
-				{
-					"name": "aggregateLastCurrentRecord"
-				},
-				{
-					"name": "joinLast"
-				},
-				{
-					"name": "exists1"
 				},
 				{
 					"name": "select02Columns"
@@ -132,29 +113,6 @@
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source1)) ~> source01Bronze",
 				"source(output(",
-				"          log_id as string,",
-				"          From_Acctno as long,",
-				"          Transaction_Type as integer,",
-				"          Transaction_Type_Description as string,",
-				"          Receiver_Account_Number as string,",
-				"          Receiver_Branch_Number as string,",
-				"          Transaction_Amount as decimal(12,2),",
-				"          Transaction_Charge as decimal(12,2),",
-				"          Transaction_Reference_AlphaNumber as string,",
-				"          Transaction_Medium_Name as string,",
-				"          Transaction_Date as timestamp,",
-				"          TSInserted as timestamp,",
-				"          ChangeHash as string,",
-				"          TablePrimaryKey as string,",
-				"          RecordEffectiveDate as date",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> source01Current",
-				"source(output(",
 				"          External_Tran_Code_Key as integer,",
 				"          isOrphan as boolean,",
 				"          TranCode_ID as string,",
@@ -212,25 +170,6 @@
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
 				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
-				"source01Current select(mapColumn(",
-				"          TablePrimaryKey,",
-				"          TSInserted,",
-				"          ChangeHash",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"source01Current aggregate(groupBy(TablePrimaryKey),",
-				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
-				"select1, aggregateLastCurrentRecord join(select1@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
-				"     && select1@TSInserted == aggregateLastCurrentRecord@TSInserted,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinLast",
-				"derivedColumnMeta, joinLast exists(derivedColumnMeta@TablePrimaryKey == select1@TablePrimaryKey",
-				"     && derivedColumnMeta@ChangeHash == select1@ChangeHash,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> exists1",
 				"source02Bronze select(mapColumn(",
 				"          TranCode_ID,",
 				"          TranCode_Description,",
@@ -279,7 +218,7 @@
 				"          TranCode_ID as integer",
 				"     ),",
 				"     errors: true) ~> cast02",
-				"exists1 sink(allowSchemaDrift: true,",
+				"derivedColumnMeta sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
