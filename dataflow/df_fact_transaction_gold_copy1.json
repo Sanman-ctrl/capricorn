@@ -47,13 +47,6 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "source01Current"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
 					"name": "source06Gold"
 				},
 				{
@@ -125,22 +118,10 @@
 					"name": "sourcehash"
 				},
 				{
-					"name": "targethash"
-				},
-				{
-					"name": "newrecords"
-				},
-				{
 					"name": "surrogateKey1"
 				},
 				{
 					"name": "selectFinalListColumns"
-				},
-				{
-					"name": "aggregateMaxKey"
-				},
-				{
-					"name": "maxsurrogatejoin"
 				},
 				{
 					"name": "dcTransactioKeyGeneration"
@@ -384,37 +365,6 @@
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($Source5)) ~> source05Gold",
 				"source(output(",
-				"          Fact_Transaction_Xp_Key as long,",
-				"          Transaction_Unique_Identifier as long,",
-				"          Customer_Key as long,",
-				"          Branch_Key as long,",
-				"          Service_Key as long,",
-				"          Currency_Key as long,",
-				"          Transaction_History_Unique_Identifier as long,",
-				"          Service_Identifier as integer,",
-				"          Service_Type_Number as integer,",
-				"          Transaction_Code as integer,",
-				"          Transaction_Description as string,",
-				"          Transaction_Account_Number as long,",
-				"          Reference_AlphaNumber as string,",
-				"          Origin_Reference_AlphaNumber as string,",
-				"          Transaction_Reversal_Indicator as string,",
-				"          Transaction_Status_Code as integer,",
-				"          Posting_Method_Value as string,",
-				"          Transaction_Amount as decimal(21,6),",
-				"          Transaction_Local_Equivalent_Amount as decimal(21,6),",
-				"          Effective_Date as timestamp,",
-				"          Posting_Date as timestamp,",
-				"          Create_Date as timestamp,",
-				"          System_Create_Date as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($TargetLayer),",
-				"     folderPath: ($TargetDir)) ~> source01Current",
-				"source(output(",
 				"          Currency_Key as long,",
 				"          Record_Current_Flag as string,",
 				"          Record_End_Date as date,",
@@ -552,7 +502,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinSource05",
-				"newrecords select(mapColumn(",
+				"sourcehash select(mapColumn(",
 				"          Account_Key,",
 				"          Customer_Key,",
 				"          Branch_Key,",
@@ -605,15 +555,11 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectListofColumns",
 				"joinSource09 derive(srchashkey = sha2(256,Transaction_Unique_Identifier)) ~> sourcehash",
-				"source01Current derive(tgthashkey = sha2(256, Transaction_Unique_Identifier)) ~> targethash",
-				"sourcehash, targethash exists(srchashkey == tgthashkey,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> newrecords",
-				"selectListofColumns keyGenerate(output(Key as long),",
+				"selectListofColumns keyGenerate(output(Fact_Transaction_Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
 				"dcHandlingNullvalues select(mapColumn(",
-				"          Fact_Transaction_Key,",
+				"          Fact_Transaction_Key = dcTransactioKeyGeneration@Fact_Transaction_Key,",
 				"          Account_Key,",
 				"          Customer_Key,",
 				"          Branch_Key,",
@@ -666,14 +612,8 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalListColumns",
-				"targethash aggregate(dummy = coalesce(max(Fact_Transaction_Xp_Key),0)) ~> aggregateMaxKey",
-				"surrogateKey1, aggregateMaxKey join(1==1,",
-				"     joinType:'cross',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> maxsurrogatejoin",
-				"maxsurrogatejoin derive(Fact_Transaction_Key = add(Key, dummy),",
-				"          TSInserted = currentUTC()) ~> dcTransactioKeyGeneration",
+				"surrogateKey1 derive(TSInserted = currentUTC(),",
+				"          Fact_Transaction_Key = Fact_Transaction_Key) ~> dcTransactioKeyGeneration",
 				"source01Silver filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') == RecordEffectiveDate) ~> filter01OnDate",
 				"source02Gold filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') == RecordEffectiveDate) ~> filter02OnDate",
 				"cast1, selectSource09Attributes join(Effective_Date == Date_Name,",
