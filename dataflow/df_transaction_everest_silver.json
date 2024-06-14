@@ -88,9 +88,6 @@
 					"name": "filter01date"
 				},
 				{
-					"name": "filter02ForDate"
-				},
-				{
 					"name": "cast02"
 				}
 			],
@@ -213,16 +210,16 @@
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
 				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
 				"source01Current select(mapColumn(",
-				"          TablePrimaryKey,",
-				"          TSInserted,",
-				"          ChangeHash",
+				"          ChangeHash,",
+				"          Transaction_Date,",
+				"          TablePrimaryKey",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
 				"source01Current aggregate(groupBy(TablePrimaryKey),",
-				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
+				"     Transaction_Date = max(toTimestamp(byName('Transaction_Date')))) ~> aggregateLastCurrentRecord",
 				"select1, aggregateLastCurrentRecord join(select1@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
-				"     && select1@TSInserted == aggregateLastCurrentRecord@TSInserted,",
+				"     && select1@Transaction_Date == aggregateLastCurrentRecord@Transaction_Date,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -240,7 +237,7 @@
 				"     skipDuplicateMapOutputs: true) ~> select02Columns",
 				"cast02 derive(each(match(type=='string'), $$ = trim($$)),",
 				"          each(match(in(['TSInserted'],name)), $$ = toDate(toString($$)))) ~> derived02Columns",
-				"filter02ForDate select(mapColumn(",
+				"derived02Columns select(mapColumn(",
 				"          TranCode_ID,",
 				"          Transaction_Type_Description = TranCode_Description",
 				"     ),",
@@ -274,7 +271,6 @@
 				"derived01Columns derive(each(match(in(['From_Acctno'],name)), $$ = toLong($$)),",
 				"          each(match(in(['Transaction_Amount','Transaction_Charge'],name)), $$ = toDecimal($$))) ~> derived02Numeric",
 				"derived02Numeric filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')==toDate(Transaction_Date)) ~> filter01date",
-				"derived02Columns filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')==TSInserted) ~> filter02ForDate",
 				"select02Columns cast(output(",
 				"          TranCode_ID as integer",
 				"     ),",
