@@ -36,13 +36,13 @@
 					"name": "select01Columns"
 				},
 				{
-					"name": "window01SCD"
+					"name": "window01UniqueRecords"
 				},
 				{
 					"name": "derived01Columns"
 				},
 				{
-					"name": "filter01ForDate"
+					"name": "filterUniqueRecords"
 				},
 				{
 					"name": "derivedColumnMeta"
@@ -67,6 +67,12 @@
 				},
 				{
 					"name": "exists"
+				},
+				{
+					"name": "filter01ValidRecords"
+				},
+				{
+					"name": "filter01Date"
 				}
 			],
 			"scriptLines": [
@@ -121,12 +127,13 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
-				"derived01ColumnNumeric window(over(RIM),",
-				"     asc(toDate(byName('TSInserted')), true),",
-				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('TSInserted'))),-1),toDate('2999-12-31'))) ~> window01SCD",
-				"select01Columns derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
+				"filter01Date window(over(RIM,",
+				"          msisdn),",
+				"     asc(TSInserted, true),",
+				"     rnk = rowNumber()) ~> window01UniqueRecords",
+				"filter01ValidRecords derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
 				"          each(match(in(['TSInserted'],name)), $$ = toDate(toString($$)))) ~> derived01Columns",
-				"window01SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), TSInserted,RecordEndDate)) ~> filter01ForDate",
+				"window01UniqueRecords filter(rnk==1) ~> filterUniqueRecords",
 				"dcHadnlingNullvalues derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
@@ -134,7 +141,7 @@
 				"selectFinalColumns derive(each(match(type=='string'), $$ = iif($$=='-' || length($$)==0,'N/A',$$)),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2))) ~> dcHadnlingNullvalues",
-				"filter01ForDate select(mapColumn(",
+				"filterUniqueRecords select(mapColumn(",
 				"          Customer_Number = RIM,",
 				"          Everest_Contact_Number = msisdn",
 				"     ),",
@@ -160,6 +167,8 @@
 				"     && derivedColumnMeta@ChangeHash == selectColumns@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists",
+				"select01Columns filter(!isNull(RIM)) ~> filter01ValidRecords",
+				"derived01ColumnNumeric filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')==TSInserted) ~> filter01Date",
 				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
