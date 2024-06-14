@@ -189,6 +189,9 @@
 				},
 				{
 					"name": "joinSource08"
+				},
+				{
+					"name": "dcHandlingNullvalues"
 				}
 			],
 			"scriptLines": [
@@ -606,7 +609,7 @@
 				"selectListofColumns keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
-				"dcTransactioKeyGeneration select(mapColumn(",
+				"dcHandlingNullvalues select(mapColumn(",
 				"          Fact_Transaction_Key,",
 				"          Account_Key,",
 				"          Customer_Key,",
@@ -736,6 +739,15 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinSource08",
+				"dcTransactioKeyGeneration derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
+				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
+				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
+				"          each(match(type=='long'), $$ = coalesce($$,-2)),",
+				"          each(match(in(['Escrow_Amount','Principal_Amount','Local_Equivalent_Amount','Transaction_Amount','XP_Transaction_Amount','XP_Transaction_Local_Equivalent_Amount','EV_Transaction_Amount','EV_Transaction_Charge'],name)), $$ = coalesce($$,0)),",
+				"          each(match(), ERROR_FUNCTION('') = ERROR_FUNCTION('')),",
+				"          each(match(), ERROR_FUNCTION('') = ERROR_FUNCTION('')),",
+				"          each(match(), ERROR_FUNCTION('') = ERROR_FUNCTION('')),",
+				"          each(match(), ERROR_FUNCTION('') = ERROR_FUNCTION(''))) ~> dcHandlingNullvalues",
 				"selectFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
