@@ -113,9 +113,6 @@
 					"name": "filter01Flag"
 				},
 				{
-					"name": "filter01MissingDates"
-				},
-				{
 					"name": "filter03LoadDate"
 				},
 				{
@@ -138,9 +135,6 @@
 				},
 				{
 					"name": "join02MaxRecordEffectiveDate"
-				},
-				{
-					"name": "filter02LastRecords"
 				},
 				{
 					"name": "derived02ColumnDateDifference"
@@ -812,14 +806,14 @@
 				"     && derivedColumnMeta@ChangeHash == selectColumns@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists",
-				"window01SCD, aggregateLastCurrentRecord join(1==1,",
-				"     joinType:'cross',",
+				"window01SCD, aggregateLastCurrentRecord join(concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))) == TablePrimaryKey",
+				"     && derived01Columns@TSInserted == maxRecordEffectiveDate,",
+				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join01MaxRecordEffectiveDate",
-				"filter01MissingDates derive(dateDifferenceFlag = iif(minus(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),maxRecordEffectiveDate)>1,1,0)) ~> derived01ColumnDateDifference",
+				"join01MaxRecordEffectiveDate derive(dateDifferenceFlag = iif(minus(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),maxRecordEffectiveDate)>1,1,0)) ~> derived01ColumnDateDifference",
 				"derived01ColumnDateDifference filter(dateDifferenceFlag==1) ~> filter01Flag",
-				"join01MaxRecordEffectiveDate filter(maxRecordEffectiveDate==derived01Columns@TSInserted) ~> filter01MissingDates",
 				"source03Gold filter(Date_Name<toDate($LoadDate)) ~> filter03LoadDate",
 				"filter03LoadDate, aggregateLastCurrentRecord join(Date_Name > maxRecordEffectiveDate,",
 				"     joinType:'inner',",
@@ -852,13 +846,13 @@
 				"          last_to_dt = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),",
 				"          cur_proc_date = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumn01",
 				"select01MapColumns, select01MissingDataColumns union(byName: true)~> union01MissingData",
-				"window03SCD, aggregateLastCurrentRecord join(1==1,",
-				"     joinType:'cross',",
+				"window03SCD, aggregateLastCurrentRecord join(concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))) == TablePrimaryKey",
+				"     && derived03Columns@TSInserted == maxRecordEffectiveDate,",
+				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join02MaxRecordEffectiveDate",
-				"join02MaxRecordEffectiveDate filter(maxRecordEffectiveDate==derived03Columns@TSInserted) ~> filter02LastRecords",
-				"filter02LastRecords derive(dateDifferenceFlag = iif(minus(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),maxRecordEffectiveDate)>1,1,0)) ~> derived02ColumnDateDifference",
+				"join02MaxRecordEffectiveDate derive(dateDifferenceFlag = iif(minus(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),maxRecordEffectiveDate)>1,1,0)) ~> derived02ColumnDateDifference",
 				"derived02ColumnDateDifference filter(dateDifferenceFlag==1) ~> filter02Flag",
 				"filter02Flag, aggregate1 join(1==1,",
 				"     joinType:'cross',",
