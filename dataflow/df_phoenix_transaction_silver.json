@@ -92,9 +92,6 @@
 					"name": "select03MapColumns"
 				},
 				{
-					"name": "castSource3"
-				},
-				{
 					"name": "dcHadnlingNullvalues"
 				},
 				{
@@ -117,6 +114,9 @@
 				},
 				{
 					"name": "filter03ForDate"
+				},
+				{
+					"name": "derived03ColumnNumeric"
 				}
 			],
 			"scriptLines": [
@@ -635,7 +635,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinTo02",
-				"castSource3 select(mapColumn(",
+				"source03Bronze select(mapColumn(",
 				"          acct_no,",
 				"          origin_id,",
 				"          create_dt,",
@@ -644,11 +644,15 @@
 				"          origin_tracer_no,",
 				"          tfr_acct_no,",
 				"          tfr_acct_type,",
+				"          reversal_ptid,",
 				"          reversal,",
+				"          reversal_dt,",
 				"          tran_code,",
 				"          capitalized,",
 				"          escrow_amt,",
 				"          prin_amt,",
+				"          description,",
+				"          xp_ptid,",
 				"          local_equiv_amt,",
 				"          amt,",
 				"          TSInserted",
@@ -656,8 +660,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select03Columns",
 				"select03Columns derive(each(match(type=='string'), $$ = trim($$)),",
-				"          each(match(in(['TSInserted'],name)), $$ = toDate(toString($$))),",
-				"          each(match(in(['ptid'],name)), $$ = toLong($$))) ~> derived03Columns",
+				"          each(match(in(['TSInserted'],name)), $$ = toDate(toString($$)))) ~> derived03Columns",
 				"filter03ForDate select(mapColumn(",
 				"          Acct_no = acct_no,",
 				"          Origin_id = origin_id,",
@@ -667,20 +670,20 @@
 				"          Origin_Tracer_Number = origin_tracer_no,",
 				"          Receiver_Account_Number = tfr_acct_no,",
 				"          Receiver_Account_Type = tfr_acct_type,",
+				"          Reversal_Transaction_Unique_Identiifer = reversal_ptid,",
 				"          Reversal_Code = reversal,",
+				"          Reversal_Date = reversal_dt,",
 				"          Transaction_Code = tran_code,",
 				"          Capitalize_Indicator = capitalized,",
 				"          Escrow_Amount = escrow_amt,",
 				"          Principal_Amount = prin_amt,",
+				"          Transaction_Description = description,",
+				"          Transaction_History_Unique_Identifier = xp_ptid,",
 				"          Local_Equivalent_Amount = local_equiv_amt,",
 				"          Transaction_Amount = amt",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select03MapColumns",
-				"source03Bronze cast(output(",
-				"          acct_no as long",
-				"     ),",
-				"     errors: true) ~> castSource3",
 				"selectFinalColumns derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
@@ -735,7 +738,8 @@
 				"joinTo02, joinTo03 union(byName: true)~> join02unionjoin03",
 				"derivedColumn2 filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')==toDate(effective_dt)) ~> filter01date",
 				"derived02Columns filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')==toDate(effective_dt)) ~> filter02ForDate",
-				"derived03Columns filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')==toDate(effective_dt)) ~> filter03ForDate",
+				"derived03ColumnNumeric filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')==toDate(effective_dt)) ~> filter03ForDate",
+				"derived03Columns derive(each(match(in(['acct_no','ptid','xp_ptid','reversal_ptid'],name)), $$ = toLong($$))) ~> derived03ColumnNumeric",
 				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
