@@ -19,21 +19,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "DimAccount"
+					"name": "source02"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "customersegmentation"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "DimAccountClasssrc"
+					"name": "source04"
 				},
 				{
 					"linkedService": {
@@ -47,7 +40,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "DimEmployee"
+					"name": "source06"
 				},
 				{
 					"linkedService": {
@@ -61,7 +54,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "CuratedAccountClass"
+					"name": "source08"
 				},
 				{
 					"linkedService": {
@@ -85,22 +78,13 @@
 					"name": "selectRequiredCustomerColumns"
 				},
 				{
-					"name": "filterActiveRecords"
+					"name": "filter02OnDate"
 				},
 				{
-					"name": "selectAccountColumns"
+					"name": "select02ListColumns"
 				},
 				{
-					"name": "joinCustomerSegmentation"
-				},
-				{
-					"name": "select1"
-				},
-				{
-					"name": "selectDimAccountClassRequiredColumns"
-				},
-				{
-					"name": "filter1"
+					"name": "filter04OnDate"
 				},
 				{
 					"name": "joinDimAccountClass"
@@ -148,13 +132,13 @@
 					"name": "derivedColumn1"
 				},
 				{
-					"name": "filterDimEmployeeActive"
+					"name": "filter06OnDate"
 				},
 				{
-					"name": "DimEmployeeRequiredColumns"
+					"name": "select06Columns"
 				},
 				{
-					"name": "joinDimEmployee"
+					"name": "joinSource06"
 				},
 				{
 					"name": "CuratedCustomerColumns"
@@ -166,13 +150,13 @@
 					"name": "select4"
 				},
 				{
-					"name": "CuratedAccountClassColumns"
+					"name": "selectSource08Columns"
 				},
 				{
-					"name": "joinCuratedAccountClassDimAccountClass"
+					"name": "joinSource08"
 				},
 				{
-					"name": "selectAccountClassRequiredColumns"
+					"name": "select04ListOfColumns"
 				},
 				{
 					"name": "derivedColumn2"
@@ -182,9 +166,6 @@
 				},
 				{
 					"name": "surrogateKey1"
-				},
-				{
-					"name": "CurBalofLAstMonthData"
 				},
 				{
 					"name": "FactMaxVal"
@@ -210,17 +191,17 @@
 			],
 			"scriptLines": [
 				"parameters{",
-				"     ScrLayer as string ('silver'),",
-				"     Source1 as string ('dim_customer'),",
-				"     Source2 as string ('dim_account'),",
-				"     TgtLayer as string ('gold'),",
-				"     Source3 as string ('curated/customersegmentation'),",
-				"     Source4 as string ('dim_account_class'),",
-				"     Source5 as string ('fact_account_balance_monthly'),",
+				"     scrLayer as string ('silver'),",
+				"     source1 as string ('dim_customer'),",
+				"     source2 as string ('dim_account'),",
+				"     tgtLayer as string ('gold'),",
+				"     source4 as string ('dim_account_class'),",
+				"     source5 as string ('fact_account_balance_monthly'),",
 				"     Target as string ('fact_customer_segmentation'),",
-				"     Source6 as string ('dim_employee'),",
-				"     Source7 as string ('curated/customer'),",
-				"     Source8 as string ('curated/account_class')",
+				"     source6 as string ('dim_employee'),",
+				"     source7 as string ('phoenix_bwk/dbo/customer'),",
+				"     source8 as string ('phoenix_bwk/dbo/account_class'),",
+				"     LoadDate as string ('2024-03-04T00:00:00')",
 				"}",
 				"source(output(",
 				"          Customer_Key as long,",
@@ -273,13 +254,16 @@
 				"     folderPath: ($Source1)) ~> DimCustomer",
 				"source(output(",
 				"          Account_Key as long,",
-				"          Account_Number as string,",
+				"          Record_End_Date as date,",
+				"          Record_Current_Flag as string,",
+				"          Customer_Key as long,",
+				"          Account_Number as long,",
 				"          Account_Title as string,",
 				"          Account_Class_Code as integer,",
 				"          Account_Type as string,",
 				"          Account_Type_Description as string,",
 				"          Account_Status_Description as string,",
-				"          Customer_Number as integer,",
+				"          Customer_Number as long,",
 				"          Branch_Number as integer,",
 				"          Risk_Reason_Code as integer,",
 				"          Risk_Reason_Description as string,",
@@ -288,61 +272,41 @@
 				"          Overlimit_Over_Day_Number as integer,",
 				"          Overdraft_Limit_Amount as decimal(21,6),",
 				"          Deposit_Loan as string,",
-				"          Employee_key as long,",
+				"          Employee_Key as long,",
 				"          Overdraft_Limit_Date as timestamp,",
 				"          Effective_Date as timestamp,",
 				"          Create_Date as timestamp,",
-				"          Record_Start_Date as timestamp,",
-				"          Record_End_Date as timestamp,",
-				"          Record_Current_Flag as string,",
+				"          Record_Start_Date as date,",
 				"          System_Created_Date as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Source2)) ~> DimAccount",
+				"     fileSystem: ($tgtLayer),",
+				"     folderPath: ($source2)) ~> source02",
 				"source(output(",
-				"          Account_Number as string,",
-				"          Deposit_Loan as string,",
-				"          create_dt as timestamp,",
-				"          Current_Balance_Amount as decimal(21,6),",
-				"          LastMonthEndDate as date",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($ScrLayer),",
-				"     folderPath: ($Source3)) ~> customersegmentation",
-				"source(output(",
-				"          Account_Class_Key as long,",
 				"          Account_Unique_Identifier as integer,",
 				"          Account_Class_Code as integer,",
 				"          Account_Class_Description as string,",
 				"          Account_Type as string,",
 				"          Currency_Identifier as integer,",
 				"          Account_Class_Status_Code as string,",
-				"          Deposit_Loan as string,",
-				"          TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator as string,",
-				"          Class_Level as string,",
-				"          product_no as string,",
-				"          Is_Internal_Product as integer,",
-				"          Is_OldMutual as integer,",
-				"          is_Transactional as integer,",
 				"          Create_Date as timestamp,",
-				"          Record_Start_Date as timestamp,",
-				"          Record_End_Date as timestamp,",
+				"          Effective_Date as timestamp,",
+				"          Deposit_Loan as string,",
+				"          Record_End_Date as date,",
 				"          Record_Current_Flag as string,",
-				"          System_Created_Date as timestamp",
+				"          System_Created_Date as timestamp,",
+				"          Record_Start_Date as date,",
+				"          Account_Class_Key as long",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Source4)) ~> DimAccountClasssrc",
+				"     fileSystem: ($tgtLayer),",
+				"     folderPath: ($source4)) ~> source04",
 				"source(output(",
 				"          Fact_Account_Balance_Monthly_Key as long,",
 				"          Account_Key as long,",
@@ -363,22 +327,22 @@
 				"     folderPath: ($Source5)) ~> FactAccountBalanceMonthly",
 				"source(output(",
 				"          Employee_Key as long,",
+				"          Record_End_Date as date,",
+				"          Record_Current_Flag as string,",
 				"          Employee_Identifier as integer,",
 				"          Employee_Name as string,",
 				"          Restrict_Identifier as integer,",
 				"          User_Name as string,",
 				"          Create_Date as timestamp,",
-				"          Record_Start_Date as timestamp,",
-				"          Record_End_Date as timestamp,",
-				"          Record_Current_Flag as string,",
+				"          Record_Start_Date as date,",
 				"          System_Created_Date as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Source6)) ~> DimEmployee",
+				"     fileSystem: ($tgtLayer),",
+				"     folderPath: ($source6)) ~> source06",
 				"source(output(",
 				"          Customer_Number as integer,",
 				"          Customer_Title_Identifier as integer,",
@@ -449,8 +413,8 @@
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($ScrLayer),",
-				"     folderPath: ($Source8)) ~> CuratedAccountClass",
+				"     fileSystem: ($scrLayer),",
+				"     folderPath: ($source8)) ~> source08",
 				"source(output(",
 				"          Fact_Customer_Segmentation_Key as long,",
 				"          Customer_Key as long,",
@@ -489,8 +453,8 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectRequiredCustomerColumns",
-				"DimAccount filter(Record_Current_Flag == 'Y') ~> filterActiveRecords",
-				"filterActiveRecords select(mapColumn(",
+				"source02 filter(    between(addMonths(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),-1), Record_Start_Date,Record_End_Date)) ~> filter02OnDate",
+				"filter02OnDate select(mapColumn(",
 				"          Account_Key,",
 				"          Account_Number,",
 				"          Account_Class_Code,",
@@ -498,40 +462,14 @@
 				"          Customer_Number,",
 				"          Deposit_Loan,",
 				"          Branch_Number,",
-				"          Employee_key",
+				"          Employee_key = Employee_Key",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectAccountColumns",
-				"joinDimEmployee, CurBalofLAstMonthData join(selectAccountColumns@Account_Number == customersegmentation@Account_Number",
-				"     && selectAccountColumns@Deposit_Loan == customersegmentation@Deposit_Loan,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinCustomerSegmentation",
-				"joinCustomerSegmentation select(mapColumn(",
-				"          Account_Key,",
-				"          Account_Number = selectAccountColumns@Account_Number,",
-				"          Account_Class_Code,",
-				"          Account_Type,",
-				"          Customer_Number,",
-				"          Deposit_Loan = selectAccountColumns@Deposit_Loan,",
-				"          Current_Balance_Amount,",
-				"          Date_Key = LastMonthEndDate,",
-				"          Branch_Number,",
-				"          Employee_Name",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"filter1 select(mapColumn(",
-				"          Account_Class_Code,",
-				"          Account_Unique_Identifier",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectDimAccountClassRequiredColumns",
-				"DimAccountClasssrc filter(Record_Current_Flag == 'Y' && Account_Class_Status_Code == 'Active') ~> filter1",
-				"select1, selectAccountClassRequiredColumns join(select1@Account_Class_Code == selectAccountClassRequiredColumns@Account_Class_Code",
-				"     && select1@Deposit_Loan == selectAccountClassRequiredColumns@Deposit_Loan",
-				"     && select1@Account_Type == selectAccountClassRequiredColumns@Account_Type,",
+				"     skipDuplicateMapOutputs: true) ~> select02ListColumns",
+				"source04 filter(between(addMonths(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),-1), Record_Start_Date,Record_End_Date) ) ~> filter04OnDate",
+				"joinSource06, select04ListOfColumns join(select1@Account_Class_Code == select04ListOfColumns@Account_Class_Code",
+				"     && select1@Deposit_Loan == select04ListOfColumns@Deposit_Loan",
+				"     && select1@Account_Type == select04ListOfColumns@Account_Type,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -650,7 +588,7 @@
 				"          Customer_Number = aggregate2@Customer_Number,",
 				"          Customer_Key,",
 				"          Customer_Derived_Segment,",
-				"          Date_Key = aggregate2@Date_Key,",
+				"          Date_Key,",
 				"          Customer_Branch_Number,",
 				"          product_no = aggregate2@product_no,",
 				"          Customer_Class_Code,",
@@ -665,24 +603,24 @@
 				"          Top_Transactional_Account_Profile_Key,",
 				"          Employee_Name = aggregate2@Employee_Name,",
 				"          Type_Correction,",
-				"          Current_Balance_Amount = aggregate2@Current_Balance_Amount,",
+				"          Current_Balance_Amount,",
 				"          CRCRD_Average_Balance",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select3",
 				"join5 derive(Customer_Derived_Segment = 'Unknown') ~> derivedColumn1",
-				"DimEmployee filter(Record_Current_Flag == 'Y') ~> filterDimEmployeeActive",
-				"filterDimEmployeeActive select(mapColumn(",
+				"source06 filter(    between(addMonths(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),-1), Record_Start_Date,Record_End_Date)) ~> filter06OnDate",
+				"filter06OnDate select(mapColumn(",
 				"          Employee_Key,",
 				"          Employee_Name",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> DimEmployeeRequiredColumns",
-				"selectAccountColumns, DimEmployeeRequiredColumns join(selectAccountColumns@Employee_key == DimEmployeeRequiredColumns@Employee_Key,",
+				"     skipDuplicateMapOutputs: true) ~> select06Columns",
+				"select02ListColumns, select06Columns join(select02ListColumns@Employee_key == select06Columns@Employee_Key,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinDimEmployee",
+				"     broadcast: 'auto')~> joinSource06",
 				"CuratedCustomer select(mapColumn(",
 				"          Customer_Number,",
 				"          Type_Correction",
@@ -703,7 +641,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select4",
-				"CuratedAccountClass select(mapColumn(",
+				"source08 select(mapColumn(",
 				"          Account_Class_Code,",
 				"          Account_Unique_Identifier,",
 				"          Account_Type,",
@@ -716,18 +654,18 @@
 				"          is_Transactional",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> CuratedAccountClassColumns",
-				"selectDimAccountClassRequiredColumns, CuratedAccountClassColumns join(selectDimAccountClassRequiredColumns@Account_Class_Code == CuratedAccountClassColumns@Account_Class_Code",
-				"     && selectDimAccountClassRequiredColumns@Account_Unique_Identifier == CuratedAccountClassColumns@Account_Unique_Identifier,",
+				"     skipDuplicateMapOutputs: true) ~> selectSource08Columns",
+				"filter04OnDate, selectSource08Columns join(source04@Account_Class_Code == selectSource08Columns@Account_Class_Code",
+				"     && source04@Account_Unique_Identifier == selectSource08Columns@Account_Unique_Identifier,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinCuratedAccountClassDimAccountClass",
-				"joinCuratedAccountClassDimAccountClass select(mapColumn(",
-				"          Account_Class_Code = selectDimAccountClassRequiredColumns@Account_Class_Code,",
-				"          Account_Unique_Identifier = selectDimAccountClassRequiredColumns@Account_Unique_Identifier,",
-				"          Account_Type,",
-				"          Deposit_Loan,",
+				"     broadcast: 'auto')~> joinSource08",
+				"joinSource08 select(mapColumn(",
+				"          Account_Class_Code = source04@Account_Class_Code,",
+				"          Account_Unique_Identifier = source04@Account_Unique_Identifier,",
+				"          Account_Type = selectSource08Columns@Account_Type,",
+				"          Deposit_Loan = selectSource08Columns@Deposit_Loan,",
 				"          TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator,",
 				"          Class_Level,",
 				"          product_no,",
@@ -736,7 +674,7 @@
 				"          is_Transactional",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectAccountClassRequiredColumns",
+				"     skipDuplicateMapOutputs: true) ~> select04ListOfColumns",
 				"select3 derive(Customer_Derived_Segment = case(Customer_Branch_Number == 240, 'Legal', \r",
 				"             \r",
 				"        case(Customer_Class_Code == 300, 'Group',\r",
@@ -807,7 +745,6 @@
 				"select6 keyGenerate(output(Surrogated_Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
-				"customersegmentation filter(LastMonthEndDate == lastDayOfMonth(addMonths(currentDate(),-1))) ~> CurBalofLAstMonthData",
 				"srcFactCustomerSegmentation aggregate(max_key = max(Fact_Customer_Segmentation_Key)) ~> FactMaxVal",
 				"surrogateKey1, FactMaxVal join(1==1,",
 				"     joinType:'cross',",
