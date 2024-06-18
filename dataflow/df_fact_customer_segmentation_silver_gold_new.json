@@ -33,7 +33,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "FactAccountBalanceMonthly"
+					"name": "source05"
 				},
 				{
 					"linkedService": {
@@ -97,16 +97,16 @@
 					"name": "joinSource04"
 				},
 				{
-					"name": "select2"
+					"name": "selecto2FinalListColumns"
 				},
 				{
-					"name": "dimAccountAnddimAccountClass"
+					"name": "filterBusinessConditions"
 				},
 				{
 					"name": "selectFactAccountBalanceColumns"
 				},
 				{
-					"name": "join2"
+					"name": "joinSource05"
 				},
 				{
 					"name": "selectAccountAndJoinTableRequiredColumns"
@@ -115,13 +115,10 @@
 					"name": "filter2"
 				},
 				{
-					"name": "filter3"
+					"name": "filterClassLEvel"
 				},
 				{
 					"name": "TopTransactionAccount"
-				},
-				{
-					"name": "cast1"
 				},
 				{
 					"name": "join4"
@@ -190,10 +187,13 @@
 					"name": "window1"
 				},
 				{
-					"name": "filter4"
+					"name": "filterTopTransactionRecords"
 				},
 				{
-					"name": "join7"
+					"name": "joinTopTransactionAccount"
+				},
+				{
+					"name": "filter05OnDate"
 				}
 			],
 			"scriptLines": [
@@ -318,21 +318,24 @@
 				"source(output(",
 				"          Fact_Account_Balance_Monthly_Key as long,",
 				"          Account_Key as long,",
-				"          Transaction_Unique_Identifier as decimal(12,0),",
-				"          Month_End_Date as timestamp,",
+				"          Transaction_Unique_Identifier as long,",
+				"          Month_End_Date as date,",
+				"          Effective_Date_Key as integer,",
 				"          Average_Balance_Amount as decimal(21,6),",
 				"          Interest_Earn_Amount as decimal(21,6),",
 				"          Interest_Paid_Amount as decimal(21,6),",
 				"          Interest_Expense_Amount as decimal(21,6),",
 				"          Credit_Amount as decimal(21,6),",
-				"          Debit_Amount as decimal(21,6)",
+				"          Debit_Amount as decimal(21,6),",
+				"          Create_Date as timestamp,",
+				"          TSInserted as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Source5)) ~> FactAccountBalanceMonthly",
+				"     fileSystem: ($tgtLayer),",
+				"     folderPath: ($source5)) ~> source05",
 				"source(output(",
 				"          Employee_Key as long,",
 				"          Record_End_Date as date,",
@@ -530,7 +533,6 @@
 				"          Account_Type = select02ListColumns@Account_Type,",
 				"          Customer_Number,",
 				"          Deposit_Loan = select02ListColumns@Deposit_Loan,",
-				"          Date_Key,",
 				"          TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator,",
 				"          Class_Level,",
 				"          product_no,",
@@ -541,53 +543,49 @@
 				"          Employee_Name",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select2",
-				"select2 filter((Branch_Number != 40 || Branch_Number != 630) && Is_Internal_Product == 0 && Is_OldMutual == 0 && product_no != 'DPCHK135' && (Account_Type != 'CFC'  || Account_Type != 'OFC' )) ~> dimAccountAnddimAccountClass",
-				"cast1 select(mapColumn(",
+				"     skipDuplicateMapOutputs: true) ~> selecto2FinalListColumns",
+				"selecto2FinalListColumns filter((Branch_Number != 40 || Branch_Number != 630) && Is_Internal_Product == 0 && Is_OldMutual == 0 && product_no != 'DPCHK135' && (Account_Type != 'CFC'  || Account_Type != 'OFC' )) ~> filterBusinessConditions",
+				"filter05OnDate select(mapColumn(",
 				"          Account_Key,",
 				"          Month_End_Date,",
 				"          Average_Balance_Amount",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFactAccountBalanceColumns",
-				"dimAccountAnddimAccountClass, selectFactAccountBalanceColumns join(select2@Account_Key == selectFactAccountBalanceColumns@Account_Key",
-				"     && Date_Key == Month_End_Date,",
+				"filterBusinessConditions, selectFactAccountBalanceColumns join(selecto2FinalListColumns@Account_Key == selectFactAccountBalanceColumns@Account_Key,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join2",
-				"join7 select(mapColumn(",
-				"          Account_Key = select2@Account_Key,",
-				"          Account_Number = select2@Account_Number,",
-				"          Account_Class_Code = select2@Account_Class_Code,",
-				"          Account_Type = select2@Account_Type,",
-				"          Customer_Number = select2@Customer_Number,",
-				"          Deposit_Loan = select2@Deposit_Loan,",
-				"          Current_Balance_Amount = {select2@Current_Balance_Amount},",
-				"          Date_Key = {select2@Date_Key},",
-				"          TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator = select2@TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator,",
-				"          Class_Level = select2@Class_Level,",
-				"          product_no = select2@product_no,",
-				"          Is_Internal_Product = select2@Is_Internal_Product,",
-				"          Is_OldMutual = select2@Is_OldMutual,",
-				"          is_Transactional = select2@is_Transactional,",
-				"          Branch_Number = select2@Branch_Number,",
+				"     broadcast: 'auto')~> joinSource05",
+				"joinTopTransactionAccount select(mapColumn(",
+				"          Account_Key = selecto2FinalListColumns@Account_Key,",
+				"          Account_Number = selecto2FinalListColumns@Account_Number,",
+				"          Account_Class_Code = selecto2FinalListColumns@Account_Class_Code,",
+				"          Account_Type = selecto2FinalListColumns@Account_Type,",
+				"          Customer_Number = selecto2FinalListColumns@Customer_Number,",
+				"          Deposit_Loan = selecto2FinalListColumns@Deposit_Loan,",
+				"          Current_Balance_Amount = Average_Balance_Amount,",
+				"          TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator = selecto2FinalListColumns@TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator,",
+				"          Class_Level = selecto2FinalListColumns@Class_Level,",
+				"          product_no = selecto2FinalListColumns@product_no,",
+				"          Is_Internal_Product = selecto2FinalListColumns@Is_Internal_Product,",
+				"          Is_OldMutual = selecto2FinalListColumns@Is_OldMutual,",
+				"          is_Transactional = selecto2FinalListColumns@is_Transactional,",
+				"          Branch_Number = selecto2FinalListColumns@Branch_Number,",
 				"          Average_Balance_Amount,",
-				"          Employee_Name = select2@Employee_Name",
+				"          Employee_Name = selecto2FinalListColumns@Employee_Name",
 				"     ),",
-				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapInputs: false,",
 				"     skipDuplicateMapOutputs: true) ~> selectAccountAndJoinTableRequiredColumns",
 				"DimCustomer filter(Customer_Class_Code != 400  && Record_Current_Flag == 'Y') ~> filter2",
-				"select2 filter(Class_Level != '-1') ~> filter3",
-				"filter4 select(mapColumn(",
+				"selecto2FinalListColumns filter(Class_Level != '-1') ~> filterClassLEvel",
+				"filterTopTransactionRecords select(mapColumn(",
 				"          Top_Transactional_Account_Profile_Key = Account_Key,",
 				"          Account_Number,",
 				"          Account_Class_Code,",
 				"          Account_Type,",
 				"          Customer_Number,",
 				"          Deposit_Loan,",
-				"          Current_Balance_Amount,",
-				"          Date_Key,",
 				"          TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator,",
 				"          Class_Level,",
 				"          product_no,",
@@ -595,15 +593,10 @@
 				"          Is_OldMutual,",
 				"          is_Transactional,",
 				"          Branch_Number,",
-				"          Employee_Name,",
-				"          rno",
+				"          Employee_Name",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> TopTransactionAccount",
-				"FactAccountBalanceMonthly cast(output(",
-				"          Month_End_Date as date",
-				"     ),",
-				"     errors: true) ~> cast1",
 				"select4, selectAccountAndJoinTableRequiredColumns join(select4@Customer_Number == selectAccountAndJoinTableRequiredColumns@Customer_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
@@ -825,15 +818,16 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select6",
-				"filter3 window(over(Customer_Number),",
+				"filterClassLEvel window(over(Customer_Number),",
 				"     desc(Class_Level, true),",
 				"     rno = rowNumber()) ~> window1",
-				"window1 filter(rno == 1) ~> filter4",
-				"join2, TopTransactionAccount join(select2@Account_Key == Top_Transactional_Account_Profile_Key,",
+				"window1 filter(rno == 1) ~> filterTopTransactionRecords",
+				"joinSource05, TopTransactionAccount join(selecto2FinalListColumns@Account_Key == Top_Transactional_Account_Profile_Key,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join7",
+				"     broadcast: 'auto')~> joinTopTransactionAccount",
+				"source05 filter(year(Month_End_Date) == month(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'))  && year(Month_End_Date) == month(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'))) ~> filter05OnDate",
 				"select5 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
