@@ -12,7 +12,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "DimCustomer"
+					"name": "source01"
 				},
 				{
 					"linkedService": {
@@ -47,7 +47,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "CuratedCustomer"
+					"name": "source07"
 				},
 				{
 					"linkedService": {
@@ -77,7 +77,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "sinkFactCustomerSegmentation"
 				}
 			],
 			"transformations": [
@@ -103,7 +103,7 @@
 					"name": "filterBusinessConditions"
 				},
 				{
-					"name": "selectFactAccountBalanceColumns"
+					"name": "selectSource05Columns"
 				},
 				{
 					"name": "joinSource05"
@@ -112,7 +112,7 @@
 					"name": "selectAccountAndJoinTableRequiredColumns"
 				},
 				{
-					"name": "filter2"
+					"name": "filter01OnDate"
 				},
 				{
 					"name": "filterClassLEvel"
@@ -121,19 +121,19 @@
 					"name": "TopTransactionAccount"
 				},
 				{
-					"name": "join4"
+					"name": "joinCustomerWithAccountBalances"
 				},
 				{
-					"name": "aggregate2"
+					"name": "aggregateRequiredAttributesDerivation"
 				},
 				{
-					"name": "join5"
+					"name": "joinTopTransaction"
 				},
 				{
-					"name": "select3"
+					"name": "selectAllBusinessColumns"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "derivedColumnDefaultValues"
 				},
 				{
 					"name": "filter06OnDate"
@@ -145,13 +145,13 @@
 					"name": "joinSource06"
 				},
 				{
-					"name": "CuratedCustomerColumns"
+					"name": "selectSource07Columns"
 				},
 				{
-					"name": "joinCuratedCustomer"
+					"name": "joinSource07"
 				},
 				{
-					"name": "select4"
+					"name": "selectRequiredColumnsforAggregate"
 				},
 				{
 					"name": "selectSource08Columns"
@@ -163,10 +163,10 @@
 					"name": "select04ListOfColumns"
 				},
 				{
-					"name": "derivedColumn2"
+					"name": "dcAuditColumns"
 				},
 				{
-					"name": "select5"
+					"name": "selectFinalListColumns"
 				},
 				{
 					"name": "surrogateKey1"
@@ -175,13 +175,13 @@
 					"name": "FactMaxVal"
 				},
 				{
-					"name": "join6"
+					"name": "joinMaxkey"
 				},
 				{
-					"name": "derivedColumn3"
+					"name": "dcDerivingSurrogateMaxKey"
 				},
 				{
-					"name": "select6"
+					"name": "selectRequiredColumns"
 				},
 				{
 					"name": "window1"
@@ -194,6 +194,9 @@
 				},
 				{
 					"name": "filter05OnDate"
+				},
+				{
+					"name": "joinsource03"
 				}
 			],
 			"scriptLines": [
@@ -213,7 +216,9 @@
 				"}",
 				"source(output(",
 				"          Customer_Key as long,",
-				"          Customer_Number as integer,",
+				"          Customer_Number as long,",
+				"          Record_End_Date as date,",
+				"          Record_Current_Flag as string,",
 				"          Customer_Title_Identifier as integer,",
 				"          Customer_Title as string,",
 				"          Customer_First_Name as string,",
@@ -232,6 +237,7 @@
 				"          Customer_Unique_Identifier as integer,",
 				"          Tax_Identification_Number as string,",
 				"          Standard_Industrial_Classification_Code as integer,",
+				"          Standard_Industrial_Classification_Description as string,",
 				"          Closing_Reason_Identifier as integer,",
 				"          Opening_Reason_Identifier as integer,",
 				"          Country_Code as string,",
@@ -244,22 +250,20 @@
 				"          Employement_Identifier as integer,",
 				"          Employement_Description as string,",
 				"          Employement_Type_Description as string,",
-				"          Everest_Customer_Indicator as string,",
+				"          Everest_Customer_Indicator as integer,",
 				"          Employee_Key as long,",
 				"          Effective_Date as timestamp,",
 				"          Closed_Date as timestamp,",
 				"          Create_Date as timestamp,",
-				"          Record_Start_Date as timestamp,",
-				"          Record_End_Date as timestamp,",
-				"          Record_Current_Flag as string,",
+				"          Record_Start_Date as date,",
 				"          System_Created_Date as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Source1)) ~> DimCustomer",
+				"     fileSystem: ($tgtLayer),",
+				"     folderPath: ($source1)) ~> source01",
 				"source(output(",
 				"          Account_Key as long,",
 				"          Record_End_Date as date,",
@@ -401,7 +405,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($ScrLayer),",
-				"     folderPath: ($Source7)) ~> CuratedCustomer",
+				"     folderPath: ($Source7)) ~> source07",
 				"source(output(",
 				"          Account_Unique_Identifier as integer,",
 				"          Account_Class_Code as integer,",
@@ -497,7 +501,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($tgtLayer),",
 				"     folderPath: ($source3)) ~> source3",
-				"filter2 select(mapColumn(",
+				"filter01OnDate select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number,",
 				"          Customer_Branch_Number,",
@@ -545,14 +549,15 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selecto2FinalListColumns",
 				"selecto2FinalListColumns filter((Branch_Number != 40 || Branch_Number != 630) && Is_Internal_Product == 0 && Is_OldMutual == 0 && product_no != 'DPCHK135' && (Account_Type != 'CFC'  || Account_Type != 'OFC' )) ~> filterBusinessConditions",
-				"filter05OnDate select(mapColumn(",
+				"joinsource03 select(mapColumn(",
 				"          Account_Key,",
 				"          Month_End_Date,",
-				"          Average_Balance_Amount",
+				"          Average_Balance_Amount,",
+				"          Date_Key = Date_Id",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectFactAccountBalanceColumns",
-				"filterBusinessConditions, selectFactAccountBalanceColumns join(selecto2FinalListColumns@Account_Key == selectFactAccountBalanceColumns@Account_Key,",
+				"     skipDuplicateMapOutputs: true) ~> selectSource05Columns",
+				"filterBusinessConditions, selectSource05Columns join(selecto2FinalListColumns@Account_Key == selectSource05Columns@Account_Key,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -573,11 +578,12 @@
 				"          is_Transactional = selecto2FinalListColumns@is_Transactional,",
 				"          Branch_Number = selecto2FinalListColumns@Branch_Number,",
 				"          Average_Balance_Amount,",
-				"          Employee_Name = selecto2FinalListColumns@Employee_Name",
+				"          Employee_Name = selecto2FinalListColumns@Employee_Name,",
+				"          Date_Key",
 				"     ),",
 				"     skipDuplicateMapInputs: false,",
 				"     skipDuplicateMapOutputs: true) ~> selectAccountAndJoinTableRequiredColumns",
-				"DimCustomer filter(Customer_Class_Code != 400  && Record_Current_Flag == 'Y') ~> filter2",
+				"source01 filter(Customer_Class_Code != 400  && between(addMonths(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),-1), Record_Start_Date,Record_End_Date)) ~> filter01OnDate",
 				"selecto2FinalListColumns filter(Class_Level != '-1') ~> filterClassLEvel",
 				"filterTopTransactionRecords select(mapColumn(",
 				"          Top_Transactional_Account_Profile_Key = Account_Key,",
@@ -597,12 +603,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> TopTransactionAccount",
-				"select4, selectAccountAndJoinTableRequiredColumns join(select4@Customer_Number == selectAccountAndJoinTableRequiredColumns@Customer_Number,",
+				"selectRequiredColumnsforAggregate, selectAccountAndJoinTableRequiredColumns join(selectRequiredColumnsforAggregate@Customer_Number == selectAccountAndJoinTableRequiredColumns@Customer_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join4",
-				"join4 aggregate(groupBy(select4@Customer_Number,",
+				"     broadcast: 'auto')~> joinCustomerWithAccountBalances",
+				"joinCustomerWithAccountBalances aggregate(groupBy(selectRequiredColumnsforAggregate@Customer_Number,",
 				"          Customer_Key,",
 				"          Date_Key,",
 				"          Customer_Branch_Number,",
@@ -619,19 +625,19 @@
 				"          IL_Account_Count = sum(case(TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator == 'IL' ,1 , 0)),",
 				"          CC_Average_Balance = sum(case(TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator == 'CC' ,Average_Balance_Amount , toDecimal(0))),",
 				"          TRN_Average_Balance = sum(case(TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator == 'TRN' || product_no == 'DPSAV220' || product_no == 'DPSAV200',Average_Balance_Amount , toDecimal(0))),",
-				"          Current_Balance_Amount = sum(Current_Balance_Amount)) ~> aggregate2",
-				"aggregate2, TopTransactionAccount join(aggregate2@Customer_Number == TopTransactionAccount@Customer_Number,",
+				"          Current_Balance_Amount = sum(Current_Balance_Amount)) ~> aggregateRequiredAttributesDerivation",
+				"aggregateRequiredAttributesDerivation, TopTransactionAccount join(aggregateRequiredAttributesDerivation@Customer_Number == TopTransactionAccount@Customer_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join5",
-				"derivedColumn1 select(mapColumn(",
-				"          Customer_Number = aggregate2@Customer_Number,",
+				"     broadcast: 'auto')~> joinTopTransaction",
+				"derivedColumnDefaultValues select(mapColumn(",
+				"          Customer_Number = aggregateRequiredAttributesDerivation@Customer_Number,",
 				"          Customer_Key,",
 				"          Customer_Derived_Segment,",
 				"          Date_Key,",
 				"          Customer_Branch_Number,",
-				"          product_no = aggregate2@product_no,",
+				"          product_no = aggregateRequiredAttributesDerivation@product_no,",
 				"          Customer_Class_Code,",
 				"          SAV_Average_Balance,",
 				"          INV_Average_Balance,",
@@ -642,14 +648,14 @@
 				"          CC_Average_Balance,",
 				"          TRN_Average_Balance,",
 				"          Top_Transactional_Account_Profile_Key,",
-				"          Employee_Name = aggregate2@Employee_Name,",
+				"          Employee_Name = aggregateRequiredAttributesDerivation@Employee_Name,",
 				"          Type_Correction,",
 				"          Current_Balance_Amount,",
 				"          CRCRD_Average_Balance",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select3",
-				"join5 derive(Customer_Derived_Segment = 'Unknown') ~> derivedColumn1",
+				"     skipDuplicateMapOutputs: true) ~> selectAllBusinessColumns",
+				"joinTopTransaction derive(Customer_Derived_Segment = 'Unknown') ~> derivedColumnDefaultValues",
 				"source06 filter(between(addMonths(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),-1), Record_Start_Date,Record_End_Date)) ~> filter06OnDate",
 				"filter06OnDate select(mapColumn(",
 				"          Employee_Key,",
@@ -662,18 +668,18 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinSource06",
-				"CuratedCustomer select(mapColumn(",
+				"source07 select(mapColumn(",
 				"          Customer_Number,",
 				"          Type_Correction",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> CuratedCustomerColumns",
-				"selectRequiredCustomerColumns, CuratedCustomerColumns join(selectRequiredCustomerColumns@Customer_Number == CuratedCustomerColumns@Customer_Number,",
+				"     skipDuplicateMapOutputs: true) ~> selectSource07Columns",
+				"selectRequiredCustomerColumns, selectSource07Columns join(selectRequiredCustomerColumns@Customer_Number == selectSource07Columns@Customer_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinCuratedCustomer",
-				"joinCuratedCustomer select(mapColumn(",
+				"     broadcast: 'auto')~> joinSource07",
+				"joinSource07 select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number = selectRequiredCustomerColumns@Customer_Number,",
 				"          Customer_Branch_Number,",
@@ -681,7 +687,7 @@
 				"          Type_Correction",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select4",
+				"     skipDuplicateMapOutputs: true) ~> selectRequiredColumnsforAggregate",
 				"source08 select(mapColumn(",
 				"          Account_Class_Code,",
 				"          Account_Unique_Identifier,",
@@ -716,7 +722,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select04ListOfColumns",
-				"select3 derive(Customer_Derived_Segment = case(Customer_Branch_Number == 240, 'Legal', \r",
+				"selectAllBusinessColumns derive(Customer_Derived_Segment = case(Customer_Branch_Number == 240, 'Legal', \r",
 				"             \r",
 				"        case(Customer_Class_Code == 300, 'Group',\r",
 				"                         case (Customer_Class_Code ==108  || Customer_Class_Code == 114  || Customer_Class_Code == 115 || Customer_Class_Code == 116  || Customer_Class_Code == 117 || Customer_Class_Code ==118, 'High Net Worth',\r",
@@ -774,16 +780,16 @@
 				"                                        )\r",
 				"                  )\r",
 				"          ),",
-				"          System_Created_Date = currentDate()) ~> derivedColumn2",
-				"derivedColumn3 select(mapColumn(",
+				"          System_Created_Date = currentDate()) ~> dcAuditColumns",
+				"dcDerivingSurrogateMaxKey select(mapColumn(",
 				"          Fact_Customer_Segmentation_Key,",
 				"          Customer_Key,",
 				"          Customer_Derived_Segment,",
 				"          System_Created_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select5",
-				"select6 keyGenerate(output(Surrogated_Key as long),",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalListColumns",
+				"selectRequiredColumns keyGenerate(output(Surrogated_Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
 				"srcFactCustomerSegmentation aggregate(max_key = max(Fact_Customer_Segmentation_Key)) ~> FactMaxVal",
@@ -791,9 +797,9 @@
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join6",
-				"join6 derive(Fact_Customer_Segmentation_Key = Surrogated_Key+ coalesce(max_key,0)) ~> derivedColumn3",
-				"derivedColumn2 select(mapColumn(",
+				"     broadcast: 'auto')~> joinMaxkey",
+				"joinMaxkey derive(Fact_Customer_Segmentation_Key = Surrogated_Key+ coalesce(max_key,0)) ~> dcDerivingSurrogateMaxKey",
+				"dcAuditColumns select(mapColumn(",
 				"          Customer_Number,",
 				"          Customer_Key,",
 				"          Customer_Derived_Segment,",
@@ -817,7 +823,7 @@
 				"          System_Created_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select6",
+				"     skipDuplicateMapOutputs: true) ~> selectRequiredColumns",
 				"filterClassLEvel window(over(Customer_Number),",
 				"     desc(Class_Level, true),",
 				"     rno = rowNumber()) ~> window1",
@@ -828,7 +834,12 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinTopTransactionAccount",
 				"source05 filter(year(Month_End_Date) == month(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'))  && year(Month_End_Date) == month(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'))) ~> filter05OnDate",
-				"select5 sink(allowSchemaDrift: true,",
+				"filter05OnDate, source3 join(Month_End_Date == Date_Name,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinsource03",
+				"selectFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -847,7 +858,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"     skipDuplicateMapOutputs: true) ~> sinkFactCustomerSegmentation"
 			]
 		}
 	}
