@@ -1,0 +1,706 @@
+{
+	"name": "pl_phoenix_silver",
+	"properties": {
+		"activities": [
+			{
+				"name": "LookupDates",
+				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "GetWaterMarkvalue",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey BETWEEN '@{activity('GetWaterMarkvalue').output.resultSets[0].rows[0].LoadStartDate}' AND '@{activity('GetWaterMarkvalue').output.resultSets[0].rows[0].LoadEndDate}'\nORDER BY TheDay",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "dbo",
+							"TableName": "TblDate"
+						}
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "ForEachDate",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "LookupDates",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('LookupDates').output.value",
+						"type": "Expression"
+					},
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "df_employee_silver",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_employee_silver",
+									"type": "DataFlowReference",
+									"parameters": {
+										"Target": "'phoenix_bwk/dbo/employee'",
+										"Source1": "'phoenix_bwk/dbo/ad_gb_rsm'",
+										"TgtLayer": "'silver'",
+										"SrcLayer": "'bronze'",
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"SourceEntityPrimaryKey": "'Employee_Identifier'"
+									}
+								},
+								"compute": {
+									"coreCount": 32,
+									"computeType": "MemoryOptimized"
+								},
+								"traceLevel": "None",
+								"cacheSinks": {
+									"firstRowOnly": true
+								}
+							}
+						},
+						{
+							"name": "Df_customer_silver",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_customer_silver",
+									"type": "DataFlowReference",
+									"parameters": {
+										"Target": "'phoenix_bwk/dbo/customer'",
+										"Source1": "'rm_acct'",
+										"SourceDir": "'phoenix_bwk/dbo/'",
+										"Source2": "'ad_rm_title'",
+										"Source3": "'ad_rm_cls'",
+										"Source4": "'rm_personal_info'",
+										"Source5": "'ad_rm_education'",
+										"Source6": "'ad_rm_employment'",
+										"SrcLayer": "'bronze'",
+										"Source7": "'ad_gb_sic'",
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"SourceEntityPrimaryKey": "'Customer_Number'",
+										"TgtLayer": "'silver'"
+									}
+								},
+								"compute": {
+									"coreCount": 32,
+									"computeType": "MemoryOptimized"
+								},
+								"traceLevel": "None",
+								"cacheSinks": {
+									"firstRowOnly": true
+								}
+							}
+						},
+						{
+							"name": "Df_Account_Ln",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [
+								{
+									"activity": "df_dp_account_silver",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_account_ln_silver",
+									"type": "DataFlowReference",
+									"parameters": {
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"SrcLayer": "'bronze'",
+										"TgtLayer": "'silver'",
+										"Source1": "'phoenix_bwk/dbo/ln_acct'",
+										"Source2": "'phoenix_bwk/dbo/ad_gb_acct_type'",
+										"Source3": "'phoenix_bwk/dbo/ln_risk'",
+										"Source4": "'phoenix_bwk/dbo/ln_display'",
+										"Target": "'phoenix_bwk/dbo/account'",
+										"SourceEntityPrimaryKey": "'Account_Number'"
+									}
+								},
+								"compute": {
+									"coreCount": 32,
+									"computeType": "MemoryOptimized"
+								},
+								"traceLevel": "Fine"
+							}
+						},
+						{
+							"name": "Df_Account_class",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_account_class_silver",
+									"type": "DataFlowReference",
+									"parameters": {
+										"SrcLayer": "'bronze'",
+										"TgtLayer": "'silver'",
+										"SrcDirDP": "'phoenix_bwk/dbo/ad_dp_cls'",
+										"SrcDirLN": "'phoenix_bwk/dbo/ad_ln_cls'",
+										"TgtDir": "'phoenix_bwk/dbo/account_class'",
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"SourceEntityPrimaryKey": "'Account_Unique_Identifier,Account_Class_Code'"
+									}
+								},
+								"compute": {
+									"coreCount": 32,
+									"computeType": "MemoryOptimized"
+								},
+								"traceLevel": "None",
+								"cacheSinks": {
+									"firstRowOnly": true
+								}
+							}
+						},
+						{
+							"name": "Df_Customer_Relation",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_customer_relation_silver",
+									"type": "DataFlowReference",
+									"parameters": {
+										"SrcLayer": "'bronze'",
+										"SrcDir": "'phoenix_bwk/dbo/rm_rel'",
+										"TgtLayer": "'silver'",
+										"TgtDir": "'phoenix_bwk/dbo/Customer_Relation'",
+										"SrcDir1": "'phoenix_bwk/dbo/ad_rm_rel'",
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"SourceEntityPrimaryKey": "'Customer_Number,Relation_Customer_Number'"
+									}
+								},
+								"compute": {
+									"coreCount": 32,
+									"computeType": "MemoryOptimized"
+								},
+								"traceLevel": "None",
+								"cacheSinks": {
+									"firstRowOnly": true
+								}
+							}
+						},
+						{
+							"name": "df_dp_account_silver",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_dp_account_silver",
+									"type": "DataFlowReference",
+									"parameters": {
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"SrcLayer": "'bronze'",
+										"TgtLayer": "'silver'",
+										"Source1": "'phoenix_bwk/dbo/dp_acct'",
+										"Source2": "'phoenix_bwk/dbo/ad_gb_acct_type'",
+										"Source3": "'phoenix_bwk/dbo/dp_risk'",
+										"Source4": "'phoenix_bwk/dbo/dp_display'",
+										"Target": "'phoenix_bwk/dbo/account'",
+										"SourceEntityPrimaryKey": "'Account_Number'"
+									}
+								},
+								"compute": {
+									"coreCount": 32,
+									"computeType": "MemoryOptimized"
+								},
+								"traceLevel": "None",
+								"cacheSinks": {
+									"firstRowOnly": true
+								}
+							}
+						},
+						{
+							"name": "df_account_rate_silver",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_account_rate_silver",
+									"type": "DataFlowReference",
+									"parameters": {
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"SrcLayer": "'bronze'",
+										"TgtLayer": "'silver'",
+										"Source1": "'phoenix_bwk/dbo/dp_acct_int_opt'",
+										"Source2": "'phoenix_bwk/dbo/dp_acct_int_tier_l'",
+										"Source3": "'phoenix_bwk/dbo/ad_gb_rate_index'",
+										"Target": "'phoenix_bwk/dbo/account_rate'",
+										"SourceEntityPrimaryKey": "'Account_Number,Debit_Credit,Lower_Balance_Tier,Upper_Balance_Tier,Tier_Identifier'"
+									}
+								},
+								"compute": {
+									"coreCount": 32,
+									"computeType": "MemoryOptimized"
+								},
+								"traceLevel": "None",
+								"cacheSinks": {
+									"firstRowOnly": true
+								}
+							}
+						},
+						{
+							"name": "df_transaction_type_silver",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_transaction_type_silver",
+									"type": "DataFlowReference",
+									"parameters": {
+										"SrcLayer": "'bronze'",
+										"TgtLayer": "'silver'",
+										"SrcDir1": "'phoenix_bwk/dbo/ad_gb_tc'",
+										"SrcDir2": "'phoenix_bwk/dbo/ad_gb_cc'",
+										"TgtDir": "'phoenix_bwk/dbo/transaction_type'",
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"SourceEntityPrimaryKey": "'Transaction_Type'"
+									}
+								},
+								"compute": {
+									"coreCount": 8,
+									"computeType": "General"
+								},
+								"traceLevel": "Fine"
+							}
+						},
+						{
+							"name": "df_transaction_origin_silver",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_transaction_origin_silver",
+									"type": "DataFlowReference",
+									"parameters": {
+										"Target": "'phoenix_bwk/dbo/transaction_origin'",
+										"Source": "'pc_origin'",
+										"SourceDir": "'phoenix_bwk/dbo/'",
+										"TgtLayer": "'silver'",
+										"SrcLayer": "'bronze'",
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"SourceEntityPrimaryKey": "'origin_id'"
+									}
+								},
+								"compute": {
+									"coreCount": 8,
+									"computeType": "General"
+								},
+								"traceLevel": "Fine"
+							}
+						},
+						{
+							"name": "df_branch_silver",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_branch_silver",
+									"type": "DataFlowReference",
+									"parameters": {
+										"SrcLayer": "'bronze'",
+										"SrcDir": "'phoenix_bwk/dbo/ad_gb_branch'",
+										"TgtLayer": "'silver'",
+										"TgtDir": "'phoenix_bwk/dbo/branch'",
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"SourceEntityPrimaryKey": "'Branch_Number'"
+									}
+								},
+								"compute": {
+									"coreCount": 8,
+									"computeType": "General"
+								},
+								"traceLevel": "Fine"
+							}
+						},
+						{
+							"name": "df_currency_silver",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_currency_silver",
+									"type": "DataFlowReference",
+									"parameters": {
+										"SrcLayer": "'bronze'",
+										"TgtLayer": "'silver'",
+										"TgtDir": "'phoenix_bwk/dbo/currency'",
+										"SrcDir": "'phoenix_bwk/dbo/ad_gb_crncy'",
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"SourceEntityPrimaryKey": "'Currency_Identifier'"
+									}
+								},
+								"compute": {
+									"coreCount": 32,
+									"computeType": "MemoryOptimized"
+								},
+								"traceLevel": "None",
+								"cacheSinks": {
+									"firstRowOnly": true
+								}
+							}
+						},
+						{
+							"name": "df_service_silver",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_service_silver",
+									"type": "DataFlowReference",
+									"parameters": {
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"SrcLayer": "'bronze'",
+										"TgtLayer": "'silver'",
+										"Source1": "'phoenix_bwk/dbo/ad_xp_svcs'",
+										"Target": "'phoenix_bwk/dbo/service'",
+										"SourceEntityPrimaryKey": "'Service_Identifier'"
+									}
+								},
+								"compute": {
+									"coreCount": 32,
+									"computeType": "MemoryOptimized"
+								},
+								"traceLevel": "None",
+								"cacheSinks": {
+									"firstRowOnly": true
+								}
+							}
+						},
+						{
+							"name": "df_phoenix_customer_contact_silver",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_phoenix_customer_contact_silver",
+									"type": "DataFlowReference",
+									"parameters": {
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"SrcLayer": "'bronze'",
+										"TgtLayer": "'silver'",
+										"Source1": "'phoenix_bwk/dbo/rm_address'",
+										"Target": "'phoenix_bwk/dbo/customer_contact'",
+										"SourceEntityPrimaryKey": "'Customer_Number,Address_Identifier'"
+									}
+								},
+								"compute": {
+									"coreCount": 32,
+									"computeType": "MemoryOptimized"
+								},
+								"traceLevel": "None",
+								"cacheSinks": {
+									"firstRowOnly": true
+								}
+							}
+						},
+						{
+							"name": "df_account_balance_silver",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_account_balance_silver",
+									"type": "DataFlowReference",
+									"parameters": {
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"SrcLayer": "'bronze'",
+										"TgtLayer": "'silver'",
+										"Source1": "'phoenix_bwk/dbo/dp_display'",
+										"Source3": "'phoenix_bwk/dbo/ln_display'",
+										"Target": "'phoenix_bwk/dbo/account_balance'",
+										"SourceEntityPrimaryKey": "'Account_Number,Current_Process_Date'",
+										"GoldLayer": "'gold'",
+										"DateDir": "'dim_date'"
+									}
+								},
+								"compute": {
+									"coreCount": 32,
+									"computeType": "MemoryOptimized"
+								},
+								"traceLevel": "None",
+								"cacheSinks": {
+									"firstRowOnly": true
+								}
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "WaterMarkUpdate",
+				"type": "Script",
+				"dependsOn": [
+					{
+						"activity": "ForEachDate",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"linkedServiceName": {
+					"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+					"type": "LinkedServiceReference",
+					"parameters": {
+						"DBName": "AdfMetastoreDb",
+						"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+					}
+				},
+				"typeProperties": {
+					"scripts": [
+						{
+							"type": "Query",
+							"text": {
+								"value": "UPDATE lt\nSET LoadStatusMessage='Success',\nLoadTS='@{pipeline().TriggerTime}',\nLoadStartDate='@{formatDateTime(addDays(activity('GetWaterMarkvalue').output.resultSets[0].rows[0].LoadEndDate,1),'yyyy-MM-dd')}',\nLoadEndDate ='@{formatDateTime(addDays(activity('GetWaterMarkvalue').output.resultSets[0].rows[0].LoadEndDate,1),'yyyy-MM-dd')}'\nFROM dbo.LoadTable_Silver lt\nJOIN dbo.SourceSystem s ON lt.SourceSystemID=s.SourceSystemID\nWHERE s.SourceSystemName=@{pipeline().parameters.SourceSystemName}",
+								"type": "Expression"
+							}
+						}
+					],
+					"scriptBlockExecutionTimeout": "02:00:00"
+				}
+			},
+			{
+				"name": "GetWaterMarkvalue",
+				"type": "Script",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"linkedServiceName": {
+					"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+					"type": "LinkedServiceReference",
+					"parameters": {
+						"DBName": "AdfMetastoreDb",
+						"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+					}
+				},
+				"typeProperties": {
+					"scripts": [
+						{
+							"type": "Query",
+							"text": {
+								"value": "SELECT LoadStartDate,LoadEndDate\nFROM dbo.LoadTable_Silver lt\nJOIN dbo.SourceSystem s ON s.SourceSystemID=lt.SourceSystemID\nWHERE s.SourceSystemName=@{pipeline().parameters.SourceSystemName}",
+								"type": "Expression"
+							}
+						}
+					],
+					"scriptBlockExecutionTimeout": "02:00:00"
+				}
+			}
+		],
+		"parameters": {
+			"SourceSystemName": {
+				"type": "string",
+				"defaultValue": "'phoenix_bwk'"
+			}
+		},
+		"variables": {
+			"LoadEndDate": {
+				"type": "String"
+			}
+		},
+		"folder": {
+			"name": "silver_data_load_new"
+		},
+		"annotations": []
+	}
+}
