@@ -62,49 +62,11 @@
 					"isSequential": true,
 					"activities": [
 						{
-							"name": "df_dim_branch_gold",
-							"type": "ExecuteDataFlow",
-							"dependsOn": [],
-							"policy": {
-								"timeout": "0.12:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"dataflow": {
-									"referenceName": "df_dim_branch_gold",
-									"type": "DataFlowReference",
-									"parameters": {
-										"SrcLayer": "'silver'",
-										"Source": "'branch'",
-										"SourceDir": "'phoenix_bwk/dbo/'",
-										"TargetDir": "'dim_branch'",
-										"TargetLayer": "'gold'",
-										"LoadDate": {
-											"value": "'@{item().TheDay}'",
-											"type": "Expression"
-										}
-									}
-								},
-								"compute": {
-									"coreCount": 32,
-									"computeType": "MemoryOptimized"
-								},
-								"traceLevel": "None",
-								"cacheSinks": {
-									"firstRowOnly": true
-								}
-							}
-						},
-						{
-							"name": "pl_dim_branch_load_failure_send_mail",
+							"name": "pl_fact_account_balance_gold_load_failure_send_mail",
 							"type": "ExecutePipeline",
 							"dependsOn": [
 								{
-									"activity": "df_dim_branch_gold",
+									"activity": "df_fact_account_balance_gold",
 									"dependencyConditions": [
 										"Failed"
 									]
@@ -122,7 +84,131 @@
 								"waitOnCompletion": true,
 								"parameters": {
 									"Status": {
-										"value": "@string(replace(replace(replace(replace(replace(activity('df_dim_branch_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+										"value": "@string(replace(replace(replace(replace(replace(activity('df_fact_account_balance_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+										"type": "Expression"
+									},
+									"RunID": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"PipelineName": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									}
+								}
+							}
+						},
+						{
+							"name": "df_fact_account_balance_gold",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_fact_account_balance_gold",
+									"type": "DataFlowReference",
+									"parameters": {
+										"SrcLayer": "'silver'",
+										"SourceDir": "'phoenix_bwk/dbo/'",
+										"Source1": "'account_balance'",
+										"Source2": "'dim_account'",
+										"Source3": "'dim_customer'",
+										"Source4": "'dim_branch'",
+										"Source5": "'dim_currency'",
+										"TgtLayer": "'gold'",
+										"Target": "'fact_account_balance'",
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"Source6": "'dim_date'"
+									}
+								},
+								"integrationRuntime": {
+									"referenceName": "ir-Auto-VNET-Mediuml001",
+									"type": "IntegrationRuntimeReference"
+								},
+								"traceLevel": "None",
+								"cacheSinks": {
+									"firstRowOnly": true
+								}
+							}
+						},
+						{
+							"name": "df_fact_customer_segmentation_gold",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_fact_customer_segmentation_gold",
+									"type": "DataFlowReference",
+									"parameters": {
+										"scrLayer": "'silver'",
+										"source1": "'dim_customer'",
+										"source2": "'dim_account'",
+										"tgtLayer": "'gold'",
+										"source4": "'dim_account_class'",
+										"source5": "'fact_account_balance_monthly'",
+										"Target": "'fact_customer_segmentation'",
+										"source6": "'dim_employee'",
+										"source7": "'phoenix_bwk/dbo/customer_new'",
+										"source8": "'phoenix_bwk/dbo/account_class_new'",
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"source3": "'dim_date'"
+									}
+								},
+								"integrationRuntime": {
+									"referenceName": "ir-Auto-VNET-Mediuml001",
+									"type": "IntegrationRuntimeReference"
+								},
+								"traceLevel": "None",
+								"cacheSinks": {
+									"firstRowOnly": true
+								}
+							}
+						},
+						{
+							"name": "pl_fact_customer_segmentation_gold_load_fail_send_mail",
+							"type": "ExecutePipeline",
+							"dependsOn": [
+								{
+									"activity": "df_fact_customer_segmentation_gold",
+									"dependencyConditions": [
+										"Failed"
+									]
+								}
+							],
+							"policy": {
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "pl_SendEmail",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true,
+								"parameters": {
+									"Status": {
+										"value": "@string(replace(replace(replace(replace(replace(activity('df_fact_customer_segmentation_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
 										"type": "Expression"
 									},
 									"RunID": {
@@ -204,7 +290,7 @@
 						{
 							"type": "Query",
 							"text": {
-								"value": "SELECT LoadStartDate,LoadEndDate\nFROM dbo.LoadTable_Silver lt\nJOIN dbo.SourceSystem s ON s.SourceSystemID=lt.SourceSystemID\nWHERE s.SourceSystemName=@{pipeline().parameters.SourceSystemName}",
+								"value": "SELECT LoadStartDate,LoadEndDate\nFROM dbo.LoadTable_Silver lt\n",
 								"type": "Expression"
 							}
 						}
@@ -213,12 +299,6 @@
 				}
 			}
 		],
-		"parameters": {
-			"SourceSystemName": {
-				"type": "string",
-				"defaultValue": "'phoenix_bwk'"
-			}
-		},
 		"variables": {
 			"LoadEndDate": {
 				"type": "String"
