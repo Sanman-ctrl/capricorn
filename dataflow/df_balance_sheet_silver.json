@@ -30,7 +30,7 @@
 					"name": "selectSourceColumnsList"
 				},
 				{
-					"name": "srcchecksum"
+					"name": "HandlingNullValues"
 				},
 				{
 					"name": "select1"
@@ -67,12 +67,13 @@
 				"          Balance_Sheet_Category_Description = BS_Category,",
 				"          Balance_Sheet_Sub_Category_Description = Lookup_Category,",
 				"          Fund_Transfer_Pricing_Rate = FTP_Rate,",
-				"          Month_Day_Number = Number_Days,",
-				"          TSInserted",
+				"          Month_Day_Number = Number_Days",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSourceColumnsList",
-				"selectSourceColumnsList derive(srcchecksum = sha2(256,Period_End_Date,Balance_Sheet_Description,Balance_Sheet_Category_Description,Balance_Sheet_Sub_Category_Description,Fund_Transfer_Pricing_Rate,Month_Day_Number)) ~> srcchecksum",
+				"selectSourceColumnsList derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
+				"          each(match(type=='date'), $$ = coalesce($$,toDate('1900-01-01')))) ~> HandlingNullValues",
 				"derivedColumn1 select(mapColumn(",
 				"          Period_End_Date,",
 				"          Balance_Sheet_Description,",
@@ -84,7 +85,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
-				"srcchecksum derive(TSInserted = currentUTC()) ~> derivedColumn1",
+				"HandlingNullValues derive(TSInserted = currentUTC()) ~> derivedColumn1",
 				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
