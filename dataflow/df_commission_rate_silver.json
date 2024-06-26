@@ -22,7 +22,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "freshcommssion"
+					"name": "snkCommissionRate"
 				}
 			],
 			"transformations": [
@@ -30,13 +30,13 @@
 					"name": "selectSourceColumns"
 				},
 				{
-					"name": "srcchecksum"
+					"name": "dcHandlingNullValues"
 				},
 				{
-					"name": "select1"
+					"name": "selectFinalListOfColumns"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "dcAuditColumn"
 				}
 			],
 			"scriptLines": [
@@ -89,8 +89,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSourceColumns",
-				"selectSourceColumns derive(srcchecksum = sha2(256,Commission_Rate_Identifier,Commission_Name,Commission_Type_Description,Commission_Rate_Type,Commission_Lower_Transaction_Value,Commission_Upper_Transaction_Value,Commission_Rate,Rate_Indicator,Transaction_Code_Identifier,Transaction_Code_Description,Transaction_Description,Commission_Rate_Status_Indicator,Create_Date,Record_Start_Date,Record_End_Date)) ~> srcchecksum",
-				"derivedColumn1 select(mapColumn(",
+				"selectSourceColumns derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
+				"          each(match(type=='date'), $$ = coalesce($$,toDate('1900-01-01'))),",
+				"          each(match(type=='decimal'), $$ = coalesce($$,0)),",
+				"          each(match(type=='boolean'), $$ = coalesce($$,0))) ~> dcHandlingNullValues",
+				"dcAuditColumn select(mapColumn(",
 				"          Commission_Rate_Identifier,",
 				"          Commission_Name,",
 				"          Commission_Type_Description,",
@@ -106,20 +110,18 @@
 				"          Create_Date,",
 				"          Record_Start_Date,",
 				"          Record_End_Date,",
-				"          TSInserted,",
-				"          srcchecksum,",
-				"          Cu_System_Created_Date",
+				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"srcchecksum derive(Cu_System_Created_Date = currentUTC()) ~> derivedColumn1",
-				"select1 sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalListOfColumns",
+				"dcHandlingNullValues derive(TSInserted = currentUTC()) ~> dcAuditColumn",
+				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($Layer),",
-				"     folderPath: ($Target1),",
+				"     fileSystem: ($tgtLayer),",
+				"     folderPath: ($Target),",
 				"     deltaTruncate: true,",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
@@ -133,7 +135,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> freshcommssion"
+				"     skipDuplicateMapOutputs: true) ~> snkCommissionRate"
 			]
 		}
 	}
