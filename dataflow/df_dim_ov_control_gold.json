@@ -51,7 +51,7 @@
 					"name": "tgtHash"
 				},
 				{
-					"name": "exists1"
+					"name": "existsNewRecordsChecking"
 				},
 				{
 					"name": "TargetHash"
@@ -60,10 +60,10 @@
 					"name": "aggregateMaxkey"
 				},
 				{
-					"name": "join1"
+					"name": "joinMaxKey"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "dcDerivingOVcontrolKey"
 				}
 			],
 			"scriptLines": [
@@ -198,11 +198,11 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> source1Current",
-				"join1 keyGenerate(output(Key as long),",
+				"joinMaxKey keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"derivedColumn1 select(mapColumn(",
-				"          Ov_Control_Key = Key,",
+				"dcDerivingOVcontrolKey select(mapColumn(",
+				"          Ov_Control_Key,",
 				"          Employee_Identifier,",
 				"          Row_Version_Number,",
 				"          Unique_Identifier,",
@@ -373,15 +373,15 @@
 				"     skipDuplicateMapOutputs: true) ~> tgtHash",
 				"source01Hash, TargetHash exists(srcchecksum == tgtchecksum,",
 				"     negate:true,",
-				"     broadcast: 'auto')~> exists1",
+				"     broadcast: 'auto')~> existsNewRecordsChecking",
 				"tgtHash derive(tgtchecksum = sha2(256, toString(columns()))) ~> TargetHash",
 				"source1Current aggregate(maxkey = coalesce(max(Ov_Control_Key),0)) ~> aggregateMaxkey",
-				"exists1, aggregateMaxkey join(ERROR_FUNCTION('1=1'),",
+				"existsNewRecordsChecking, aggregateMaxkey join('1'=='1',",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1",
-				"surrogateKey derive() ~> derivedColumn1",
+				"     broadcast: 'right')~> joinMaxKey",
+				"surrogateKey derive(Ov_Control_Key = Key+maxkey) ~> dcDerivingOVcontrolKey",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
