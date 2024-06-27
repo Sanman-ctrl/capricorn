@@ -48,7 +48,13 @@
 					"name": "selectSourceColumnsList"
 				},
 				{
-					"name": "select1"
+					"name": "tgtHash"
+				},
+				{
+					"name": "exists1"
+				},
+				{
+					"name": "TargetHash"
 				}
 			],
 			"scriptLines": [
@@ -123,6 +129,7 @@
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: (concat($SourceDir,$Source))) ~> source01Silver",
 				"source(output(",
+				"          Ov_Control_Key as long,",
 				"          Employee_Identifier as integer,",
 				"          Row_Version_Number as integer,",
 				"          Unique_Identifier as integer,",
@@ -182,7 +189,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> source1Current",
-				"source01Hash keyGenerate(output(Key as long),",
+				"exists1 keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
 				"surrogateKey select(mapColumn(",
@@ -351,11 +358,14 @@
 				"          Enable_Description,",
 				"          Source_System_Name,",
 				"          BusinessDate,",
-				"          Create_Date,",
-				"          TSInserted",
+				"          Create_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
+				"     skipDuplicateMapOutputs: true) ~> tgtHash",
+				"source01Hash, TargetHash exists(srcchecksum == tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists1",
+				"tgtHash derive(tgtchecksum = sha2(256, toString(columns()))) ~> TargetHash",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
