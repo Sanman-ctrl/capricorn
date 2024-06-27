@@ -1577,6 +1577,89 @@
 									"firstRowOnly": true
 								}
 							}
+						},
+						{
+							"name": "df_ov_control_silver",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_ov_control_silver",
+									"type": "DataFlowReference",
+									"parameters": {
+										"SrcLayer": "'bronze'",
+										"SrcDir": "'phoenix_bwk/dbo/ov_control'",
+										"TgtLayer": "'silver'",
+										"TgtDir": "'phoenix_bwk/dbo/ov_control'",
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"SourceEntityPrimaryKey": "'Employee_Identifier'"
+									}
+								},
+								"compute": {
+									"coreCount": 32,
+									"computeType": "MemoryOptimized"
+								},
+								"traceLevel": "None",
+								"cacheSinks": {
+									"firstRowOnly": true
+								}
+							}
+						},
+						{
+							"name": "pl_ov_control_load_failure_send_mail_copy1",
+							"type": "ExecutePipeline",
+							"dependsOn": [
+								{
+									"activity": "df_ov_control_silver",
+									"dependencyConditions": [
+										"Failed"
+									]
+								}
+							],
+							"policy": {
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "pl_SendEmail",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true,
+								"parameters": {
+									"ErrorMessage": {
+										"value": "@string(replace(replace(replace(replace(replace(activity('df_ov_control_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+										"type": "Expression"
+									},
+									"Status": {
+										"value": "Fail",
+										"type": "Expression"
+									},
+									"RunID": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"PipelineName": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"TableName": {
+										"value": "ov_control",
+										"type": "Expression"
+									}
+								}
+							}
 						}
 					]
 				}
