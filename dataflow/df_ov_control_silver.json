@@ -14,13 +14,6 @@
 					},
 					"name": "srcAdGbBranch",
 					"description": "Import data from Phoenix ad_gb_branch source"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "tgtBranch"
 				}
 			],
 			"sinks": [
@@ -50,19 +43,7 @@
 					"name": "selFinalColumnList"
 				},
 				{
-					"name": "aggregateLastCurrentRecord"
-				},
-				{
-					"name": "selTgtBranch"
-				},
-				{
-					"name": "joinLast"
-				},
-				{
-					"name": "existingRecCheck"
-				},
-				{
-					"name": "castSourceColumns"
+					"name": "cast1"
 				}
 			],
 			"scriptLines": [
@@ -136,24 +117,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($SrcDir)) ~> srcAdGbBranch",
-				"source(output(",
-				"          Branch_Number as integer,",
-				"          Branch_Name as string,",
-				"          Region_Name as string,",
-				"          Effective_Date as timestamp,",
-				"          Create_Date as timestamp,",
-				"          ChangeHash as string,",
-				"          TSInserted as timestamp,",
-				"          TablePrimaryKey as string,",
-				"          RecordEffectiveDate as date",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($TgtDir)) ~> tgtBranch",
-				"castSourceColumns derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+				"srcAdGbBranch derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2))) ~> dcHandlingNullValues",
@@ -214,7 +178,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selBranchColumns",
-				"selFinalColumnList derive(TSInserted = currentUTC(),",
+				"cast1 derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd')) ~> dcSrcHash",
 				"dcHandlingNullValues filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') == BusinessDate) ~> filterSrcForDate",
@@ -272,32 +236,13 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selFinalColumnList",
-				"tgtBranch aggregate(groupBy(TablePrimaryKey),",
-				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
-				"tgtBranch select(mapColumn(",
-				"          TablePrimaryKey,",
-				"          TSInserted,",
-				"          ChangeHash",
+				"selFinalColumnList cast(output(",
+				"          Dp_Value_Date_Indentifier as long,",
+				"          Start_Unique_Identifier as long,",
+				"          Old_Unique_Identifier as long",
 				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selTgtBranch",
-				"selTgtBranch, aggregateLastCurrentRecord join(selTgtBranch@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
-				"     && selTgtBranch@TSInserted == aggregateLastCurrentRecord@TSInserted,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinLast",
-				"selBranchColumns, joinLast exists(selBranchColumns@TablePrimaryKey == selTgtBranch@TablePrimaryKey",
-				"     && selBranchColumns@ChangeHash == selTgtBranch@ChangeHash,",
-				"     negate:true,",
-				"     broadcast: 'right')~> existingRecCheck",
-				"srcAdGbBranch cast(output(",
-				"          dp_value_dt_ptid as long,",
-				"          start_xapi_ptid as long,",
-				"          old_xapi_ptid as long",
-				"     ),",
-				"     errors: true) ~> castSourceColumns",
-				"existingRecCheck sink(allowSchemaDrift: true,",
+				"     errors: true) ~> cast1",
+				"selBranchColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
