@@ -1,0 +1,137 @@
+{
+	"name": "df_dim_response_gold",
+	"properties": {
+		"folder": {
+			"name": "gold_data_load_new"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source01Silver"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source01Current"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "snkResponse"
+				}
+			],
+			"transformations": [
+				{
+					"name": "surrogateKeyjoin"
+				},
+				{
+					"name": "surrogateKey"
+				},
+				{
+					"name": "keycolumn"
+				},
+				{
+					"name": "selectFinalColumns"
+				},
+				{
+					"name": "source01Hash"
+				},
+				{
+					"name": "tgt01Hash"
+				},
+				{
+					"name": "dupliacteRecordscheck"
+				},
+				{
+					"name": "aggregateSurrogateKey"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     SrcLayer as string ('silver'),",
+				"     TgtLayer as string ('gold'),",
+				"     Source as string ('lookup/response_code'),",
+				"     Target as string ('dim_response')",
+				"}",
+				"source(output(",
+				"          Response_Code as string,",
+				"          Response_Description as string,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($Source)) ~> source01Silver",
+				"source(output(",
+				"          Response_Key as long,",
+				"          Response_Code as string,",
+				"          Response_Description as string,",
+				"          System_created_date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> source01Current",
+				"dupliacteRecordscheck, aggregateSurrogateKey join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> surrogateKeyjoin",
+				"surrogateKeyjoin keyGenerate(output(Key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey",
+				"surrogateKey derive(Response_Key = add(Key,ResponseKey),",
+				"          System_Created_Date = currentTimestamp()) ~> keycolumn",
+				"keycolumn select(mapColumn(",
+				"          Response_Key,",
+				"          Response_Code,",
+				"          Response_Description,",
+				"          System_Created_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"source01Silver derive(srcchecksum = sha2(256,Response_Code,Response_Description)) ~> source01Hash",
+				"source01Current derive(tgtchecksum = sha2(256,Response_Code,Response_Description)) ~> tgt01Hash",
+				"source01Hash, tgt01Hash exists(srcchecksum==tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'right')~> dupliacteRecordscheck",
+				"tgt01Hash aggregate(ResponseKey = coalesce(max(Response_Key),0)) ~> aggregateSurrogateKey",
+				"selectFinalColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0222,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> snkResponse"
+			]
+		}
+	}
+}

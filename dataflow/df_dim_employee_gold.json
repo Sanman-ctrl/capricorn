@@ -1,8 +1,8 @@
 {
-	"name": "df_dim_employee_silver_gold",
+	"name": "df_dim_employee_gold",
 	"properties": {
 		"folder": {
-			"name": "gold_curated_data_load"
+			"name": "gold_data_load_new"
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
@@ -19,14 +19,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "curatedEmployee"
+					"name": "silverSource"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "source3"
+					"name": "sourceCurrent"
 				}
 			],
 			"sinks": [
@@ -42,16 +42,10 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "insemployee"
+					"name": "snkEmployee"
 				}
 			],
 			"transformations": [
-				{
-					"name": "Inputcoluns"
-				},
-				{
-					"name": "golddata"
-				},
 				{
 					"name": "surrogateKey"
 				},
@@ -83,16 +77,13 @@
 					"name": "derivedColumn2"
 				},
 				{
-					"name": "selmax"
+					"name": "selectcolumns"
 				},
 				{
-					"name": "select2"
+					"name": "selectFinalListofColumns"
 				},
 				{
-					"name": "select3"
-				},
-				{
-					"name": "derivedColumn3"
+					"name": "dcUpdateColumns"
 				},
 				{
 					"name": "select4"
@@ -101,28 +92,28 @@
 					"name": "alterRow2"
 				},
 				{
-					"name": "exists1"
+					"name": "existsUpdate"
 				},
 				{
 					"name": "filter1"
 				},
 				{
-					"name": "derivedColumn4"
-				},
-				{
 					"name": "selectnewrecords"
 				},
 				{
-					"name": "window1"
+					"name": "filter01ForDate"
 				},
 				{
-					"name": "CurrentRecord"
+					"name": "windowSourceSCD"
 				},
 				{
-					"name": "DistinctEmployee"
+					"name": "aggregateEmployee"
 				},
 				{
-					"name": "join1"
+					"name": "joinEmployeeIdentifier"
+				},
+				{
+					"name": "derivedColumn3"
 				}
 			],
 			"scriptLines": [
@@ -130,7 +121,8 @@
 				"     TgtLayer as string ('gold'),",
 				"     Target as string ('dim_employee'),",
 				"     SrcLayer as string ('silver'),",
-				"     Source as string ('curated/employee')",
+				"     Source as string ('phoenix_bwk/dbo/employee'),",
+				"     LoadDate as string ('2024-06-10T00:00:00')",
 				"}",
 				"source(output(",
 				"          Employee_Key as long,",
@@ -158,27 +150,27 @@
 				"          Restrict_Identifier as integer,",
 				"          User_Name as string,",
 				"          Create_Date as timestamp,",
-				"          sourcechecksum as string,",
-				"          nonkeysrcchecksum as string,",
 				"          TSInserted as timestamp,",
-				"          Cu_System_Created_Date as timestamp",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: ($Source)) ~> curatedEmployee",
+				"     folderPath: ($Source)) ~> silverSource",
 				"source(output(",
 				"          Employee_Key as long,",
+				"          Record_End_Date as date,",
+				"          Record_Current_Flag as string,",
 				"          Employee_Identifier as integer,",
 				"          Employee_Name as string,",
 				"          Restrict_Identifier as integer,",
 				"          User_Name as string,",
 				"          Create_Date as timestamp,",
-				"          Record_Start_Date as timestamp,",
-				"          Record_End_Date as timestamp,",
-				"          Record_Current_Flag as string,",
+				"          Record_Start_Date as date,",
 				"          System_Created_Date as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
@@ -186,38 +178,18 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> source3",
-				"CurrentRecord select(mapColumn(",
-				"          Employee_Identifier,",
-				"          Employee_Name,",
-				"          Restrict_Identifier,",
-				"          User_Name,",
-				"          Create_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> Inputcoluns",
-				"source3 select(mapColumn(",
-				"          Employee_Key,",
-				"          Employee_Identifier,",
-				"          Employee_Name,",
-				"          Restrict_Identifier,",
-				"          User_Name,",
-				"          Create_Date,",
-				"          Record_Start_Date,",
-				"          Record_End_Date,",
-				"          Record_Current_Flag,",
-				"          System_Created_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> golddata",
-				"select2 keyGenerate(output(KEY as long),",
+				"     folderPath: ($Target)) ~> sourceCurrent",
+				"selectcolumns keyGenerate(output(KEY as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"Inputcoluns derive(sourcekeychecksum = sha2(256,Employee_Identifier),",
-				"          nonkeysrcchecksum = sha2(256,Employee_Name,Restrict_Identifier,User_Name,Create_Date)) ~> sourcehash",
+				"filter01ForDate derive(sourcekeychecksum = sha2(256,Employee_Identifier),",
+				"          nonkeysrcchecksum = sha2(256,Employee_Name,Restrict_Identifier,User_Name,Create_Date),",
+				"          System_Created_Date = currentUTC(),",
+				"          Record_End_Date = toDate('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"          Record_Current_Flag = 'Y') ~> sourcehash",
 				"filter1 derive(tgtkeychecksum = sha2(256,Employee_Identifier),",
 				"          nonkeytgtchecksum = sha2(256,Employee_Name,Restrict_Identifier,User_Name,Create_Date)) ~> targethash",
-				"sourcehash, targethash exists(sourcekeychecksum == tgtkeychecksum,",
+				"sourcehash, targethash exists(sourcekeychecksum == tgtkeychecksum && nonkeysrcchecksum == nonkeytgtchecksum,",
 				"     negate:true,",
 				"     broadcast: 'off')~> sourceexists",
 				"derivedColumn1 aggregate(dummy = max(Employee_Key)) ~> agg",
@@ -231,23 +203,9 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectMax",
-				"selmax derive(dummy = 'dummy') ~> derivedColumn1",
+				"MaxSurogetkey derive(dummy = 'dummy') ~> derivedColumn1",
 				"surrogateKey derive(Employee_Key = add(KEY,Maxvalue)) ~> genEMPLPYEEKEY",
 				"agg derive(maxvlaue = iifNull(dummy,0)) ~> derivedColumn2",
-				"MaxSurogetkey select(mapColumn(",
-				"          Employee_Key,",
-				"          Employee_Identifier,",
-				"          Employee_Name,",
-				"          Restrict_Identifier,",
-				"          User_Name,",
-				"          Create_Date,",
-				"          Record_Start_Date,",
-				"          Record_End_Date,",
-				"          Record_Current_Flag,",
-				"          System_Created_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selmax",
 				"joinmaxkey select(mapColumn(",
 				"          Employee_Identifier,",
 				"          Employee_Name,",
@@ -261,7 +219,7 @@
 				"          Maxvalue",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select2",
+				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
 				"genEMPLPYEEKEY select(mapColumn(",
 				"          Employee_Key,",
 				"          Employee_Identifier,",
@@ -275,10 +233,10 @@
 				"          System_Created_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select3",
-				"exists1 derive(Record_Current_Flag = 'N',",
-				"          Record_End_Date = currentTimestamp()) ~> derivedColumn3",
-				"derivedColumn3 select(mapColumn(",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalListofColumns",
+				"existsUpdate derive(Record_Current_Flag = 'N',",
+				"          Record_End_Date = subDays(toDate($LoadDate), 1)) ~> dcUpdateColumns",
+				"dcUpdateColumns select(mapColumn(",
 				"          Employee_Key,",
 				"          Record_End_Date,",
 				"          Record_Current_Flag",
@@ -289,14 +247,10 @@
 				"targethash, sourcehash exists(sourcekeychecksum==tgtkeychecksum &&\r",
 				"nonkeysrcchecksum!=nonkeytgtchecksum,",
 				"     negate:false,",
-				"     broadcast: 'auto')~> exists1",
-				"golddata filter(Record_Current_Flag=='Y') ~> filter1",
-				"join1 derive(Record_Start_Date = iif(isNull(DistinctEmployee@Employee_Identifier),Create_Date,currentTimestamp()),",
-				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
-				"          Record_Current_Flag = 'Y',",
-				"          System_Created_Date = currentTimestamp()) ~> derivedColumn4",
-				"derivedColumn4 select(mapColumn(",
-				"          Employee_Identifier = Inputcoluns@Employee_Identifier,",
+				"     broadcast: 'auto')~> existsUpdate",
+				"sourceCurrent filter(Record_Current_Flag=='Y') ~> filter1",
+				"derivedColumn3 select(mapColumn(",
+				"          Employee_Identifier = silverSource@Employee_Identifier,",
 				"          Employee_Name,",
 				"          Restrict_Identifier,",
 				"          User_Name,",
@@ -308,17 +262,18 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectnewrecords",
-				"curatedEmployee window(over(Employee_Identifier),",
-				"     desc(Cu_System_Created_Date, true),",
-				"     rno = rowNumber()) ~> window1",
-				"window1 filter(rno == 1) ~> CurrentRecord",
-				"source3 aggregate(groupBy(Employee_Identifier),",
-				"     dummy = max(Employee_Key)) ~> DistinctEmployee",
-				"sourceexists, DistinctEmployee join(Inputcoluns@Employee_Identifier == DistinctEmployee@Employee_Identifier,",
+				"windowSourceSCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), RecordEffectiveDate,RecordEndDate)) ~> filter01ForDate",
+				"silverSource window(over(Employee_Identifier),",
+				"     asc(RecordEffectiveDate, true),",
+				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('RecordEffectiveDate'))),-1),toDate('2999-12-31'))) ~> windowSourceSCD",
+				"MaxSurogetkey aggregate(groupBy(Employee_Identifier),",
+				"     cnt = count()) ~> aggregateEmployee",
+				"sourceexists, aggregateEmployee join(silverSource@Employee_Identifier == aggregateEmployee@Employee_Identifier,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1",
+				"     broadcast: 'auto')~> joinEmployeeIdentifier",
+				"joinEmployeeIdentifier derive(Record_Start_Date = iif(isNull(aggregateEmployee@Employee_Identifier),toDate(Create_Date),RecordEffectiveDate)) ~> derivedColumn3",
 				"alterRow2 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -346,7 +301,7 @@
 				"          Record_End_Date,",
 				"          Record_Current_Flag",
 				"     )) ~> updemployee",
-				"select3 sink(allowSchemaDrift: true,",
+				"selectFinalListofColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -379,7 +334,7 @@
 				"          Record_End_Date,",
 				"          Record_Current_Flag,",
 				"          System_Created_Date",
-				"     )) ~> insemployee"
+				"     )) ~> snkEmployee"
 			]
 		}
 	}
