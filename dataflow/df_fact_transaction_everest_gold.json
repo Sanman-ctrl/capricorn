@@ -1,0 +1,326 @@
+{
+	"name": "df_fact_transaction_everest_gold",
+	"properties": {
+		"folder": {
+			"name": "gold_data_load_new"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source01Silver"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source02Gold"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source01Current"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source03Gold"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "snkTransactionEverest"
+				}
+			],
+			"transformations": [
+				{
+					"name": "join01"
+				},
+				{
+					"name": "filteracct"
+				},
+				{
+					"name": "select02MapColumns"
+				},
+				{
+					"name": "select01MapColumns"
+				},
+				{
+					"name": "derived01SourceHash"
+				},
+				{
+					"name": "selectFinalColumns"
+				},
+				{
+					"name": "tgt01Hash"
+				},
+				{
+					"name": "NewRecordscheck"
+				},
+				{
+					"name": "surrogateKey"
+				},
+				{
+					"name": "aggregate01SurrogateKey"
+				},
+				{
+					"name": "join01SurrogateKey"
+				},
+				{
+					"name": "derived01ColumnAudit"
+				},
+				{
+					"name": "select03MapColumns"
+				},
+				{
+					"name": "filter01Date"
+				},
+				{
+					"name": "join02"
+				},
+				{
+					"name": "derived01ColumnDefaultKeys"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     SrcLayer as string ('silver'),",
+				"     Source1 as string ('everest/default/transaction_everest'),",
+				"     Source2 as string ('dim_account'),",
+				"     TgtLayer as string ('gold'),",
+				"     Target as string ('fact_transaction_everest'),",
+				"     LoadDate as string ('2024-06-22T00:00:00'),",
+				"     Source3 as string ('dim_date')",
+				"}",
+				"source(output(",
+				"          Transaction_Identifier as string,",
+				"          From_Acctno as long,",
+				"          Transaction_Type as integer,",
+				"          Transaction_Type_Description as string,",
+				"          Receiver_Account_Number as string,",
+				"          Receiver_Branch_Number as string,",
+				"          Transaction_Amount as decimal(12,2),",
+				"          Transaction_Charge as decimal(12,2),",
+				"          Transaction_Reference_AlphaNumber as string,",
+				"          Transaction_Medium_Name as string,",
+				"          Transaction_Date as timestamp,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($Source1)) ~> source01Silver",
+				"source(output(",
+				"          Account_Key as long,",
+				"          Record_End_Date as date,",
+				"          Record_Current_Flag as string,",
+				"          Customer_Key as long,",
+				"          Account_Number as long,",
+				"          Account_Title as string,",
+				"          Account_Class_Code as integer,",
+				"          Account_Type as string,",
+				"          Account_Type_Description as string,",
+				"          Account_Status_Description as string,",
+				"          Customer_Number as long,",
+				"          Branch_Number as integer,",
+				"          Risk_Reason_Code as integer,",
+				"          Risk_Reason_Description as string,",
+				"          Currency_Key as long,",
+				"          Overdraft_Payment_Code as string,",
+				"          Overlimit_Over_Day_Number as integer,",
+				"          Overdraft_Limit_Amount as decimal(21,6),",
+				"          Deposit_Loan as string,",
+				"          Employee_Key as long,",
+				"          Overdraft_Limit_Date as timestamp,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Record_Start_Date as date,",
+				"          System_Created_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Source2)) ~> source02Gold",
+				"source(output(",
+				"          Fact_Transaction_Everest_Key as long,",
+				"          Transaction_Identifier as string,",
+				"          Sender_Account_Key as long,",
+				"          Effective_Date_Key as integer,",
+				"          Transaction_Type as integer,",
+				"          Transaction_Type_Description as string,",
+				"          Receiver_Account_Number as string,",
+				"          Receiver_Branch_Number as string,",
+				"          Transaction_Amount as decimal(12,2),",
+				"          Transaction_Charge as decimal(12,2),",
+				"          Transaction_Reference_AlphaNumber as string,",
+				"          Transaction_Medium_Name as string,",
+				"          Transaction_Date as timestamp,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> source01Current",
+				"source(output(",
+				"          Date_Key as integer,",
+				"          Date_Id as date,",
+				"          Year_Month as string,",
+				"          Date_Name as date,",
+				"          Year as integer,",
+				"          DayNumberOfWeek as integer,",
+				"          DayNameOfWeek as string,",
+				"          WeekDayType as integer,",
+				"          DayNumberOfMonth as integer,",
+				"          DayNumberOfYear as integer,",
+				"          WeekNumberOfYear as integer,",
+				"          MonthNameOfYear as string,",
+				"          MonthNumberOfYear as integer,",
+				"          QuarterNumberCalendar as integer,",
+				"          QuarterNameCalendar as string,",
+				"          SemesterNumberCalendar as integer,",
+				"          SemesterNameCalendar as integer,",
+				"          YearCalendar as integer,",
+				"          MonthNumberFiscal as integer,",
+				"          QuarterNumberFiscal as integer,",
+				"          QuarterNameFiscal as integer,",
+				"          SemesterNumberFiscal as integer,",
+				"          SemesterNameFiscal as integer,",
+				"          YearFiscal as integer,",
+				"          Is_FirstDayOfMonth as integer,",
+				"          Is_LastDayOfMonth as integer,",
+				"          Next_Date as date,",
+				"          Previous_Date as date,",
+				"          This_Month_End as integer,",
+				"          Next_Month_End as integer,",
+				"          Last_Month_End as integer,",
+				"          WeekNumberOfMonth as integer,",
+				"          Project_Increment as integer",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Source3)) ~> source03Gold",
+				"filter01Date, select02MapColumns join(From_Acctno == Account_Number,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join01",
+				"source02Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),Record_Start_Date,Record_End_Date)) ~> filteracct",
+				"filteracct select(mapColumn(",
+				"          Account_Key,",
+				"          Account_Number,",
+				"          Customer_Number",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select02MapColumns",
+				"join02 select(mapColumn(",
+				"          Transaction_Identifier,",
+				"          Sender_Account_Key = Account_Key,",
+				"          Effective_Date_Key = Date_Key,",
+				"          Transaction_Type,",
+				"          Transaction_Type_Description,",
+				"          Receiver_Account_Number,",
+				"          Receiver_Branch_Number,",
+				"          Transaction_Amount,",
+				"          Transaction_Charge,",
+				"          Transaction_Reference_AlphaNumber,",
+				"          Transaction_Medium_Name,",
+				"          Transaction_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select01MapColumns",
+				"derived01ColumnDefaultKeys derive(srcchecksum = sha2(256,Transaction_Identifier)) ~> derived01SourceHash",
+				"derived01ColumnAudit select(mapColumn(",
+				"          Fact_Transaction_Everest_Key,",
+				"          Transaction_Identifier,",
+				"          Sender_Account_Key,",
+				"          Effective_Date_Key,",
+				"          Transaction_Type,",
+				"          Transaction_Type_Description,",
+				"          Receiver_Account_Number,",
+				"          Receiver_Branch_Number,",
+				"          Transaction_Amount,",
+				"          Transaction_Charge,",
+				"          Transaction_Reference_AlphaNumber,",
+				"          Transaction_Medium_Name,",
+				"          Transaction_Date,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"source01Current derive(tgtchecksum = sha2(256,Transaction_Identifier)) ~> tgt01Hash",
+				"derived01SourceHash, tgt01Hash exists(srcchecksum==tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'right')~> NewRecordscheck",
+				"join01SurrogateKey keyGenerate(output(Key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey",
+				"tgt01Hash aggregate(dummy = coalesce(max(Fact_Transaction_Everest_Key),0)) ~> aggregate01SurrogateKey",
+				"NewRecordscheck, aggregate01SurrogateKey join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join01SurrogateKey",
+				"surrogateKey derive(Fact_Transaction_Everest_Key = add(Key, dummy),",
+				"          TSInserted = currentUTC()) ~> derived01ColumnAudit",
+				"source03Gold select(mapColumn(",
+				"          Date_Id,",
+				"          Date_Key,",
+				"          Date_Name",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select03MapColumns",
+				"source01Silver filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') == RecordEffectiveDate) ~> filter01Date",
+				"join01, select03MapColumns join(toDate(Transaction_Date) == Date_Name,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join02",
+				"select01MapColumns derive(Effective_Date_Key = coalesce(Effective_Date_Key,-1),",
+				"          Sender_Account_Key = coalesce(Sender_Account_Key,-1)) ~> derived01ColumnDefaultKeys",
+				"selectFinalColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0222,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> snkTransactionEverest"
+			]
+		}
+	}
+}
