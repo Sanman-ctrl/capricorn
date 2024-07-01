@@ -59,7 +59,7 @@
 					"description": "combining both DP and LN data as single source"
 				},
 				{
-					"name": "derived01ColumnMeta"
+					"name": "derivedColumnMeta"
 				},
 				{
 					"name": "selSource01Fields"
@@ -85,6 +85,18 @@
 				},
 				{
 					"name": "derived01Numeric"
+				},
+				{
+					"name": "aggregateLastCurrentRecord"
+				},
+				{
+					"name": "selectColumns"
+				},
+				{
+					"name": "joinLast"
+				},
+				{
+					"name": "exists"
 				}
 			],
 			"scriptLines": [
@@ -203,7 +215,7 @@
 				"derivedNullHandling derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
-				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd')) ~> derived01ColumnMeta",
+				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd')) ~> derivedColumnMeta",
 				"source01Bronze select(mapColumn(",
 				"          acct_no,",
 				"          collateral_id,",
@@ -239,7 +251,26 @@
 				"          each(match(type=='long'), $$ = toLong($$)),",
 				"          each(match(in(['Lien_Amount'],name)), $$ = coalesce($$,0))) ~> derivedNullHandling",
 				"selSource01Fields derive(each(match(in(['acct_no'],name)), $$ = toLong($$))) ~> derived01Numeric",
-				"derived01ColumnMeta sink(allowSchemaDrift: true,",
+				"source01Current aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
+				"source01Current select(mapColumn(",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectColumns",
+				"selectColumns, aggregateLastCurrentRecord join(selectColumns@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
+				"     && selectColumns@TSInserted == aggregateLastCurrentRecord@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLast",
+				"derivedColumnMeta, joinLast exists(derivedColumnMeta@TablePrimaryKey == selectColumns@TablePrimaryKey\r",
+				"     && derivedColumnMeta@ChangeHash == selectColumns@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists",
+				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
