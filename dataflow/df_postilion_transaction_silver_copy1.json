@@ -16,13 +16,6 @@
 				},
 				{
 					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "source01Current"
-				},
-				{
-					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
@@ -57,18 +50,6 @@
 				},
 				{
 					"name": "derivedColumnMeta"
-				},
-				{
-					"name": "select1"
-				},
-				{
-					"name": "aggregateLastCurrentRecord"
-				},
-				{
-					"name": "joinLast"
-				},
-				{
-					"name": "exists1"
 				},
 				{
 					"name": "select02Columns"
@@ -219,53 +200,6 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source1)) ~> source01Bronze",
-				"source(output(",
-				"          Acct_no as long,",
-				"          Origin_id as integer,",
-				"          Create_Date as timestamp,",
-				"          Effective_Date as timestamp,",
-				"          Transaction_Unique_Identifier as long,",
-				"          Deposit_Loan as string,",
-				"          Origin_Tracer_Number as string,",
-				"          Receiver_Account_Number as string,",
-				"          Receiver_Account_Type as string,",
-				"          Reversal_Transaction_Unique_Identifier as long,",
-				"          Reversal_Code as integer,",
-				"          Reversal_Date as timestamp,",
-				"          Transaction_Code as integer,",
-				"          Capitalize_Indicator as string,",
-				"          Escrow_Amount as decimal(21,6),",
-				"          Principal_Amount as decimal(21,6),",
-				"          Transaction_Description as string,",
-				"          Transaction_History_Unique_Identifier as long,",
-				"          Local_Equivalent_Amount as decimal(21,6),",
-				"          Transaction_Amount as decimal(21,6),",
-				"          XP_Service_Identifier as integer,",
-				"          XP_Service_Type_Number as integer,",
-				"          XP_Transaction_Code as integer,",
-				"          XP_Transaction_Description as string,",
-				"          XP_Transaction_Account_Number as string,",
-				"          XP_Reference_AlphaNumber as string,",
-				"          XP_Origin_Reference_AlphaNumber as string,",
-				"          XP_Transaction_Reversal_Indicator as string,",
-				"          XP_Transaction_Status_Code as integer,",
-				"          XP_Posting_Method_Value as string,",
-				"          XP_Transaction_Amount as decimal(21,6),",
-				"          XP_Transaction_Local_Equivalent_Amount as decimal(21,6),",
-				"          XP_Effective_Date as timestamp,",
-				"          XP_Posting_Date as timestamp,",
-				"          XP_Create_Date as timestamp,",
-				"          TSInserted as timestamp,",
-				"          ChangeHash as string,",
-				"          TablePrimaryKey as string,",
-				"          RecordEffectiveDate as date",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> source01Current",
 				"source(output(",
 				"          service_id as integer,",
 				"          effective_dt as timestamp,",
@@ -556,25 +490,6 @@
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
 				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
-				"source01Current select(mapColumn(",
-				"          TablePrimaryKey,",
-				"          Effective_Date,",
-				"          ChangeHash",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"source01Current aggregate(groupBy(TablePrimaryKey),",
-				"     Effective_Date = max(toTimestamp(byName('Effective_Date')))) ~> aggregateLastCurrentRecord",
-				"select1, aggregateLastCurrentRecord join(select1@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
-				"     && select1@Effective_Date == aggregateLastCurrentRecord@Effective_Date,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinLast",
-				"derivedColumnMeta, joinLast exists(derivedColumnMeta@TablePrimaryKey == select1@TablePrimaryKey",
-				"     && derivedColumnMeta@ChangeHash == select1@ChangeHash,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> exists1",
 				"source02Bronze select(mapColumn(",
 				"          service_id,",
 				"          ptid,",
@@ -675,7 +590,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDpColumns",
-				"exists1 sink(allowSchemaDrift: true,",
+				"derivedColumnMeta sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
