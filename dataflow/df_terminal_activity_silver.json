@@ -14,13 +14,6 @@
 					},
 					"name": "ssk",
 					"description": "Import data from ls_adls_bwk_dlake_encur"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "tgtterminalactivity"
 				}
 			],
 			"sinks": [
@@ -41,18 +34,6 @@
 				},
 				{
 					"name": "InputColumns"
-				},
-				{
-					"name": "selecttgtcolumns"
-				},
-				{
-					"name": "tgthash"
-				},
-				{
-					"name": "exists"
-				},
-				{
-					"name": "filter1"
 				},
 				{
 					"name": "derivedColumn1"
@@ -97,23 +78,6 @@
 				"     format: 'delta',",
 				"     fileSystem: ($srcLayer),",
 				"     folderPath: (concat($SourceDir, $Source))) ~> ssk",
-				"source(output(",
-				"          Terminal_Activity_Name as string,",
-				"          Terminal_Activity_Status_Description as string,",
-				"          Transaction_Description as string,",
-				"          Transaction_Date as timestamp,",
-				"          Create_Date as timestamp,",
-				"          RIM_Number as string,",
-				"          Account_Number as string,",
-				"          TSInserted as timestamp,",
-				"          Cu_System_Created_Date as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($Layer),",
-				"     folderPath: ($Target)) ~> tgtterminalactivity",
 				"derivedColumn2 select(mapColumn(",
 				"          RIMNo,",
 				"          AcctNo,",
@@ -126,35 +90,21 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectssk",
-				"filter2 derive(sourcechecksum = sha2(256,Terminal_Activity_Name,Terminal_Activity_Status_Description,Transaction_Description,Transaction_Date,Create_Date,RIM_Number,Account_Number)) ~> sourcehash",
+				"filter2 derive(sourcechecksum = sha2(256,Terminal_Activity_Name,Terminal_Activity_Status_Description,Transaction_Description,Transaction_Date,Create_Date,RIMNo,AcctNo)) ~> sourcehash",
 				"derivedColumn1 select(mapColumn(",
+				"          RIMNo,",
+				"          AcctNo,",
 				"          Terminal_Activity_Name,",
 				"          Terminal_Activity_Status_Description,",
 				"          Transaction_Description,",
 				"          Transaction_Date,",
 				"          Create_Date,",
-				"          RIM_Number,",
-				"          Account_Number,",
-				"          TSInserted,",
-				"          Cu_System_Created_Date",
+				"          ChangeHash = sourcechecksum,",
+				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> InputColumns",
-				"tgtterminalactivity select(mapColumn(",
-				"          Terminal_Activity_Name,",
-				"          Terminal_Activity_Status_Description,",
-				"          Transaction_Description,",
-				"          Transaction_Date,",
-				"          Create_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selecttgtcolumns",
-				"selecttgtcolumns derive(tgtchecksum = sha2(256,Terminal_Activity_Name,Terminal_Activity_Status_Description,Transaction_Description,Transaction_Date,Create_Date)) ~> tgthash",
-				"sourcehash, tgthash exists(sourcechecksum == tgtchecksum,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> exists",
-				"exists filter(isInteger(RIM_Number)) ~> filter1",
-				"filter1 derive(Cu_System_Created_Date = currentUTC()) ~> derivedColumn1",
+				"sourcehash derive(TSInserted = currentUTC()) ~> derivedColumn1",
 				"selectssk derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A'))) ~> dcHandlingNullValues",
 				"ssk derive(Transaction_Status = iif(equals(Event_Message, 'Transaction Error'),'Error','Success'),",
 				"          Event_TimeStamp = toTimestamp(Event_TimeStamp)) ~> derivedColumn2",
