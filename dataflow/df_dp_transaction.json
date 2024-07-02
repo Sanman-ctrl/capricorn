@@ -32,19 +32,19 @@
 					"name": "filterDelta"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "derivedColumnCastValues1"
 				},
 				{
-					"name": "derivedColumn2"
+					"name": "derivedColumnCastValues2"
 				},
 				{
-					"name": "select1"
+					"name": "selectRenameColumns"
 				},
 				{
 					"name": "aggregateLastRecord"
 				},
 				{
-					"name": "join1"
+					"name": "joinLatest"
 				},
 				{
 					"name": "AlterRowUpsert"
@@ -157,11 +157,11 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDPHistory",
 				"sourceDPHistory filter(between(TSInserted,toTimestamp('1900-01-01 00:00:00.000','yyyy-MM-dd HH:mm:ss.SSS'),toTimestamp('2024-07-02 00:00:00.000','yyyy-MM-dd HH:mm:ss.SSS'))) ~> filterDelta",
-				"join1 derive(each(match(in(['amt','local_equiv_amt'],name)), $$ = toDecimal($$) * 1),",
+				"joinLatest derive(each(match(in(['amt','local_equiv_amt'],name)), $$ = toDecimal($$) * 1),",
 				"          each(match(type=='string'), $$ = trim($$)),",
-				"          each(match(name=='value_dt'), $$ = toDate(toString($$)))) ~> derivedColumn1",
-				"derivedColumn1 derive(each(match(name=='acct_no'), $$ = toLong($$))) ~> derivedColumn2",
-				"derivedColumn2 select(mapColumn(",
+				"          each(match(name=='value_dt'), $$ = toDate(toString($$)))) ~> derivedColumnCastValues1",
+				"derivedColumnCastValues1 derive(each(match(name=='acct_no'), $$ = toLong($$))) ~> derivedColumnCastValues2",
+				"derivedColumnCastValues2 select(mapColumn(",
 				"          AccountNumber = acct_no,",
 				"          AccountType = acct_type,",
 				"          PtID = selectDPHistory@ptid,",
@@ -181,7 +181,7 @@
 				"          TransactionSetID = tran_set_id",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
+				"     skipDuplicateMapOutputs: true) ~> selectRenameColumns",
 				"filterDelta aggregate(groupBy(ptid),",
 				"     TSInserted = max(TSInserted)) ~> aggregateLastRecord",
 				"selectDPHistory, aggregateLastRecord join(selectDPHistory@ptid == aggregateLastRecord@ptid",
@@ -189,8 +189,8 @@
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1",
-				"select1 alterRow(upsertIf(true())) ~> AlterRowUpsert",
+				"     broadcast: 'auto')~> joinLatest",
+				"selectRenameColumns alterRow(upsertIf(true())) ~> AlterRowUpsert",
 				"AlterRowUpsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
