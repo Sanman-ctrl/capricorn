@@ -13,6 +13,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "source01Bronze"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source01Current"
 				}
 			],
 			"sinks": [
@@ -48,6 +55,18 @@
 				},
 				{
 					"name": "derived01Column"
+				},
+				{
+					"name": "aggregateLastCurrentRecord"
+				},
+				{
+					"name": "selectColumns"
+				},
+				{
+					"name": "joinLast"
+				},
+				{
+					"name": "exists"
 				}
 			],
 			"scriptLines": [
@@ -91,6 +110,33 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source1)) ~> source01Bronze",
+				"source(output(",
+				"          CM_Userdevice_Identifier as integer,",
+				"          User_Identifier as string,",
+				"          Device_Identifier as string,",
+				"          UserDevice_Status_Description as string,",
+				"          Device_Delink_Date as timestamp,",
+				"          Device_Link_Date as timestamp,",
+				"          Device_Type as string,",
+				"          Device_Category as string,",
+				"          Device_Manufacturer_Name as string,",
+				"          Device_Model as string,",
+				"          Device_Name as string,",
+				"          Device_Platform as string,",
+				"          Device_Version as string,",
+				"          Primary_Device_Indicator as boolean,",
+				"          Last_Logon_Date as timestamp,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> source01Current",
 				"source01Bronze select(mapColumn(",
 				"          Id,",
 				"          UserId,",
@@ -144,7 +190,26 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
 				"filter01ForDate derive(UserDevice_Status_Description = iif(Active,'active','inactive')) ~> derived01Column",
-				"derivedColumnMeta sink(allowSchemaDrift: true,",
+				"source01Current aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
+				"source01Current select(mapColumn(",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectColumns",
+				"selectColumns, aggregateLastCurrentRecord join(selectColumns@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
+				"     && selectColumns@TSInserted == aggregateLastCurrentRecord@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLast",
+				"derivedColumnMeta, joinLast exists(derivedColumnMeta@TablePrimaryKey == selectColumns@TablePrimaryKey\r",
+				"     && derivedColumnMeta@ChangeHash == selectColumns@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists",
+				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
