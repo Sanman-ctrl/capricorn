@@ -134,6 +134,24 @@
 				}
 			}
 		},
+		"ir-Auto-VNET-XLarge001_properties_typeProperties_computeProperties": {
+			"type": "object",
+			"defaultValue": {
+				"location": "AutoResolve",
+				"dataFlowProperties": {
+					"computeType": "General",
+					"coreCount": 80,
+					"timeToLive": 10,
+					"cleanup": false,
+					"customProperties": []
+				},
+				"pipelineExternalComputeScaleProperties": {
+					"timeToLive": 60,
+					"numberOfPipelineNodes": 4,
+					"numberOfExternalNodes": 4
+				}
+			}
+		},
 		"AzureBlobStorage_stbwkedasmldev002_name": {
 			"type": "string",
 			"defaultValue": "[concat(parameters('workspaceName'), '/default/AzureBlobStorage_stbwkedasmldev002')]"
@@ -353,6 +371,56 @@
 			},
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/dataflows/df_fact_transaction_everest_gold')]",
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/pl_Phoenix_Bronze_To_Silver')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "df_dp_transaction",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_dp_transaction",
+								"type": "DataFlowReference",
+								"parameters": {},
+								"datasetParameters": {
+									"sourceDPHistory": {},
+									"sinkDelta": {}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Large002",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Fine"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "Phoenix/PhoenixBronzeToSilver"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/dataflows/df_dp_transaction')]",
 				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]"
 			]
 		},
@@ -16519,6 +16587,25 @@
 				"type": "Managed",
 				"typeProperties": {
 					"computeProperties": "[parameters('ir-Auto-VNET-Mediuml001_properties_typeProperties_computeProperties')]"
+				},
+				"managedVirtualNetwork": {
+					"type": "ManagedVirtualNetworkReference",
+					"referenceName": "default"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/managedVirtualNetworks/default')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/ir-Auto-VNET-XLarge001')]",
+			"type": "Microsoft.Synapse/workspaces/integrationRuntimes",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"type": "Managed",
+				"description": "Extra Large VNET joined Auto Resolve Azure Runtime",
+				"typeProperties": {
+					"computeProperties": "[parameters('ir-Auto-VNET-XLarge001_properties_typeProperties_computeProperties')]"
 				},
 				"managedVirtualNetwork": {
 					"type": "ManagedVirtualNetworkReference",
@@ -50929,6 +51016,233 @@
 						"     insertable: true,",
 						"     updateable: false,",
 						"     upsertable: false,",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> sinkDelta"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_raw')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/df_dp_transaction')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "Phoenix"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_raw",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceDPHistory"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sinkDelta"
+						}
+					],
+					"transformations": [
+						{
+							"name": "selectDPHistory"
+						},
+						{
+							"name": "filterforDeltaDelta"
+						},
+						{
+							"name": "derivedColumnCastValues1"
+						},
+						{
+							"name": "derivedColumnCastValues2"
+						},
+						{
+							"name": "selectRenameColumns"
+						},
+						{
+							"name": "aggregateLastRecord"
+						},
+						{
+							"name": "joinLatest"
+						},
+						{
+							"name": "AlterRowUpsert"
+						},
+						{
+							"name": "SourceDerivedColumns"
+						}
+					],
+					"scriptLines": [
+						"source(output(",
+						"          acct_no as string,",
+						"          acct_type as string,",
+						"          effective_dt as timestamp,",
+						"          ptid as decimal(12,0),",
+						"          create_dt as timestamp,",
+						"          empl_id as integer,",
+						"          tran_code as integer,",
+						"          amt as decimal(21,6),",
+						"          origin_id as integer,",
+						"          reversal as integer,",
+						"          calc_amt as decimal(21,6),",
+						"          capitalized as string,",
+						"          cc_submission_dt as timestamp,",
+						"          charge_code as integer,",
+						"          check_no as decimal(20,0),",
+						"          combined_code as string,",
+						"          exclusion_cd as string,",
+						"          local_tax_amt as decimal(21,6),",
+						"          no_rolled_cc as integer,",
+						"          parent_ptid as decimal(12,0),",
+						"          reversal_dt as timestamp,",
+						"          reversal_ptid as decimal(12,0),",
+						"          state_tax_amt as decimal(21,6),",
+						"          super_empl_id as integer,",
+						"          tfr_acct_no as string,",
+						"          tfr_acct_type as string,",
+						"          origin_tracer_no as string,",
+						"          atm_location as string,",
+						"          description as string,",
+						"          umb_code as integer,",
+						"          pb_updated as string,",
+						"          posting_code as integer,",
+						"          ovrd_status as string,",
+						"          orig_branch_no as integer,",
+						"          posting_dt_tm as timestamp,",
+						"          value_dt as timestamp,",
+						"          buy_receipt_no as decimal(12,0),",
+						"          reason_code as integer,",
+						"          pin_entered as string,",
+						"          usd_equiv_amt as decimal(21,6),",
+						"          local_equiv_amt as decimal(21,6),",
+						"          channel_id as integer,",
+						"          buy_sys_exch_rate as decimal(21,6),",
+						"          sell_sys_exch_rate as decimal(21,6),",
+						"          buy_treasury_rate as decimal(21,6),",
+						"          sell_treasury_rate as decimal(21,6),",
+						"          buy_act_exch_rate as decimal(21,6),",
+						"          sell_act_exch_rate as decimal(21,6),",
+						"          buy_pkg_adj as decimal(21,6),",
+						"          sell_pkg_adj as decimal(21,6),",
+						"          buy_rim_adj as decimal(21,6),",
+						"          sell_rim_adj as decimal(21,6),",
+						"          sell_receipt_no as decimal(12,0),",
+						"          buy_exch_rate_type as string,",
+						"          sell_exch_rate_type as string,",
+						"          buy_t_rate_type as string,",
+						"          sell_t_rate_type as string,",
+						"          exch_amt as decimal(21,6),",
+						"          exch_crncy_id as integer,",
+						"          xp_ptid as decimal(12,0),",
+						"          original_origin_id as integer,",
+						"          tran_set_id as decimal(12,0),",
+						"          record_type as integer,",
+						"          external_id as integer,",
+						"          remittance_id as integer,",
+						"          remit_tran_id as decimal(12,0),",
+						"          Mag_card_no as string,",
+						"          swipe_tc_indicator as string,",
+						"          paid_in_grace as decimal(21,6),",
+						"          paid_in_grace_int as decimal(21,6),",
+						"          SourceSystemName as string,",
+						"          TSInserted as timestamp,",
+						"          ChangeHash as string,",
+						"          TablePrimaryKey as string,",
+						"          BusinessDate as date",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'bronze',",
+						"     folderPath: 'phoenix_bwk/dbo/dp_history') ~> sourceDPHistory",
+						"filterforDeltaDelta select(mapColumn(",
+						"          acct_no,",
+						"          acct_type,",
+						"          ptid,",
+						"          tran_code,",
+						"          amt,",
+						"          origin_id,",
+						"          reversal,",
+						"          origin_tracer_no,",
+						"          description,",
+						"          orig_branch_no,",
+						"          value_dt,",
+						"          local_equiv_amt,",
+						"          channel_id,",
+						"          exch_crncy_id,",
+						"          xp_ptid,",
+						"          original_origin_id,",
+						"          tran_set_id,",
+						"          TSInserted",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDPHistory",
+						"sourceDPHistory filter(between(TSInserted,toTimestamp('1900-01-01 00:00:00.000','yyyy-MM-dd HH:mm:ss.SSS'),toTimestamp('2024-07-02 00:00:00.000','yyyy-MM-dd HH:mm:ss.SSS'))) ~> filterforDeltaDelta",
+						"joinLatest derive(each(match(in(['amt','local_equiv_amt'],name)), $$ = toDecimal($$) * 1),",
+						"          each(match(type=='string'), $$ = trim($$)),",
+						"          each(match(name=='value_dt'), $$ = toDate(toString($$)))) ~> derivedColumnCastValues1",
+						"derivedColumnCastValues1 derive(each(match(name=='acct_no'), $$ = toLong($$))) ~> derivedColumnCastValues2",
+						"derivedColumnCastValues2 select(mapColumn(",
+						"          AccountNumber = acct_no,",
+						"          AccountType = acct_type,",
+						"          PtID = selectDPHistory@ptid,",
+						"          TransactionCode = tran_code,",
+						"          Amount = amt,",
+						"          OriginID = origin_id,",
+						"          ReversalIndicator = reversal,",
+						"          OriginTracerNumber = origin_tracer_no,",
+						"          TransactionDescription = description,",
+						"          OriginBranchNumber = orig_branch_no,",
+						"          TransactionDate = value_dt,",
+						"          LocalAmount = local_equiv_amt,",
+						"          ChannelID = channel_id,",
+						"          ExchangeCurrencyCode = exch_crncy_id,",
+						"          XPPtID = xp_ptid,",
+						"          OriginalOriginID = original_origin_id,",
+						"          TransactionSetID = tran_set_id",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectRenameColumns",
+						"filterforDeltaDelta aggregate(groupBy(ptid),",
+						"     TSInserted = max(TSInserted)) ~> aggregateLastRecord",
+						"selectDPHistory, aggregateLastRecord join(selectDPHistory@ptid == aggregateLastRecord@ptid",
+						"     && selectDPHistory@TSInserted == aggregateLastRecord@TSInserted,",
+						"     joinType:'inner',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinLatest",
+						"SourceDerivedColumns alterRow(upsertIf(true())) ~> AlterRowUpsert",
+						"selectRenameColumns derive(TSInserted = currentUTC(),",
+						"          TablePrimaryKey = PtID) ~> SourceDerivedColumns",
+						"AlterRowUpsert sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'phoenix_bwk/dbo/BankingTransaction',",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: false,",
+						"     updateable: false,",
+						"     upsertable: true,",
+						"     keys:['PtID'],",
 						"     umask: 0022,",
 						"     preCommands: [],",
 						"     postCommands: [],",
