@@ -42,57 +42,60 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "snkTransactionEverest"
+					"name": "sinkFactTransaction"
 				}
 			],
 			"transformations": [
 				{
-					"name": "join01"
+					"name": "filter02OnDate"
 				},
 				{
-					"name": "filteracct"
+					"name": "selectSource02Attributes"
 				},
 				{
-					"name": "select02MapColumns"
+					"name": "joinSource02"
 				},
 				{
-					"name": "select01MapColumns"
+					"name": "selectListofColumns"
 				},
 				{
-					"name": "derived01SourceHash"
+					"name": "sourcehash"
 				},
 				{
-					"name": "selectFinalColumns"
+					"name": "targethash"
 				},
 				{
-					"name": "tgt01Hash"
+					"name": "newrecords"
 				},
 				{
-					"name": "NewRecordscheck"
+					"name": "surrogateKey1"
 				},
 				{
-					"name": "surrogateKey"
+					"name": "selectFinalListColumns"
 				},
 				{
-					"name": "aggregate01SurrogateKey"
+					"name": "aggregateMaxKey"
 				},
 				{
-					"name": "join01SurrogateKey"
+					"name": "maxsurrogatejoin"
 				},
 				{
-					"name": "derived01ColumnAudit"
+					"name": "dcTransactioKeyGeneration"
 				},
 				{
-					"name": "select03MapColumns"
+					"name": "filter01OnDate"
 				},
 				{
-					"name": "filter01Date"
+					"name": "joinSource03"
 				},
 				{
-					"name": "join02"
+					"name": "select03Attributes"
 				},
 				{
-					"name": "derived01ColumnDefaultKeys"
+					"name": "dcHandlingNullvalues"
+				},
+				{
+					"name": "derivedColumn1"
 				}
 			],
 			"scriptLines": [
@@ -100,9 +103,9 @@
 				"     SrcLayer as string ('silver'),",
 				"     Source1 as string ('everest/default/transaction_everest'),",
 				"     Source2 as string ('dim_account'),",
-				"     TgtLayer as string ('gold'),",
-				"     Target as string ('fact_transaction_everest'),",
-				"     LoadDate as string ('2024-06-22T00:00:00'),",
+				"     TargetLayer as string ('gold'),",
+				"     TargetDir as string ('fact_transaction_everest'),",
+				"     LoadDate as string ('2024-06-22T00:00:00.000'),",
 				"     Source3 as string ('dim_date')",
 				"}",
 				"source(output(",
@@ -159,7 +162,7 @@
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
+				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($Source2)) ~> source02Gold",
 				"source(output(",
 				"          Fact_Transaction_Everest_Key as long,",
@@ -181,8 +184,8 @@
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> source01Current",
+				"     fileSystem: ($TargetLayer),",
+				"     folderPath: ($TargetDir)) ~> source01Current",
 				"source(output(",
 				"          Date_Key as integer,",
 				"          Date_Id as date,",
@@ -222,22 +225,22 @@
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
+				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($Source3)) ~> source03Gold",
-				"filter01Date, select02MapColumns join(From_Acctno == Account_Number,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join01",
-				"source02Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),Record_Start_Date,Record_End_Date)) ~> filteracct",
-				"filteracct select(mapColumn(",
+				"source02Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),Record_Start_Date,Record_End_Date)) ~> filter02OnDate",
+				"filter02OnDate select(mapColumn(",
 				"          Account_Key,",
 				"          Account_Number,",
 				"          Customer_Number",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select02MapColumns",
-				"join02 select(mapColumn(",
+				"     skipDuplicateMapOutputs: true) ~> selectSource02Attributes",
+				"filter01OnDate, selectSource02Attributes join(From_Acctno == Account_Number,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinSource02",
+				"newrecords select(mapColumn(",
 				"          Transaction_Identifier,",
 				"          Sender_Account_Key = Account_Key,",
 				"          Effective_Date_Key = Date_Key,",
@@ -252,9 +255,16 @@
 				"          Transaction_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select01MapColumns",
-				"derived01ColumnDefaultKeys derive(srcchecksum = sha2(256,Transaction_Identifier)) ~> derived01SourceHash",
-				"derived01ColumnAudit select(mapColumn(",
+				"     skipDuplicateMapOutputs: true) ~> selectListofColumns",
+				"joinSource03 derive(srchashkey = sha2(256,Transaction_Identifier)) ~> sourcehash",
+				"source01Current derive(tgthashkey = sha2(256,Transaction_Identifier)) ~> targethash",
+				"sourcehash, targethash exists(srchashkey == tgthashkey,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> newrecords",
+				"selectListofColumns keyGenerate(output(Key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey1",
+				"dcHandlingNullvalues select(mapColumn(",
 				"          Fact_Transaction_Everest_Key,",
 				"          Transaction_Identifier,",
 				"          Sender_Account_Key,",
@@ -271,42 +281,41 @@
 				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
-				"source01Current derive(tgtchecksum = sha2(256,Transaction_Identifier)) ~> tgt01Hash",
-				"derived01SourceHash, tgt01Hash exists(srcchecksum==tgtchecksum,",
-				"     negate:true,",
-				"     broadcast: 'right')~> NewRecordscheck",
-				"join01SurrogateKey keyGenerate(output(Key as long),",
-				"     startAt: 1L,",
-				"     stepValue: 1L) ~> surrogateKey",
-				"tgt01Hash aggregate(dummy = coalesce(max(Fact_Transaction_Everest_Key),0)) ~> aggregate01SurrogateKey",
-				"NewRecordscheck, aggregate01SurrogateKey join(1==1,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalListColumns",
+				"targethash aggregate(dummy = coalesce(max(Fact_Transaction_Everest_Key),0)) ~> aggregateMaxKey",
+				"surrogateKey1, aggregateMaxKey join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join01SurrogateKey",
-				"surrogateKey derive(Fact_Transaction_Everest_Key = add(Key, dummy),",
-				"          TSInserted = currentUTC()) ~> derived01ColumnAudit",
-				"source03Gold select(mapColumn(",
-				"          Date_Id,",
-				"          Date_Key,",
-				"          Date_Name",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select03MapColumns",
-				"source01Silver filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') == RecordEffectiveDate) ~> filter01Date",
-				"join01, select03MapColumns join(toDate(Transaction_Date) == Date_Name,",
+				"     broadcast: 'auto')~> maxsurrogatejoin",
+				"maxsurrogatejoin derive(Fact_Transaction_Everest_Key = add(Key,dummy),",
+				"          TSInserted = currentUTC()) ~> dcTransactioKeyGeneration",
+				"source01Silver filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') == RecordEffectiveDate) ~> filter01OnDate",
+				"joinSource02, select03Attributes join(toDate(Transaction_Date) == Date_Name,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join02",
-				"select01MapColumns derive(Effective_Date_Key = coalesce(Effective_Date_Key,-1),",
-				"          Sender_Account_Key = coalesce(Sender_Account_Key,-1)) ~> derived01ColumnDefaultKeys",
-				"selectFinalColumns sink(allowSchemaDrift: true,",
+				"     broadcast: 'auto')~> joinSource03",
+				"source03Gold select(mapColumn(",
+				"          Date_Key,",
+				"          Date_Id,",
+				"          Date_Name",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select03Attributes",
+				"derivedColumn1 derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
+				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
+				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
+				"          each(match(type=='long'), $$ = coalesce($$,-2)),",
+				"          each(match(in(['Transaction_Amount','Transaction_Charge'],name)), $$ = coalesce($$,0))) ~> dcHandlingNullvalues",
+				"dcTransactioKeyGeneration derive(each(match(in(['Sender_Account_key','Effective_Date_Key','dummy'],name)), $$ = coalesce($$,-1))) ~> derivedColumn1",
+				"selectFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target),",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TargetLayer),",
+				"     folderPath: ($TargetDir),",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
 				"     optimizedWrite: true,",
@@ -319,7 +328,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> snkTransactionEverest"
+				"     skipDuplicateMapOutputs: true) ~> sinkFactTransaction"
 			]
 		}
 	}

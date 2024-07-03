@@ -116,10 +116,10 @@
 					"name": "filter02OnDate"
 				},
 				{
-					"name": "filter01CurrentActiveRecords"
+					"name": "join01CurrentDimAccount"
 				},
 				{
-					"name": "join01CurrentDimAccount"
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
@@ -308,7 +308,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join2",
-				"join01CurrentDimAccount derive(tgtkeychecksum = sha2(256,Account_Number,Debit_Credit,Tier_Identifier,Lower_Balance_Tier,Upper_Balance_Tier),",
+				"filter1 derive(tgtkeychecksum = sha2(256,Account_Number,Debit_Credit,Tier_Identifier,Lower_Balance_Tier,Upper_Balance_Tier),",
 				"          tgtnonkeychecksum = sha2(256,Current_Rate,Tiered_Rate_Indicator,Tiered_Index_Indicator,Rate_Type,Index_Identifier,Rate_Effective_Date,Rate,Status_Sort_Number,Margin_Rate,source01Current@Create_Date)) ~> Source01CurrentHash",
 				"dcSourceHash, Source01CurrentHash exists(srckeychecksum==tgtkeychecksum && nonkeysrcchecksum == tgtnonkeychecksum,",
 				"     negate:true,",
@@ -323,7 +323,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select3",
 				"select3 alterRow(updateIf(true())) ~> upd",
-				"filter01CurrentActiveRecords, dcSourceHash exists(tgtnonkeychecksum!=nonkeysrcchecksum &&\r",
+				"Source01CurrentHash, dcSourceHash exists(tgtnonkeychecksum!=nonkeysrcchecksum &&\r",
 				"tgtkeychecksum==srckeychecksum,",
 				"     negate:false,",
 				"     broadcast: 'both')~> existstUpdateCurrentRecords",
@@ -357,12 +357,12 @@
 				"     broadcast: 'auto')~> joinSource01CurrentRecords",
 				"joinDimAccount derive(Account_Key = coalesce(Account_Key,-1)) ~> dcHandlingKeyNull",
 				"Source02Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), Record_Start_Date,Record_End_Date)) ~> filter02OnDate",
-				"Source01CurrentHash filter(source01Current@Record_Current_Flag=='Y') ~> filter01CurrentActiveRecords",
 				"source01Current, Source02Gold join(source01Current@Account_Key == Source02Gold@Account_Key,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join01CurrentDimAccount",
+				"join01CurrentDimAccount filter(source01Current@Record_Current_Flag=='Y') ~> filter1",
 				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
