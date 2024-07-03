@@ -57,19 +57,9 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "snkAddCustomerContact"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "sinkupdCustomerContact"
 				}
 			],
 			"transformations": [
-				{
-					"name": "derived01ColumnsAudit"
-				},
 				{
 					"name": "derivedSurrogateKey"
 				},
@@ -80,43 +70,19 @@
 					"name": "selectFinalColumns"
 				},
 				{
-					"name": "derived02ColmnsAudit"
-				},
-				{
-					"name": "select02Columns"
-				},
-				{
-					"name": "alterRowupdate"
-				},
-				{
 					"name": "source01Hash"
-				},
-				{
-					"name": "tgt01Hash"
 				},
 				{
 					"name": "surrogateKey"
 				},
 				{
-					"name": "filter02Records"
-				},
-				{
 					"name": "source01exists"
-				},
-				{
-					"name": "tgt01Exists"
 				},
 				{
 					"name": "select05MapColumns"
 				},
 				{
 					"name": "selectColumns"
-				},
-				{
-					"name": "distinctcustomercontact"
-				},
-				{
-					"name": "join05"
 				},
 				{
 					"name": "window01SCD"
@@ -170,10 +136,13 @@
 					"name": "derived01Column"
 				},
 				{
-					"name": "aggregateSurrogateKey"
+					"name": "select03Columns"
 				},
 				{
-					"name": "select03Columns"
+					"name": "derived01CurrentHash"
+				},
+				{
+					"name": "aggregateSurrogateKey"
 				}
 			],
 			"scriptLines": [
@@ -332,13 +301,8 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source4)) ~> source04Silver",
-				"join05 derive(Record_End_Date = toDate('2999-12-31','yyyy-MM-dd'),",
-				"          Record_Current_Flag = 'Y',",
-				"          System_Created_Date = currentTimestamp(),",
-				"          Record_Start_Date = iif(isNull(distinctcustomercontact@Customer_Number),toDate(Create_Date),toDate($LoadDate)),",
-				"          Customer_Key = coalesce(Customer_Key,-1)) ~> derived01ColumnsAudit",
 				"surrogateKey derive(Customer_Contact_Key = add(Key,CustomerContactKey)) ~> derivedSurrogateKey",
-				"derived01ColumnsAudit, aggregateSurrogateKey join(1==1,",
+				"source01exists, aggregateSurrogateKey join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -360,38 +324,17 @@
 				"          NonPersonal_Mobile_Phone_Code,",
 				"          NonPersonal_Mobile_Phone_Number,",
 				"          Postilion_Contact_Number,",
-				"          Create_Date,",
-				"          Record_Start_Date,",
-				"          Record_End_Date,",
-				"          Record_Current_Flag,",
 				"          System_Created_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
-				"tgt01Exists derive(Record_End_Date = subDays(toDate($LoadDate), 1),",
-				"          Record_Current_Flag = 'N') ~> derived02ColmnsAudit",
-				"derived02ColmnsAudit select(mapColumn(",
-				"          Customer_Contact_Key,",
-				"          Record_End_Date,",
-				"          Record_Current_Flag",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select02Columns",
-				"select02Columns alterRow(updateIf(true())) ~> alterRowupdate",
-				"derived01Column derive(srckeychecksum = sha2(256,Customer_Number,Phoenix_Contact_Number_1,Phoenix_Contact_Number_2,Phoenix_Contact_Number_3,Everest_Contact_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Number),",
-				"          nonsrckeychecksum = sha2(256,Address_Identifier,Personal_Mobile_Phone_Code,NonPersonal_Mobile_Phone_Code,Postilion_Contact_Number)) ~> source01Hash",
-				"filter02Records derive(tgtkeychecksum = sha2(256,Customer_Number,Phoenix_Contact_Number_1,Phoenix_Contact_Number_2,Phoenix_Contact_Number_3,Everest_Contact_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Number),",
-				"          nontgtkeychecksum = sha2(256,Address_Identifier,Personal_Mobile_Phone_Code,NonPersonal_Mobile_Phone_Code,Postilion_Contact_Number)) ~> tgt01Hash",
+				"derived01Column derive(srcChecksum = sha2(256,Customer_Number,Phoenix_Contact_Number_1,Phoenix_Contact_Number_2,Phoenix_Contact_Number_3,Everest_Contact_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Number)) ~> source01Hash",
 				"select03Columns keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"source01Current filter(Record_Current_Flag=='Y') ~> filter02Records",
-				"source01Hash, tgt01Hash exists(srckeychecksum == tgtkeychecksum && nonsrckeychecksum==nontgtkeychecksum,",
+				"source01Hash, derived01CurrentHash exists(srcChecksum == tgtChecksum,",
 				"     negate:true,",
 				"     broadcast: 'right')~> source01exists",
-				"tgt01Hash, source01Hash exists(tgtkeychecksum==srckeychecksum && nontgtkeychecksum!=nonsrckeychecksum,",
-				"     negate:false,",
-				"     broadcast: 'right')~> tgt01Exists",
 				"filter05Date select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number",
@@ -417,31 +360,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectColumns",
-				"source01Current aggregate(groupBy(Customer_Number,",
-				"          Phoenix_Contact_Number_1,",
-				"          Phoenix_Contact_Number_2,",
-				"          Phoenix_Contact_Number_3,",
-				"          Everest_Contact_Number,",
-				"          Home_Contact_Number,",
-				"          Work_Contact_Number,",
-				"          Personal_Mobile_Phone_Number,",
-				"          Business_Phone_Number,",
-				"          NonPersonal_Mobile_Phone_Number),",
-				"     sdummy = max(Customer_Contact_Key)) ~> distinctcustomercontact",
-				"source01exists, distinctcustomercontact join(selectColumns@Customer_Number == distinctcustomercontact@Customer_Number",
-				"     && derived01Column@Phoenix_Contact_Number_1 == distinctcustomercontact@Phoenix_Contact_Number_1",
-				"     && derived01Column@Phoenix_Contact_Number_2 == distinctcustomercontact@Phoenix_Contact_Number_2",
-				"     && derived01Column@Phoenix_Contact_Number_3 == distinctcustomercontact@Phoenix_Contact_Number_3",
-				"     && derived01Column@Everest_Contact_Number == distinctcustomercontact@Everest_Contact_Number",
-				"     && derived01Column@Home_Contact_Number == distinctcustomercontact@Home_Contact_Number",
-				"     && derived01Column@Work_Contact_Number == distinctcustomercontact@Work_Contact_Number",
-				"     && derived01Column@Personal_Mobile_Phone_Number == distinctcustomercontact@Personal_Mobile_Phone_Number",
-				"     && derived01Column@Business_Phone_Number == distinctcustomercontact@Business_Phone_Number",
-				"     && derived01Column@NonPersonal_Mobile_Phone_Number == distinctcustomercontact@NonPersonal_Mobile_Phone_Number,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join05",
 				"source01Silver window(over(Customer_Number,",
 				"          Address_Identifier),",
 				"     asc(RecordEffectiveDate, true),",
@@ -510,34 +428,34 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join04",
 				"selectColumns derive(Postilion_Contact_Number = 'N/A',",
+				"          Customer_Key = coalesce(Customer_Key,-1),",
+				"          System_Created_Date = currentUTC(),",
 				"          each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2))) ~> derived01Column",
-				"source01Current aggregate(CustomerContactKey = coalesce(max(Customer_Contact_Key),0)) ~> aggregateSurrogateKey",
 				"joinselectmax select(mapColumn(",
 				"          Customer_Key,",
-				"          Customer_Number = selectColumns@Customer_Number,",
+				"          Customer_Number,",
 				"          Address_Identifier,",
-				"          Phoenix_Contact_Number_1 = derived01Column@Phoenix_Contact_Number_1,",
-				"          Phoenix_Contact_Number_2 = derived01Column@Phoenix_Contact_Number_2,",
-				"          Phoenix_Contact_Number_3 = derived01Column@Phoenix_Contact_Number_3,",
-				"          Everest_Contact_Number = derived01Column@Everest_Contact_Number,",
-				"          Home_Contact_Number = derived01Column@Home_Contact_Number,",
-				"          Work_Contact_Number = derived01Column@Work_Contact_Number,",
+				"          Phoenix_Contact_Number_1,",
+				"          Phoenix_Contact_Number_2,",
+				"          Phoenix_Contact_Number_3,",
+				"          Everest_Contact_Number,",
+				"          Home_Contact_Number,",
+				"          Work_Contact_Number,",
 				"          Personal_Mobile_Phone_Code,",
-				"          Personal_Mobile_Phone_Number = derived01Column@Personal_Mobile_Phone_Number,",
-				"          Business_Phone_Number = derived01Column@Business_Phone_Number,",
+				"          Personal_Mobile_Phone_Number,",
+				"          Business_Phone_Number,",
 				"          NonPersonal_Mobile_Phone_Code,",
-				"          NonPersonal_Mobile_Phone_Number = derived01Column@NonPersonal_Mobile_Phone_Number,",
-				"          Create_Date,",
+				"          NonPersonal_Mobile_Phone_Number,",
 				"          Postilion_Contact_Number,",
-				"          Record_End_Date,",
-				"          Record_Current_Flag,",
-				"          System_Created_Date,",
-				"          Record_Start_Date,",
-				"          CustomerContactKey",
+				"          Create_Date,",
+				"          CustomerContactKey,",
+				"          System_Created_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select03Columns",
+				"source01Current derive(tgtChecksum = sha2(256,Customer_Number,Phoenix_Contact_Number_1,Phoenix_Contact_Number_2,Phoenix_Contact_Number_3,Everest_Contact_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Number)) ~> derived01CurrentHash",
+				"source01Current aggregate(CustomerContactKey = coalesce(max(Customer_Contact_Key),0)) ~> aggregateSurrogateKey",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -559,7 +477,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 2,",
+				"     saveOrder: 1,",
 				"     mapColumn(",
 				"          Customer_Contact_Key,",
 				"          Customer_Key,",
@@ -582,34 +500,7 @@
 				"          Record_End_Date,",
 				"          Record_Current_Flag,",
 				"          System_Created_Date",
-				"     )) ~> snkAddCustomerContact",
-				"alterRowupdate sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     compressionType: 'snappy',",
-				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($TgtDir),",
-				"     mergeSchema: true,",
-				"     autoCompact: true,",
-				"     optimizedWrite: true,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: false,",
-				"     updateable: true,",
-				"     upsertable: false,",
-				"     keys:['Customer_Contact_Key'],",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 1,",
-				"     mapColumn(",
-				"          Customer_Contact_Key,",
-				"          Record_End_Date,",
-				"          Record_Current_Flag",
-				"     )) ~> sinkupdCustomerContact"
+				"     )) ~> snkAddCustomerContact"
 			]
 		}
 	}
