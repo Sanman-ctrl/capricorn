@@ -51,7 +51,7 @@
 					"name": "dcHadnlingNullvalues"
 				},
 				{
-					"name": "selectFinalColumns"
+					"name": "select02Columns"
 				},
 				{
 					"name": "derived01ColumnNumeric"
@@ -67,6 +67,30 @@
 				},
 				{
 					"name": "exists"
+				},
+				{
+					"name": "split1"
+				},
+				{
+					"name": "derived02Column"
+				},
+				{
+					"name": "derived03Column"
+				},
+				{
+					"name": "derived04Column"
+				},
+				{
+					"name": "derived05Customer"
+				},
+				{
+					"name": "selectRMColumns"
+				},
+				{
+					"name": "selectDPColumns"
+				},
+				{
+					"name": "selectLNColumns"
 				}
 			],
 			"scriptLines": [
@@ -142,7 +166,8 @@
 				"          empl_id,",
 				"          effective_dt,",
 				"          create_dt,",
-				"          BusinessDate",
+				"          BusinessDate,",
+				"          description",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
@@ -156,7 +181,7 @@
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
 				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
-				"selectFinalColumns derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+				"selectRMColumns derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='long'), $$ = coalesce($$,-2))) ~> dcHadnlingNullvalues",
@@ -168,10 +193,11 @@
 				"          Current_Value = new_value,",
 				"          Employee_Identifier = empl_id,",
 				"          Effective_date = effective_dt,",
-				"          Create_Date = create_dt",
+				"          Create_Date = create_dt,",
+				"          Description = description",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"     skipDuplicateMapOutputs: true) ~> select02Columns",
 				"derived01Columns derive(each(match(in(['acct_no'],name)), $$ = toLong($$))) ~> derived01ColumnNumeric",
 				"source01Current aggregate(groupBy(TablePrimaryKey),",
 				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastRecord",
@@ -192,6 +218,59 @@
 				"     && derivedColumnMeta@ChangeHash == selectColumns@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists",
+				"select02Columns split(Table_Name=='RM_ACCT',",
+				"     Table_Name=='DP_ACCT',",
+				"     Table_Name=='LN_ACCT',",
+				"     disjoint: false) ~> split1@(RMACCT, DPACCT, LNACCT)",
+				"split1@DPACCT derive(dp_acctno = iif(Account_Number==0,toLong(regex_extract(Description,`- (\\d+)`, 1)),Account_Number),",
+				"          Customer_Number = -2) ~> derived02Column",
+				"split1@LNACCT derive(ln_acctno = iif(Account_Number==0,toLong(regex_extract(Description,`- (\\d+)`, 1)),Account_Number),",
+				"          Customer_Number = -2) ~> derived03Column",
+				"split1@RMACCT derive(Customer_number1 = ltrim(rtrim(reverse(regex_extract(reverse(Description),`- (\\d+)`, 1)))),",
+				"          Customer_number2 = ltrim(rtrim(regex_extract(Description,`:(\\d+)-`, 1)))\r",
+				",",
+				"          Customer_number3 = ltrim(rtrim(regex_extract(Description,`: (\\d+)`, 1)))) ~> derived04Column",
+				"derived04Column derive(Customer_Number = iif(length(iif(length(Customer_number3)==0,Customer_number2,Customer_number3))==0,Customer_number1,iif(length(Customer_number3)==0,Customer_number2,Customer_number3)),",
+				"          rm_acctno = -2) ~> derived05Customer",
+				"derived05Customer select(mapColumn(",
+				"          Account_Number = rm_acctno,",
+				"          Column_Name,",
+				"          Table_Name,",
+				"          Previous_Value,",
+				"          Current_Value,",
+				"          Employee_Identifier,",
+				"          Effective_date,",
+				"          Create_Date,",
+				"          Customer_Number",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectRMColumns",
+				"derived02Column select(mapColumn(",
+				"          Account_Number = dp_acctno,",
+				"          Column_Name,",
+				"          Table_Name,",
+				"          Previous_Value,",
+				"          Current_Value,",
+				"          Employee_Identifier,",
+				"          Effective_date,",
+				"          Create_Date,",
+				"          Customer_Number",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectDPColumns",
+				"derived03Column select(mapColumn(",
+				"          Account_Number = ln_acctno,",
+				"          Column_Name,",
+				"          Table_Name,",
+				"          Previous_Value,",
+				"          Current_Value,",
+				"          Employee_Identifier,",
+				"          Effective_date,",
+				"          Create_Date,",
+				"          Customer_Number",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectLNColumns",
 				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
