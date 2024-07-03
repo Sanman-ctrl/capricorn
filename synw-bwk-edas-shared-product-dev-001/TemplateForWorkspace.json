@@ -320,7 +320,7 @@
 			"properties": {
 				"activities": [
 					{
-						"name": "df_fact_transaction_everest_gold",
+						"name": "Data flow1",
 						"type": "ExecuteDataFlow",
 						"dependsOn": [],
 						"policy": {
@@ -339,9 +339,9 @@
 									"SrcLayer": "'silver'",
 									"Source1": "'everest/default/transaction_everest'",
 									"Source2": "'dim_account'",
-									"TgtLayer": "'gold'",
-									"Target": "'fact_transaction_everest'",
-									"LoadDate": "'2024-06-22T00:00:00'",
+									"TargetLayer": "'gold'",
+									"TargetDir": "'fact_transaction_everest'",
+									"LoadDate": "'2024-06-22T00:00:00.000'",
 									"Source3": "'dim_date'"
 								},
 								"datasetParameters": {
@@ -349,18 +349,15 @@
 									"source02Gold": {},
 									"source01Current": {},
 									"source03Gold": {},
-									"snkTransactionEverest": {}
+									"sinkFactTransaction": {}
 								}
 							},
 							"staging": {},
-							"integrationRuntime": {
-								"referenceName": "ir-Auto-VNET-Large002",
-								"type": "IntegrationRuntimeReference"
+							"compute": {
+								"coreCount": 8,
+								"computeType": "General"
 							},
-							"traceLevel": "None",
-							"cacheSinks": {
-								"firstRowOnly": true
-							}
+							"traceLevel": "Fine"
 						}
 					}
 				],
@@ -370,8 +367,7 @@
 				"annotations": []
 			},
 			"dependsOn": [
-				"[concat(variables('workspaceId'), '/dataflows/df_fact_transaction_everest_gold')]",
-				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]"
+				"[concat(variables('workspaceId'), '/dataflows/df_fact_transaction_everest_gold')]"
 			]
 		},
 		{
@@ -493,6 +489,244 @@
 			},
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/integrationRuntimes/AutoResolveIntegrationRuntime')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/pl_account_balance_silver')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "LookupDates",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "GetWaterMarkvalue",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey BETWEEN '@{activity('GetWaterMarkvalue').output.resultSets[0].rows[0].LoadStartDate}' AND '@{activity('GetWaterMarkvalue').output.resultSets[0].rows[0].LoadEndDate}'\nORDER BY TheDay",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "dbo",
+									"TableName": "TblDate"
+								}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEachDate",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "LookupDates",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('LookupDates').output.value",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "df_account_balance_silver",
+									"type": "ExecuteDataFlow",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"dataflow": {
+											"referenceName": "df_account_balance_silver",
+											"type": "DataFlowReference",
+											"parameters": {
+												"LoadDate": {
+													"value": "'@{item().TheDay}'",
+													"type": "Expression"
+												},
+												"SrcLayer": "'bronze'",
+												"TgtLayer": "'silver'",
+												"Source1": "'phoenix_bwk/dbo/dp_display'",
+												"Source3": "'phoenix_bwk/dbo/ln_display'",
+												"Target": "'phoenix_bwk/dbo/account_balance'",
+												"SourceEntityPrimaryKey": "'Account_Number,Current_Balance_Date'",
+												"GoldLayer": "'gold'",
+												"DateDir": "'dim_date'"
+											},
+											"datasetParameters": {
+												"source01Bronze": {},
+												"source03Bronze": {},
+												"source01Current": {},
+												"source03Gold": {},
+												"sinkDelta": {}
+											}
+										},
+										"staging": {},
+										"compute": {
+											"coreCount": 32,
+											"computeType": "MemoryOptimized"
+										},
+										"traceLevel": "None",
+										"cacheSinks": {
+											"firstRowOnly": true
+										}
+									}
+								},
+								{
+									"name": "df_fact_account_balance",
+									"type": "ExecuteDataFlow",
+									"dependsOn": [
+										{
+											"activity": "df_account_balance_silver",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"dataflow": {
+											"referenceName": "df_fact_account_balance_gold",
+											"type": "DataFlowReference",
+											"parameters": {
+												"SrcLayer": "'silver'",
+												"SourceDir": "'phoenix_bwk/dbo/'",
+												"Source1": "'account_balance'",
+												"Source2": "'dim_account'",
+												"Source3": "'dim_customer'",
+												"Source4": "'dim_branch'",
+												"Source5": "'dim_currency'",
+												"TgtLayer": "'gold'",
+												"Target": "'fact_account_balance'",
+												"LoadDate": {
+													"value": "'@{item().TheDay}'",
+													"type": "Expression"
+												},
+												"Source6": "'dim_date'"
+											},
+											"datasetParameters": {
+												"source01Silver": {},
+												"source02Gold": {},
+												"source03Gold": {},
+												"source04Gold": {},
+												"source05Gold": {},
+												"tgtfactaactbalance": {},
+												"source06Gold": {},
+												"sinkFactAccountBalance": {}
+											}
+										},
+										"staging": {},
+										"compute": {
+											"coreCount": 32,
+											"computeType": "MemoryOptimized"
+										},
+										"traceLevel": "None",
+										"cacheSinks": {
+											"firstRowOnly": true
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "GetWaterMarkvalue",
+						"type": "Script",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"DBName": "AdfMetastoreDb",
+								"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "Query",
+									"text": {
+										"value": "SELECT LoadStartDate,LoadEndDate\nFROM dbo.LoadTable_Silver lt\nJOIN dbo.SourceSystem s ON s.SourceSystemID=lt.SourceSystemID\nWHERE s.SourceSystemName=@{pipeline().parameters.SourceSystemName}",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"SourceSystemName": {
+						"type": "string",
+						"defaultValue": "'phoenix_bwk'"
+					}
+				},
+				"variables": {
+					"LoadEndDate": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "silver_data_load_new"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_account_balance_silver')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_fact_account_balance_gold')]"
 			]
 		},
 		{
@@ -777,62 +1011,9 @@
 											}
 										},
 										"staging": {},
-										"compute": {
-											"coreCount": 32,
-											"computeType": "MemoryOptimized"
-										},
-										"traceLevel": "None",
-										"cacheSinks": {
-											"firstRowOnly": true
-										}
-									}
-								},
-								{
-									"name": "df_dim_account_rate_gold",
-									"type": "ExecuteDataFlow",
-									"dependsOn": [
-										{
-											"activity": "df_dim_account_class_gold",
-											"dependencyConditions": [
-												"Succeeded"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"dataflow": {
-											"referenceName": "df_dim_account_rate_gold",
-											"type": "DataFlowReference",
-											"parameters": {
-												"Source1": "'phoenix_bwk/dbo/account_rate'",
-												"Source2": "'dim_account'",
-												"SrcLayer": "'silver'",
-												"TgtLayer": "'gold'",
-												"Target": "'dim_account_rate'",
-												"LoadDate": {
-													"value": "'@{item().TheDay}'",
-													"type": "Expression"
-												}
-											},
-											"datasetParameters": {
-												"Source01Silver": {},
-												"Source02Gold": {},
-												"source01Current": {},
-												"insdimaccountrate": {},
-												"upddimaccountrate": {}
-											}
-										},
-										"staging": {},
-										"compute": {
-											"coreCount": 32,
-											"computeType": "MemoryOptimized"
+										"integrationRuntime": {
+											"referenceName": "ir-Auto-VNET-Large002",
+											"type": "IntegrationRuntimeReference"
 										},
 										"traceLevel": "None",
 										"cacheSinks": {
@@ -883,9 +1064,9 @@
 											}
 										},
 										"staging": {},
-										"compute": {
-											"coreCount": 32,
-											"computeType": "MemoryOptimized"
+										"integrationRuntime": {
+											"referenceName": "ir-Auto-VNET-Large002",
+											"type": "IntegrationRuntimeReference"
 										},
 										"traceLevel": "None",
 										"cacheSinks": {
@@ -929,9 +1110,9 @@
 											}
 										},
 										"staging": {},
-										"compute": {
-											"coreCount": 32,
-											"computeType": "MemoryOptimized"
+										"integrationRuntime": {
+											"referenceName": "ir-Auto-VNET-Large002",
+											"type": "IntegrationRuntimeReference"
 										},
 										"traceLevel": "None",
 										"cacheSinks": {
@@ -980,9 +1161,9 @@
 											}
 										},
 										"staging": {},
-										"compute": {
-											"coreCount": 32,
-											"computeType": "MemoryOptimized"
+										"integrationRuntime": {
+											"referenceName": "ir-Auto-VNET-Large002",
+											"type": "IntegrationRuntimeReference"
 										},
 										"traceLevel": "None",
 										"cacheSinks": {
@@ -1032,9 +1213,9 @@
 											}
 										},
 										"staging": {},
-										"compute": {
-											"coreCount": 32,
-											"computeType": "MemoryOptimized"
+										"integrationRuntime": {
+											"referenceName": "ir-Auto-VNET-Large002",
+											"type": "IntegrationRuntimeReference"
 										},
 										"traceLevel": "None",
 										"cacheSinks": {
@@ -1083,9 +1264,9 @@
 											}
 										},
 										"staging": {},
-										"compute": {
-											"coreCount": 32,
-											"computeType": "MemoryOptimized"
+										"integrationRuntime": {
+											"referenceName": "ir-Auto-VNET-Large002",
+											"type": "IntegrationRuntimeReference"
 										},
 										"traceLevel": "None",
 										"cacheSinks": {
@@ -1134,9 +1315,9 @@
 											}
 										},
 										"staging": {},
-										"compute": {
-											"coreCount": 32,
-											"computeType": "MemoryOptimized"
+										"integrationRuntime": {
+											"referenceName": "ir-Auto-VNET-Large002",
+											"type": "IntegrationRuntimeReference"
 										},
 										"traceLevel": "None",
 										"cacheSinks": {
@@ -1185,9 +1366,9 @@
 											}
 										},
 										"staging": {},
-										"compute": {
-											"coreCount": 32,
-											"computeType": "MemoryOptimized"
+										"integrationRuntime": {
+											"referenceName": "ir-Auto-VNET-Large002",
+											"type": "IntegrationRuntimeReference"
 										},
 										"traceLevel": "None",
 										"cacheSinks": {
@@ -1242,9 +1423,9 @@
 											}
 										},
 										"staging": {},
-										"compute": {
-											"coreCount": 32,
-											"computeType": "MemoryOptimized"
+										"integrationRuntime": {
+											"referenceName": "ir-Auto-VNET-Large002",
+											"type": "IntegrationRuntimeReference"
 										},
 										"traceLevel": "None",
 										"cacheSinks": {
@@ -1793,75 +1974,9 @@
 									}
 								},
 								{
-									"name": "df_dim_customer_contact_gold",
-									"type": "ExecuteDataFlow",
-									"dependsOn": [
-										{
-											"activity": "df_dim_customer_relation_gold",
-											"dependencyConditions": [
-												"Succeeded"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"dataflow": {
-											"referenceName": "df_dim_customer_contact_gold",
-											"type": "DataFlowReference",
-											"parameters": {
-												"SrcLayer": "'silver'",
-												"Source1": "'phoenix_bwk/dbo/customer_contact'",
-												"TgtLayer": "'gold'",
-												"TgtDir": "'dim_customer_contact'",
-												"TgtDir1": "'dim_customer'",
-												"Source2": "'everest/default/customer_contact'",
-												"Source3": "'metastorm/dbo/customernonpersonal'",
-												"Source4": "'metastorm/dbo/metastorm_customerpersonal'",
-												"LoadDate": {
-													"value": "'@{item().TheDay}'",
-													"type": "Expression"
-												}
-											},
-											"datasetParameters": {
-												"source01Silver": {},
-												"source01Current": {},
-												"source05Gold": {},
-												"source02Silver": {},
-												"source03Silver": {},
-												"source04Silver": {},
-												"snkAddCustomerContact": {},
-												"sinkupdCustomerContact": {}
-											}
-										},
-										"staging": {},
-										"compute": {
-											"coreCount": 32,
-											"computeType": "MemoryOptimized"
-										},
-										"traceLevel": "None",
-										"cacheSinks": {
-											"firstRowOnly": true
-										}
-									}
-								},
-								{
 									"name": "df_dim_ov_control_gold",
 									"type": "ExecuteDataFlow",
-									"dependsOn": [
-										{
-											"activity": "df_dim_customer_contact_gold",
-											"dependencyConditions": [
-												"Succeeded"
-											]
-										}
-									],
+									"dependsOn": [],
 									"policy": {
 										"timeout": "0.12:00:00",
 										"retry": 0,
@@ -1892,9 +2007,9 @@
 											}
 										},
 										"staging": {},
-										"compute": {
-											"coreCount": 32,
-											"computeType": "MemoryOptimized"
+										"integrationRuntime": {
+											"referenceName": "ir-Auto-VNET-Large002",
+											"type": "IntegrationRuntimeReference"
 										},
 										"traceLevel": "None",
 										"cacheSinks": {
@@ -1992,9 +2107,120 @@
 											}
 										},
 										"staging": {},
-										"compute": {
-											"coreCount": 32,
-											"computeType": "MemoryOptimized"
+										"integrationRuntime": {
+											"referenceName": "ir-Auto-VNET-Large002",
+											"type": "IntegrationRuntimeReference"
+										},
+										"traceLevel": "None",
+										"cacheSinks": {
+											"firstRowOnly": true
+										}
+									}
+								},
+								{
+									"name": "df_dim_account_rate_gold",
+									"type": "ExecuteDataFlow",
+									"dependsOn": [
+										{
+											"activity": "df_dim_account_class_gold",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"dataflow": {
+											"referenceName": "df_dim_account_rate_gold",
+											"type": "DataFlowReference",
+											"parameters": {
+												"Source1": "'phoenix_bwk/dbo/account_rate'",
+												"Source2": "'dim_account'",
+												"SrcLayer": "'silver'",
+												"TgtLayer": "'gold'",
+												"Target": "'dim_account_rate'",
+												"LoadDate": {
+													"value": "'@{item().TheDay}'",
+													"type": "Expression"
+												}
+											},
+											"datasetParameters": {
+												"Source01Silver": {},
+												"Source02Gold": {},
+												"source01Current": {},
+												"insdimaccountrate": {},
+												"upddimaccountrate": {}
+											}
+										},
+										"staging": {},
+										"integrationRuntime": {
+											"referenceName": "ir-Auto-VNET-Large002",
+											"type": "IntegrationRuntimeReference"
+										},
+										"traceLevel": "None",
+										"cacheSinks": {
+											"firstRowOnly": true
+										}
+									}
+								},
+								{
+									"name": "df_dim_customer_contact_gold",
+									"type": "ExecuteDataFlow",
+									"dependsOn": [
+										{
+											"activity": "df_dim_customer_relation_gold",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"dataflow": {
+											"referenceName": "df_dim_customer_contact_gold",
+											"type": "DataFlowReference",
+											"parameters": {
+												"SrcLayer": "'silver'",
+												"Source1": "'phoenix_bwk/dbo/customer_contact'",
+												"TgtLayer": "'gold'",
+												"TgtDir": "'dim_customer_contact'",
+												"TgtDir1": "'dim_customer'",
+												"Source2": "'everest/default/customer_contact'",
+												"Source3": "'metastorm/dbo/customernonpersonal'",
+												"Source4": "'metastorm/dbo/metastorm_customerpersonal'",
+												"LoadDate": {
+													"value": "'@{item().TheDay}'",
+													"type": "Expression"
+												}
+											},
+											"datasetParameters": {
+												"source01Silver": {},
+												"source01Current": {},
+												"source05Gold": {},
+												"source02Silver": {},
+												"source03Silver": {},
+												"source04Silver": {},
+												"snkAddCustomerContact": {}
+											}
+										},
+										"staging": {},
+										"integrationRuntime": {
+											"referenceName": "ir-Auto-VNET-Large002",
+											"type": "IntegrationRuntimeReference"
 										},
 										"traceLevel": "None",
 										"cacheSinks": {
@@ -2056,7 +2282,7 @@
 				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
 				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_account_class_gold')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_dim_account_rate_gold')]",
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_customer_relation_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_branch_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_currency_gold')]",
@@ -2066,9 +2292,10 @@
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_transaction_type_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_account_gold')]",
 				"[concat(variables('workspaceId'), '/pipelines/pl_SendEmail')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_dim_customer_contact_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_ov_control_gold')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_dim_customer_gold')]"
+				"[concat(variables('workspaceId'), '/dataflows/df_dim_customer_gold')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_dim_account_rate_gold')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_dim_customer_contact_gold')]"
 			]
 		},
 		{
@@ -3034,9 +3261,9 @@
 											}
 										},
 										"staging": {},
-										"compute": {
-											"coreCount": 32,
-											"computeType": "MemoryOptimized"
+										"integrationRuntime": {
+											"referenceName": "ir-Auto-VNET-Large002",
+											"type": "IntegrationRuntimeReference"
 										},
 										"traceLevel": "None",
 										"cacheSinks": {
@@ -3095,9 +3322,9 @@
 											}
 										},
 										"staging": {},
-										"compute": {
-											"coreCount": 32,
-											"computeType": "MemoryOptimized"
+										"integrationRuntime": {
+											"referenceName": "ir-Auto-VNET-Large002",
+											"type": "IntegrationRuntimeReference"
 										},
 										"traceLevel": "None",
 										"cacheSinks": {
@@ -3161,9 +3388,9 @@
 											}
 										},
 										"staging": {},
-										"compute": {
-											"coreCount": 32,
-											"computeType": "MemoryOptimized"
+										"integrationRuntime": {
+											"referenceName": "ir-Auto-VNET-Large002",
+											"type": "IntegrationRuntimeReference"
 										},
 										"traceLevel": "None",
 										"cacheSinks": {
@@ -3208,9 +3435,9 @@
 											}
 										},
 										"staging": {},
-										"compute": {
-											"coreCount": 32,
-											"computeType": "MemoryOptimized"
+										"integrationRuntime": {
+											"referenceName": "ir-Auto-VNET-Large002",
+											"type": "IntegrationRuntimeReference"
 										},
 										"traceLevel": "None",
 										"cacheSinks": {
@@ -3245,8 +3472,8 @@
 												"SrcLayer": "'silver'",
 												"Source1": "'everest/default/transaction_everest'",
 												"Source2": "'dim_account'",
-												"TgtLayer": "'gold'",
-												"Target": "'fact_transaction_everest'",
+												"TargetLayer": "'gold'",
+												"TargetDir": "'fact_transaction_everest'",
 												"LoadDate": {
 													"value": "'@{item().TheDay}'",
 													"type": "Expression"
@@ -3258,13 +3485,13 @@
 												"source02Gold": {},
 												"source01Current": {},
 												"source03Gold": {},
-												"snkTransactionEverest": {}
+												"sinkFactTransaction": {}
 											}
 										},
 										"staging": {},
-										"compute": {
-											"coreCount": 32,
-											"computeType": "MemoryOptimized"
+										"integrationRuntime": {
+											"referenceName": "ir-Auto-VNET-Large002",
+											"type": "IntegrationRuntimeReference"
 										},
 										"traceLevel": "None",
 										"cacheSinks": {
@@ -3329,6 +3556,7 @@
 				"[concat(variables('workspaceId'), '/dataflows/df_fact_transaction_correction_gold')]",
 				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Mediuml001')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_fact_customer_segmentation_gold')]",
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_fact_account_balance_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_fact_transaction_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_fact_account_balance_monthly_gold')]",
@@ -10840,10 +11068,6 @@
 						},
 						"userProperties": [],
 						"typeProperties": {
-							"pipeline": {
-								"referenceName": "pl_phoenix_silver",
-								"type": "PipelineReference"
-							},
 							"waitOnCompletion": true,
 							"parameters": {
 								"SourceSystemName": {
@@ -10869,10 +11093,6 @@
 						},
 						"userProperties": [],
 						"typeProperties": {
-							"pipeline": {
-								"referenceName": "pl_everest_silver",
-								"type": "PipelineReference"
-							},
 							"waitOnCompletion": true,
 							"parameters": {
 								"SourceSystemName": {
@@ -10898,10 +11118,6 @@
 						},
 						"userProperties": [],
 						"typeProperties": {
-							"pipeline": {
-								"referenceName": "pl_metastorm_silver",
-								"type": "PipelineReference"
-							},
 							"waitOnCompletion": true,
 							"parameters": {
 								"SourceSystemName": {
@@ -10920,11 +11136,7 @@
 				},
 				"annotations": []
 			},
-			"dependsOn": [
-				"[concat(variables('workspaceId'), '/pipelines/pl_phoenix_silver')]",
-				"[concat(variables('workspaceId'), '/pipelines/pl_everest_silver')]",
-				"[concat(variables('workspaceId'), '/pipelines/pl_metastorm_silver')]"
-			]
+			"dependsOn": []
 		},
 		{
 			"name": "[concat(parameters('workspaceName'), '/pl_master_silver_data_load')]",
@@ -14915,63 +15127,6 @@
 									}
 								},
 								{
-									"name": "df_phoenix_transaction_silver",
-									"type": "ExecuteDataFlow",
-									"dependsOn": [
-										{
-											"activity": "df_transaction_xp_silver",
-											"dependencyConditions": [
-												"Succeeded"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"dataflow": {
-											"referenceName": "df_phoenix_transaction_silver",
-											"type": "DataFlowReference",
-											"parameters": {
-												"LoadDate": {
-													"value": "'@{item().TheDay}'",
-													"type": "Expression"
-												},
-												"SrcLayer": "'bronze'",
-												"TgtLayer": "'silver'",
-												"Source1": "'phoenix_bwk/dbo/dp_history'",
-												"Source2": "'phoenix_bwk/dbo/xp_tran_log'",
-												"Target": "'phoenix_bwk/dbo/Transaction'",
-												"SourceEntityPrimaryKey": "'Transaction_Unique_Identifier'",
-												"Source3": "'phoenix_bwk/dbo/ln_history'",
-												"Source4": "'phoenix_bwk/dbo/ad_gb_acct_type'"
-											},
-											"datasetParameters": {
-												"source01Bronze": {},
-												"source01Current": {},
-												"source02Bronze": {},
-												"source03Bronze": {},
-												"source04Bronze": {},
-												"sinkDelta": {}
-											}
-										},
-										"staging": {},
-										"compute": {
-											"coreCount": 32,
-											"computeType": "MemoryOptimized"
-										},
-										"traceLevel": "None",
-										"cacheSinks": {
-											"firstRowOnly": true
-										}
-									}
-								},
-								{
 									"name": "pl_phoenix_transaction_load_failure_send_mail",
 									"type": "ExecutePipeline",
 									"dependsOn": [
@@ -15366,6 +15521,60 @@
 											"firstRowOnly": true
 										}
 									}
+								},
+								{
+									"name": "df_phoenix_transaction_silver",
+									"type": "ExecuteDataFlow",
+									"dependsOn": [
+										{
+											"activity": "df_transaction_xp_silver",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"dataflow": {
+											"referenceName": "df_phoenix_transaction_silver",
+											"type": "DataFlowReference",
+											"parameters": {
+												"LoadDate": "'2024-04-18T00:00:00'",
+												"SrcLayer": "'bronze'",
+												"TgtLayer": "'silver'",
+												"Source1": "'phoenix_bwk/dbo/dp_history'",
+												"Source2": "'phoenix_bwk/dbo/xp_tran_log'",
+												"Target": "'phoenix_bwk/dbo/Transaction'",
+												"SourceEntityPrimaryKey": "'Transaction_Unique_Identifier'",
+												"Source3": "'phoenix_bwk/dbo/ln_history'",
+												"Source4": "'phoenix_bwk/dbo/ad_gb_acct_type'"
+											},
+											"datasetParameters": {
+												"source01Bronze": {},
+												"source01Current": {},
+												"source02Bronze": {},
+												"source03Bronze": {},
+												"source04Bronze": {},
+												"sinkDelta": {}
+											}
+										},
+										"staging": {},
+										"compute": {
+											"coreCount": 32,
+											"computeType": "MemoryOptimized"
+										},
+										"traceLevel": "None",
+										"cacheSinks": {
+											"firstRowOnly": true
+										}
+									}
 								}
 							]
 						}
@@ -15440,12 +15649,12 @@
 				"[concat(variables('workspaceId'), '/dataflows/df_phoenix_customer_contact_silver')]",
 				"[concat(variables('workspaceId'), '/pipelines/pl_SendEmail')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_transaction_xp_silver')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_phoenix_transaction_silver')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_transaction_correction_silver')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_account_balance_monthly_silver')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_account_balance_silver')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_ov_control_silver')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_transaction_origin_silver')]"
+				"[concat(variables('workspaceId'), '/dataflows/df_transaction_origin_silver')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_phoenix_transaction_silver')]"
 			]
 		},
 		{
@@ -18046,7 +18255,8 @@
 						"          SourceSystemName as string,",
 						"          TSInserted as timestamp,",
 						"          ChangeHash as string,",
-						"          TablePrimaryKey as string",
+						"          TablePrimaryKey as string,",
+						"          BusinessDate as date",
 						"     ),",
 						"     allowSchemaDrift: true,",
 						"     validateSchema: false,",
@@ -18306,7 +18516,8 @@
 						"          SourceSystemName as string,",
 						"          TSInserted as timestamp,",
 						"          ChangeHash as string,",
-						"          TablePrimaryKey as string",
+						"          TablePrimaryKey as string,",
+						"          BusinessDate as date",
 						"     ),",
 						"     allowSchemaDrift: true,",
 						"     validateSchema: false,",
@@ -18385,16 +18596,15 @@
 						"          create_dt,",
 						"          effective_dt,",
 						"          cur_bal,",
-						"          TSInserted",
+						"          BusinessDate",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select01Columns",
 						"derivedColumn01Numeric window(over(acct_no),",
-						"     asc(toDate(byName('TSInserted')), true),",
-						"     RecordEndDate = coalesce(addDays(lead(toDate(byName('TSInserted'))),-1),toDate('2999-12-31'))) ~> window01SCD",
-						"select01Columns derive(each(match(type=='string'), $$ = trim($$)),",
-						"          each(match(in(['TSInserted'],name)), $$ = toDate(toString($$)))) ~> derived01Columns",
-						"window01SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), TSInserted,RecordEndDate)) ~> filter01ForDate",
+						"     asc(toDate(byName('BusinessDate')), true),",
+						"     RecordEndDate = coalesce(addDays(lead(toDate(byName('BusinessDate'))),-1),toDate('2999-12-31'))) ~> window01SCD",
+						"select01Columns derive(each(match(type=='string'), $$ = trim($$))) ~> derived01Columns",
+						"window01SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), BusinessDate,RecordEndDate)) ~> filter01ForDate",
 						"derivedColumn01 select(mapColumn(",
 						"          Account_Number = acct_no,",
 						"          Deposit_Date = last_dep_dt,",
@@ -18419,16 +18629,16 @@
 						"          closed_dt,",
 						"          create_dt,",
 						"          cur_bal,",
-						"          TSInserted",
+						"          BusinessDate",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select03Columns",
 						"select03Columns derive(each(match(type=='string'), $$ = trim($$)),",
 						"          each(match(in(['TSInserted'],name)), $$ = toDate(toString($$)))) ~> derived03Columns",
 						"derived03ColumnsNumeric window(over(acct_no),",
-						"     asc(TSInserted, true),",
-						"     RecordEndDate = coalesce(addDays(lead(toDate(byName('TSInserted'))),-1),toDate('2999-12-31'))) ~> window03SCD",
-						"window03SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), TSInserted,RecordEndDate)) ~> filter03ForDate",
+						"     asc(BusinessDate, true),",
+						"     RecordEndDate = coalesce(addDays(lead(toDate(byName('BusinessDate'))),-1),toDate('2999-12-31'))) ~> window03SCD",
+						"window03SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), BusinessDate,RecordEndDate)) ~> filter03ForDate",
 						"derived03ColumnDates select(mapColumn(",
 						"          Account_Number = acct_no,",
 						"          Closed_Date = closed_dt,",
@@ -18466,7 +18676,7 @@
 						"     negate:true,",
 						"     broadcast: 'auto')~> exists",
 						"window01SCD, aggregateAccount join(acct_no == Account_Number",
-						"     && TSInserted == maxRecordEffectiveDate,",
+						"     && BusinessDate == maxRecordEffectiveDate,",
 						"     joinType:'inner',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
@@ -18506,7 +18716,7 @@
 						"          cur_proc_date = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumn01",
 						"select01MapColumns, select01MissingDataColumns union(byName: true)~> union01MissingData",
 						"window03SCD, aggregateAccount join(acct_no == Account_Number",
-						"     && TSInserted == maxRecordEffectiveDate,",
+						"     && BusinessDate == maxRecordEffectiveDate,",
 						"     joinType:'inner',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
@@ -27273,6 +27483,222 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/df_commission_rate_silver')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Loading ad_gb_branch data ",
+				"folder": {
+					"name": "silver_curated_data_load"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "srccommisonrate"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "tgtcommisonrate"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "commisonrate"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "freshcommssion"
+						}
+					],
+					"transformations": [
+						{
+							"name": "selectcolumns"
+						},
+						{
+							"name": "tgtchecksum"
+						},
+						{
+							"name": "srcchecksum"
+						},
+						{
+							"name": "exists1"
+						},
+						{
+							"name": "select1"
+						},
+						{
+							"name": "derivedColumn1"
+						}
+					],
+					"scriptLines": [
+						"parameters{",
+						"     Target as string ('curated/commission_rate'),",
+						"     Source as string ('lookup/commission_rate'),",
+						"     Layer as string ('silver'),",
+						"     Target1 as string ('curated/processed/commission_rate')",
+						"}",
+						"source(output(",
+						"          Commission_Rate_Identifier as integer,",
+						"          Commission_Name as string,",
+						"          Commission_Type_Description as string,",
+						"          Commission_Rate_Type as string,",
+						"          Commission_Lower_Transaction_Value as decimal(10,0),",
+						"          Commission_Upper_Transaction_Value as decimal(10,0),",
+						"          Commission_Rate as decimal(10,0),",
+						"          Rate_Indicator as boolean,",
+						"          Transaction_Code_Identifier as integer,",
+						"          Transaction_Code_Description as string,",
+						"          Transaction_Description as string,",
+						"          Commission_Rate_Status_Indicator as boolean,",
+						"          Create_Date as date,",
+						"          Record_Start_Date as date,",
+						"          Record_End_Date as date,",
+						"          TSInserted as timestamp",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: ($Layer),",
+						"     folderPath: ($Source)) ~> srccommisonrate",
+						"source(output(",
+						"          Commission_Rate_Identifier as integer,",
+						"          Commission_Name as string,",
+						"          Commission_Type_Description as string,",
+						"          Commission_Rate_Type as string,",
+						"          Commission_Lower_Transaction_Value as decimal(10,0),",
+						"          Commission_Upper_Transaction_Value as decimal(10,0),",
+						"          Commission_Rate as decimal(10,0),",
+						"          Rate_Indicator as boolean,",
+						"          Transaction_Code_Identifier as integer,",
+						"          Transaction_Code_Description as string,",
+						"          Transaction_Description as string,",
+						"          Commission_Rate_Status_Indicator as boolean,",
+						"          Create_Date as date,",
+						"          Record_Start_Date as date,",
+						"          Record_End_Date as date,",
+						"          TSInserted as timestamp,",
+						"          srcchecksum as string,",
+						"          Cu_System_Created_Date as timestamp",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: ($Layer),",
+						"     folderPath: ($Target)) ~> tgtcommisonrate",
+						"srccommisonrate select(mapColumn(",
+						"          Commission_Rate_Identifier,",
+						"          Commission_Name,",
+						"          Commission_Type_Description,",
+						"          Commission_Rate_Type,",
+						"          Commission_Lower_Transaction_Value,",
+						"          Commission_Upper_Transaction_Value,",
+						"          Commission_Rate,",
+						"          Rate_Indicator,",
+						"          Transaction_Code_Identifier,",
+						"          Transaction_Code_Description,",
+						"          Transaction_Description,",
+						"          Commission_Rate_Status_Indicator,",
+						"          Create_Date,",
+						"          Record_Start_Date,",
+						"          Record_End_Date,",
+						"          TSInserted",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectcolumns",
+						"tgtcommisonrate derive(tgtchecksum = sha2(256,Commission_Rate_Identifier,Commission_Name,Commission_Type_Description,Commission_Rate_Type,Commission_Lower_Transaction_Value,Commission_Upper_Transaction_Value,Commission_Rate,Rate_Indicator,Transaction_Code_Identifier,Transaction_Code_Description,Transaction_Description,Commission_Rate_Status_Indicator,Create_Date,Record_Start_Date,Record_End_Date)) ~> tgtchecksum",
+						"selectcolumns derive(srcchecksum = sha2(256,Commission_Rate_Identifier,Commission_Name,Commission_Type_Description,Commission_Rate_Type,Commission_Lower_Transaction_Value,Commission_Upper_Transaction_Value,Commission_Rate,Rate_Indicator,Transaction_Code_Identifier,Transaction_Code_Description,Transaction_Description,Commission_Rate_Status_Indicator,Create_Date,Record_Start_Date,Record_End_Date)) ~> srcchecksum",
+						"srcchecksum, tgtchecksum exists(srcchecksum@srcchecksum==tgtchecksum,",
+						"     negate:true,",
+						"     broadcast: 'auto')~> exists1",
+						"derivedColumn1 select(mapColumn(",
+						"          Commission_Rate_Identifier,",
+						"          Commission_Name,",
+						"          Commission_Type_Description,",
+						"          Commission_Rate_Type,",
+						"          Commission_Lower_Transaction_Value,",
+						"          Commission_Upper_Transaction_Value,",
+						"          Commission_Rate,",
+						"          Rate_Indicator,",
+						"          Transaction_Code_Identifier,",
+						"          Transaction_Code_Description,",
+						"          Transaction_Description,",
+						"          Commission_Rate_Status_Indicator,",
+						"          Create_Date,",
+						"          Record_Start_Date,",
+						"          Record_End_Date,",
+						"          TSInserted,",
+						"          srcchecksum,",
+						"          Cu_System_Created_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select1",
+						"exists1 derive(Cu_System_Created_Date = currentUTC()) ~> derivedColumn1",
+						"select1 sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     compressionType: 'snappy',",
+						"     compressionLevel: 'Fastest',",
+						"     fileSystem: ($Layer),",
+						"     folderPath: ($Target),",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     upsertable: false,",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> commisonrate",
+						"select1 sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     compressionType: 'snappy',",
+						"     compressionLevel: 'Fastest',",
+						"     fileSystem: ($Layer),",
+						"     folderPath: ($Target1),",
+						"     deltaTruncate: true,",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     upsertable: false,",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> freshcommssion"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/df_currency_bronze_silver')]",
 			"type": "Microsoft.Synapse/workspaces/dataflows",
 			"apiVersion": "2019-06-01-preview",
@@ -33067,10 +33493,10 @@
 							"name": "filter02OnDate"
 						},
 						{
-							"name": "filter01CurrentActiveRecords"
+							"name": "join01CurrentDimAccount"
 						},
 						{
-							"name": "join01CurrentDimAccount"
+							"name": "filter1"
 						}
 					],
 					"scriptLines": [
@@ -33259,7 +33685,7 @@
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
 						"     broadcast: 'auto')~> join2",
-						"join01CurrentDimAccount derive(tgtkeychecksum = sha2(256,Account_Number,Debit_Credit,Tier_Identifier,Lower_Balance_Tier,Upper_Balance_Tier),",
+						"filter1 derive(tgtkeychecksum = sha2(256,Account_Number,Debit_Credit,Tier_Identifier,Lower_Balance_Tier,Upper_Balance_Tier),",
 						"          tgtnonkeychecksum = sha2(256,Current_Rate,Tiered_Rate_Indicator,Tiered_Index_Indicator,Rate_Type,Index_Identifier,Rate_Effective_Date,Rate,Status_Sort_Number,Margin_Rate,source01Current@Create_Date)) ~> Source01CurrentHash",
 						"dcSourceHash, Source01CurrentHash exists(srckeychecksum==tgtkeychecksum && nonkeysrcchecksum == tgtnonkeychecksum,",
 						"     negate:true,",
@@ -33274,7 +33700,7 @@
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select3",
 						"select3 alterRow(updateIf(true())) ~> upd",
-						"filter01CurrentActiveRecords, dcSourceHash exists(tgtnonkeychecksum!=nonkeysrcchecksum &&\r",
+						"Source01CurrentHash, dcSourceHash exists(tgtnonkeychecksum!=nonkeysrcchecksum &&\r",
 						"tgtkeychecksum==srckeychecksum,",
 						"     negate:false,",
 						"     broadcast: 'both')~> existstUpdateCurrentRecords",
@@ -33308,12 +33734,12 @@
 						"     broadcast: 'auto')~> joinSource01CurrentRecords",
 						"joinDimAccount derive(Account_Key = coalesce(Account_Key,-1)) ~> dcHandlingKeyNull",
 						"Source02Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), Record_Start_Date,Record_End_Date)) ~> filter02OnDate",
-						"Source01CurrentHash filter(source01Current@Record_Current_Flag=='Y') ~> filter01CurrentActiveRecords",
 						"source01Current, Source02Gold join(source01Current@Account_Key == Source02Gold@Account_Key,",
 						"     joinType:'left',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
 						"     broadcast: 'auto')~> join01CurrentDimAccount",
+						"join01CurrentDimAccount filter(source01Current@Record_Current_Flag=='Y') ~> filter1",
 						"select1 sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -39349,19 +39775,9 @@
 								"type": "LinkedServiceReference"
 							},
 							"name": "snkAddCustomerContact"
-						},
-						{
-							"linkedService": {
-								"referenceName": "ls_adls_bwk_dlake_encur",
-								"type": "LinkedServiceReference"
-							},
-							"name": "sinkupdCustomerContact"
 						}
 					],
 					"transformations": [
-						{
-							"name": "derived01ColumnsAudit"
-						},
 						{
 							"name": "derivedSurrogateKey"
 						},
@@ -39372,43 +39788,19 @@
 							"name": "selectFinalColumns"
 						},
 						{
-							"name": "derived02ColmnsAudit"
-						},
-						{
-							"name": "select02Columns"
-						},
-						{
-							"name": "alterRowupdate"
-						},
-						{
 							"name": "source01Hash"
-						},
-						{
-							"name": "tgt01Hash"
 						},
 						{
 							"name": "surrogateKey"
 						},
 						{
-							"name": "filter02Records"
-						},
-						{
 							"name": "source01exists"
-						},
-						{
-							"name": "tgt01Exists"
 						},
 						{
 							"name": "select05MapColumns"
 						},
 						{
 							"name": "selectColumns"
-						},
-						{
-							"name": "distinctcustomercontact"
-						},
-						{
-							"name": "join05"
 						},
 						{
 							"name": "window01SCD"
@@ -39462,10 +39854,13 @@
 							"name": "derived01Column"
 						},
 						{
-							"name": "aggregateSurrogateKey"
+							"name": "select03Columns"
 						},
 						{
-							"name": "select03Columns"
+							"name": "derived01CurrentHash"
+						},
+						{
+							"name": "aggregateSurrogateKey"
 						}
 					],
 					"scriptLines": [
@@ -39500,8 +39895,6 @@
 						"     folderPath: ($Source1)) ~> source01Silver",
 						"source(output(",
 						"          Customer_Contact_Key as long,",
-						"          Record_End_Date as date,",
-						"          Record_Current_Flag as string,",
 						"          Customer_Key as long,",
 						"          Address_Identifier as integer,",
 						"          Customer_Number as long,",
@@ -39518,7 +39911,6 @@
 						"          NonPersonal_Mobile_Phone_Number as string,",
 						"          Postilion_Contact_Number as string,",
 						"          Create_Date as timestamp,",
-						"          Record_Start_Date as date,",
 						"          System_Created_Date as timestamp",
 						"     ),",
 						"     allowSchemaDrift: true,",
@@ -39624,13 +40016,8 @@
 						"     format: 'delta',",
 						"     fileSystem: ($SrcLayer),",
 						"     folderPath: ($Source4)) ~> source04Silver",
-						"join05 derive(Record_End_Date = toDate('2999-12-31','yyyy-MM-dd'),",
-						"          Record_Current_Flag = 'Y',",
-						"          System_Created_Date = currentTimestamp(),",
-						"          Record_Start_Date = iif(isNull(distinctcustomercontact@Customer_Number),toDate(Create_Date),toDate($LoadDate)),",
-						"          Customer_Key = coalesce(Customer_Key,-1)) ~> derived01ColumnsAudit",
 						"surrogateKey derive(Customer_Contact_Key = add(Key,CustomerContactKey)) ~> derivedSurrogateKey",
-						"derived01ColumnsAudit, aggregateSurrogateKey join(1==1,",
+						"source01exists, aggregateSurrogateKey join(1==1,",
 						"     joinType:'cross',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
@@ -39653,37 +40040,17 @@
 						"          NonPersonal_Mobile_Phone_Number,",
 						"          Postilion_Contact_Number,",
 						"          Create_Date,",
-						"          Record_Start_Date,",
-						"          Record_End_Date,",
-						"          Record_Current_Flag,",
 						"          System_Created_Date",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
-						"tgt01Exists derive(Record_End_Date = subDays(toDate($LoadDate), 1),",
-						"          Record_Current_Flag = 'N') ~> derived02ColmnsAudit",
-						"derived02ColmnsAudit select(mapColumn(",
-						"          Customer_Contact_Key,",
-						"          Record_End_Date,",
-						"          Record_Current_Flag",
-						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> select02Columns",
-						"select02Columns alterRow(updateIf(true())) ~> alterRowupdate",
-						"derived01Column derive(srckeychecksum = sha2(256,Customer_Number,Phoenix_Contact_Number_1,Phoenix_Contact_Number_2,Phoenix_Contact_Number_3,Everest_Contact_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Number),",
-						"          nonsrckeychecksum = sha2(256,Address_Identifier,Personal_Mobile_Phone_Code,NonPersonal_Mobile_Phone_Code,Postilion_Contact_Number)) ~> source01Hash",
-						"filter02Records derive(tgtkeychecksum = sha2(256,Customer_Number,Phoenix_Contact_Number_1,Phoenix_Contact_Number_2,Phoenix_Contact_Number_3,Everest_Contact_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Number),",
-						"          nontgtkeychecksum = sha2(256,Address_Identifier,Personal_Mobile_Phone_Code,NonPersonal_Mobile_Phone_Code,Postilion_Contact_Number)) ~> tgt01Hash",
+						"derived01Column derive(srcChecksum = sha2(256,Customer_Number,Address_Identifier,Phoenix_Contact_Number_1,Phoenix_Contact_Number_2,Phoenix_Contact_Number_3,Everest_Contact_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Number)) ~> source01Hash",
 						"select03Columns keyGenerate(output(Key as long),",
 						"     startAt: 1L,",
 						"     stepValue: 1L) ~> surrogateKey",
-						"source01Current filter(Record_Current_Flag=='Y') ~> filter02Records",
-						"source01Hash, tgt01Hash exists(srckeychecksum == tgtkeychecksum && nonsrckeychecksum==nontgtkeychecksum,",
+						"source01Hash, derived01CurrentHash exists(srcChecksum == tgtChecksum,",
 						"     negate:true,",
 						"     broadcast: 'right')~> source01exists",
-						"tgt01Hash, source01Hash exists(tgtkeychecksum==srckeychecksum && nontgtkeychecksum!=nonsrckeychecksum,",
-						"     negate:false,",
-						"     broadcast: 'right')~> tgt01Exists",
 						"filter05Date select(mapColumn(",
 						"          Customer_Key,",
 						"          Customer_Number",
@@ -39709,31 +40076,6 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectColumns",
-						"source01Current aggregate(groupBy(Customer_Number,",
-						"          Phoenix_Contact_Number_1,",
-						"          Phoenix_Contact_Number_2,",
-						"          Phoenix_Contact_Number_3,",
-						"          Everest_Contact_Number,",
-						"          Home_Contact_Number,",
-						"          Work_Contact_Number,",
-						"          Personal_Mobile_Phone_Number,",
-						"          Business_Phone_Number,",
-						"          NonPersonal_Mobile_Phone_Number),",
-						"     sdummy = max(Customer_Contact_Key)) ~> distinctcustomercontact",
-						"source01exists, distinctcustomercontact join(selectColumns@Customer_Number == distinctcustomercontact@Customer_Number",
-						"     && derived01Column@Phoenix_Contact_Number_1 == distinctcustomercontact@Phoenix_Contact_Number_1",
-						"     && derived01Column@Phoenix_Contact_Number_2 == distinctcustomercontact@Phoenix_Contact_Number_2",
-						"     && derived01Column@Phoenix_Contact_Number_3 == distinctcustomercontact@Phoenix_Contact_Number_3",
-						"     && derived01Column@Everest_Contact_Number == distinctcustomercontact@Everest_Contact_Number",
-						"     && derived01Column@Home_Contact_Number == distinctcustomercontact@Home_Contact_Number",
-						"     && derived01Column@Work_Contact_Number == distinctcustomercontact@Work_Contact_Number",
-						"     && derived01Column@Personal_Mobile_Phone_Number == distinctcustomercontact@Personal_Mobile_Phone_Number",
-						"     && derived01Column@Business_Phone_Number == distinctcustomercontact@Business_Phone_Number",
-						"     && derived01Column@NonPersonal_Mobile_Phone_Number == distinctcustomercontact@NonPersonal_Mobile_Phone_Number,",
-						"     joinType:'left',",
-						"     matchType:'exact',",
-						"     ignoreSpaces: false,",
-						"     broadcast: 'auto')~> join05",
 						"source01Silver window(over(Customer_Number,",
 						"          Address_Identifier),",
 						"     asc(RecordEffectiveDate, true),",
@@ -39802,34 +40144,34 @@
 						"     ignoreSpaces: false,",
 						"     broadcast: 'auto')~> join04",
 						"selectColumns derive(Postilion_Contact_Number = 'N/A',",
+						"          Customer_Key = coalesce(Customer_Key,-1),",
+						"          System_Created_Date = currentUTC(),",
 						"          each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 						"          each(match(type=='integer'), $$ = coalesce($$,-2))) ~> derived01Column",
-						"source01Current aggregate(CustomerContactKey = coalesce(max(Customer_Contact_Key),0)) ~> aggregateSurrogateKey",
 						"joinselectmax select(mapColumn(",
 						"          Customer_Key,",
-						"          Customer_Number = selectColumns@Customer_Number,",
+						"          Customer_Number,",
 						"          Address_Identifier,",
-						"          Phoenix_Contact_Number_1 = derived01Column@Phoenix_Contact_Number_1,",
-						"          Phoenix_Contact_Number_2 = derived01Column@Phoenix_Contact_Number_2,",
-						"          Phoenix_Contact_Number_3 = derived01Column@Phoenix_Contact_Number_3,",
-						"          Everest_Contact_Number = derived01Column@Everest_Contact_Number,",
-						"          Home_Contact_Number = derived01Column@Home_Contact_Number,",
-						"          Work_Contact_Number = derived01Column@Work_Contact_Number,",
+						"          Phoenix_Contact_Number_1,",
+						"          Phoenix_Contact_Number_2,",
+						"          Phoenix_Contact_Number_3,",
+						"          Everest_Contact_Number,",
+						"          Home_Contact_Number,",
+						"          Work_Contact_Number,",
 						"          Personal_Mobile_Phone_Code,",
-						"          Personal_Mobile_Phone_Number = derived01Column@Personal_Mobile_Phone_Number,",
-						"          Business_Phone_Number = derived01Column@Business_Phone_Number,",
+						"          Personal_Mobile_Phone_Number,",
+						"          Business_Phone_Number,",
 						"          NonPersonal_Mobile_Phone_Code,",
-						"          NonPersonal_Mobile_Phone_Number = derived01Column@NonPersonal_Mobile_Phone_Number,",
-						"          Create_Date,",
+						"          NonPersonal_Mobile_Phone_Number,",
 						"          Postilion_Contact_Number,",
-						"          Record_End_Date,",
-						"          Record_Current_Flag,",
-						"          System_Created_Date,",
-						"          Record_Start_Date,",
-						"          CustomerContactKey",
+						"          Create_Date,",
+						"          CustomerContactKey,",
+						"          System_Created_Date",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select03Columns",
+						"source01Current derive(tgtChecksum = sha2(256,Customer_Number,Address_Identifier,Phoenix_Contact_Number_1,Phoenix_Contact_Number_2,Phoenix_Contact_Number_3,Everest_Contact_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Number)) ~> derived01CurrentHash",
+						"source01Current aggregate(CustomerContactKey = coalesce(max(Customer_Contact_Key),0)) ~> aggregateSurrogateKey",
 						"selectFinalColumns sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -39851,57 +40193,7 @@
 						"     postCommands: [],",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true,",
-						"     saveOrder: 2,",
-						"     mapColumn(",
-						"          Customer_Contact_Key,",
-						"          Customer_Key,",
-						"          Address_Identifier,",
-						"          Customer_Number,",
-						"          Phoenix_Contact_Number_1,",
-						"          Phoenix_Contact_Number_2,",
-						"          Phoenix_Contact_Number_3,",
-						"          Everest_Contact_Number,",
-						"          Home_Contact_Number,",
-						"          Work_Contact_Number,",
-						"          Personal_Mobile_Phone_Code,",
-						"          Personal_Mobile_Phone_Number,",
-						"          Business_Phone_Number,",
-						"          NonPersonal_Mobile_Phone_Code,",
-						"          NonPersonal_Mobile_Phone_Number,",
-						"          Postilion_Contact_Number,",
-						"          Create_Date,",
-						"          Record_Start_Date,",
-						"          Record_End_Date,",
-						"          Record_Current_Flag,",
-						"          System_Created_Date",
-						"     )) ~> snkAddCustomerContact",
-						"alterRowupdate sink(allowSchemaDrift: true,",
-						"     validateSchema: false,",
-						"     format: 'delta',",
-						"     compressionType: 'snappy',",
-						"     compressionLevel: 'Fastest',",
-						"     fileSystem: ($TgtLayer),",
-						"     folderPath: ($TgtDir),",
-						"     mergeSchema: true,",
-						"     autoCompact: true,",
-						"     optimizedWrite: true,",
-						"     vacuum: 0,",
-						"     deletable: false,",
-						"     insertable: false,",
-						"     updateable: true,",
-						"     upsertable: false,",
-						"     keys:['Customer_Contact_Key'],",
-						"     umask: 0022,",
-						"     preCommands: [],",
-						"     postCommands: [],",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true,",
-						"     saveOrder: 1,",
-						"     mapColumn(",
-						"          Customer_Contact_Key,",
-						"          Record_End_Date,",
-						"          Record_Current_Flag",
-						"     )) ~> sinkupdCustomerContact"
+						"     saveOrder: 1) ~> snkAddCustomerContact"
 					]
 				}
 			},
@@ -51260,11 +51552,21 @@
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectDPHistory",
 						"sourceDPHistory filter(between(TSInserted,toTimestamp('1900-01-01 00:00:00.000','yyyy-MM-dd HH:mm:ss.SSS'),toTimestamp('9999-12-31 00:00:00.000','yyyy-MM-dd HH:mm:ss.SSS'))) ~> filterforDeltaDelta",
-						"joinTranCode derive(each(match(in(['amt','cacl_amt','local_equiv_amt'],name)), $$ = iif(debit_credit == 1,toDecimal($$),toDecimal($$) * -1 )),",
+						"joinTranCode derive(each(match(in(['amt','cacl_amt','local_equiv_amt'],name)), $$ = case\r",
+						"    (\r",
+						"        debit_credit == 1, toDecimal($$),\r",
+						"        debit_credit == 0, toDecimal($$) * -1,\r",
+						"        toDecimal($$)\r",
+						"    )),",
 						"          each(match(type=='string'), $$ = trim($$)),",
 						"          each(match(in(['value_dt','reversal_dt'],name)), $$ = toDate(toString($$)))) ~> derivedColumnCastValues1",
 						"derivedColumnCastValues1 derive(each(match(in(['acct_no','xp_ptid'],name)), $$ = toLong($$)),",
-						"          DebitCreditIndicator = iif(debit_credit == 1, 'dr', 'cr')) ~> derivedColumnCastValues2",
+						"          DebitCreditIndicator = case\r",
+						"    (\r",
+						"        debit_credit == 1, 'dr',\r",
+						"        debit_credit == 0, 'cr',\r",
+						"        'dr'\r",
+						"    )) ~> derivedColumnCastValues2",
 						"derivedColumnCastValues2 select(mapColumn(",
 						"          AccountNumber = acct_no,",
 						"          AccountType = acct_type,",
@@ -61341,57 +61643,60 @@
 								"referenceName": "ls_adls_bwk_dlake_encur",
 								"type": "LinkedServiceReference"
 							},
-							"name": "snkTransactionEverest"
+							"name": "sinkFactTransaction"
 						}
 					],
 					"transformations": [
 						{
-							"name": "join01"
+							"name": "filter02OnDate"
 						},
 						{
-							"name": "filteracct"
+							"name": "selectSource02Attributes"
 						},
 						{
-							"name": "select02MapColumns"
+							"name": "joinSource02"
 						},
 						{
-							"name": "select01MapColumns"
+							"name": "selectListofColumns"
 						},
 						{
-							"name": "derived01SourceHash"
+							"name": "sourcehash"
 						},
 						{
-							"name": "selectFinalColumns"
+							"name": "targethash"
 						},
 						{
-							"name": "tgt01Hash"
+							"name": "newrecords"
 						},
 						{
-							"name": "NewRecordscheck"
+							"name": "surrogateKey1"
 						},
 						{
-							"name": "surrogateKey"
+							"name": "selectFinalListColumns"
 						},
 						{
-							"name": "aggregate01SurrogateKey"
+							"name": "aggregateMaxKey"
 						},
 						{
-							"name": "join01SurrogateKey"
+							"name": "maxsurrogatejoin"
 						},
 						{
-							"name": "derived01ColumnAudit"
+							"name": "dcTransactioKeyGeneration"
 						},
 						{
-							"name": "select03MapColumns"
+							"name": "filter01OnDate"
 						},
 						{
-							"name": "filter01Date"
+							"name": "joinSource03"
 						},
 						{
-							"name": "join02"
+							"name": "select03Attributes"
 						},
 						{
-							"name": "derived01ColumnDefaultKeys"
+							"name": "dcHandlingNullvalues"
+						},
+						{
+							"name": "derivedColumn1"
 						}
 					],
 					"scriptLines": [
@@ -61399,9 +61704,9 @@
 						"     SrcLayer as string ('silver'),",
 						"     Source1 as string ('everest/default/transaction_everest'),",
 						"     Source2 as string ('dim_account'),",
-						"     TgtLayer as string ('gold'),",
-						"     Target as string ('fact_transaction_everest'),",
-						"     LoadDate as string ('2024-06-22T00:00:00'),",
+						"     TargetLayer as string ('gold'),",
+						"     TargetDir as string ('fact_transaction_everest'),",
+						"     LoadDate as string ('2024-06-22T00:00:00.000'),",
 						"     Source3 as string ('dim_date')",
 						"}",
 						"source(output(",
@@ -61458,7 +61763,7 @@
 						"     validateSchema: false,",
 						"     ignoreNoFilesFound: true,",
 						"     format: 'delta',",
-						"     fileSystem: ($TgtLayer),",
+						"     fileSystem: ($TargetLayer),",
 						"     folderPath: ($Source2)) ~> source02Gold",
 						"source(output(",
 						"          Fact_Transaction_Everest_Key as long,",
@@ -61480,8 +61785,8 @@
 						"     validateSchema: false,",
 						"     ignoreNoFilesFound: true,",
 						"     format: 'delta',",
-						"     fileSystem: ($TgtLayer),",
-						"     folderPath: ($Target)) ~> source01Current",
+						"     fileSystem: ($TargetLayer),",
+						"     folderPath: ($TargetDir)) ~> source01Current",
 						"source(output(",
 						"          Date_Key as integer,",
 						"          Date_Id as date,",
@@ -61521,22 +61826,22 @@
 						"     validateSchema: false,",
 						"     ignoreNoFilesFound: true,",
 						"     format: 'delta',",
-						"     fileSystem: ($TgtLayer),",
+						"     fileSystem: ($TargetLayer),",
 						"     folderPath: ($Source3)) ~> source03Gold",
-						"filter01Date, select02MapColumns join(From_Acctno == Account_Number,",
-						"     joinType:'left',",
-						"     matchType:'exact',",
-						"     ignoreSpaces: false,",
-						"     broadcast: 'auto')~> join01",
-						"source02Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),Record_Start_Date,Record_End_Date)) ~> filteracct",
-						"filteracct select(mapColumn(",
+						"source02Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),Record_Start_Date,Record_End_Date)) ~> filter02OnDate",
+						"filter02OnDate select(mapColumn(",
 						"          Account_Key,",
 						"          Account_Number,",
 						"          Customer_Number",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> select02MapColumns",
-						"join02 select(mapColumn(",
+						"     skipDuplicateMapOutputs: true) ~> selectSource02Attributes",
+						"filter01OnDate, selectSource02Attributes join(From_Acctno == Account_Number,",
+						"     joinType:'left',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinSource02",
+						"newrecords select(mapColumn(",
 						"          Transaction_Identifier,",
 						"          Sender_Account_Key = Account_Key,",
 						"          Effective_Date_Key = Date_Key,",
@@ -61551,9 +61856,16 @@
 						"          Transaction_Date",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> select01MapColumns",
-						"derived01ColumnDefaultKeys derive(srcchecksum = sha2(256,Transaction_Identifier)) ~> derived01SourceHash",
-						"derived01ColumnAudit select(mapColumn(",
+						"     skipDuplicateMapOutputs: true) ~> selectListofColumns",
+						"joinSource03 derive(srchashkey = sha2(256,Transaction_Identifier)) ~> sourcehash",
+						"source01Current derive(tgthashkey = sha2(256,Transaction_Identifier)) ~> targethash",
+						"sourcehash, targethash exists(srchashkey == tgthashkey,",
+						"     negate:true,",
+						"     broadcast: 'auto')~> newrecords",
+						"selectListofColumns keyGenerate(output(Key as long),",
+						"     startAt: 1L,",
+						"     stepValue: 1L) ~> surrogateKey1",
+						"dcHandlingNullvalues select(mapColumn(",
 						"          Fact_Transaction_Everest_Key,",
 						"          Transaction_Identifier,",
 						"          Sender_Account_Key,",
@@ -61570,42 +61882,41 @@
 						"          TSInserted",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
-						"source01Current derive(tgtchecksum = sha2(256,Transaction_Identifier)) ~> tgt01Hash",
-						"derived01SourceHash, tgt01Hash exists(srcchecksum==tgtchecksum,",
-						"     negate:true,",
-						"     broadcast: 'right')~> NewRecordscheck",
-						"join01SurrogateKey keyGenerate(output(Key as long),",
-						"     startAt: 1L,",
-						"     stepValue: 1L) ~> surrogateKey",
-						"tgt01Hash aggregate(dummy = coalesce(max(Fact_Transaction_Everest_Key),0)) ~> aggregate01SurrogateKey",
-						"NewRecordscheck, aggregate01SurrogateKey join(1==1,",
+						"     skipDuplicateMapOutputs: true) ~> selectFinalListColumns",
+						"targethash aggregate(dummy = coalesce(max(Fact_Transaction_Everest_Key),0)) ~> aggregateMaxKey",
+						"surrogateKey1, aggregateMaxKey join(1==1,",
 						"     joinType:'cross',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
-						"     broadcast: 'auto')~> join01SurrogateKey",
-						"surrogateKey derive(Fact_Transaction_Everest_Key = add(Key, dummy),",
-						"          TSInserted = currentUTC()) ~> derived01ColumnAudit",
-						"source03Gold select(mapColumn(",
-						"          Date_Id,",
-						"          Date_Key,",
-						"          Date_Name",
-						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> select03MapColumns",
-						"source01Silver filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') == RecordEffectiveDate) ~> filter01Date",
-						"join01, select03MapColumns join(toDate(Transaction_Date) == Date_Name,",
+						"     broadcast: 'auto')~> maxsurrogatejoin",
+						"maxsurrogatejoin derive(Fact_Transaction_Everest_Key = add(Key,dummy),",
+						"          TSInserted = currentUTC()) ~> dcTransactioKeyGeneration",
+						"source01Silver filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') == RecordEffectiveDate) ~> filter01OnDate",
+						"joinSource02, select03Attributes join(toDate(Transaction_Date) == Date_Name,",
 						"     joinType:'left',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
-						"     broadcast: 'auto')~> join02",
-						"select01MapColumns derive(Effective_Date_Key = coalesce(Effective_Date_Key,-1),",
-						"          Sender_Account_Key = coalesce(Sender_Account_Key,-1)) ~> derived01ColumnDefaultKeys",
-						"selectFinalColumns sink(allowSchemaDrift: true,",
+						"     broadcast: 'auto')~> joinSource03",
+						"source03Gold select(mapColumn(",
+						"          Date_Key,",
+						"          Date_Id,",
+						"          Date_Name",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select03Attributes",
+						"derivedColumn1 derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
+						"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
+						"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
+						"          each(match(type=='long'), $$ = coalesce($$,-2)),",
+						"          each(match(in(['Transaction_Amount','Transaction_Charge'],name)), $$ = coalesce($$,0))) ~> dcHandlingNullvalues",
+						"dcTransactioKeyGeneration derive(each(match(in(['Sender_Account_key','Effective_Date_Key','dummy'],name)), $$ = coalesce($$,-1))) ~> derivedColumn1",
+						"selectFinalListColumns sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
-						"     fileSystem: ($TgtLayer),",
-						"     folderPath: ($Target),",
+						"     compressionType: 'snappy',",
+						"     compressionLevel: 'Fastest',",
+						"     fileSystem: ($TargetLayer),",
+						"     folderPath: ($TargetDir),",
 						"     mergeSchema: true,",
 						"     autoCompact: true,",
 						"     optimizedWrite: true,",
@@ -61618,7 +61929,7 @@
 						"     preCommands: [],",
 						"     postCommands: [],",
 						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> snkTransactionEverest"
+						"     skipDuplicateMapOutputs: true) ~> sinkFactTransaction"
 					]
 				}
 			},
@@ -73885,15 +74196,15 @@
 						"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
 						"source01Current select(mapColumn(",
 						"          TablePrimaryKey,",
-						"          Effective_Date,",
+						"          TSInserted,",
 						"          ChangeHash",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select1",
 						"source01Current aggregate(groupBy(TablePrimaryKey),",
-						"     Effective_Date = max(toTimestamp(byName('Effective_Date')))) ~> aggregateLastCurrentRecord",
+						"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
 						"select1, aggregateLastCurrentRecord join(select1@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
-						"     && select1@Effective_Date == aggregateLastCurrentRecord@Effective_Date,",
+						"     && select1@TSInserted == aggregateLastCurrentRecord@TSInserted,",
 						"     joinType:'inner',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
