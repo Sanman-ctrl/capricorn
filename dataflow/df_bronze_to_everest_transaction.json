@@ -57,13 +57,16 @@
 					"name": "aggregateTranType"
 				},
 				{
-					"name": "joinTranCode"
-				},
-				{
 					"name": "derivedColumnNULL"
 				},
 				{
 					"name": "derivedColumn1"
+				},
+				{
+					"name": "derivedColumnCastTranType"
+				},
+				{
+					"name": "lookupTranTypeDescription"
 				}
 			],
 			"scriptLines": [
@@ -133,21 +136,8 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectEverestTansactions",
 				"sourceEverestTansactions filter(between(TSInserted,toTimestamp('1900-01-01 00:00:00.000','yyyy-MM-dd HH:mm:ss.SSS'),toTimestamp('9999-12-31 00:00:00.000','yyyy-MM-dd HH:mm:ss.SSS'))) ~> filterforDeltaDelta",
-				"joinTranCode derive(each(match(in(['amt','cacl_amt','local_equiv_amt'],name)), $$ = case\r",
-				"    (\r",
-				"        debit_credit == 1, toDecimal($$),\r",
-				"        debit_credit == 0, toDecimal($$) * -1,\r",
-				"        toDecimal($$)\r",
-				"    )),",
-				"          each(match(type=='string'), $$ = trim($$)),",
-				"          each(match(in(['value_dt','reversal_dt'],name)), $$ = toDate(toString($$)))) ~> derivedColumnCastValues1",
-				"derivedColumnCastValues1 derive(each(match(in(['acct_no','xp_ptid'],name)), $$ = toLong($$)),",
-				"          DebitCreditIndicator = case\r",
-				"    (\r",
-				"        debit_credit == 1, 'dr',\r",
-				"        debit_credit == 0, 'cr',\r",
-				"        'dr'\r",
-				"    )) ~> derivedColumnCastValues2",
+				"lookupTranTypeDescription derive(each(match(type=='string'), $$ = trim($$))) ~> derivedColumnCastValues1",
+				"derivedColumnCastValues1 derive(each(match(in(['from_Acctno','to_acctno','to_branchno'],name)), $$ = toLong($$))) ~> derivedColumnCastValues2",
 				"derivedColumnCastValues2 select(mapColumn(",
 				"          AccountNumber = acct_no,",
 				"          AccountType = acct_type,",
@@ -173,16 +163,18 @@
 				"SourceDerivedColumns alterRow(upsertIf(true())) ~> AlterRowUpsert",
 				"derivedColumnNULL derive(TSInserted = currentUTC(),",
 				"          TablePrimaryKey = PtID) ~> SourceDerivedColumns",
-				"sourceTranType aggregate(Count = count()) ~> aggregateTranType",
-				"selectEverestTansactions, aggregateTranType join(selectDPHistory@tran_code == aggregateAdGbTc@tran_code,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinTranCode",
+				"sourceTranType aggregate(groupBy(TranCode_ID,",
+				"          TranCode_Description),",
+				"     Count = count()) ~> aggregateTranType",
 				"derivedColumn1 derive(each(match(type=='string'), $$ = coalesce($$,'N/A')),",
 				"          each(match(in(['integer','long'],type)), $$ = coalesce($$,-2)),",
 				"          each(match(in(['decimal(21,2)'],type)), $$ = coalesce($$,0))) ~> derivedColumnNULL",
 				"selectRenameColumns derive(each(match(in(['PtID'],name)), $$ = toLong($$))) ~> derivedColumn1",
+				"aggregateTranType derive(TranCode_ID = toInteger(TranCode_ID)) ~> derivedColumnCastTranType",
+				"selectEverestTansactions, derivedColumnCastTranType lookup(Tran_Type == TranCode_ID,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> lookupTranTypeDescription",
 				"AlterRowUpsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
