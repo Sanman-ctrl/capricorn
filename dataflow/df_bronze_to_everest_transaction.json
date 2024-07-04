@@ -12,7 +12,7 @@
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sourceDPHistory"
+					"name": "sourceEverestTansactions"
 				},
 				{
 					"linkedService": {
@@ -46,12 +46,6 @@
 				},
 				{
 					"name": "selectRenameColumns"
-				},
-				{
-					"name": "aggregateLastRecord"
-				},
-				{
-					"name": "joinLatest"
 				},
 				{
 					"name": "AlterRowUpsert"
@@ -153,9 +147,7 @@
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'bronze',",
-				"     folderPath: 'phoenix_bwk/dbo/dp_history') ~> sourceDPHistory",
+				"     format: 'delta') ~> sourceEverestTansactions",
 				"source(output(",
 				"          tran_code as integer,",
 				"          effective_dt as timestamp,",
@@ -225,7 +217,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDPHistory",
-				"sourceDPHistory filter(between(TSInserted,toTimestamp('1900-01-01 00:00:00.000','yyyy-MM-dd HH:mm:ss.SSS'),toTimestamp('9999-12-31 00:00:00.000','yyyy-MM-dd HH:mm:ss.SSS'))) ~> filterforDeltaDelta",
+				"sourceEverestTansactions filter(between(TSInserted,toTimestamp('1900-01-01 00:00:00.000','yyyy-MM-dd HH:mm:ss.SSS'),toTimestamp('9999-12-31 00:00:00.000','yyyy-MM-dd HH:mm:ss.SSS'))) ~> filterforDeltaDelta",
 				"joinTranCode derive(each(match(in(['amt','cacl_amt','local_equiv_amt'],name)), $$ = case\r",
 				"    (\r",
 				"        debit_credit == 1, toDecimal($$),\r",
@@ -244,7 +236,7 @@
 				"derivedColumnCastValues2 select(mapColumn(",
 				"          AccountNumber = acct_no,",
 				"          AccountType = acct_type,",
-				"          PtID = selectDPHistory@ptid,",
+				"          PtID = ptid,",
 				"          TransactionCode = selectDPHistory@tran_code,",
 				"          Amount = amt,",
 				"          LocalAmount = local_equiv_amt,",
@@ -263,21 +255,13 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectRenameColumns",
-				"filterforDeltaDelta aggregate(groupBy(ptid),",
-				"     TSInserted = max(TSInserted)) ~> aggregateLastRecord",
-				"selectDPHistory, aggregateLastRecord join(selectDPHistory@ptid == aggregateLastRecord@ptid",
-				"     && selectDPHistory@TSInserted == aggregateLastRecord@TSInserted,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinLatest",
 				"SourceDerivedColumns alterRow(upsertIf(true())) ~> AlterRowUpsert",
 				"derivedColumnNULL derive(TSInserted = currentUTC(),",
 				"          TablePrimaryKey = PtID) ~> SourceDerivedColumns",
 				"sourceAdGbTc aggregate(groupBy(tran_code,",
 				"          debit_credit),",
 				"     Count = count()) ~> aggregateAdGbTc",
-				"joinLatest, aggregateAdGbTc join(selectDPHistory@tran_code == aggregateAdGbTc@tran_code,",
+				"selectDPHistory, aggregateAdGbTc join(selectDPHistory@tran_code == aggregateAdGbTc@tran_code,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
