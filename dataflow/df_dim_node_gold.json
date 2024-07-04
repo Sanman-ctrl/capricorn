@@ -12,14 +12,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcnode"
+					"name": "source01"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "dimnode"
+					"name": "source01Current"
 				}
 			],
 			"sinks": [
@@ -33,42 +33,35 @@
 			],
 			"transformations": [
 				{
-					"name": "derivedColumn"
+					"name": "source01CurrentMaxVal"
 				},
 				{
-					"name": "aggregate"
-				},
-				{
-					"name": "maxSurrogatekey"
-				},
-				{
-					"name": "surrogateKeyjoin"
+					"name": "source01CurrentMaxValue"
 				},
 				{
 					"name": "surrogateKey"
 				},
 				{
-					"name": "keycolumn"
+					"name": "surrogatekeyValueDerivation"
 				},
 				{
-					"name": "select"
+					"name": "selectFinalListOfColumns"
 				},
 				{
-					"name": "srchash"
+					"name": "source01Hash"
 				},
 				{
-					"name": "tgthash"
+					"name": "source01CurrentHash"
 				},
 				{
-					"name": "dupliacteRecordscheck"
+					"name": "source01NewRecords"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
 				"     SrcLayer as string ('silver'),",
 				"     TgtLayer as string ('gold'),",
-				"     SourceDir as string ('curated/processed/'),",
-				"     Source as string ('node'),",
+				"     Source as string ('lookup/node'),",
 				"     Target as string ('dim_node')",
 				"}",
 				"source(output(",
@@ -105,7 +98,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: (concat($SourceDir,$Source))) ~> srcnode",
+				"     folderPath: ($Source)) ~> source01",
 				"source(output(",
 				"          Node_Key as long,",
 				"          Node_Number as integer,",
@@ -141,21 +134,19 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> dimnode",
-				"tgthash derive(dummy = 'dummy') ~> derivedColumn",
-				"derivedColumn aggregate(dummy = max(Node_Key)) ~> aggregate",
-				"aggregate derive(dummy = iifNull(dummy,0)) ~> maxSurrogatekey",
-				"dupliacteRecordscheck, maxSurrogatekey join(1==1,",
+				"     folderPath: ($Target)) ~> source01Current",
+				"source01CurrentHash aggregate(dummy = coalesce(max(Node_Key),0)) ~> source01CurrentMaxVal",
+				"source01NewRecords, source01CurrentMaxVal join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> surrogateKeyjoin",
-				"surrogateKeyjoin keyGenerate(output(Key as long),",
+				"     broadcast: 'auto')~> source01CurrentMaxValue",
+				"source01CurrentMaxValue keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
 				"surrogateKey derive(Node_Key = add(Key,dummy),",
-				"          System_created_date = currentTimestamp()) ~> keycolumn",
-				"keycolumn select(mapColumn(",
+				"          System_created_date = currentTimestamp()) ~> surrogatekeyValueDerivation",
+				"surrogatekeyValueDerivation select(mapColumn(",
 				"          Node_Key,",
 				"          Node_Number,",
 				"          Node_Identifier,",
@@ -186,13 +177,13 @@
 				"          System_Create_Date = System_created_date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select",
-				"srcnode derive(srcchecksum = sha2(256,Node_Number,Node_Identifier,Granularity_Value,Orphan_Indicator,Issuer_Description,Bank_Device_Indicator,Domestic_Indicator,International_Indicator,Interchange_Indicator,Merchant_Commission_Indicator,Node_Short_Description,Node_Long_Description,POS_Indicator,ATM_CashWithdrawal_Indicator,Zero_Amount_Indicator,Bank_Windhoek_Sender_Indicator,Bank_Windhoek_Receiver_Indicator,Bank_Windhoek_Card_Indicator,Phoenix_Indicator,Postilion_Transaction_Origin_Indicator,POS_Postilion_Transaction_Origin_Indicator,Source_Node_Indicator,Sink_Node_Indicator,Transaction_Currency_Type,Settlement_Currency_Type,Create_Date)) ~> srchash",
-				"dimnode derive(tgtchecksum = sha2(256,Node_Number,Node_Identifier,Granularity_Value,Orphan_Indicator,Issuer_Description,Bank_Device_Indicator,Domestic_Indicator,International_Indicator,Interchange_Indicator,Merchant_Commission_Indicator,Node_Short_Description,Node_Long_Description,POS_Indicator,ATM_CashWithdrawal_Indicator,Zero_Amount_Indicator,Bank_Windhoek_Sender_Indicator,Bank_Windhoek_Receiver_Indicator,Bank_Windhoek_Card_Indicator,Phoenix_Indicator,Postilion_Transaction_Origin_Indicator,POS_Postilion_Transaction_Origin_Indicator,Source_Node_Indicator,Sink_Node_Indicator,Transaction_Currency_Type,Settlement_Currency_Type,Create_Date)) ~> tgthash",
-				"srchash, tgthash exists(srcchecksum==tgtchecksum,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalListOfColumns",
+				"source01 derive(srcchecksum = sha2(256,Node_Number,Node_Identifier,Granularity_Value,Orphan_Indicator,Issuer_Description,Bank_Device_Indicator,Domestic_Indicator,International_Indicator,Interchange_Indicator,Merchant_Commission_Indicator,Node_Short_Description,Node_Long_Description,POS_Indicator,ATM_CashWithdrawal_Indicator,Zero_Amount_Indicator,Bank_Windhoek_Sender_Indicator,Bank_Windhoek_Receiver_Indicator,Bank_Windhoek_Card_Indicator,Phoenix_Indicator,Postilion_Transaction_Origin_Indicator,POS_Postilion_Transaction_Origin_Indicator,Source_Node_Indicator,Sink_Node_Indicator,Transaction_Currency_Type,Settlement_Currency_Type,Create_Date)) ~> source01Hash",
+				"source01Current derive(tgtchecksum = sha2(256,Node_Number,Node_Identifier,Granularity_Value,Orphan_Indicator,Issuer_Description,Bank_Device_Indicator,Domestic_Indicator,International_Indicator,Interchange_Indicator,Merchant_Commission_Indicator,Node_Short_Description,Node_Long_Description,POS_Indicator,ATM_CashWithdrawal_Indicator,Zero_Amount_Indicator,Bank_Windhoek_Sender_Indicator,Bank_Windhoek_Receiver_Indicator,Bank_Windhoek_Card_Indicator,Phoenix_Indicator,Postilion_Transaction_Origin_Indicator,POS_Postilion_Transaction_Origin_Indicator,Source_Node_Indicator,Sink_Node_Indicator,Transaction_Currency_Type,Settlement_Currency_Type,Create_Date)) ~> source01CurrentHash",
+				"source01Hash, source01CurrentHash exists(srcchecksum==tgtchecksum,",
 				"     negate:true,",
-				"     broadcast: 'auto')~> dupliacteRecordscheck",
-				"select sink(allowSchemaDrift: true,",
+				"     broadcast: 'auto')~> source01NewRecords",
+				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
