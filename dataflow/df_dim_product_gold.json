@@ -2,7 +2,7 @@
 	"name": "df_dim_product_gold",
 	"properties": {
 		"folder": {
-			"name": "gold_curated_data_load"
+			"name": "gold_data_load_new"
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
@@ -12,14 +12,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcproduct"
+					"name": "source01"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "dimproduct"
+					"name": "source01Current"
 				}
 			],
 			"sinks": [
@@ -28,18 +28,12 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink"
+					"name": "sinkProduct"
 				}
 			],
 			"transformations": [
 				{
-					"name": "derivedColumn"
-				},
-				{
-					"name": "aggregate"
-				},
-				{
-					"name": "maxSurrogatekey"
+					"name": "source01CurrentMaxValue"
 				},
 				{
 					"name": "surrogateKeyjoin"
@@ -48,27 +42,26 @@
 					"name": "surrogateKey"
 				},
 				{
-					"name": "keycolumn"
+					"name": "surrogateKeyDerivation"
 				},
 				{
-					"name": "select"
+					"name": "selectFinalListOfColumns"
 				},
 				{
-					"name": "srchash"
+					"name": "source01Hash"
 				},
 				{
-					"name": "tgthash"
+					"name": "source01CurrentHash"
 				},
 				{
-					"name": "dupliacteRecordscheck"
+					"name": "source01NewRecordsFetching"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
 				"     SrcLayer as string ('silver'),",
 				"     TgtLayer as string ('gold'),",
-				"     SourceDir as string ('curated/processed/'),",
-				"     Source as string ('product'),",
+				"     Source as string ('lookup/product'),",
 				"     Target as string ('dim_product')",
 				"}",
 				"source(output(",
@@ -84,7 +77,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: (concat($SourceDir,$Source))) ~> srcproduct",
+				"     folderPath: ($Source)) ~> source01",
 				"source(output(",
 				"          Product_Key as long,",
 				"          Product_Number as string,",
@@ -99,11 +92,9 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> dimproduct",
-				"tgthash derive(dummy = 'dummy') ~> derivedColumn",
-				"derivedColumn aggregate(dummy = max(Product_Key)) ~> aggregate",
-				"aggregate derive(dummy = iifNull(dummy,0)) ~> maxSurrogatekey",
-				"dupliacteRecordscheck, maxSurrogatekey join(1==1,",
+				"     folderPath: ($Target)) ~> source01Current",
+				"source01CurrentHash aggregate(dummy = coalesce(max(Product_Key),0)) ~> source01CurrentMaxValue",
+				"source01NewRecordsFetching, source01CurrentMaxValue join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -112,8 +103,8 @@
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
 				"surrogateKey derive(Product_Key = add(Key,dummy),",
-				"          System_created_date = currentTimestamp()) ~> keycolumn",
-				"keycolumn select(mapColumn(",
+				"          System_created_date = currentTimestamp()) ~> surrogateKeyDerivation",
+				"surrogateKeyDerivation select(mapColumn(",
 				"          Product_Key,",
 				"          Product_Number,",
 				"          Cost_Benefit_Fund_Indicator,",
@@ -123,13 +114,13 @@
 				"          System_Create_Date = System_created_date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select",
-				"srcproduct derive(srcchecksum = sha2(256,Product_Number,Cost_Benefit_Fund_Indicator,Product_Description,Funding_Category_Description,Advance_Category_Description)) ~> srchash",
-				"dimproduct derive(tgtchecksum = sha2(256,Product_Number,Cost_Benefit_Fund_Indicator,Product_Description,Funding_Category_Description,Advance_Category_Description)) ~> tgthash",
-				"srchash, tgthash exists(srcchecksum==tgtchecksum,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalListOfColumns",
+				"source01 derive(srcchecksum = sha2(256,Product_Number,Cost_Benefit_Fund_Indicator,Product_Description,Funding_Category_Description,Advance_Category_Description)) ~> source01Hash",
+				"source01Current derive(tgtchecksum = sha2(256,Product_Number,Cost_Benefit_Fund_Indicator,Product_Description,Funding_Category_Description,Advance_Category_Description)) ~> source01CurrentHash",
+				"source01Hash, source01CurrentHash exists(srcchecksum==tgtchecksum,",
 				"     negate:true,",
-				"     broadcast: 'auto')~> dupliacteRecordscheck",
-				"select sink(allowSchemaDrift: true,",
+				"     broadcast: 'auto')~> source01NewRecordsFetching",
+				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -148,7 +139,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink"
+				"     skipDuplicateMapOutputs: true) ~> sinkProduct"
 			]
 		}
 	}
