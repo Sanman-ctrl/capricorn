@@ -54,9 +54,6 @@
 					"name": "derivedColumn01Numeric"
 				},
 				{
-					"name": "select01Current"
-				},
-				{
 					"name": "aggregateLastCurrentRecord"
 				},
 				{
@@ -127,6 +124,9 @@
 				},
 				{
 					"name": "derivedColumnAddStart"
+				},
+				{
+					"name": "sourceCurrrentderivedColumns"
 				}
 			],
 			"scriptLines": [
@@ -207,23 +207,16 @@
 				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
 				"derived01ColumnsString derive(each(match(in(['TranCode_ID'],name)), $$ = toLong($$)),",
 				"          each(match(in(['isOrphan','isInterchangeIncome'],name)), $$ = toString($$))) ~> derivedColumn01Numeric",
-				"source01Current select(mapColumn(",
-				"          TablePrimaryKey,",
-				"          TSInserted,",
-				"          ChangeHash",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select01Current",
-				"source01Current aggregate(groupBy(TablePrimaryKey),",
-				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
-				"select01Current, aggregateLastCurrentRecord join(select01Current@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
-				"     && select01Current@TSInserted == aggregateLastCurrentRecord@TSInserted,",
+				"sourceCurrrentderivedColumns aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(TSInserted)) ~> aggregateLastCurrentRecord",
+				"sourceCurrrentderivedColumns, aggregateLastCurrentRecord join(sourceCurrrentderivedColumns@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
+				"     && sourceCurrrentderivedColumns@TSInserted == aggregateLastCurrentRecord@TSInserted,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinLast",
-				"derivedColumnMeta, joinLast exists(toString(derivedColumnMeta@TablePrimaryKey) == toString(select01Current@TablePrimaryKey)",
-				"     && ChangeHash == ERROR_FUNCTION(''),",
+				"derivedColumnMeta, joinLast exists(toString(derivedColumnMeta@TablePrimaryKey) == sourceCurrrentderivedColumns@TablePrimaryKey",
+				"     && derivedColumnMeta@ChangeHash == sourceCurrrentderivedColumns@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> existsCurrent",
 				" derive(each(match(type=='string'), $$ = trim($$)),",
@@ -298,6 +291,9 @@
 				"     skipDuplicateMapOutputs: true) ~> select05MapColumns",
 				"derived05Columns derive(each(match(in(['acc_no'],name)), $$ = toLong($$))) ~> derivedColumn05Numeric",
 				"derivedColumn01Numeric derive(RecordStartDate = toDate(TSInserted)) ~> derivedColumnAddStart",
+				"source01Current derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+				"          TSInserted = toTimestamp(byName('TSInserted')),",
+				"          ChangeHash = toString(byName('ChangeHash'))) ~> sourceCurrrentderivedColumns",
 				"existsCurrent sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
