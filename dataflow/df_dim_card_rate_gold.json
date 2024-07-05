@@ -12,14 +12,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srccardrate"
+					"name": "source01"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "dimcardrate"
+					"name": "source01Current"
 				}
 			],
 			"sinks": [
@@ -28,18 +28,12 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink"
+					"name": "sinkCardRate"
 				}
 			],
 			"transformations": [
 				{
-					"name": "derivedColumn"
-				},
-				{
 					"name": "aggregate"
-				},
-				{
-					"name": "maxSurrogatekey"
 				},
 				{
 					"name": "surrogateKeyjoin"
@@ -48,47 +42,45 @@
 					"name": "surrogateKey"
 				},
 				{
-					"name": "keycolumn"
+					"name": "dcSurrogateKeyGeneration"
 				},
 				{
-					"name": "select"
+					"name": "selectFinalListOfColumns"
 				},
 				{
-					"name": "srchash"
+					"name": "source01Hash"
 				},
 				{
-					"name": "tgthash"
+					"name": "source01CurrentHash"
 				},
 				{
-					"name": "dupliacteRecordscheck"
+					"name": "source01NewRecords"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
 				"     SrcLayer as string ('silver'),",
 				"     TgtLayer as string ('gold'),",
-				"     SourceDir as string ('curated/processed/'),",
-				"     Source as string ('card_rate'),",
+				"     Source as string ('lookup/card_rate'),",
 				"     Target as string ('dim_card_rate')",
 				"}",
 				"source(output(",
 				"          Card_Rate_Identifier as integer,",
 				"          Income_Type as string,",
-				"          Card_Product_Alternative as string,",
-				"          Card_Orphan_Indicator as boolean,",
+				"          Card_Type_Description as string,",
+				"          Card_Orphan_Indicator as integer,",
 				"          Current_Rate as decimal(10,0),",
 				"          Domestic_Rate as decimal(10,0),",
 				"          International_Rate as decimal(10,0),",
 				"          Create_Date as date,",
-				"          TSInserted as timestamp,",
-				"          srcchecksum as string",
+				"          TSInserted as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: (concat($SourceDir,$Source))) ~> srccardrate",
+				"     folderPath: ($Source)) ~> source01",
 				"source(output(",
 				"          Card_Rate_Key as long,",
 				"          Card_Rate_Identifier as integer,",
@@ -106,11 +98,9 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> dimcardrate",
-				"tgthash derive(dummy = 'dummy') ~> derivedColumn",
-				"derivedColumn aggregate(dummy = max(Card_Rate_Key)) ~> aggregate",
-				"aggregate derive(dummy = iifNull(dummy,0)) ~> maxSurrogatekey",
-				"dupliacteRecordscheck, maxSurrogatekey join(1==1,",
+				"     folderPath: ($Target)) ~> source01Current",
+				"source01CurrentHash aggregate(dummy = coalesce(max(Card_Rate_Key),0)) ~> aggregate",
+				"source01NewRecords, aggregate join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -119,8 +109,8 @@
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
 				"surrogateKey derive(card_rate_Key = add(Key,dummy),",
-				"          System_created_date = currentTimestamp()) ~> keycolumn",
-				"keycolumn select(mapColumn(",
+				"          System_created_date = currentTimestamp()) ~> dcSurrogateKeyGeneration",
+				"dcSurrogateKeyGeneration select(mapColumn(",
 				"          Card_Rate_Key = card_rate_Key,",
 				"          Card_Rate_Identifier,",
 				"          Income_Type,",
@@ -133,13 +123,13 @@
 				"          System_Create_Date = System_created_date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select",
-				"srccardrate derive(srcchecksum = sha2(256,Card_Rate_Identifier,Income_Type,Card_Product_Alternative,Card_Orphan_Indicator,Current_Rate,Domestic_Rate,International_Rate,Create_Date)) ~> srchash",
-				"dimcardrate derive(tgtchecksum = sha2(256,Card_Rate_Identifier,Income_Type,Card_Type_Description,Card_Orphan_Indicator,Current_Rate,Domestic_Rate,International_Rate,Create_Date)) ~> tgthash",
-				"srchash, tgthash exists(srcchecksum==tgtchecksum,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalListOfColumns",
+				"source01 derive(srcchecksum = sha2(256,Card_Rate_Identifier,Income_Type,Card_Product_Alternative,Card_Orphan_Indicator,Current_Rate,Domestic_Rate,International_Rate,Create_Date)) ~> source01Hash",
+				"source01Current derive(tgtchecksum = sha2(256,Card_Rate_Identifier,Income_Type,Card_Type_Description,Card_Orphan_Indicator,Current_Rate,Domestic_Rate,International_Rate,Create_Date)) ~> source01CurrentHash",
+				"source01Hash, source01CurrentHash exists(srcchecksum==tgtchecksum,",
 				"     negate:true,",
-				"     broadcast: 'auto')~> dupliacteRecordscheck",
-				"select sink(allowSchemaDrift: true,",
+				"     broadcast: 'auto')~> source01NewRecords",
+				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -158,7 +148,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink"
+				"     skipDuplicateMapOutputs: true) ~> sinkCardRate"
 			]
 		}
 	}
