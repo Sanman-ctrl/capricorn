@@ -12,7 +12,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "userdevicesinput"
+					"name": "source01Silver"
 				},
 				{
 					"linkedService": {
@@ -47,7 +47,7 @@
 			],
 			"transformations": [
 				{
-					"name": "srchash"
+					"name": "derived01Hash"
 				},
 				{
 					"name": "surrogateKey1"
@@ -98,10 +98,10 @@
 					"name": "AuditColumns"
 				},
 				{
-					"name": "filter1"
+					"name": "filter01Date"
 				},
 				{
-					"name": "window1"
+					"name": "window01SCD"
 				},
 				{
 					"name": "join2"
@@ -114,24 +114,21 @@
 				},
 				{
 					"name": "select3"
-				},
-				{
-					"name": "derivedColumn6"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
 				"     SrcLayer as string ('silver'),",
-				"     Source as string ('userdevices'),",
-				"     SourceDir as string ('curated/'),",
+				"     Source as string ('capricorn_auth/dbo/cm_userdevices'),",
 				"     TargetDir as string ('dim_cm_userdevices'),",
-				"     TargetLayer as string ('gold')",
+				"     TargetLayer as string ('gold'),",
+				"     LoadDate as string ('2024-06-18T00:00:00')",
 				"}",
 				"source(output(",
 				"          CM_Userdevice_Identifier as integer,",
 				"          User_Identifier as string,",
 				"          Device_Identifier as string,",
-				"          UserDevice_Status_Description as boolean,",
+				"          UserDevice_Status_Description as string,",
 				"          Device_Delink_Date as timestamp,",
 				"          Device_Link_Date as timestamp,",
 				"          Device_Type as string,",
@@ -141,19 +138,20 @@
 				"          Device_Name as string,",
 				"          Device_Platform as string,",
 				"          Device_Version as string,",
-				"          Primary_Device_Indicator as boolean,",
+				"          Primary_Device_Indicator as integer,",
 				"          Last_Logon_Date as timestamp,",
 				"          Create_Date as timestamp,",
 				"          TSInserted as timestamp,",
-				"          srcchecksum as string,",
-				"          Cu_System_Created_Date as timestamp",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
-				"     folderPath: (concat($SourceDir,$Source))) ~> userdevicesinput",
+				"     folderPath: ($Source)) ~> source01Silver",
 				"source(output(",
 				"          CM_Userdevice_Key as long,",
 				"          CM_Userdevice_Identifier as integer,",
@@ -212,8 +210,8 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($TargetDir)) ~> dimuserdevice",
-				"AuditColumns derive(srcchecksum = sha2(256,User_Identifier, Device_Identifier),",
-				"          srcnonchecksum = sha2(256,UserDevice_Status_Description,Device_Delink_Date,Device_Link_Date,Device_Type,Device_Category,Device_Manufacturer_Name,Device_Model,Device_Name,Device_Platform,Device_Version,Primary_Device_Indicator,Last_Logon_Date,Create_Date)) ~> srchash",
+				"AuditColumns derive(srcchecksum = sha2(256,CM_Userdevice_Identifier),",
+				"          srcnonchecksum = sha2(256,User_Identifier,Device_Identifier,UserDevice_Status_Description,Device_Delink_Date,Device_Link_Date,Device_Type,Device_Category,Device_Manufacturer_Name,Device_Model,Device_Name,Device_Platform,Device_Version,Primary_Device_Indicator,Last_Logon_Date,Create_Date)) ~> derived01Hash",
 				"join1 keyGenerate(output(key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
@@ -244,10 +242,10 @@
 				"     skipDuplicateMapOutputs: true) ~> selectrequiredcolumns",
 				"activerecordsfilter derive(trgtchecksum = sha2(256,User_Identifier, Device_Identifier),",
 				"          trgtnonchecksum = sha2(256,UserDevice_Status_Description,Device_Delink_Date,Device_Link_Date,Device_Type,Device_Category,Device_Manufacturer_Name,Device_Model,Device_Name,Device_Platform,Device_Version,Primary_Device_Indicator,Last_Logon_Date,Create_Date)) ~> desthash",
-				"srchash, desthash exists(srcchecksum == trgtchecksum,",
+				"derived01Hash, desthash exists(srcchecksum == trgtchecksum && srcnonchecksum==trgtnonchecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> newrecordscheckcondition",
-				"desthash, srchash exists(trgtchecksum==srcchecksum&&trgtnonchecksum!=srcnonchecksum,",
+				"desthash, derived01Hash exists(trgtchecksum==srcchecksum&&trgtnonchecksum!=srcnonchecksum,",
 				"     negate:false,",
 				"     broadcast: 'auto')~> existstingRecords",
 				"existstingRecords derive(Record_End_Date = currentTimestamp(),",
@@ -275,15 +273,14 @@
 				"     broadcast: 'auto')~> join1",
 				"surrogateKey1 derive(CM_Userdevice_Key = add(key,dummy)) ~> derivedColumn3",
 				"select1 alterRow(updateIf(true())) ~> alterRow1",
-				"derivedColumn6 derive(Record_Start_Date = Create_Date,",
-				"          Record_End_Date = toTimestamp('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
+				"filter01Date derive(Record_End_Date = toDate('2999-12-31','yyyy-MM-dd'),",
 				"          Record_Current_Flag = 'Y',",
-				"          System_Created_Date = currentTimestamp()) ~> AuditColumns",
-				"window1 filter(rno == 1) ~> filter1",
-				"userdevicesinput window(over(CM_Userdevice_Identifier),",
-				"     desc(Cu_System_Created_Date, true),",
-				"     rno = rowNumber()) ~> window1",
-				"newrecordscheckcondition, DistinctUserDevices join(userdevicesinput@CM_Userdevice_Identifier == DistinctUserDevices@CM_Userdevice_Identifier,",
+				"          System_Created_Date = currentUTC()) ~> AuditColumns",
+				"window01SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), RecordEffectiveDate,RecordEndDate)) ~> filter01Date",
+				"source01Silver window(over(CM_Userdevice_Identifier),",
+				"     asc(RecordEffectiveDate, false),",
+				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('RecordEffectiveDate'))),-1),toDate('2999-12-31'))) ~> window01SCD",
+				"newrecordscheckcondition, DistinctUserDevices join(source01Silver@CM_Userdevice_Identifier == DistinctUserDevices@CM_Userdevice_Identifier,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -292,7 +289,7 @@
 				"     sma = max(CM_Userdevice_Key)) ~> DistinctUserDevices",
 				"join2 derive(Record_Start_Date = iif(isNull(DistinctUserDevices@CM_Userdevice_Identifier),Create_Date,currentTimestamp())) ~> derivedColumn5",
 				"derivedColumn5 select(mapColumn(",
-				"          CM_Userdevice_Identifier = userdevicesinput@CM_Userdevice_Identifier,",
+				"          CM_Userdevice_Identifier = source01Silver@CM_Userdevice_Identifier,",
 				"          User_Identifier,",
 				"          Device_Identifier,",
 				"          UserDevice_Status_Description,",
@@ -310,7 +307,7 @@
 				"          Create_Date,",
 				"          TSInserted,",
 				"          srcchecksum,",
-				"          rno,",
+				"          rno = RecordEndDate,",
 				"          Record_Start_Date,",
 				"          Record_End_Date,",
 				"          Record_Current_Flag,",
@@ -319,7 +316,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select3",
-				"filter1 derive(UserDevice_Status_Description = case(UserDevice_Status_Description == toBoolean('1'),'Active','Inactive')) ~> derivedColumn6",
 				"alterRow1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
