@@ -42,7 +42,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "updcustomeradress"
+					"name": "sinkUpd"
 				},
 				{
 					"linkedService": {
@@ -69,7 +69,7 @@
 					"name": "join1"
 				},
 				{
-					"name": "targetselect"
+					"name": "selectGoldColumns"
 				},
 				{
 					"name": "derivedColumn"
@@ -84,7 +84,7 @@
 					"name": "derived01Hash"
 				},
 				{
-					"name": "targethash"
+					"name": "derived02Hash"
 				},
 				{
 					"name": "join02"
@@ -105,7 +105,7 @@
 					"name": "exists1"
 				},
 				{
-					"name": "filter3"
+					"name": "filterActiveRecords"
 				},
 				{
 					"name": "select05Columns"
@@ -363,9 +363,9 @@
 				"          System_Created_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> targetselect",
+				"     skipDuplicateMapOutputs: true) ~> selectGoldColumns",
 				"exists1 derive(Record_Current_Flag = 'N',",
-				"          Record_End_Date = currentTimestamp()) ~> derivedColumn",
+				"          Record_End_Date = subDays(toDate($LoadDate), 1)) ~> derivedColumn",
 				"derivedColumn select(mapColumn(",
 				"          Customer_Address_Key,",
 				"          Record_End_Date,",
@@ -379,9 +379,8 @@
 				"          Record_End_Date = toDate('2999-12-31','yyyy-MM-dd'),",
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentUTC()) ~> derived01Hash",
-				"filter3 derive(tgtchecksum = sha2(256,Customer_Key,Customer_Number,Address_Identifier,Address_Type_Identifier,Address_Type_Description,Address_Line_1,Address_Line_2,Address_Line_3,City_Name,Region_Name,Country_Code,Country_Name,Zip_Code,Address_Status_Description,Phoenix_Email_Address,Effective_Date,Create_Date),",
-				"          nonkeytgtchecksum = sha2(256,Address_Type_Identifier,Address_Type_Description,Address_Line_1,Address_Line_2,Address_Line_3,City_Name,Region_Name,Country_Code,Country_Name,Zip_Code,Address_Status_Description,Phoenix_Email_Address,CM_Email_Address,Effective_Date),",
-				"          tgtkeychecksum = sha2(256,Customer_Key,Address_Identifier)) ~> targethash",
+				"filterActiveRecords derive(nonkeytgtchecksum = sha2(256,Address_Type_Identifier,Address_Type_Description,Address_Line_1,Address_Line_2,Address_Line_3,City_Name,Region_Name,Country_Code,Country_Name,Zip_Code,Address_Status_Description,Phoenix_Email_Address,CM_Email_Address,Effective_Date),",
+				"          tgtkeychecksum = sha2(256,Customer_Key,Address_Identifier)) ~> derived02Hash",
 				"join01, select03Columns join(select01columns@Customer_Number == select03Columns@Customer_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
@@ -416,13 +415,13 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select04Columns",
-				"derived01Hash, targethash exists(srckeychecksum==tgtkeychecksum,",
+				"derived01Hash, derived02Hash exists(srckeychecksum==tgtkeychecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> sourceexists",
-				"targethash, derived01Hash exists(nonkeysrcchecksum!=nonkeytgtchecksum && srckeychecksum==tgtkeychecksum,",
+				"derived02Hash, derived01Hash exists(nonkeysrcchecksum!=nonkeytgtchecksum && srckeychecksum==tgtkeychecksum,",
 				"     negate:false,",
 				"     broadcast: 'auto')~> exists1",
-				"targetselect filter(Record_Current_Flag=='Y') ~> filter3",
+				"selectGoldColumns filter(Record_Current_Flag=='Y') ~> filterActiveRecords",
 				"derivedColumn7 select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number = select04Columns@Customer_Number,",
@@ -509,7 +508,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 1) ~> updcustomeradress",
+				"     saveOrder: 1) ~> sinkUpd",
 				"selectingcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
