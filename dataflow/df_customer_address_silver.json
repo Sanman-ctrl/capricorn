@@ -1,0 +1,235 @@
+{
+	"name": "df_customer_address_silver",
+	"properties": {
+		"folder": {
+			"name": "silver_data_load_new"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source01Bronze"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source02Bronze"
+				},
+				{
+					"name": "source2"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sinkDelta"
+				}
+			],
+			"transformations": [
+				{
+					"name": "select01Columns"
+				},
+				{
+					"name": "window01SCD"
+				},
+				{
+					"name": "derived01Columns"
+				},
+				{
+					"name": "filter01ForDate"
+				},
+				{
+					"name": "derivedColumnMeta"
+				},
+				{
+					"name": "dcHadnlingNullvalues"
+				},
+				{
+					"name": "selectFinalColumns"
+				},
+				{
+					"name": "derived01Column"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     LoadDate as string ('2024-06-18T00:00:00'),",
+				"     SrcLayer as string ('bronze'),",
+				"     TgtLayer as string ('silver'),",
+				"     Source1 as string ('phoenix_bwk/dbo/rm_address'),",
+				"     Target as string ('phoenix_bwk/dbo/customer_address'),",
+				"     SourceEntityPrimaryKey as string ('Customer_Number,Address_Identifier'),",
+				"     Source2 as string ('phoenix_bwk/dbo/ad_rm_addr_type'),",
+				"     Source3 as string ('phoenix_bwk/dbo/ad_gb_country')",
+				"}",
+				"source(output(",
+				"          rim_no as integer,",
+				"          addr_id as integer,",
+				"          effective_dt as timestamp,",
+				"          status_sort as integer,",
+				"          status as string,",
+				"          empl_id as integer,",
+				"          create_dt as timestamp,",
+				"          row_version as integer,",
+				"          ptid as integer,",
+				"          memo_type as string,",
+				"          addr_type_id as integer,",
+				"          state as string,",
+				"          country_code as string,",
+				"          zip as string,",
+				"          name_1 as string,",
+				"          name_2 as string,",
+				"          address_line_1 as string,",
+				"          address_line_2 as string,",
+				"          address_line_3 as string,",
+				"          city as string,",
+				"          phone_1 as string,",
+				"          phone_1_ext as string,",
+				"          phone_2 as string,",
+				"          phone_2_ext as string,",
+				"          fax_phone as string,",
+				"          fax_phone_ext as string,",
+				"          start_dt as timestamp,",
+				"          end_dt as timestamp,",
+				"          address_basis as string,",
+				"          last_sys_maint_dt as timestamp,",
+				"          town as string,",
+				"          email_addr_1 as string,",
+				"          email_addr_2 as string,",
+				"          phone_3 as string,",
+				"          phone_3_ext as string,",
+				"          district as string,",
+				"          region as string,",
+				"          province as string,",
+				"          territory as string,",
+				"          republic as string,",
+				"          county as string,",
+				"          stmt_email_type as string,",
+				"          stmt_via_email as string,",
+				"          address_line_4 as string,",
+				"          address_line_5 as string,",
+				"          allow_cust_notification as string,",
+				"          notification_type as string,",
+				"          Notification_Via_Email as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          BusinessDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($Source1)) ~> source01Bronze",
+				"source(output(",
+				"          addr_type_id as integer,",
+				"          effective_dt as timestamp,",
+				"          status_sort as integer,",
+				"          status as string,",
+				"          empl_id as integer,",
+				"          create_dt as timestamp,",
+				"          row_version as integer,",
+				"          ptid as integer,",
+				"          memo_type as string,",
+				"          addr_type as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          BusinessDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($Source2)) ~> source02Bronze",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false) ~> source2",
+				"source01Bronze select(mapColumn(",
+				"          Customer_Number = rim_no,",
+				"          Address_Identifier = addr_id,",
+				"          Address_Type_Identifier = addr_type_id,",
+				"          Address_Line_1 = address_line_1,",
+				"          Address_Line_2 = address_line_2,",
+				"          Address_Line_3 = address_line_3,",
+				"          City_Name = city,",
+				"          Region_Name = region,",
+				"          Country_Code = country_code,",
+				"          Zip_Code = zip,",
+				"          Address_Status_Description = status,",
+				"          Phoenix_Email_Address = email_addr_1,",
+				"          Create_Date = create_dt",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select01Columns",
+				"derived01Columns window(over(Id),",
+				"     asc(toDate(byName('BusinessDate')), true),",
+				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('BusinessDate'))),-1),toDate('2999-12-31'))) ~> window01SCD",
+				"select01Columns derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A'))) ~> derived01Columns",
+				"window01SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), BusinessDate,RecordEndDate)) ~> filter01ForDate",
+				"dcHadnlingNullvalues derive(TSInserted = currentUTC(),",
+				"          ChangeHash = sha2(256, toString(columns())),",
+				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
+				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
+				"selectFinalColumns derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
+				"          each(match(type=='integer'), $$ = coalesce($$,-2))) ~> dcHadnlingNullvalues",
+				"derived01Column select(mapColumn(",
+				"          CM_Userdevice_Identifier = Id,",
+				"          User_Identifier = UserId,",
+				"          Device_Identifier = DeviceId,",
+				"          UserDevice_Status_Description,",
+				"          Device_Delink_Date = DeviceDeLinkedDate,",
+				"          Device_Link_Date = DeviceLinkedDate,",
+				"          Device_Type = DeviceType,",
+				"          Device_Category = Idiom,",
+				"          Device_Manufacturer_Name = Manufacturer,",
+				"          Device_Model = Model,",
+				"          Device_Name = Name,",
+				"          Device_Platform = Platform,",
+				"          Device_Version = Version,",
+				"          Primary_Device_Indicator = PrimaryDevice,",
+				"          Last_Logon_Date = LastLogonDate,",
+				"          Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"filter01ForDate derive(UserDevice_Status_Description = iif(Active,'active','inactive'),",
+				"          PrimaryDevice = iif(PrimaryDevice,1,0),",
+				"          Create_Date = DeviceLinkedDate) ~> derived01Column",
+				"derivedColumnMeta sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: false,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sinkDelta"
+			]
+		}
+	}
+}
