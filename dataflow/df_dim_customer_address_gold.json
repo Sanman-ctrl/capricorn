@@ -49,7 +49,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "inscustadress"
+					"name": "sinkInsert"
 				}
 			],
 			"transformations": [
@@ -142,6 +142,9 @@
 				},
 				{
 					"name": "aggregateDistinctRecords"
+				},
+				{
+					"name": "aggregateSurrogateKey"
 				}
 			],
 			"scriptLines": [
@@ -301,11 +304,11 @@
 				"join1 keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"surrogateKey derive(Customer_Address_Key = add(Key,dummy)) ~> derivedColumn2",
+				"surrogateKey derive(Customer_Address_Key = add(Key,CustomerAddressKey)) ~> derivedColumn2",
 				"derivedColumn2 select(mapColumn(",
 				"          Customer_Address_Key,",
 				"          Customer_Key,",
-				"          Customer_Number = select05Columns@Customer_Number,",
+				"          Customer_Number,",
 				"          Address_Identifier,",
 				"          Address_Type_Identifier,",
 				"          Address_Type_Description,",
@@ -319,7 +322,7 @@
 				"          Zip_Code,",
 				"          Address_Status_Description,",
 				"          Phoenix_Email_Address,",
-				"          CM_Email_Address = source02Silver@CM_Email_Address,",
+				"          CM_Email_Address,",
 				"          Effective_Date,",
 				"          Create_Date,",
 				"          Record_Start_Date,",
@@ -329,7 +332,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectingcolumns",
-				"select05Columns, source02Silver join(1==1,",
+				"select05Columns, aggregateSurrogateKey join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -484,6 +487,7 @@
 				"scrcustomeraddress aggregate(groupBy(Customer_Number,",
 				"          Address_Identifier),",
 				"     dummy = max(Customer_Number)) ~> aggregateDistinctRecords",
+				"scrcustomeraddress aggregate(CustomerAddressKey = coalesce(max(Customer_Address_Key),0)) ~> aggregateSurrogateKey",
 				"alterRowupdate sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -552,7 +556,7 @@
 				"          Record_End_Date,",
 				"          Record_Current_Flag,",
 				"          System_Created_Date",
-				"     )) ~> inscustadress"
+				"     )) ~> sinkInsert"
 			]
 		}
 	}
