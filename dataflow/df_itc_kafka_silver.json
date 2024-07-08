@@ -13,6 +13,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "source01Bronze"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source01Current"
 				}
 			],
 			"sinks": [
@@ -48,6 +55,18 @@
 				},
 				{
 					"name": "derived01ColumnNumeric"
+				},
+				{
+					"name": "aggregatelastCurrentRecord"
+				},
+				{
+					"name": "selectColumns"
+				},
+				{
+					"name": "joinLast"
+				},
+				{
+					"name": "exists"
 				}
 			],
 			"scriptLines": [
@@ -87,6 +106,35 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source1)) ~> source01Bronze",
+				"source(output(",
+				"          First_Name as string,",
+				"          Middle_Name as string,",
+				"          Consumer_Title as string,",
+				"          Consumer_Number as integer,",
+				"          Birth_Date as date,",
+				"          Identity_Number_1 as string,",
+				"          Identity_Number_2 as string,",
+				"          Cell_Number as string,",
+				"          Telephone_Number as string,",
+				"          Email as string,",
+				"          Empirica_Credit_Score as integer,",
+				"          Empirica_Version as string,",
+				"          Industry as string,",
+				"          SupplierName as string,",
+				"          Lastupdatedate as date,",
+				"          Credit_Exposure_Amount as decimal(21,6),",
+				"          Credit_Score_Date as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> source01Current",
 				"source01Bronze select(mapColumn(",
 				"          First_Name,",
 				"          Middle_Name,",
@@ -157,7 +205,26 @@
 				"\r",
 				"), $$ = concat(substring(Credit_Score_Date, 0, 10), ' ', substring(Credit_Score_Date,12, 8))),",
 				"          each(match(in(['Birth_Date','Lastupdatedate'],name)), $$ = toDate($$,'yyyyMMdd'))) ~> derived01ColumnNumeric",
-				"derivedColumnMeta sink(allowSchemaDrift: true,",
+				"source01Current aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregatelastCurrentRecord",
+				"source01Current select(mapColumn(",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectColumns",
+				"selectColumns, aggregatelastCurrentRecord join(selectColumns@TablePrimaryKey == aggregatelastCurrentRecord@TablePrimaryKey",
+				"     && selectColumns@TSInserted == aggregatelastCurrentRecord@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLast",
+				"derivedColumnMeta, joinLast exists(derivedColumnMeta@TablePrimaryKey == selectColumns@TablePrimaryKey\r",
+				"     && derivedColumnMeta@ChangeHash == selectColumns@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists",
+				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
