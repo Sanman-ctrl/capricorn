@@ -62,6 +62,24 @@
 				},
 				{
 					"name": "derived01Column"
+				},
+				{
+					"name": "select02Columns"
+				},
+				{
+					"name": "window02SCD"
+				},
+				{
+					"name": "filter02Date"
+				},
+				{
+					"name": "select02FinalColumns"
+				},
+				{
+					"name": "select03Columns"
+				},
+				{
+					"name": "window1"
 				}
 			],
 			"scriptLines": [
@@ -226,7 +244,8 @@
 				"          Zip_Code = zip,",
 				"          Address_Status_Description = status,",
 				"          Phoenix_Email_Address = email_addr_1,",
-				"          Create_Date = create_dt",
+				"          Create_Date = create_dt,",
+				"          BusinessDate",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
@@ -265,6 +284,30 @@
 				"filter01ForDate derive(UserDevice_Status_Description = iif(Active,'active','inactive'),",
 				"          PrimaryDevice = iif(PrimaryDevice,1,0),",
 				"          Create_Date = DeviceLinkedDate) ~> derived01Column",
+				"source02Bronze select(mapColumn(",
+				"          addr_type_id,",
+				"          addr_type,",
+				"          BusinessDate",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select02Columns",
+				"select02Columns window(over(addr_type_id),",
+				"     asc(toDate(byName('BusinessDate')), true),",
+				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('BusinessDate'))),-1),toDate('2999-12-31'))) ~> window02SCD",
+				"window02SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), BusinessDate,RecordEndDate)) ~> filter02Date",
+				"filter02Date select(mapColumn(",
+				"          addr_type_id,",
+				"          addr_type",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select02FinalColumns",
+				"source03Bronze select(mapColumn(",
+				"          country_code,",
+				"          description",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select03Columns",
+				"select03Columns window() ~> window1",
 				"derivedColumnMeta sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
