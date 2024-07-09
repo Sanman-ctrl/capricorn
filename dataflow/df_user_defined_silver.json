@@ -55,9 +55,6 @@
 					"name": "derivedColumnMeta"
 				},
 				{
-					"name": "dcHadnlingNullvalues"
-				},
-				{
 					"name": "selectFinalColumns"
 				},
 				{
@@ -76,9 +73,6 @@
 					"name": "select02FinalColumbs"
 				},
 				{
-					"name": "dc02HandlingNullValues"
-				},
-				{
 					"name": "join"
 				},
 				{
@@ -95,6 +89,12 @@
 				},
 				{
 					"name": "exists"
+				},
+				{
+					"name": "derivedNullHandling"
+				},
+				{
+					"name": "selectReqColumns"
 				}
 			],
 			"scriptLines": [
@@ -189,8 +189,6 @@
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
 				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
-				"selectFinalColumns derive(each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
-				"          each(match(type=='integer'), $$ = coalesce($$,-2))) ~> dcHadnlingNullvalues",
 				"filter01ForDate select(mapColumn(",
 				"          Customer_Number = rim_no,",
 				"          User_Defined_Identifier = user_defined_id",
@@ -221,15 +219,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select02FinalColumbs",
-				"select02FinalColumbs derive(each(match(type=='integer'), $$ = coalesce($$,-2)),",
-				"          each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
-				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000')))) ~> dc02HandlingNullValues",
-				"dcHadnlingNullvalues, dc02HandlingNullValues join(dcHadnlingNullvalues@User_Defined_Identifier == dc02HandlingNullValues@User_Defined_Identifier,",
+				"selectFinalColumns, select02FinalColumbs join(selectFinalColumns@User_Defined_Identifier == select02FinalColumbs@User_Defined_Identifier,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join",
-				"join select(mapColumn(",
+				"derivedNullHandling select(mapColumn(",
 				"          Customer_Number,",
 				"          User_Defined_Identifier = dcHadnlingNullvalues@User_Defined_Identifier,",
 				"          User_Value_Identifier,",
@@ -258,6 +253,20 @@
 				"     && derivedColumnMeta@ChangeHash == selectColumns@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists",
+				"selectReqColumns derive(each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
+				"          each(match(type=='long'), $$ = coalesce($$,-2)),",
+				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
+				"          each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A'))) ~> derivedNullHandling",
+				"join select(mapColumn(",
+				"          Customer_Number,",
+				"          User_Defined_Identifier = selectFinalColumns@User_Defined_Identifier,",
+				"          User_Value_Identifier,",
+				"          User_Value_Description,",
+				"          User_Value_Status_Description,",
+				"          Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectReqColumns",
 				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
