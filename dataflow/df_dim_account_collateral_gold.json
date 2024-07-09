@@ -26,7 +26,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "tgtcollateral"
+					"name": "Source03Gold"
 				}
 			],
 			"sinks": [
@@ -58,31 +58,19 @@
 					"name": "derived01Hash"
 				},
 				{
-					"name": "tgthash"
+					"name": "derived03Hash"
 				},
 				{
 					"name": "NewRecordscheck"
 				},
 				{
-					"name": "selectfinalcolumns"
+					"name": "select01FinalColumns"
 				},
 				{
 					"name": "surrogateKey1"
 				},
 				{
 					"name": "derivedkey"
-				},
-				{
-					"name": "deriveddummy"
-				},
-				{
-					"name": "aggmax"
-				},
-				{
-					"name": "derivedmax"
-				},
-				{
-					"name": "selectmax"
 				},
 				{
 					"name": "joinmax"
@@ -95,6 +83,9 @@
 				},
 				{
 					"name": "select01Columns"
+				},
+				{
+					"name": "aggregateSurrogateKey"
 				}
 			],
 			"scriptLines": [
@@ -170,7 +161,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> tgtcollateral",
+				"     folderPath: ($Target)) ~> Source03Gold",
 				"select02Columns, select01Columns join(select02Columns@Account_Number == select01Columns@Account_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
@@ -197,14 +188,13 @@
 				"          each(match(in(['Lien_Amount'],name)), $$ = coalesce($$,0)),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2))) ~> derived01NullHandling",
 				"selectReqColumns derive(srcchecksum = sha2(256,Account_Key,Collateral_Identifier,Effective_Date,Create_Date,Lien_Amount)) ~> derived01Hash",
-				"tgtcollateral derive(tgtchecksum = sha2(256,Account_Key,Customer_Key,Collateral_Identifier,Effective_Date,Create_Date,Lien_Amount)) ~> tgthash",
-				"derived01Hash, tgthash exists(srcchecksum==tgtchecksum,",
+				"Source03Gold derive(tgtchecksum = sha2(256,Account_Key,Collateral_Identifier,Effective_Date,Create_Date,Lien_Amount)) ~> derived03Hash",
+				"derived01Hash, derived03Hash exists(srcchecksum==tgtchecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> NewRecordscheck",
 				"derivedkey select(mapColumn(",
 				"          Fact_Account_Collateral_Key,",
 				"          Account_Key,",
-				"          Customer_Key,",
 				"          Collateral_Identifier,",
 				"          Effective_Date,",
 				"          Create_Date,",
@@ -212,21 +202,13 @@
 				"          System_Create_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectfinalcolumns",
+				"     skipDuplicateMapOutputs: true) ~> select01FinalColumns",
 				"joinmax keyGenerate(output(key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
-				"surrogateKey1 derive(Fact_Account_Collateral_Key = add(dummy,key),",
+				"surrogateKey1 derive(Fact_Account_Collateral_Key = add(AccountCollateralKey,key),",
 				"          System_Create_Date = currentUTC()) ~> derivedkey",
-				"tgthash derive(dummy = 'dummy') ~> deriveddummy",
-				"deriveddummy aggregate(dummy = max(Fact_Account_Collateral_Key)) ~> aggmax",
-				"aggmax derive(dummy = iifNull(dummy,0)) ~> derivedmax",
-				"derivedmax select(mapColumn(",
-				"          dummy",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectmax",
-				"NewRecordscheck, selectmax join(1==1,",
+				"NewRecordscheck, aggregateSurrogateKey join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -245,7 +227,8 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
-				"selectfinalcolumns sink(allowSchemaDrift: true,",
+				"Source03Gold aggregate(AccountCollateralKey = coalesce(max(Fact_Account_Collateral_Key),0)) ~> aggregateSurrogateKey",
+				"select01FinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
