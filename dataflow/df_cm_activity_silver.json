@@ -42,9 +42,6 @@
 					"name": "derived01Columns"
 				},
 				{
-					"name": "filter01ForDate"
-				},
-				{
 					"name": "derivedColumnMeta"
 				},
 				{
@@ -76,11 +73,17 @@
 				},
 				{
 					"name": "derivedColumnRim"
+				},
+				{
+					"name": "filter1"
+				},
+				{
+					"name": "filter01Date"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
-				"     LoadDate as string ('2024-06-18T00:00:00'),",
+				"     LoadDate as string ('2024-06-22T00:00:00'),",
 				"     SrcLayer as string ('bronze'),",
 				"     TgtLayer as string ('silver'),",
 				"     Source1 as string ('channel_manager/dbo/ActivityLogs'),",
@@ -135,7 +138,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> source01Current",
-				"source01Bronze select(mapColumn(",
+				"filter1 select(mapColumn(",
 				"          Id,",
 				"          CreatedBy,",
 				"          Activity,",
@@ -153,7 +156,6 @@
 				"     asc(toDate(byName('BusinessDate')), true),",
 				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('BusinessDate'))),-1),toDate('2999-12-31'))) ~> window01SCD",
 				"select01Columns derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A'))) ~> derived01Columns",
-				"window01SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), BusinessDate,RecordEndDate)) ~> filter01ForDate",
 				"dcHadnlingNullvalues derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
@@ -177,10 +179,10 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
-				"filter01ForDate derive(Rim_1 = regex_extract(Detail,\"Rim : '([0-9]+)'\", 1),",
-				"          Rim_2 = regex_extract(Detail,\"Rim Number : '([0-9]+)'\", 1),",
-				"          acct_no = regex_extract(Detail,\"Account Number : '([0-9]+)'\", 1),",
-				"          user_id = regex_extract(Detail,\"User ID : '([0-9a-zA-Z-]+)'\", 1)) ~> derived01ColumnRim",
+				"filter01Date derive(Rim_1 = regex_extract(Detail,\"(?i)Rim : '([0-9]+)'\", 1),",
+				"          Rim_2 = regex_extract(Detail,\"(?i)Rim Number : '([0-9]+)'\", 1),",
+				"          acct_no = regex_extract(Detail,\"(?i)Account Number : '([0-9]+)'\", 1),",
+				"          user_id = regex_extract(Detail,\"(?i)User ID : '([0-9a-zA-Z-]+)'\", 1)) ~> derived01ColumnRim",
 				"derived01ColumnRim derive(RimNo = iif(length(Rim_1)==0,Rim_2,Rim_1),",
 				"          Activity_Description = toString(null()),",
 				"          Device_User_Identifier = iif(Activity=='Device Blacklisted',user_id,CreatedBy)) ~> derived01Detail",
@@ -205,6 +207,8 @@
 				"     broadcast: 'auto')~> exists",
 				"derivedColumnRim derive(each(match(in(['Rim_Number','acct_no'],name)), $$ = toLong($$))) ~> derived01Numeric",
 				"derived01Detail derive(Rim_Number = iif(length(RimNo)==0,toString(Rim),RimNo)) ~> derivedColumnRim",
+				"source01Bronze filter(Id==49009160) ~> filter1",
+				"window01SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), BusinessDate,RecordEndDate)) ~> filter01Date",
 				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
