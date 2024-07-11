@@ -12,21 +12,28 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcriskprofile"
+					"name": "source01Silver"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srccustomer"
+					"name": "source02Gold"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcfactriskprofile"
+					"name": "source01Current"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source03Silver"
 				}
 			],
 			"sinks": [
@@ -35,100 +42,113 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "tgtfactriskprofile"
+					"name": "sink"
 				}
 			],
 			"transformations": [
 				{
-					"name": "selriskprofile"
+					"name": "select01Columns"
 				},
 				{
-					"name": "activerecords"
+					"name": "filter02Date"
 				},
 				{
-					"name": "selacustomer"
+					"name": "select02Columns"
 				},
 				{
-					"name": "select1"
+					"name": "derived02Hash"
 				},
 				{
-					"name": "tgthash"
-				},
-				{
-					"name": "srchash"
+					"name": "derived01Hash"
 				},
 				{
 					"name": "existstgt"
 				},
 				{
-					"name": "joincustomer"
+					"name": "join01"
 				},
 				{
-					"name": "select2"
+					"name": "selectFinalColumns"
 				},
 				{
-					"name": "derivedColumn1"
-				},
-				{
-					"name": "filter1"
-				},
-				{
-					"name": "surrogateKey1"
-				},
-				{
-					"name": "aggregatemax"
-				},
-				{
-					"name": "derivedmax"
+					"name": "surrogateKey"
 				},
 				{
 					"name": "joinmax"
 				},
 				{
-					"name": "derivedmaxkey"
+					"name": "derivedColumnSurrogateKey"
 				},
 				{
-					"name": "derivedColumn2"
+					"name": "select06Columns"
 				},
 				{
-					"name": "selectmax"
+					"name": "window01SCD"
 				},
 				{
-					"name": "select3"
+					"name": "filter01Date"
+				},
+				{
+					"name": "aggregateSurrogateKey"
+				},
+				{
+					"name": "window03SCD"
+				},
+				{
+					"name": "filter03Date"
+				},
+				{
+					"name": "join02"
+				},
+				{
+					"name": "select04Columns"
+				},
+				{
+					"name": "select05Columns"
+				},
+				{
+					"name": "union01"
+				},
+				{
+					"name": "derived01ColumnNullHandling"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
 				"     ScrLayer as string ('silver'),",
 				"     TgtLayer as string ('gold'),",
-				"     Source3 as string ('dim_account'),",
 				"     Source2 as string ('ifris/dbo/risk_profile'),",
 				"     Target as string ('fact_risk_profile'),",
 				"     Source1 as string ('dim_customer'),",
-				"     Source4 as string ('itc_kafka/dbo/itc_kafka'),",
+				"     Source3 as string ('itc_kafka/dbo/itc_kafka'),",
 				"     LoadDate as string ('2024-06-18T00:00:00')",
 				"}",
 				"source(output(",
 				"          Risk_Profile_Identifier as long,",
-				"          Empirica_Credit_Score as long,",
+				"          Customer_Number as long,",
+				"          Empirica_Credit_Score as integer,",
 				"          Capricorn_Credit_Score as integer,",
+				"          Credit_Exposure_Amount as decimal(10,2),",
 				"          Fiscal_Year as integer,",
 				"          Fiscal_Quarter as string,",
+				"          Fiscal_Quarter_Date as timestamp,",
 				"          Credit_Score_Date as timestamp,",
-				"          Credit_Score_Modified_Date as timestamp,",
-				"          Batch_Load_Date as timestamp,",
-				"          rim_no as long,",
-				"          TSInserted as timestamp",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($ScrLayer),",
-				"     folderPath: ($Source2)) ~> srcriskprofile",
+				"     folderPath: ($Source2)) ~> source01Silver",
 				"source(output(",
 				"          Customer_Key as long,",
-				"          Customer_Number as integer,",
+				"          Customer_Number as long,",
+				"          Record_End_Date as date,",
+				"          Record_Current_Flag as string,",
 				"          Customer_Title_Identifier as integer,",
 				"          Customer_Title as string,",
 				"          Customer_First_Name as string,",
@@ -147,6 +167,7 @@
 				"          Customer_Unique_Identifier as integer,",
 				"          Tax_Identification_Number as string,",
 				"          Standard_Industrial_Classification_Code as integer,",
+				"          Standard_Industrial_Classification_Description as string,",
 				"          Closing_Reason_Identifier as integer,",
 				"          Opening_Reason_Identifier as integer,",
 				"          Country_Code as string,",
@@ -164,9 +185,7 @@
 				"          Effective_Date as timestamp,",
 				"          Closed_Date as timestamp,",
 				"          Create_Date as timestamp,",
-				"          Record_Start_Date as timestamp,",
-				"          Record_End_Date as timestamp,",
-				"          Record_Current_Flag as string,",
+				"          Record_Start_Date as date,",
 				"          System_Created_Date as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
@@ -174,7 +193,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Source1)) ~> srccustomer",
+				"     folderPath: ($Source1)) ~> source02Gold",
 				"source(output(",
 				"          Fact_Risk_Profile_key as long,",
 				"          Risk_Profile_Identifier as long,",
@@ -195,58 +214,71 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> srcfactriskprofile",
-				"srcriskprofile select(mapColumn(",
-				"          Risk_Profile_Identifier,",
-				"          Empirica_Credit_Score,",
-				"          Capricorn_Credit_Score,",
-				"          Fiscal_Year,",
-				"          Fiscal_Quarter,",
-				"          Credit_Score_Date,",
-				"          Credit_Score_Modified_Date,",
-				"          Batch_Load_Date,",
-				"          rim_no,",
-				"          TSInserted",
+				"     folderPath: ($Target)) ~> source01Current",
+				"source(output(",
+				"          First_Name as string,",
+				"          Middle_Name as string,",
+				"          Consumer_Title as string,",
+				"          Consumer_Number as integer,",
+				"          Birth_Date as date,",
+				"          Identity_Number_1 as string,",
+				"          Identity_Number_2 as string,",
+				"          Cell_Number as string,",
+				"          Telephone_Number as string,",
+				"          Email as string,",
+				"          Empirica_Credit_Score as integer,",
+				"          Empirica_Version as string,",
+				"          Industry as string,",
+				"          SupplierName as string,",
+				"          Lastupdatedate as date,",
+				"          Credit_Exposure_Amount as decimal(21,6),",
+				"          Credit_Score_Date as timestamp,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
 				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selriskprofile",
-				"srccustomer filter(Record_Current_Flag=='Y') ~> activerecords",
-				"activerecords select(mapColumn(",
-				"          Customer_Key,",
-				"          Customer_Number",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selacustomer",
-				"srcfactriskprofile select(mapColumn(",
-				"          Fact_Risk_Profile_key,",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($ScrLayer),",
+				"     folderPath: ($Source3)) ~> source03Silver",
+				"filter01Date select(mapColumn(",
 				"          Risk_Profile_Identifier,",
-				"          Customer_Key,",
+				"          Customer_Number,",
 				"          Empirica_Credit_Score,",
 				"          Capricorn_Credit_Score,",
 				"          Credit_Exposure_Amount,",
 				"          Fiscal_Year,",
 				"          Fiscal_Quarter,",
-				"          Credit_Score_Date,",
-				"          History_load_Date,",
-				"          Credit_Score_Modified_Date,",
-				"          Batch_Load_Date,",
-				"          System_Created_Date",
+				"          Fiscal_Quarter_Date,",
+				"          Credit_Score_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"select1 derive(tgtchecksum = sha2(256,Risk_Profile_Identifier,Customer_Key,Fiscal_Quarter)) ~> tgthash",
-				"filter1 derive(srcchecksum = sha2(256,Risk_Profile_Identifier,Customer_Key,Fiscal_Quarter),",
-				"          History_load_Date = currentTimestamp()) ~> srchash",
-				"srchash, tgthash exists(srcchecksum==tgtchecksum,",
+				"     skipDuplicateMapOutputs: true) ~> select01Columns",
+				"source02Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), Record_Start_Date,Record_End_Date)) ~> filter02Date",
+				"filter02Date select(mapColumn(",
+				"          Customer_Key,",
+				"          Customer_Number,",
+				"          Customer_Identifier,",
+				"          Customer_First_Name,",
+				"          Customer_Last_Name",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select02Columns",
+				"source01Current derive(tgtchecksum = sha2(256,Customer_Key,Risk_Profile_Identifier,Empirica_Credit_Score,Capricorn_Credit_Score,Credit_Exposure_Amount,Fiscal_Year,Fiscal_Quarter,Credit_Score_Date)) ~> derived02Hash",
+				"derived01ColumnNullHandling derive(srcchecksum = sha2(256,Customer_Key,Risk_Profile_Identifier,Empirica_Credit_Score,Capricorn_Credit_Score,Credit_Exposure_Amount,Fiscal_Year,Fiscal_Quarter,Credit_Score_Date,Empirica_Version)) ~> derived01Hash",
+				"derived01Hash, derived02Hash exists(srcchecksum==tgtchecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> existstgt",
-				"selacustomer, selriskprofile join(Customer_Number == rim_no,",
+				"select02Columns, select01Columns join(select02Columns@Customer_Number == select01Columns@Customer_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joincustomer",
-				"derivedColumn2 select(mapColumn(",
-				"          Fact_Risk_Profile_key,",
+				"     broadcast: 'auto')~> join01",
+				"derivedColumnSurrogateKey select(mapColumn(",
+				"          Fact_Risk_Profile_Key,",
 				"          Risk_Profile_Identifier,",
 				"          Customer_Key,",
 				"          Empirica_Credit_Score,",
@@ -255,52 +287,80 @@
 				"          Fiscal_Year,",
 				"          Fiscal_Quarter,",
 				"          Credit_Score_Date,",
-				"          History_Load_Date = History_load_Date,",
-				"          Credit_Score_Modified_Date,",
-				"          Batch_Load_Date,",
-				"          System_Created_Date",
+				"          Empirica_Version,",
+				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select2",
-				"joincustomer derive(System_Created_Date = currentTimestamp()) ~> derivedColumn1",
-				"derivedColumn1 filter(!isNull(Customer_Key) && !isNull(Risk_Profile_Identifier) && !isNull(System_Created_Date)) ~> filter1",
-				"select3 keyGenerate(output(key as long),",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"select06Columns keyGenerate(output(key as long),",
 				"     startAt: 1L,",
-				"     stepValue: 1L) ~> surrogateKey1",
-				"derivedmax aggregate(dummy = max(Fact_Risk_Profile_key)) ~> aggregatemax",
-				"tgthash derive(dummy = 'dummy') ~> derivedmax",
-				"existstgt, selectmax join(1==1,",
+				"     stepValue: 1L) ~> surrogateKey",
+				"existstgt, aggregateSurrogateKey join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinmax",
-				"aggregatemax derive(dummy = iifNull(dummy,0)) ~> derivedmaxkey",
-				"surrogateKey1 derive(Fact_Risk_Profile_key = add(dummy,key),",
-				"          Credit_Exposure_Amount = toDecimal(null())) ~> derivedColumn2",
-				"derivedmaxkey select(mapColumn(",
-				"          dummy",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectmax",
+				"surrogateKey derive(Fact_Risk_Profile_Key = add(FactRiskProfileKey,key),",
+				"          TSInserted = currentUTC()) ~> derivedColumnSurrogateKey",
 				"joinmax select(mapColumn(",
 				"          Customer_Key,",
-				"          Customer_Number,",
 				"          Risk_Profile_Identifier,",
 				"          Empirica_Credit_Score,",
 				"          Capricorn_Credit_Score,",
+				"          Credit_Exposure_Amount,",
 				"          Fiscal_Year,",
 				"          Fiscal_Quarter,",
 				"          Credit_Score_Date,",
-				"          Credit_Score_Modified_Date,",
-				"          Batch_Load_Date,",
-				"          rim_no,",
-				"          System_Created_Date,",
-				"          History_load_Date,",
-				"          dummy",
+				"          Empirica_Version,",
+				"          FactRiskProfileKey",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select3",
-				"select2 sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> select06Columns",
+				"source01Silver window(over(Risk_Profile_Identifier),",
+				"     asc(RecordEffectiveDate, true),",
+				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('RecordEffectiveDate'))),-1),toDate('2999-12-31'))) ~> window01SCD",
+				"window01SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), RecordEffectiveDate,RecordEndDate)) ~> filter01Date",
+				"source01Current aggregate(FactRiskProfileKey = coalesce(max(Fact_Risk_Profile_key),0)) ~> aggregateSurrogateKey",
+				"source03Silver window(over(Consumer_Number,",
+				"          Credit_Score_Date),",
+				"     asc(RecordEffectiveDate, true),",
+				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('RecordEffectiveDate'))),-1),toDate('2999-12-31'))) ~> window03SCD",
+				"window03SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), RecordEffectiveDate,RecordEndDate)) ~> filter03Date",
+				"select02Columns, filter03Date join(Customer_Identifier == Identity_Number_2",
+				"     && Customer_First_Name == First_Name",
+				"     && Customer_Last_Name == Middle_Name,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join02",
+				"join02 select(mapColumn(",
+				"          Customer_Key,",
+				"          Empirica_Credit_Score,",
+				"          Credit_Exposure_Amount,",
+				"          Credit_Score_Date,",
+				"          Empirica_Version",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select04Columns",
+				"join01 select(mapColumn(",
+				"          Customer_Key,",
+				"          Risk_Profile_Identifier,",
+				"          Empirica_Credit_Score,",
+				"          Capricorn_Credit_Score,",
+				"          Credit_Exposure_Amount,",
+				"          Fiscal_Year,",
+				"          Fiscal_Quarter,",
+				"          Credit_Score_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select05Columns",
+				"select05Columns, select04Columns union(byName: true)~> union01",
+				"union01 derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
+				"          each(match(type=='long'), $$ = coalesce($$,-2)),",
+				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
+				"          each(match(in(['Credit_Exposure_Amount'],name)), $$ = coalesce($$,0))) ~> derived01ColumnNullHandling",
+				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -319,22 +379,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true,",
-				"     mapColumn(",
-				"          Fact_Risk_Profile_key,",
-				"          Risk_Profile_Identifier,",
-				"          Customer_Key,",
-				"          Empirica_Credit_Score,",
-				"          Capricorn_Credit_Score,",
-				"          Credit_Exposure_Amount,",
-				"          Fiscal_Year,",
-				"          Fiscal_Quarter,",
-				"          Credit_Score_Date,",
-				"          History_load_Date = History_Load_Date,",
-				"          Credit_Score_Modified_Date,",
-				"          Batch_Load_Date,",
-				"          System_Created_Date",
-				"     )) ~> tgtfactriskprofile"
+				"     skipDuplicateMapOutputs: true) ~> sink"
 			]
 		}
 	}
