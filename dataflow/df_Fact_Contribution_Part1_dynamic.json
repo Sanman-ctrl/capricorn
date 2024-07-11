@@ -90,9 +90,6 @@
 				},
 				{
 					"name": "filterSource04OnDate"
-				},
-				{
-					"name": "derivedColumn1"
 				}
 			],
 			"scriptLines": [
@@ -104,9 +101,7 @@
 				"     source04 as string ('fact_account_balance_monthly'),",
 				"     LoadDate as string ('2024-02-29T00:00:00'),",
 				"     target as string ('Fact_Contribution_Part1_Dynamic'),",
-				"     BF_DL2_val as string ('LN'),",
-				"     BF_DL2_operator as string ('=='),",
-				"     BF_DL2_Attribute as string ('Deposit_Loan')",
+				"     Benfit_Of_Funds_par as string ('case( (Deposit_Loan == \\'DP\\' && Average_Balance_Amount > 0) || ( Deposit_Loan  == \\'LN\\' && Average_Balance_Amount < 0), (Average_Balance_Amount * Fund_Transfer_Pricing_Rate / 365)* Month_Day_Number,toDecimal(0.0))')",
 				"}",
 				"source(output(",
 				"          Account_Key as long,",
@@ -241,8 +236,7 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinSource04",
 				"filterSoource01ActiveRecords derive(Account_Product_Number = Deposit_Loan + Account_Type + toString(Account_Class_Code),",
-				"          Account_Balance_Sheet_Description = iif(Deposit_Loan == 'DP', 'Liabilities','Assets'),",
-				"          BF_DL2_Column = '') ~> dcSource01Columns",
+				"          Account_Balance_Sheet_Description = iif(Deposit_Loan == 'DP', 'Liabilities','Assets')) ~> dcSource01Columns",
 				"joinSource04, filterSource03 join(Account_Product_Number == Product_Number,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
@@ -256,11 +250,11 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinSource02",
 				"joinSource03 derive(Product_Balance_Sheet_Category_Description = iif(Deposit_Loan == 'DP', Funding_Category_Description,Advance_Category_Description )) ~> dcSource03Columns",
-				"derivedColumn1 derive(Period = toString(year(Month_End_Date))+'-'+toString(month(Month_End_Date)),",
+				"joinSource02 derive(Period = toString(year(Month_End_Date))+'-'+toString(month(Month_End_Date)),",
 				"          Average_Balance_Amount = Average_Balance_Amount * iif(Deposit_Loan == 'DP', 1, -1),",
 				"          No_Of_Days_In_Period = case(year(Month_End_Date) == year(Create_Date) && month(Month_End_Date) == month(Create_Date),dayOfMonth(Month_End_Date)-dayOfMonth(Create_Date),\r",
 				"          year(Month_End_Date) == year(Record_End_Date) && month(Month_End_Date) == month(Record_End_Date),dayOfMonth(Record_End_Date),dayOfMonth(Month_End_Date) ),",
-				"          Benefit_Of_Funds = case( (Deposit_Loan == 'DP' && Average_Balance_Amount > 0) || ( BF_DL2_Column  == $BF_DL2_val && Average_Balance_Amount < 0), (Average_Balance_Amount * Fund_Transfer_Pricing_Rate / 365)* Month_Day_Number,toDecimal(0.0)),",
+				"          Benefit_Of_Funds = $Benfit_Of_Funds_par,",
 				"          Cost_Of_Funds = case( (Deposit_Loan == 'DP' && Average_Balance_Amount < 0) || (Deposit_Loan == 'LN' && Average_Balance_Amount > 0), (Average_Balance_Amount * Fund_Transfer_Pricing_Rate / 365)* Month_Day_Number,toDecimal(0.0)),",
 				"          Interest_Paid_NAD = case(Average_Balance_Amount != 0, (Interest_Earn_Amount * Average_Balance_Amount)/ Average_Balance_Amount, toDecimal(0) ),",
 				"          Inetrest_Earned_NAD = case(Average_Balance_Amount != 0, (Interest_Expense_Amount * Average_Balance_Amount)/ Average_Balance_Amount, toDecimal(0) )) ~> dcFinalListColumns",
@@ -284,7 +278,6 @@
 				"     skipDuplicateMapOutputs: true) ~> selectFinalListOfColumns",
 				"source01 filter(Account_Number == 1000225201) ~> filter1",
 				"source04 filter(Month_End_Date == toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filterSource04OnDate",
-				"joinSource02 derive(each(match(in([$BF_DL2_Attribute],name)), 'BF_DL2_Column' = $$)) ~> derivedColumn1",
 				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
