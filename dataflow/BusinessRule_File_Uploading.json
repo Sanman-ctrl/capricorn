@@ -15,13 +15,30 @@
 					"name": "source1"
 				}
 			],
-			"sinks": [],
-			"transformations": [],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink1"
+				}
+			],
+			"transformations": [
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "select1"
+				}
+			],
 			"scriptLines": [
 				"parameters{",
 				"     FilePath as string ('landing'),",
 				"     folderName as string ('BusinessRules'),",
-				"     fileName as string ('NetIncomeFormulas.xlsx')",
+				"     fileName as string ('NetIncomeFormulas.xlsx'),",
+				"     TgtLayer as string ('silver'),",
+				"     tgtFile as string ('lookup/BusinessRuleConfigurations')",
 				"}",
 				"source(output(",
 				"          KPIName as string,",
@@ -39,7 +56,34 @@
 				"     columnDelimiter: ',',",
 				"     escapeChar: '\\\\',",
 				"     quoteChar: '\\\"',",
-				"     columnNamesAsHeader: true) ~> source1"
+				"     columnNamesAsHeader: true) ~> source1",
+				"source1 derive(Record_End_Date = toDate('2999-12-31','yyyy-MM-dd')) ~> derivedColumn1",
+				"derivedColumn1 select(mapColumn(",
+				"          KPIName,",
+				"          Logic,",
+				"          Record_Effective_Date,",
+				"          Record_End_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($tgtFile),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink1"
 			]
 		}
 	}
