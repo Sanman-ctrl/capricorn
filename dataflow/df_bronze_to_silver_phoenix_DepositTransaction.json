@@ -1,5 +1,5 @@
 {
-	"name": "df_bronze_to_silver_dp_transaction",
+	"name": "df_bronze_to_silver_phoenix_DepositTransaction",
 	"properties": {
 		"folder": {
 			"name": "Phoenix/bronze_to_silver/transaction"
@@ -20,6 +20,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sourceAdGbTc"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source01Current"
 				}
 			],
 			"sinks": [
@@ -39,19 +46,13 @@
 					"name": "filterforDeltaDelta"
 				},
 				{
-					"name": "derivedColumnCastValues1"
+					"name": "derivedColumnCastTextDates"
 				},
 				{
-					"name": "derivedColumnCastValues2"
+					"name": "derivedColumnNumbers"
 				},
 				{
 					"name": "selectRenameColumns"
-				},
-				{
-					"name": "aggregateLastRecord"
-				},
-				{
-					"name": "joinLatest"
 				},
 				{
 					"name": "AlterRowUpsert"
@@ -63,16 +64,29 @@
 					"name": "aggregateAdGbTc"
 				},
 				{
-					"name": "joinTranCode"
-				},
-				{
 					"name": "derivedColumnNULL"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "windowLastRecordDPHistory"
+				},
+				{
+					"name": "filterForLastRecord"
+				},
+				{
+					"name": "lookupTranCode"
+				},
+				{
+					"name": "derivedColumnCurrent"
+				},
+				{
+					"name": "existsInCurrent"
 				}
 			],
 			"scriptLines": [
+				"parameters{",
+				"     IncrementalFromDate as string ('1900-01-01 00:00:00.000'),",
+				"     IncrementalToDate as string ('9999-12-31 00:00:00.000')",
+				"}",
 				"source(output(",
 				"          acct_no as string,",
 				"          acct_type as string,",
@@ -202,7 +216,13 @@
 				"     format: 'delta',",
 				"     fileSystem: 'bronze',",
 				"     folderPath: 'phoenix_bwk/dbo/ad_gb_tc') ~> sourceAdGbTc",
-				"filterforDeltaDelta select(mapColumn(",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'phoenix_bwk/dbo/BankingDepositTransaction') ~> source01Current",
+				"filterForLastRecord select(mapColumn(",
 				"          acct_no,",
 				"          acct_type,",
 				"          ptid,",
@@ -213,6 +233,8 @@
 				"          origin_tracer_no,",
 				"          description,",
 				"          orig_branch_no,",
+				"          effective_dt,",
+				"          create_dt,",
 				"          value_dt,",
 				"          local_equiv_amt,",
 				"          channel_id,",
@@ -220,31 +242,31 @@
 				"          xp_ptid,",
 				"          original_origin_id,",
 				"          tran_set_id,",
-				"          calc_amt,",
-				"          TSInserted",
+				"          calc_amt",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDPHistory",
-				"sourceDPHistory filter(between(TSInserted,toTimestamp('1900-01-01 00:00:00.000','yyyy-MM-dd HH:mm:ss.SSS'),toTimestamp('9999-12-31 00:00:00.000','yyyy-MM-dd HH:mm:ss.SSS'))) ~> filterforDeltaDelta",
-				"joinTranCode derive(each(match(in(['amt','cacl_amt','local_equiv_amt'],name)), $$ = case\r",
+				"sourceDPHistory filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd HH:mm:ss.SSS') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd HH:mm:ss.SSS')) ~> filterforDeltaDelta",
+				"lookupTranCode derive(each(match(in(['amt','cacl_amt','local_equiv_amt'],name)), $$ = case\r",
 				"    (\r",
 				"        debit_credit == 1, toDecimal($$),\r",
 				"        debit_credit == 0, toDecimal($$) * -1,\r",
 				"        toDecimal($$)\r",
 				"    )),",
 				"          each(match(type=='string'), $$ = trim($$)),",
-				"          each(match(in(['value_dt','reversal_dt'],name)), $$ = toDate(toString($$)))) ~> derivedColumnCastValues1",
-				"derivedColumnCastValues1 derive(each(match(in(['acct_no','xp_ptid'],name)), $$ = toLong($$)),",
+				"          each(match(in(['value_dt','reversal_dt','effective_dt','create_dt'],name)), $$ = toDate(toString($$)))) ~> derivedColumnCastTextDates",
+				"derivedColumnCastTextDates derive(each(match(in(['acct_no','xp_ptid'],name)), $$ = toLong($$)),",
+				"          each(match(in(['PtID'],name)), $$ = toLong($$)),",
 				"          DebitCreditIndicator = case\r",
 				"    (\r",
 				"        debit_credit == 1, 'dr',\r",
 				"        debit_credit == 0, 'cr',\r",
 				"        'dr'\r",
-				"    )) ~> derivedColumnCastValues2",
-				"derivedColumnCastValues2 select(mapColumn(",
+				"    )) ~> derivedColumnNumbers",
+				"derivedColumnNumbers select(mapColumn(",
 				"          AccountNumber = acct_no,",
 				"          AccountType = acct_type,",
-				"          PtID = selectDPHistory@ptid,",
+				"          PtID = ptid,",
 				"          TransactionCode = selectDPHistory@tran_code,",
 				"          Amount = amt,",
 				"          LocalAmount = local_equiv_amt,",
@@ -255,6 +277,8 @@
 				"          OriginTracerNumber = origin_tracer_no,",
 				"          TransactionDescription = description,",
 				"          OriginBranchNumber = orig_branch_no,",
+				"          EffectiveDate = effective_dt,",
+				"          CreatedDate = create_dt,",
 				"          TransactionDate = value_dt,",
 				"          ChannelID = channel_id,",
 				"          XPPtID = xp_ptid,",
@@ -263,34 +287,35 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectRenameColumns",
-				"filterforDeltaDelta aggregate(groupBy(ptid),",
-				"     TSInserted = max(TSInserted)) ~> aggregateLastRecord",
-				"selectDPHistory, aggregateLastRecord join(selectDPHistory@ptid == aggregateLastRecord@ptid",
-				"     && selectDPHistory@TSInserted == aggregateLastRecord@TSInserted,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinLatest",
-				"SourceDerivedColumns alterRow(upsertIf(true())) ~> AlterRowUpsert",
+				"existsInCurrent alterRow(upsertIf(true())) ~> AlterRowUpsert",
 				"derivedColumnNULL derive(TSInserted = currentUTC(),",
-				"          TablePrimaryKey = PtID) ~> SourceDerivedColumns",
+				"          ChangeHash = sha2(256, toString(columns())),",
+				"          TablePrimaryKey = toString(PtID)) ~> SourceDerivedColumns",
 				"sourceAdGbTc aggregate(groupBy(tran_code,",
 				"          debit_credit),",
 				"     Count = count()) ~> aggregateAdGbTc",
-				"joinLatest, aggregateAdGbTc join(selectDPHistory@tran_code == aggregateAdGbTc@tran_code,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinTranCode",
-				"derivedColumn1 derive(each(match(type=='string'), $$ = coalesce($$,'N/A')),",
+				"selectRenameColumns derive(each(match(type=='string'), $$ = coalesce($$,'N/A')),",
 				"          each(match(in(['integer','long'],type)), $$ = coalesce($$,-2)),",
 				"          each(match(in(['decimal(21,2)'],type)), $$ = coalesce($$,0))) ~> derivedColumnNULL",
-				"selectRenameColumns derive(each(match(in(['PtID'],name)), $$ = toLong($$))) ~> derivedColumn1",
+				"filterforDeltaDelta window(over(TablePrimaryKey),",
+				"     desc(TSInserted, true),",
+				"     Rank = rank()) ~> windowLastRecordDPHistory",
+				"windowLastRecordDPHistory filter(Rank == 1) ~> filterForLastRecord",
+				"selectDPHistory, aggregateAdGbTc lookup(selectDPHistory@tran_code == aggregateAdGbTc@tran_code,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> lookupTranCode",
+				"source01Current derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+				"          ChangeHash = toString(byName('ChangeHash'))) ~> derivedColumnCurrent",
+				"SourceDerivedColumns, derivedColumnCurrent exists(SourceDerivedColumns@TablePrimaryKey == derivedColumnCurrent@TablePrimaryKey",
+				"     && SourceDerivedColumns@ChangeHash == derivedColumnCurrent@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> existsInCurrent",
 				"AlterRowUpsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
-				"     folderPath: 'phoenix_bwk/dbo/BankingTransaction',",
+				"     folderPath: 'phoenix_bwk/dbo/BankingDepositTransaction',",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
 				"     optimizedWrite: true,",
@@ -299,7 +324,7 @@
 				"     insertable: false,",
 				"     updateable: false,",
 				"     upsertable: true,",
-				"     keys:['PtID'],",
+				"     keys:['TablePrimaryKey'],",
 				"     umask: 0022,",
 				"     preCommands: [],",
 				"     postCommands: [],",
