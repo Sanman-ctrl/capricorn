@@ -13,6 +13,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "source1"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_AzureSqlDatabase_bwk_edas",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source01Current"
 				}
 			],
 			"sinks": [
@@ -30,6 +37,15 @@
 				},
 				{
 					"name": "dcSource01AuditColumns"
+				},
+				{
+					"name": "source01FilterOnDate"
+				},
+				{
+					"name": "dcSource01CurrentChecksum"
+				},
+				{
+					"name": "Sourceo1NewRecords"
 				}
 			],
 			"scriptLines": [
@@ -50,7 +66,23 @@
 				"     escapeChar: '\\\\',",
 				"     quoteChar: '\\\"',",
 				"     columnNamesAsHeader: true) ~> source1",
-				"dcSource01AuditColumns select(mapColumn(",
+				"source(output(",
+				"          Rule_Id as integer,",
+				"          KPIName as string,",
+				"          Logic as string,",
+				"          Record_Effective_Date as date,",
+				"          Record_End_Date as date,",
+				"          Active as string,",
+				"          System_Create_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'table',",
+				"     store: 'sqlserver',",
+				"     schemaName: 'dbo',",
+				"     tableName: 'Business_Rule_Configuration',",
+				"     isolationLevel: 'READ_UNCOMMITTED') ~> source01Current",
+				"Sourceo1NewRecords select(mapColumn(",
 				"          KPIName,",
 				"          Logic,",
 				"          Record_Effective_Date,",
@@ -60,9 +92,15 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalListOfColumns",
-				"source1 derive(Record_End_Date = toDate('2999-12-31','yyyy-MM-dd'),",
+				"source01FilterOnDate derive(Record_End_Date = toDate('2999-12-31','yyyy-MM-dd'),",
 				"          System_Create_Date = currentTimestamp(),",
-				"          Active = 'N') ~> dcSource01AuditColumns",
+				"          Active = 'N',",
+				"          SourceKeyCheckSum = sha2(256, KPIName,Logic,Record_Effective_Date)) ~> dcSource01AuditColumns",
+				"source1 filter(Record_Effective_Date >= currentDate()) ~> source01FilterOnDate",
+				"source01Current derive(TargetCheckSum = sha2(256, KPIName,Logic,Record_Effective_Date)) ~> dcSource01CurrentChecksum",
+				"dcSource01AuditColumns, dcSource01CurrentChecksum exists(SourceKeyCheckSum == TargetCheckSum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> Sourceo1NewRecords",
 				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'table',",
