@@ -67,6 +67,9 @@
 				},
 				{
 					"name": "filterForLastRecord"
+				},
+				{
+					"name": "lookup1"
 				}
 			],
 			"scriptLines": [
@@ -224,7 +227,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDPHistory",
 				"sourceDPHistory filter(between(TSInserted,toTimestamp('1900-01-01 00:00:00.000','yyyy-MM-dd HH:mm:ss.SSS'),toTimestamp('9999-12-31 00:00:00.000','yyyy-MM-dd HH:mm:ss.SSS'))) ~> filterforDeltaDelta",
-				"selectDPHistory derive(each(match(in(['amt','cacl_amt','local_equiv_amt'],name)), $$ = case\r",
+				"lookup1 derive(each(match(in(['amt','cacl_amt','local_equiv_amt'],name)), $$ = case\r",
 				"    (\r",
 				"        debit_credit == 1, toDecimal($$),\r",
 				"        debit_credit == 0, toDecimal($$) * -1,\r",
@@ -243,7 +246,7 @@
 				"          AccountNumber = acct_no,",
 				"          AccountType = acct_type,",
 				"          PtID = ptid,",
-				"          TransactionCode = tran_code,",
+				"          TransactionCode = selectDPHistory@tran_code,",
 				"          Amount = amt,",
 				"          LocalAmount = local_equiv_amt,",
 				"          DebitCreditIndicator,",
@@ -275,6 +278,10 @@
 				"     desc(TSInserted, true),",
 				"     Rank = rank()) ~> windowLastRecord",
 				"windowLastRecord filter(Rank == 1) ~> filterForLastRecord",
+				"selectDPHistory, aggregateAdGbTc lookup(selectDPHistory@tran_code == aggregateAdGbTc@tran_code,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> lookup1",
 				"AlterRowUpsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
