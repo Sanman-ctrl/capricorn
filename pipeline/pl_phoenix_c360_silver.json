@@ -417,6 +417,96 @@
 									}
 								}
 							}
+						},
+						{
+							"name": "df_customer_audit_silver",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [
+								{
+									"activity": "df_account_collateral_silver",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_customer_audit_silver",
+									"type": "DataFlowReference",
+									"parameters": {
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"SrcLayer": "'bronze'",
+										"TgtLayer": "'silver'",
+										"Source1": "'phoenix_bwk/dbo/gb_audit'",
+										"Target": "'phoenix_bwk/dbo/customer_audit'",
+										"SourceEntityPrimaryKey": "'Account_Number,Column_Name'"
+									}
+								},
+								"integrationRuntime": {
+									"referenceName": "ir-Auto-VNET-Large002",
+									"type": "IntegrationRuntimeReference"
+								},
+								"traceLevel": "None",
+								"cacheSinks": {
+									"firstRowOnly": true
+								}
+							}
+						},
+						{
+							"name": "pl_customer_audit_silver_load_fail_send_mail",
+							"type": "ExecutePipeline",
+							"dependsOn": [
+								{
+									"activity": "df_customer_audit_silver",
+									"dependencyConditions": [
+										"Failed"
+									]
+								}
+							],
+							"policy": {
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "pl_SendEmail",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true,
+								"parameters": {
+									"ErrorMessage": {
+										"value": "@string(replace(replace(replace(replace(replace(activity('df_customer_audit_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+										"type": "Expression"
+									},
+									"Status": {
+										"value": "Fail",
+										"type": "Expression"
+									},
+									"RunID": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"PipelineName": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"TableName": {
+										"value": "customer_audit",
+										"type": "Expression"
+									}
+								}
+							}
 						}
 					]
 				}
