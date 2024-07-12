@@ -77,6 +77,9 @@
 				},
 				{
 					"name": "derivedColumnCurrent"
+				},
+				{
+					"name": "existsInCurrent"
 				}
 			],
 			"scriptLines": [
@@ -280,7 +283,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectRenameColumns",
-				"SourceDerivedColumns alterRow(upsertIf(true())) ~> AlterRowUpsert",
+				"existsInCurrent alterRow(upsertIf(true())) ~> AlterRowUpsert",
 				"derivedColumnNULL derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = toString(PtID)) ~> SourceDerivedColumns",
@@ -301,6 +304,10 @@
 				"source01Current derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          ChangeHash = toString(byName('ChangeHash')),",
 				"          TSInserted = toString(byName('TSInserted'))) ~> derivedColumnCurrent",
+				"SourceDerivedColumns, derivedColumnCurrent exists(SourceDerivedColumns@TablePrimaryKey == derivedColumnCurrent@TablePrimaryKey",
+				"     && SourceDerivedColumns@ChangeHash == derivedColumnCurrent@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> existsInCurrent",
 				"AlterRowUpsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
