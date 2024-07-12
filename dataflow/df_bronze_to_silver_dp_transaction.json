@@ -48,12 +48,6 @@
 					"name": "selectRenameColumns"
 				},
 				{
-					"name": "aggregateLastRecord"
-				},
-				{
-					"name": "joinLatest"
-				},
-				{
 					"name": "AlterRowUpsert"
 				},
 				{
@@ -70,6 +64,12 @@
 				},
 				{
 					"name": "derivedColumn1"
+				},
+				{
+					"name": "windowLastRecord"
+				},
+				{
+					"name": "filterForLastRecord"
 				}
 			],
 			"scriptLines": [
@@ -249,35 +249,27 @@
 				"          Amount = amt,",
 				"          LocalAmount = local_equiv_amt,",
 				"          DebitCreditIndicator,",
-				"          ExchangeCurrencyCode = exch_crncy_id,",
-				"          OriginID = origin_id,",
-				"          ReversalIndicator = reversal,",
+				"          ExchangeCurrencyCode = selectDPHistory@exch_crncy_id,",
+				"          OriginID = selectDPHistory@origin_id,",
+				"          ReversalIndicator = selectDPHistory@reversal,",
 				"          OriginTracerNumber = origin_tracer_no,",
 				"          TransactionDescription = description,",
-				"          OriginBranchNumber = orig_branch_no,",
+				"          OriginBranchNumber = selectDPHistory@orig_branch_no,",
 				"          TransactionDate = value_dt,",
-				"          ChannelID = channel_id,",
+				"          ChannelID = selectDPHistory@channel_id,",
 				"          XPPtID = xp_ptid,",
-				"          OriginalOriginID = original_origin_id,",
-				"          TransactionSetID = tran_set_id",
+				"          OriginalOriginID = selectDPHistory@original_origin_id,",
+				"          TransactionSetID = selectDPHistory@tran_set_id",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectRenameColumns",
-				"filterforDeltaDelta aggregate(groupBy(ptid),",
-				"     TSInserted = max(TSInserted)) ~> aggregateLastRecord",
-				"selectDPHistory, aggregateLastRecord join(selectDPHistory@ptid == aggregateLastRecord@ptid",
-				"     && selectDPHistory@TSInserted == aggregateLastRecord@TSInserted,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinLatest",
 				"SourceDerivedColumns alterRow(upsertIf(true())) ~> AlterRowUpsert",
 				"derivedColumnNULL derive(TSInserted = currentUTC(),",
 				"          TablePrimaryKey = PtID) ~> SourceDerivedColumns",
 				"sourceAdGbTc aggregate(groupBy(tran_code,",
 				"          debit_credit),",
 				"     Count = count()) ~> aggregateAdGbTc",
-				"joinLatest, aggregateAdGbTc join(selectDPHistory@tran_code == aggregateAdGbTc@tran_code,",
+				"selectDPHistory, filterForLastRecord join(selectDPHistory@tran_code == ERROR_FUNCTION(''),",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -286,6 +278,10 @@
 				"          each(match(in(['integer','long'],type)), $$ = coalesce($$,-2)),",
 				"          each(match(in(['decimal(21,2)'],type)), $$ = coalesce($$,0))) ~> derivedColumnNULL",
 				"selectRenameColumns derive(each(match(in(['PtID'],name)), $$ = toLong($$))) ~> derivedColumn1",
+				"filterforDeltaDelta window(over(TablePrimaryKey),",
+				"     desc(TSInserted, true),",
+				"     Rank = rank()) ~> windowLastRecord",
+				"windowLastRecord filter(Rank == 1) ~> filterForLastRecord",
 				"AlterRowUpsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
