@@ -114,15 +114,6 @@
 					"name": "union01"
 				},
 				{
-					"name": "filter01date"
-				},
-				{
-					"name": "filter02ForDate"
-				},
-				{
-					"name": "filter03ForDate"
-				},
-				{
 					"name": "derived03ColumnNumeric"
 				},
 				{
@@ -132,16 +123,10 @@
 					"name": "derived04Columns"
 				},
 				{
-					"name": "filter04ForDate"
-				},
-				{
 					"name": "select04MapColumns"
 				},
 				{
 					"name": "joiTo04"
-				},
-				{
-					"name": "join04"
 				},
 				{
 					"name": "selectLnColumns"
@@ -151,6 +136,18 @@
 				},
 				{
 					"name": "window04"
+				},
+				{
+					"name": "filter01"
+				},
+				{
+					"name": "filter02"
+				},
+				{
+					"name": "filter03"
+				},
+				{
+					"name": "lookup03"
 				}
 			],
 			"scriptLines": [
@@ -165,7 +162,7 @@
 				"     Source3 as string ('phoenix_bwk/dbo/ln_history'),",
 				"     Source4 as string ('phoenix_bwk/dbo/ad_gb_acct_type'),",
 				"     IncrementalFromDate as string,",
-				"     IncremenatlToDate as string",
+				"     IncrementalToDate as string",
 				"}",
 				"source(output(",
 				"          acct_no as string,",
@@ -615,7 +612,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source4)) ~> source04Bronze",
-				"source01Bronze select(mapColumn(",
+				"filter01 select(mapColumn(",
 				"          tran_code,",
 				"          origin_id,",
 				"          effective_dt,",
@@ -639,7 +636,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
 				"select01Columns derive(each(match(type=='string'), $$ = trim($$))) ~> derived01Columns",
-				"filter01date select(mapColumn(",
+				"derivedColumn2 select(mapColumn(",
 				"          Acct_no = acct_no,",
 				"          Origin_id = origin_id,",
 				"          Create_Date = create_dt,",
@@ -684,7 +681,7 @@
 				"     && derivedColumnMeta@ChangeHash == select1@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists1",
-				"source02Bronze select(mapColumn(",
+				"filter02 select(mapColumn(",
 				"          service_id,",
 				"          service_type,",
 				"          xapi_tc,",
@@ -707,7 +704,7 @@
 				"     skipDuplicateMapOutputs: true) ~> select02Columns",
 				"select02Columns derive(each(match(type=='string'), $$ = trim($$)),",
 				"          each(match(in(['history_ptid'],name)), $$ = toLong($$))) ~> derived02Columns",
-				"filter02ForDate select(mapColumn(",
+				"derived02Columns select(mapColumn(",
 				"          XP_Service_Identifier = service_id,",
 				"          XP_Service_Type_Number = service_type,",
 				"          XP_Transaction_Code = xapi_tc,",
@@ -732,7 +729,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinTo02",
-				"source03Bronze select(mapColumn(",
+				"filter03 select(mapColumn(",
 				"          acct_no,",
 				"          origin_id,",
 				"          create_dt,",
@@ -758,7 +755,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select03Columns",
 				"select03Columns derive(each(match(type=='string'), $$ = trim($$))) ~> derived03Columns",
-				"filter03ForDate select(mapColumn(",
+				"derived03ColumnNumeric select(mapColumn(",
 				"          Acct_no = acct_no,",
 				"          Origin_id = origin_id,",
 				"          Create_Date = create_dt,",
@@ -834,9 +831,6 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinTo03",
 				"selectDpColumns, selectLnColumns union(byName: true)~> union01",
-				"derivedColumn2 filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')==BusinessDate) ~> filter01date",
-				"derived02Columns filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')==BusinessDate) ~> filter02ForDate",
-				"derived03ColumnNumeric filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')==BusinessDate) ~> filter03ForDate",
 				"derived03Columns derive(each(match(in(['acct_no','ptid','xp_ptid','reversal_ptid'],name)), $$ = toLong($$))) ~> derived03ColumnNumeric",
 				"source04Bronze select(mapColumn(",
 				"          acct_type,",
@@ -846,10 +840,11 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select04Columns",
 				"select04Columns derive(each(match(type=='string'), $$ = trim($$))) ~> derived04Columns",
-				"window04 filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), BusinessDate,RecordEndDate)) ~> filter04ForDate",
-				"filter04ForDate select(mapColumn(",
+				"window04 select(mapColumn(",
 				"          acct_type,",
-				"          Deposit_Loan = dep_loan",
+				"          Deposit_Loan = dep_loan,",
+				"          BusinessDate,",
+				"          RecordEndDate",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select04MapColumns",
@@ -858,12 +853,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joiTo04",
-				"joinTo03, select04MapColumns join(select03MapColumns@acct_type == select04MapColumns@acct_type,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join04",
-				"join04 select(mapColumn(",
+				"lookup03 select(mapColumn(",
 				"          Acct_no,",
 				"          Origin_id,",
 				"          Create_Date,",
@@ -942,6 +932,15 @@
 				"derived04Columns window(over(acct_type),",
 				"     asc(BusinessDate, true),",
 				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('BusinessDate'))),-1),toDate('2999-12-31'))) ~> window04",
+				"source01Bronze filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd HH:mm:ss.SSS') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd HH:mm:ss.SSS')) ~> filter01",
+				"source02Bronze filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd HH:mm:ss.SSS') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd HH:mm:ss.SSS')) ~> filter02",
+				"source03Bronze filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd HH:mm:ss.SSS') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd HH:mm:ss.SSS')) ~> filter03",
+				"joinTo03, select04MapColumns lookup(select03MapColumns@acct_type == select04MapColumns@acct_type",
+				"     && toDate(Effective_Date) >= BusinessDate",
+				"     && toDate(Effective_Date) <= RecordEndDate,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> lookup03",
 				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
