@@ -80,12 +80,19 @@
 				},
 				{
 					"name": "existsInCurrent"
+				},
+				{
+					"name": "filterLast4Months",
+					"description": "Select only the last 4 months records from the current Dataset based on the EffectiveDate of the transaction as records older than 4 months cannot change. This is performance reasons"
+				},
+				{
+					"name": "select01CurrentRecord"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
-				"     IncrementalFromDate as string ('1900-01-01 00:00:00.000'),",
-				"     IncrementalToDate as string ('9999-12-31 00:00:00.000')",
+				"     IncrementalFromDate as string ('1900-01-01T00:00:00Z'),",
+				"     IncrementalToDate as string ('2999-12-31T00:00:00Z')",
 				"}",
 				"source(output(",
 				"          acct_no as string,",
@@ -246,7 +253,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDPHistory",
-				"sourceLNHistory filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd HH:mm:ss.SSS') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd HH:mm:ss.SSS')) ~> filterforDeltaDelta",
+				"sourceLNHistory filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filterforDeltaDelta",
 				"lookupTranCode derive(each(match(in(['amt','cacl_amt','local_equiv_amt'],name)), $$ = case\r",
 				"    (\r",
 				"        debit_credit == 1, toDecimal($$),\r",
@@ -305,12 +312,19 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'auto')~> lookupTranCode",
-				"source01Current derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+				"filterLast4Months derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          ChangeHash = toString(byName('ChangeHash'))) ~> derivedColumnCurrent",
-				"SourceDerivedColumns, derivedColumnCurrent exists(SourceDerivedColumns@TablePrimaryKey == derivedColumnCurrent@TablePrimaryKey",
-				"     && SourceDerivedColumns@ChangeHash == derivedColumnCurrent@ChangeHash,",
+				"SourceDerivedColumns, select01CurrentRecord exists(SourceDerivedColumns@TablePrimaryKey == select01CurrentRecord@TablePrimaryKey",
+				"     && SourceDerivedColumns@ChangeHash == select01CurrentRecord@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> existsInCurrent",
+				"source01Current filter(toDate(byName('EffectiveDate')) >= addMonths(currentDate(),-4)) ~> filterLast4Months",
+				"derivedColumnCurrent select(mapColumn(",
+				"          TablePrimaryKey,",
+				"          ChangeHash",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select01CurrentRecord",
 				"AlterRowUpsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
