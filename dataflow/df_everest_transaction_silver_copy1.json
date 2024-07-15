@@ -73,9 +73,6 @@
 					"name": "select02MapColumns"
 				},
 				{
-					"name": "joinTo02"
-				},
-				{
 					"name": "dcHadnlingNullvalues"
 				},
 				{
@@ -85,13 +82,13 @@
 					"name": "derivedColumn2"
 				},
 				{
-					"name": "filter01ForDate"
-				},
-				{
 					"name": "cast02"
 				},
 				{
-					"name": "filter1"
+					"name": "filter01ForDate"
+				},
+				{
+					"name": "lookupTo02"
 				}
 			],
 			"scriptLines": [
@@ -193,8 +190,8 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
-				"filter1 derive(each(match(type=='string'), $$ = trim($$))) ~> derived01Columns",
-				"filter01ForDate select(mapColumn(",
+				"filter01ForDate derive(each(match(type=='string'), $$ = trim($$))) ~> derived01Columns",
+				"derivedColumn2 select(mapColumn(",
 				"          EV_Transaction_Identifier,",
 				"          EV_Transaction_Type,",
 				"          EV_Receiver_Account_Number,",
@@ -244,17 +241,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select02MapColumns",
-				"select01MapColumns, select02MapColumns join(EV_Transaction_Type == TranCode_ID,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinTo02",
 				"selectFinalColumns derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(in(['EV_Transaction_Amount','EV_Transaction_Charge'],name)), $$ = coalesce($$,0)),",
 				"          each(match(type=='long'), $$ = coalesce($$,-2))) ~> dcHadnlingNullvalues",
-				"joinTo02 select(mapColumn(",
+				"lookupTo02 select(mapColumn(",
 				"          EV_Transaction_Identifier,",
 				"          EV_Transaction_Type,",
 				"          EV_Transaction_Type_Description,",
@@ -269,12 +261,15 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
 				"derived01Columns derive(each(match(in(['EV_Transaction_Amount','EV_Transaction_Charge'],name)), $$ = toDecimal($$))) ~> derivedColumn2",
-				"derivedColumn2 filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')==BusinessDate) ~> filter01ForDate",
 				"select02Columns cast(output(",
 				"          TranCode_ID as integer",
 				"     ),",
 				"     errors: true) ~> cast02",
-				"select01Columns filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd','yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd','yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter1",
+				"select01Columns filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd','yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd','yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01ForDate",
+				"select01MapColumns, select02MapColumns lookup(EV_Transaction_Type == TranCode_ID,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> lookupTo02",
 				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
