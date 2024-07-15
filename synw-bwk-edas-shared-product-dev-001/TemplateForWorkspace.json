@@ -320,6 +320,263 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('workspaceName'), '/01_pl_Everest_transaction_Bronze_To_Silver')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "LookupNewWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n max(\"TSInserted\") WatermarkValue \nFROM \"@{pipeline().parameters.SourceSchemaName}\".\"@{pipeline().parameters.SourceTableName}\"",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_SynapseSqlTable_bwk_edas",
+								"type": "DatasetReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('bronze','_',pipeline().parameters.SourceSystemName)",
+										"type": "Expression"
+									},
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupOldWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\nFROM \"dbo\".\"LoadEntity\"\nWHERE \"EntityName\" = '@{pipeline().parameters.EntityName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "ScriptUpdateWatermark",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_bronze_to_silver_everest_transaction",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"DBName": "AdfMetastoreDb",
+								"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "UPDATE \"dbo\".\"LoadEntity\"\nSET\n\"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "df_bronze_to_silver_everest_transaction",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "LookupNewWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupOldWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_bronze_to_silver_everest_transaction",
+								"type": "DataFlowReference",
+								"parameters": {
+									"IncrementalFromDate": {
+										"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
+										"type": "Expression"
+									},
+									"IncrementalToDate": {
+										"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'",
+										"type": "Expression"
+									}
+								},
+								"datasetParameters": {
+									"sourceEverestTansactions": {},
+									"sourceTranType": {},
+									"sinkIncrementalDelta": {}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Large002",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Fine"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"SourceSchemaName": {
+						"type": "string",
+						"defaultValue": "default"
+					},
+					"SourceTableName": {
+						"type": "string",
+						"defaultValue": "everesttransactions"
+					},
+					"EntityName": {
+						"type": "string",
+						"defaultValue": "EverestTransaction"
+					},
+					"SourceSystemName": {
+						"type": "string",
+						"defaultValue": "everest"
+					}
+				},
+				"folder": {
+					"name": "Everest/EverestBronzeToSilver/transaction"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_SynapseSqlTable_bwk_edas')]",
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_bronze_to_silver_everest_transaction')]",
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/01_pl_Phoenix_Transaction_Bronze_To_Silver')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "pl_Phoenix_Deposit_Transaction_Bronze_To_Silver",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_Phoenix_Deposit_Transaction_Bronze_To_Silver",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "pl_Phoenix_Loan_Transaction_Bronze_To_Silver",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_Phoenix_Loan_Transaction_Bronze_To_Silver",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "Phoenix/PhoenixBronzeToSilver/transaction"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/pipelines/pl_Phoenix_Deposit_Transaction_Bronze_To_Silver')]",
+				"[concat(variables('workspaceId'), '/pipelines/pl_Phoenix_Loan_Transaction_Bronze_To_Silver')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/Fact_transaction_everest')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
@@ -616,15 +873,28 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('workspaceName'), '/pl_Everest_transaction_Bronze_To_Silver')]",
+			"name": "[concat(parameters('workspaceName'), '/pl_Phoenix_Deposit_Transaction_Bronze_To_Silver')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
 			"properties": {
 				"activities": [
 					{
-						"name": "df_bronze_to_everest_transaction",
+						"name": "df_bronze_to_silver_phoenix_DepositTransaction",
 						"type": "ExecuteDataFlow",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "LookupNewWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupOldWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"policy": {
 							"timeout": "0.12:00:00",
 							"retry": 0,
@@ -635,22 +905,336 @@
 						"userProperties": [],
 						"typeProperties": {
 							"dataflow": {
-								"referenceName": "df_bronze_to_silver_everest_transaction",
+								"referenceName": "df_bronze_to_silver_phoenix_DepositTransaction",
 								"type": "DataFlowReference",
 								"parameters": {
 									"IncrementalFromDate": {
-										"value": "'@{pipeline().parameters.IncrementalFromDate}'",
+										"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
 										"type": "Expression"
 									},
 									"IncrementalToDate": {
-										"value": "'@{pipeline().parameters.IncrementalToDate}'",
+										"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'",
 										"type": "Expression"
 									}
 								},
 								"datasetParameters": {
-									"sourceEverestTansactions": {},
-									"sourceTranType": {},
-									"sinkIncrementalDelta": {}
+									"sourceDPHistory": {},
+									"sourceAdGbTc": {},
+									"source01Current": {},
+									"sinkDelta": {}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Large002",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "LookupNewWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n max(\"TSInserted\") WatermarkValue \nFROM \"@{pipeline().parameters.SourceSchemaName}\".\"@{pipeline().parameters.SourceTableName}\"",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_SynapseSqlTable_bwk_edas",
+								"type": "DatasetReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('bronze','_',pipeline().parameters.SourceSystemName)",
+										"type": "Expression"
+									},
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupOldWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\nFROM \"dbo\".\"LoadEntity\"\nWHERE \"EntityName\" = '@{pipeline().parameters.EntityName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "ScriptUpdateWatermark",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_bronze_to_silver_phoenix_DepositTransaction",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"DBName": "AdfMetastoreDb",
+								"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "UPDATE \"dbo\".\"LoadEntity\"\nSET\n\"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"SourceSchemaName": {
+						"type": "string",
+						"defaultValue": "dbo"
+					},
+					"SourceTableName": {
+						"type": "string",
+						"defaultValue": "dp_history"
+					},
+					"EntityName": {
+						"type": "string",
+						"defaultValue": "BankingDepositTransaction"
+					},
+					"SourceSystemName": {
+						"type": "string",
+						"defaultValue": "phoenix_bwk"
+					}
+				},
+				"folder": {
+					"name": "Phoenix/PhoenixBronzeToSilver/transaction"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/dataflows/df_bronze_to_silver_phoenix_DepositTransaction')]",
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]",
+				"[concat(variables('workspaceId'), '/datasets/ds_SynapseSqlTable_bwk_edas')]",
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/pl_Phoenix_Loan_Transaction_Bronze_To_Silver')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "LookupNewWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n max(\"TSInserted\") WatermarkValue \nFROM \"@{pipeline().parameters.SourceSchemaName}\".\"@{pipeline().parameters.SourceTableName}\"",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_SynapseSqlTable_bwk_edas",
+								"type": "DatasetReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('bronze','_',pipeline().parameters.SourceSystemName)",
+										"type": "Expression"
+									},
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupOldWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\nFROM \"dbo\".\"LoadEntity\"\nWHERE \"EntityName\" = '@{pipeline().parameters.EntityName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "ScriptUpdateWatermark",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_bronze_to_silver_phoenix_LoanTransaction",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"DBName": "AdfMetastoreDb",
+								"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "UPDATE \"dbo\".\"LoadEntity\"\nSET\n\"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "df_bronze_to_silver_phoenix_LoanTransaction",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "LookupNewWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupOldWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_bronze_to_silver_phoenix_LoanTransaction",
+								"type": "DataFlowReference",
+								"parameters": {
+									"IncrementalFromDate": {
+										"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
+										"type": "Expression"
+									},
+									"IncrementalToDate": {
+										"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'",
+										"type": "Expression"
+									}
+								},
+								"datasetParameters": {
+									"sourceLNHistory": {},
+									"sourceAdGbTc": {},
+									"source01Current": {},
+									"sinkDelta": {}
 								}
 							},
 							"staging": {},
@@ -666,22 +1250,33 @@
 					"elapsedTimeMetric": {}
 				},
 				"parameters": {
-					"IncrementalFromDate": {
+					"SourceSchemaName": {
 						"type": "string",
-						"defaultValue": "1900-01-01 00:00:00.000"
+						"defaultValue": "dbo"
 					},
-					"IncrementalToDate": {
+					"SourceTableName": {
 						"type": "string",
-						"defaultValue": "2999-12-31 00:00:00.000"
+						"defaultValue": "ln_history"
+					},
+					"EntityName": {
+						"type": "string",
+						"defaultValue": "BankingLoanTransaction"
+					},
+					"SourceSystemName": {
+						"type": "string",
+						"defaultValue": "phoenix_bwk"
 					}
 				},
 				"folder": {
-					"name": "Everest/EverestBronzeToSilver/transaction"
+					"name": "Phoenix/PhoenixBronzeToSilver/transaction"
 				},
 				"annotations": []
 			},
 			"dependsOn": [
-				"[concat(variables('workspaceId'), '/dataflows/df_bronze_to_silver_everest_transaction')]",
+				"[concat(variables('workspaceId'), '/datasets/ds_SynapseSqlTable_bwk_edas')]",
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_bronze_to_silver_phoenix_LoanTransaction')]",
 				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]"
 			]
 		},
@@ -801,113 +1396,6 @@
 				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_bronze_to_silver_phoenix_account')]",
 				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('workspaceName'), '/pl_Phoenix_transaction_Bronze_To_Silver')]",
-			"type": "Microsoft.Synapse/workspaces/pipelines",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {
-				"activities": [
-					{
-						"name": "df_bronze_to_silver_phoenix_DepositTransaction",
-						"type": "ExecuteDataFlow",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"dataflow": {
-								"referenceName": "df_bronze_to_silver_phoenix_DepositTransaction",
-								"type": "DataFlowReference",
-								"parameters": {
-									"IncrementalFromDate": {
-										"value": "'@{pipeline().parameters.IncrementalFromDate}'",
-										"type": "Expression"
-									},
-									"IncrementalToDate": {
-										"value": "'@{pipeline().parameters.IncrementalToDate}'",
-										"type": "Expression"
-									}
-								},
-								"datasetParameters": {
-									"sourceDPHistory": {},
-									"sourceAdGbTc": {},
-									"source01Current": {},
-									"sinkDelta": {}
-								}
-							},
-							"staging": {},
-							"integrationRuntime": {
-								"referenceName": "ir-Auto-VNET-Large002",
-								"type": "IntegrationRuntimeReference"
-							},
-							"traceLevel": "Fine"
-						}
-					},
-					{
-						"name": "df_bronze_to_silver_phoenix_LoanTransaction",
-						"type": "ExecuteDataFlow",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"dataflow": {
-								"referenceName": "df_bronze_to_silver_phoenix_LoanTransaction",
-								"type": "DataFlowReference",
-								"parameters": {
-									"IncrementalFromDate": "'1900-01-01 00:00:00.000'",
-									"IncrementalToDate": "'9999-12-31 00:00:00.000'"
-								},
-								"datasetParameters": {
-									"sourceLNHistory": {},
-									"sourceAdGbTc": {},
-									"source01Current": {},
-									"sinkDelta": {}
-								}
-							},
-							"staging": {},
-							"integrationRuntime": {
-								"referenceName": "ir-Auto-VNET-Large002",
-								"type": "IntegrationRuntimeReference"
-							},
-							"traceLevel": "Fine"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"parameters": {
-					"IncrementalFromDate": {
-						"type": "string",
-						"defaultValue": "1900-01-01 00:00:00.000"
-					},
-					"IncrementalToDate": {
-						"type": "string",
-						"defaultValue": "2999-12-31 00:00:00.000"
-					}
-				},
-				"folder": {
-					"name": "Phoenix/PhoenixBronzeToSilver/transaction"
-				},
-				"annotations": []
-			},
-			"dependsOn": [
-				"[concat(variables('workspaceId'), '/dataflows/df_bronze_to_silver_phoenix_DepositTransaction')]",
-				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_bronze_to_silver_phoenix_LoanTransaction')]"
 			]
 		},
 		{
@@ -17784,12 +18272,12 @@
 					"connectionString": "[parameters('ls_serverless_sql_pool_bwk_edas_shared_product_connectionString')]"
 				},
 				"connectVia": {
-					"referenceName": "ir-Auto-VNET-Mediuml001",
+					"referenceName": "ir-Auto-VNET-Large002",
 					"type": "IntegrationRuntimeReference"
 				}
 			},
 			"dependsOn": [
-				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Mediuml001')]"
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]"
 			]
 		},
 		{
@@ -26040,8 +26528,8 @@
 					],
 					"scriptLines": [
 						"parameters{",
-						"     IncrementalFromDate as string ('1900-01-01 00:00:00.000'),",
-						"     IncrementalToDate as string ('9999-12-31 00:00:00.000')",
+						"     IncrementalFromDate as string ('1900-01-01T00:00:00Z'),",
+						"     IncrementalToDate as string ('2999-12-31T00:00:00Z')",
 						"}",
 						"source(output(",
 						"          log_id as string,",
@@ -26108,7 +26596,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectEverestTansactions",
-						"sourceEverestTansactions filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd HH:mm:ss.SSS') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd HH:mm:ss.SSS')) ~> filterforDeltaDelta",
+						"sourceEverestTansactions filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filterforDeltaDelta",
 						"lookupTranTypeDescription derive(each(match(type=='string'), $$ = trim($$))) ~> derivedColumnCastValues1",
 						"derivedColumnCastValues1 derive(each(match(in(['from_Acctno','to_acctno','to_branchno'],name)), $$ = toLong($$)),",
 						"          each(match(in(['amount','charge'],name)), $$ = toDecimal($$))) ~> derivedColumnCastValues2",
@@ -26463,12 +26951,19 @@
 						},
 						{
 							"name": "existsInCurrent"
+						},
+						{
+							"name": "filterLast4Months",
+							"description": "Select only the last 4 months records from the current Dataset based on the EffectiveDate of the transaction as records older than 4 months cannot change. This is performance reasons"
+						},
+						{
+							"name": "select01CurrentRecord"
 						}
 					],
 					"scriptLines": [
 						"parameters{",
-						"     IncrementalFromDate as string ('1900-01-01 00:00:00.000'),",
-						"     IncrementalToDate as string ('9999-12-31 00:00:00.000')",
+						"     IncrementalFromDate as string ('1900-01-01T00:00:00Z'),",
+						"     IncrementalToDate as string ('2999-12-31T00:00:00Z')",
 						"}",
 						"source(output(",
 						"          acct_no as string,",
@@ -26629,7 +27124,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectDPHistory",
-						"sourceDPHistory filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd HH:mm:ss.SSS') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd HH:mm:ss.SSS')) ~> filterforDeltaDelta",
+						"sourceDPHistory filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filterforDeltaDelta",
 						"lookupTranCode derive(each(match(in(['amt','cacl_amt','local_equiv_amt'],name)), $$ = case\r",
 						"    (\r",
 						"        debit_credit == 1, toDecimal($$),\r",
@@ -26688,12 +27183,19 @@
 						"     multiple: false,",
 						"     pickup: 'any',",
 						"     broadcast: 'auto')~> lookupTranCode",
-						"source01Current derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+						"filterLast4Months derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 						"          ChangeHash = toString(byName('ChangeHash'))) ~> derivedColumnCurrent",
-						"SourceDerivedColumns, derivedColumnCurrent exists(SourceDerivedColumns@TablePrimaryKey == derivedColumnCurrent@TablePrimaryKey",
-						"     && SourceDerivedColumns@ChangeHash == derivedColumnCurrent@ChangeHash,",
+						"SourceDerivedColumns, select01CurrentRecord exists(SourceDerivedColumns@TablePrimaryKey == select01CurrentRecord@TablePrimaryKey",
+						"     && SourceDerivedColumns@ChangeHash == select01CurrentRecord@ChangeHash,",
 						"     negate:true,",
 						"     broadcast: 'auto')~> existsInCurrent",
+						"source01Current filter(toDate(byName('EffectiveDate')) >= addMonths(currentDate(),-4)) ~> filterLast4Months",
+						"derivedColumnCurrent select(mapColumn(",
+						"          TablePrimaryKey,",
+						"          ChangeHash",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select01CurrentRecord",
 						"AlterRowUpsert sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -26805,12 +27307,19 @@
 						},
 						{
 							"name": "existsInCurrent"
+						},
+						{
+							"name": "filterLast4Months",
+							"description": "Select only the last 4 months records from the current Dataset based on the EffectiveDate of the transaction as records older than 4 months cannot change. This is performance reasons"
+						},
+						{
+							"name": "select01CurrentRecord"
 						}
 					],
 					"scriptLines": [
 						"parameters{",
-						"     IncrementalFromDate as string ('1900-01-01 00:00:00.000'),",
-						"     IncrementalToDate as string ('9999-12-31 00:00:00.000')",
+						"     IncrementalFromDate as string ('1900-01-01T00:00:00Z'),",
+						"     IncrementalToDate as string ('2999-12-31T00:00:00Z')",
 						"}",
 						"source(output(",
 						"          acct_no as string,",
@@ -26971,7 +27480,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectDPHistory",
-						"sourceLNHistory filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd HH:mm:ss.SSS') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd HH:mm:ss.SSS')) ~> filterforDeltaDelta",
+						"sourceLNHistory filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filterforDeltaDelta",
 						"lookupTranCode derive(each(match(in(['amt','cacl_amt','local_equiv_amt'],name)), $$ = case\r",
 						"    (\r",
 						"        debit_credit == 1, toDecimal($$),\r",
@@ -27030,12 +27539,19 @@
 						"     multiple: false,",
 						"     pickup: 'any',",
 						"     broadcast: 'auto')~> lookupTranCode",
-						"source01Current derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+						"filterLast4Months derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 						"          ChangeHash = toString(byName('ChangeHash'))) ~> derivedColumnCurrent",
-						"SourceDerivedColumns, derivedColumnCurrent exists(SourceDerivedColumns@TablePrimaryKey == derivedColumnCurrent@TablePrimaryKey",
-						"     && SourceDerivedColumns@ChangeHash == derivedColumnCurrent@ChangeHash,",
+						"SourceDerivedColumns, select01CurrentRecord exists(SourceDerivedColumns@TablePrimaryKey == select01CurrentRecord@TablePrimaryKey",
+						"     && SourceDerivedColumns@ChangeHash == select01CurrentRecord@ChangeHash,",
 						"     negate:true,",
 						"     broadcast: 'auto')~> existsInCurrent",
+						"source01Current filter(toDate(byName('EffectiveDate')) >= addMonths(currentDate(),-4)) ~> filterLast4Months",
+						"derivedColumnCurrent select(mapColumn(",
+						"          TablePrimaryKey,",
+						"          ChangeHash",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select01CurrentRecord",
 						"AlterRowUpsert sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
