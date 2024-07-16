@@ -44,28 +44,28 @@
 					"name": "selSourceFields"
 				},
 				{
-					"name": "aggregateLastCurrentRecord"
-				},
-				{
-					"name": "selTgtColumns"
-				},
-				{
-					"name": "joinLast"
-				},
-				{
 					"name": "derived01ColumnNullHandling"
 				},
 				{
 					"name": "selectFinalColumns"
 				},
 				{
-					"name": "exists"
-				},
-				{
 					"name": "cast1"
 				},
 				{
 					"name": "filter01"
+				},
+				{
+					"name": "filterLast4Months"
+				},
+				{
+					"name": "derivedColumnCurrent"
+				},
+				{
+					"name": "select01CurrentRecord"
+				},
+				{
+					"name": "existsCurrent"
 				}
 			],
 			"scriptLines": [
@@ -73,7 +73,7 @@
 				"     SrcLayer as string ('bronze'),",
 				"     SrcDir as string ('phoenix_bwk/dbo/dp_correction'),",
 				"     TgtLayer as string ('silver'),",
-				"     TgtDir as string ('phoenix_bwk/dbo/transaction_correction'),",
+				"     TgtDir as string ('phoenix_bwk/dbo/tuned/transaction_correction'),",
 				"     LoadDate as string ('2024-03-12T00:00:00'),",
 				"     SourceEntityPrimaryKey as string ('Transaction_Identifier'),",
 				"     IncrementalFromDate as string ('1900-01-01 00:00:00.000'),",
@@ -231,21 +231,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selSourceFields",
-				"tgtTransactionCorrection aggregate(groupBy(TablePrimaryKey),",
-				"     Effective_Date = max(toTimestamp(byName('Effective_Date')))) ~> aggregateLastCurrentRecord",
-				"tgtTransactionCorrection select(mapColumn(",
-				"          ChangeHash,",
-				"          TablePrimaryKey,",
-				"          Effective_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selTgtColumns",
-				"selTgtColumns, aggregateLastCurrentRecord join(selTgtColumns@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
-				"     && selTgtColumns@Effective_Date == aggregateLastCurrentRecord@Effective_Date,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinLast",
 				"derived01Column derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
@@ -268,17 +253,26 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
-				"derivedColumnMeta, joinLast exists(derivedColumnMeta@TablePrimaryKey == selTgtColumns@TablePrimaryKey\r",
-				"     && derivedColumnMeta@ChangeHash == selTgtColumns@ChangeHash,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> exists",
 				"selSourceFields cast(output(",
 				"          rim_no as long,",
 				"          acct_no as long",
 				"     ),",
 				"     errors: true) ~> cast1",
 				"source01Bronze filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd','yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd','yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01",
-				"exists sink(allowSchemaDrift: true,",
+				"tgtTransactionCorrection filter(toDate(byName('EffectiveDate')) >= addMonths(currentDate(),-4)) ~> filterLast4Months",
+				"filterLast4Months derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+				"          ChangeHash = toString(byName('ChangeHash'))) ~> derivedColumnCurrent",
+				"derivedColumnCurrent select(mapColumn(",
+				"          TablePrimaryKey,",
+				"          ChangeHash",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select01CurrentRecord",
+				"derivedColumnMeta, select01CurrentRecord exists(derivedColumnMeta@TablePrimaryKey ==   select01CurrentRecord@TablePrimaryKey",
+				"     && derivedColumnMeta@ChangeHash == select01CurrentRecord@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> existsCurrent",
+				"existsCurrent sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
