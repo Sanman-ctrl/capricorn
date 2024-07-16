@@ -138,16 +138,16 @@
 					"name": "lookup01"
 				},
 				{
-					"name": "exists01"
+					"name": "filterLast4Months"
 				},
 				{
-					"name": "aggregateLastCurrentRecord"
+					"name": "derivedColumnCurrent"
 				},
 				{
-					"name": "select1"
+					"name": "select01CurrentRecord"
 				},
 				{
-					"name": "joinLast"
+					"name": "existsCurrent"
 				}
 			],
 			"scriptLines": [
@@ -922,26 +922,20 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> lookup01",
-				"derivedColumnMeta, joinLast exists(derivedColumnMeta@TablePrimaryKey == select1@TablePrimaryKey",
-				"     && derivedColumnMeta@ChangeHash == select1@ChangeHash,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> exists01",
-				"source01Current aggregate(groupBy(TablePrimaryKey),",
-				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
-				"source01Current select(mapColumn(",
+				"source01Current filter(toDate(byName('Effective_Date')) >= addMonths(currentDate(),-4)) ~> filterLast4Months",
+				"filterLast4Months derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+				"          ChangeHash = toString(byName('ChangeHash'))) ~> derivedColumnCurrent",
+				"derivedColumnCurrent select(mapColumn(",
 				"          TablePrimaryKey,",
-				"          TSInserted,",
 				"          ChangeHash",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"select1, aggregateLastCurrentRecord join(select1@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
-				"     && select1@TSInserted == aggregateLastCurrentRecord@TSInserted,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinLast",
-				"exists01 sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> select01CurrentRecord",
+				"derivedColumnMeta, select01CurrentRecord exists(derivedColumnMeta@TablePrimaryKey ==   select01CurrentRecord@TablePrimaryKey",
+				"     && derivedColumnMeta@ChangeHash == select01CurrentRecord@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> existsCurrent",
+				"existsCurrent sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
