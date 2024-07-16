@@ -73,9 +73,6 @@
 					"name": "select02MapColumns"
 				},
 				{
-					"name": "joinTo02"
-				},
-				{
 					"name": "dcHadnlingNullvalues"
 				},
 				{
@@ -92,6 +89,9 @@
 				},
 				{
 					"name": "aggregate02"
+				},
+				{
+					"name": "lookup02"
 				}
 			],
 			"scriptLines": [
@@ -247,17 +247,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select02MapColumns",
-				"select01MapColumns, select02MapColumns join(Transaction_Type == TranCode_ID,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinTo02",
 				"selectFinalColumns derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(in(['Transaction_Amount','Transaction_Charge'],name)), $$ = coalesce($$,0)),",
 				"          each(match(type=='long'), $$ = coalesce($$,-2))) ~> dcHadnlingNullvalues",
-				"joinTo02 select(mapColumn(",
+				"lookup02 select(mapColumn(",
 				"          Transaction_Identifier,",
 				"          From_Acctno,",
 				"          Transaction_Type,",
@@ -282,6 +277,10 @@
 				"source02Bronze aggregate(groupBy(TranCode_ID,",
 				"          TranCode_Description),",
 				"     Count = count()) ~> aggregate02",
+				"select01MapColumns, select02MapColumns lookup(Transaction_Type == TranCode_ID,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> lookup02",
 				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
