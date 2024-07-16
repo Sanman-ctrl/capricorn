@@ -642,7 +642,20 @@
 					{
 						"name": "LookupDates",
 						"type": "Lookup",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "LookupOldWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupNewWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"policy": {
 							"timeout": "0.12:00:00",
 							"retry": 0,
@@ -655,7 +668,7 @@
 							"source": {
 								"type": "AzureSqlSource",
 								"sqlReaderQuery": {
-									"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey BETWEEN '2024-02-29' AND '2024-07-08'\n ORDER BY TheDay",
+									"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey BETWEEN '@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}' AND  '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n ORDER BY TheDay\n",
 									"type": "Expression"
 								},
 								"queryTimeout": "02:00:00",
@@ -853,10 +866,120 @@
 								}
 							]
 						}
+					},
+					{
+						"name": "LookupOldWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\nFROM \"dbo\".\"LoadEntity\"\nWHERE \"EntityName\" = '@{pipeline().parameters.EntityName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupNewWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\nconvert(date,getdate(),112)  WatermarkValue",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "ScriptUpdateWatermark",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "ForEachDate",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"DBName": "AdfMetastoreDb",
+								"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "UPDATE \"dbo\".\"LoadEntity\"\nSET\n\"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
 					}
 				],
 				"policy": {
 					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"EntityName": {
+						"type": "string",
+						"defaultValue": "EverestMaster"
+					}
 				},
 				"folder": {
 					"name": "Everest/EverestBronzeToSilver/masterdata"
@@ -865,6 +988,7 @@
 			},
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_bronze_to_silver_everest_customer')]",
 				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_bronze_to_silver_everest_customer_accounts')]",
@@ -909,11 +1033,11 @@
 								"type": "DataFlowReference",
 								"parameters": {
 									"IncrementalFromDate": {
-										"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
+										"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue)}'",
 										"type": "Expression"
 									},
 									"IncrementalToDate": {
-										"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'",
+										"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue)}'",
 										"type": "Expression"
 									}
 								},
@@ -1289,7 +1413,20 @@
 					{
 						"name": "LookupDates",
 						"type": "Lookup",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "LookupOldWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupNewWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"policy": {
 							"timeout": "0.12:00:00",
 							"retry": 0,
@@ -1302,7 +1439,7 @@
 							"source": {
 								"type": "AzureSqlSource",
 								"sqlReaderQuery": {
-									"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey BETWEEN '2024-02-29' AND '2024-07-08'\n ORDER BY TheDay",
+									"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey BETWEEN '@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}' AND  '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n ORDER BY TheDay",
 									"type": "Expression"
 								},
 								"queryTimeout": "02:00:00",
@@ -1382,10 +1519,120 @@
 								}
 							]
 						}
+					},
+					{
+						"name": "LookupOldWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\nFROM \"dbo\".\"LoadEntity\"\nWHERE \"EntityName\" = '@{pipeline().parameters.EntityName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupNewWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\nconvert(date,getdate(),112)  WatermarkValue",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "ScriptUpdateWatermark",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "ForEachDate",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"DBName": "AdfMetastoreDb",
+								"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "UPDATE \"dbo\".\"LoadEntity\"\nSET\n\"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
 					}
 				],
 				"policy": {
 					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"EntityName": {
+						"type": "string",
+						"defaultValue": "PhoenixMaster"
+					}
 				},
 				"folder": {
 					"name": "Phoenix/PhoenixBronzeToSilver/masterdata"
@@ -1394,6 +1641,7 @@
 			},
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_bronze_to_silver_phoenix_account')]",
 				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]"
 			]
@@ -26596,7 +26844,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectEverestTansactions",
-						"sourceEverestTansactions filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss.SSS') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss.SSS')) ~> filterforDeltaDelta",
+						"sourceEverestTansactions filter(left(toString(TSInserted),19) > replace(left(toString($IncrementalFromDate),19),'T',' ') && left(toString(TSInserted),19) <= replace(left(toString($IncrementalToDate),19),'T',' ')) ~> filterforDeltaDelta",
 						"lookupTranTypeDescription derive(each(match(type=='string'), $$ = trim($$))) ~> derivedColumnCastValues1",
 						"derivedColumnCastValues1 derive(each(match(in(['from_Acctno','to_acctno','to_branchno'],name)), $$ = toLong($$)),",
 						"          each(match(in(['amount','charge'],name)), $$ = toDecimal($$))) ~> derivedColumnCastValues2",
@@ -27124,7 +27372,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectDPHistory",
-						"sourceDPHistory filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss.SSS') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss.SSS')) ~> filterforDeltaDelta",
+						"sourceDPHistory filter(left(toString(TSInserted),19) > replace(left(toString($IncrementalFromDate),19),'T',' ') && left(toString(TSInserted),19) <= replace(left(toString($IncrementalToDate),19),'T',' ')) ~> filterforDeltaDelta",
 						"lookupTranCode derive(each(match(in(['amt','cacl_amt','local_equiv_amt'],name)), $$ = case\r",
 						"    (\r",
 						"        debit_credit == 1, toDecimal($$),\r",
@@ -27480,7 +27728,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectDPHistory",
-						"sourceLNHistory filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss.SSS') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss.SSS')) ~> filterforDeltaDelta",
+						"sourceLNHistory filter(left(toString(TSInserted),19) > replace(left(toString($IncrementalFromDate),19),'T',' ') && left(toString(TSInserted),19) <= replace(left(toString($IncrementalToDate),19),'T',' ')) ~> filterforDeltaDelta",
 						"lookupTranCode derive(each(match(in(['amt','cacl_amt','local_equiv_amt'],name)), $$ = case\r",
 						"    (\r",
 						"        debit_credit == 1, toDecimal($$),\r",
