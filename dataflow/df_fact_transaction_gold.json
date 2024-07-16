@@ -89,9 +89,6 @@
 			],
 			"transformations": [
 				{
-					"name": "filter05OnDate"
-				},
-				{
 					"name": "selectSource03Attributes"
 				},
 				{
@@ -102,9 +99,6 @@
 				},
 				{
 					"name": "joinSource02"
-				},
-				{
-					"name": "joinSource05"
 				},
 				{
 					"name": "selectListofColumns"
@@ -143,12 +137,6 @@
 					"name": "select02Attributes"
 				},
 				{
-					"name": "filter06OnDate"
-				},
-				{
-					"name": "filter07OnDate"
-				},
-				{
 					"name": "filter08OnDate"
 				},
 				{
@@ -162,12 +150,6 @@
 				},
 				{
 					"name": "selectSource09Attributes"
-				},
-				{
-					"name": "joinSource06"
-				},
-				{
-					"name": "joinSource07"
 				},
 				{
 					"name": "joinSource08"
@@ -189,6 +171,15 @@
 				},
 				{
 					"name": "lookupSource04"
+				},
+				{
+					"name": "lookupSource05"
+				},
+				{
+					"name": "lookupSource06"
+				},
+				{
+					"name": "lookupSource07"
 				}
 			],
 			"scriptLines": [
@@ -207,8 +198,7 @@
 				"     Source8 as string ('dim_transaction_origin'),",
 				"     Source9 as string ('dim_date'),",
 				"     IncrementalFromDate as string,",
-				"     IncrementalToDate as string,",
-				"     recor as string",
+				"     IncrementalToDate as string",
 				"}",
 				"source(output(",
 				"          Acct_no as long,",
@@ -533,7 +523,6 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($Source9)) ~> source09Gold",
-				"source05Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),Record_Start_Date,Record_End_Date)) ~> filter05OnDate",
 				"source03Gold select(mapColumn(",
 				"          Account_Key,",
 				"          Account_Number,",
@@ -553,9 +542,11 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource04Attributes",
-				"filter05OnDate select(mapColumn(",
+				"source05Gold select(mapColumn(",
 				"          Branch_Key,",
-				"          Branch_Number",
+				"          Branch_Number,",
+				"          Record_Start_Date,",
+				"          Record_End_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource05Attributes",
@@ -564,11 +555,6 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinSource02",
-				"lookupSource04, selectSource05Attributes join(selectSource03Attributes@Branch_Number == selectSource05Attributes@Branch_Number,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinSource05",
 				"newrecords select(mapColumn(",
 				"          Account_Key,",
 				"          Customer_Key,",
@@ -713,18 +699,20 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select02Attributes",
-				"source06Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),Record_Start_Date,Record_End_Date)) ~> filter06OnDate",
-				"source07Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),Record_Start_Date,Record_End_Date)) ~> filter07OnDate",
 				"source08Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),Record_Start_Date,Record_End_Date)) ~> filter08OnDate",
-				"filter06OnDate select(mapColumn(",
+				"source06Gold select(mapColumn(",
 				"          Currency_Key,",
-				"          Currency_Identifier",
+				"          Currency_Identifier,",
+				"          Record_Start_Date,",
+				"          Record_End_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource06Attributes",
-				"filter07OnDate select(mapColumn(",
+				"source07Gold select(mapColumn(",
 				"          Transaction_Type_Key,",
-				"          Transaction_Type",
+				"          Transaction_Type,",
+				"          Record_Start_Date,",
+				"          Record_End_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource07Attributes",
@@ -741,17 +729,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource09Attributes",
-				"joinSource05, selectSource06Attributes join(selectSource03Attributes@Currency_Key == selectSource06Attributes@Currency_Key,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinSource06",
-				"joinSource06, selectSource07Attributes join(Transaction_Code == Transaction_Type,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinSource07",
-				"joinSource07, selectSource08Attributes join(Origin_id == Origin_Identifier,",
+				"lookupSource07, selectSource08Attributes join(Origin_id == Origin_Identifier,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -780,6 +758,24 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> lookupSource04",
+				"lookupSource04, selectSource05Attributes lookup(selectSource03Attributes@Branch_Number == selectSource05Attributes@Branch_Number",
+				"     && RecordEffectiveDate >= selectSource05Attributes@Record_Start_Date",
+				"     && RecordEffectiveDate <= selectSource05Attributes@Record_End_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'right')~> lookupSource05",
+				"lookupSource05, selectSource06Attributes lookup(selectSource03Attributes@Currency_Key == selectSource06Attributes@Currency_Key",
+				"     && RecordEffectiveDate >= selectSource06Attributes@Record_Start_Date",
+				"     && RecordEffectiveDate <= selectSource06Attributes@Record_End_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'right')~> lookupSource06",
+				"lookupSource06, selectSource07Attributes lookup(Transaction_Code == Transaction_Type",
+				"     && Effective_Date >= selectSource07Attributes@Record_Start_Date",
+				"     && Effective_Date <= selectSource07Attributes@Record_End_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'right')~> lookupSource07",
 				"selectFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
