@@ -75,15 +75,6 @@
 			],
 			"transformations": [
 				{
-					"name": "filter03"
-				},
-				{
-					"name": "filter04"
-				},
-				{
-					"name": "filter05"
-				},
-				{
 					"name": "source02SelectedColumns"
 				},
 				{
@@ -94,15 +85,6 @@
 				},
 				{
 					"name": "source05SelectedColumns"
-				},
-				{
-					"name": "joinSource03"
-				},
-				{
-					"name": "joinSource04"
-				},
-				{
-					"name": "joinSource05"
 				},
 				{
 					"name": "selectFinalListOfColumns"
@@ -141,9 +123,6 @@
 					"name": "selectListOfColumns"
 				},
 				{
-					"name": "joinsource06"
-				},
-				{
 					"name": "castEffectiveDate"
 				},
 				{
@@ -163,6 +142,18 @@
 				},
 				{
 					"name": "lookup02"
+				},
+				{
+					"name": "lookup03"
+				},
+				{
+					"name": "lookup04"
+				},
+				{
+					"name": "lookup05"
+				},
+				{
+					"name": "lookup06"
 				}
 			],
 			"scriptLines": [
@@ -390,51 +381,38 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($Source6)) ~> source06",
-				"source03Gold filter(between(toDate($LoadDate), Record_Start_Date,Record_End_Date)) ~> filter03",
-				"source04Gold filter(between(toDate($LoadDate), Record_Start_Date,Record_End_Date)) ~> filter04",
-				"source05Gold filter(between(toDate($LoadDate), Record_Start_Date,Record_End_Date)) ~> filter05",
 				"source02Gold select(mapColumn(",
 				"          Account_Key,",
 				"          Account_Number,",
-				"          Effective_Date,",
 				"          Record_Start_Date,",
 				"          Record_End_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> source02SelectedColumns",
-				"filter03 select(mapColumn(",
+				"source03Gold select(mapColumn(",
 				"          Customer_Key,",
-				"          Customer_Number",
+				"          Customer_Number,",
+				"          Record_Start_Date,",
+				"          Record_End_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> source03SelectedColumns",
-				"filter04 select(mapColumn(",
+				"source04Gold select(mapColumn(",
 				"          Branch_Key,",
-				"          Branch_Number",
+				"          Branch_Number,",
+				"          Record_Start_Date,",
+				"          Record_End_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> source04SelectedColumns",
-				"filter05 select(mapColumn(",
+				"source05Gold select(mapColumn(",
 				"          Transaction_Origin_Key,",
-				"          Origin_Identifier",
+				"          Origin_Identifier,",
+				"          Record_Start_Date,",
+				"          Record_End_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> source05SelectedColumns",
-				"lookup02, source03SelectedColumns join(Source01Silver@Customer_Number == source03SelectedColumns@Customer_Number,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinSource03",
-				"joinSource03, source04SelectedColumns join(Source01Silver@Branch_Number == source04SelectedColumns@Branch_Number,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinSource04",
-				"joinSource04, source05SelectedColumns join(Source01Silver@Origin_Identifier == source05SelectedColumns@Origin_Identifier,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinSource05",
 				"dcAuditColumns select(mapColumn(",
 				"          Fact_Transaction_Correction_Key,",
 				"          Transaction_Identifier,",
@@ -492,7 +470,7 @@
 				"     skipDuplicateMapOutputs: true) ~> selectColumns",
 				"surrogatekeyvalue derive(TSInserted = currentUTC()) ~> dcAuditColumns",
 				"Source01Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd','yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd','yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01Date",
-				"joinsource06 select(mapColumn(",
+				"lookup06 select(mapColumn(",
 				"          Transaction_Identifier,",
 				"          Account_Key,",
 				"          Customer_Key,",
@@ -506,16 +484,11 @@
 				"          Transaction_Correction_Status_Code,",
 				"          Process_Status_Code,",
 				"          Transaction_Amount,",
-				"          Effective_Date = castEffectiveDate@Effective_Date,",
+				"          Effective_Date,",
 				"          Create_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectListOfColumns",
-				"joinSource05, source06 join(castEffectiveDate@Effective_Date == Date_Id,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinsource06",
 				"filter01Date cast(output(",
 				"          Effective_Date as date",
 				"     ),",
@@ -556,6 +529,28 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'auto')~> lookup02",
+				"lookup02, source03SelectedColumns lookup(Source01Silver@Customer_Number == source03SelectedColumns@Customer_Number",
+				"     && RecordEffectiveDate >= source03SelectedColumns@Record_Start_Date",
+				"     && RecordEffectiveDate <= source03SelectedColumns@Record_End_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> lookup03",
+				"lookup03, source04SelectedColumns lookup(Source01Silver@Branch_Number == source04SelectedColumns@Branch_Number",
+				"     && RecordEffectiveDate >= source04SelectedColumns@Record_Start_Date",
+				"     && RecordEffectiveDate <= source04SelectedColumns@Record_End_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> lookup04",
+				"lookup04, source05SelectedColumns lookup(Source01Silver@Origin_Identifier == source05SelectedColumns@Origin_Identifier",
+				"     && RecordEffectiveDate >= source05SelectedColumns@Record_Start_Date",
+				"     && RecordEffectiveDate <= source05SelectedColumns@Record_End_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> lookup05",
+				"lookup05, source06 lookup(Effective_Date == Date_Id,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> lookup06",
 				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
