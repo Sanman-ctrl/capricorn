@@ -131,13 +131,7 @@
 					"name": "filter01OnDate"
 				},
 				{
-					"name": "joinSource09"
-				},
-				{
 					"name": "select02Attributes"
-				},
-				{
-					"name": "filter08OnDate"
 				},
 				{
 					"name": "selectSource06Attributes"
@@ -150,9 +144,6 @@
 				},
 				{
 					"name": "selectSource09Attributes"
-				},
-				{
-					"name": "joinSource08"
 				},
 				{
 					"name": "dcHandlingNullvalues"
@@ -180,6 +171,12 @@
 				},
 				{
 					"name": "lookupSource07"
+				},
+				{
+					"name": "lookupSource08"
+				},
+				{
+					"name": "lookupSource09"
 				}
 			],
 			"scriptLines": [
@@ -608,7 +605,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectListofColumns",
-				"joinSource09 derive(srchashkey = sha2(256,Transaction_Unique_Identifier,Deposit_Loan)) ~> sourcehash",
+				"lookupSource09 derive(srchashkey = sha2(256,Transaction_Unique_Identifier,Deposit_Loan)) ~> sourcehash",
 				"source01Current derive(tgthashkey = sha2(256, Transaction_Unique_Identifier,Deposit_Loan)) ~> targethash",
 				"sourcehash, targethash exists(srchashkey == tgthashkey,",
 				"     negate:true,",
@@ -680,11 +677,6 @@
 				"maxsurrogatejoin derive(Fact_Transaction_Key = add(Key,dummy),",
 				"          TSInserted = currentUTC()) ~> dcTransactioKeyGeneration",
 				"source01Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd','yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd','yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01OnDate",
-				"cast1, selectSource09Attributes join(Effective_Date == Date_Name,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinSource09",
 				"filter02OnDate select(mapColumn(",
 				"          EV_Transaction_Identifier,",
 				"          EV_Transaction_Type,",
@@ -699,7 +691,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select02Attributes",
-				"source08Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),Record_Start_Date,Record_End_Date)) ~> filter08OnDate",
 				"source06Gold select(mapColumn(",
 				"          Currency_Key,",
 				"          Currency_Identifier,",
@@ -716,7 +707,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource07Attributes",
-				"filter08OnDate select(mapColumn(",
+				"source08Gold select(mapColumn(",
 				"          Transaction_Origin_Key,",
 				"          Origin_Identifier",
 				"     ),",
@@ -729,11 +720,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource09Attributes",
-				"lookupSource07, selectSource08Attributes join(Origin_id == Origin_Identifier,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinSource08",
 				"derivedColumn1 derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
@@ -741,7 +727,7 @@
 				"          each(match(in(['Escrow_Amount','Principal_Amount','Local_Equivalent_Amount','Transaction_Amount','XP_Transaction_Amount','XP_Transaction_Local_Equivalent_Amount','EV_Transaction_Amount','EV_Transaction_Charge'],name)), $$ = coalesce($$,0)),",
 				"          each(match(in(['Effective_Date'],name)), $$ = coalesce($$,toDate('1900-01-01')))) ~> dcHandlingNullvalues",
 				"dcTransactioKeyGeneration derive(each(match(in(['Account_Key','Customer_Key','Branch_Key','Currency_Key','Transaction_Type_Key','Transaction_Origin_Key','Effective_Date_Key','dummy'],name)), $$ = coalesce($$,-1))) ~> derivedColumn1",
-				"joinSource08 cast(output(",
+				"lookupSource08 cast(output(",
 				"          Effective_Date as date",
 				"     ),",
 				"     errors: true) ~> cast1",
@@ -776,6 +762,14 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> lookupSource07",
+				"lookupSource07, selectSource08Attributes lookup(Origin_id == Origin_Identifier,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> lookupSource08",
+				"cast1, selectSource09Attributes lookup(Effective_Date == Date_Name,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> lookupSource09",
 				"selectFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
