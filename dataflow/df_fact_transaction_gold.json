@@ -89,9 +89,6 @@
 			],
 			"transformations": [
 				{
-					"name": "filter03OnDate"
-				},
-				{
 					"name": "filter04OnDate"
 				},
 				{
@@ -108,9 +105,6 @@
 				},
 				{
 					"name": "joinSource02"
-				},
-				{
-					"name": "joinSource03"
 				},
 				{
 					"name": "joinSource04"
@@ -147,9 +141,6 @@
 				},
 				{
 					"name": "filter01OnDate"
-				},
-				{
-					"name": "filter02OnDate"
 				},
 				{
 					"name": "joinSource09"
@@ -195,6 +186,12 @@
 				},
 				{
 					"name": "cast1"
+				},
+				{
+					"name": "filter02OnDate"
+				},
+				{
+					"name": "lookupSource03"
 				}
 			],
 			"scriptLines": [
@@ -211,7 +208,9 @@
 				"     Source6 as string ('dim_currency'),",
 				"     Source7 as string ('dim_transaction_type'),",
 				"     Source8 as string ('dim_transaction_origin'),",
-				"     Source9 as string ('dim_date')",
+				"     Source9 as string ('dim_date'),",
+				"     IncrementalFromDate as string,",
+				"     IncrementalToDate as string",
 				"}",
 				"source(output(",
 				"          Acct_no as long,",
@@ -536,15 +535,16 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($Source9)) ~> source09Gold",
-				"source03Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),Record_Start_Date,Record_End_Date)) ~> filter03OnDate",
 				"source04Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),Record_Start_Date,Record_End_Date)) ~> filter04OnDate",
 				"source05Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),Record_Start_Date,Record_End_Date)) ~> filter05OnDate",
-				"filter03OnDate select(mapColumn(",
+				"source03Gold select(mapColumn(",
 				"          Account_Key,",
 				"          Account_Number,",
 				"          Customer_Number,",
 				"          Branch_Number,",
-				"          Currency_Key",
+				"          Currency_Key,",
+				"          Record_Start_Date,",
+				"          Record_End_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource03Attributes",
@@ -565,12 +565,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinSource02",
-				"joinSource02, selectSource03Attributes join(Acct_no == Account_Number,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinSource03",
-				"joinSource03, selectSource04Attributes join(selectSource03Attributes@Customer_Number == selectSource04Attributes@Customer_Number,",
+				"lookupSource03, selectSource04Attributes join(selectSource03Attributes@Customer_Number == selectSource04Attributes@Customer_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -704,8 +699,7 @@
 				"     broadcast: 'auto')~> maxsurrogatejoin",
 				"maxsurrogatejoin derive(Fact_Transaction_Key = add(Key,dummy),",
 				"          TSInserted = currentUTC()) ~> dcTransactioKeyGeneration",
-				"source01Silver filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') == RecordEffectiveDate) ~> filter01OnDate",
-				"source02Gold filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') == RecordEffectiveDate) ~> filter02OnDate",
+				"source01Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd','yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd','yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01OnDate",
 				"cast1, selectSource09Attributes join(Effective_Date == Date_Name,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
@@ -779,6 +773,13 @@
 				"          Effective_Date as date",
 				"     ),",
 				"     errors: true) ~> cast1",
+				"source02Gold filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd','yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd','yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter02OnDate",
+				"joinSource02, selectSource03Attributes lookup(Acct_no == Account_Number",
+				"     && RecordEffectiveDate >= Record_Start_Date",
+				"     && RecordEffectiveDate <= Record_End_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'right')~> lookupSource03",
 				"selectFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
