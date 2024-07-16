@@ -89,9 +89,6 @@
 			],
 			"transformations": [
 				{
-					"name": "filter04OnDate"
-				},
-				{
 					"name": "filter05OnDate"
 				},
 				{
@@ -105,9 +102,6 @@
 				},
 				{
 					"name": "joinSource02"
-				},
-				{
-					"name": "joinSource04"
 				},
 				{
 					"name": "joinSource05"
@@ -192,6 +186,9 @@
 				},
 				{
 					"name": "lookupSource03"
+				},
+				{
+					"name": "lookupSource04"
 				}
 			],
 			"scriptLines": [
@@ -210,7 +207,8 @@
 				"     Source8 as string ('dim_transaction_origin'),",
 				"     Source9 as string ('dim_date'),",
 				"     IncrementalFromDate as string,",
-				"     IncrementalToDate as string",
+				"     IncrementalToDate as string,",
+				"     recor as string",
 				"}",
 				"source(output(",
 				"          Acct_no as long,",
@@ -535,7 +533,6 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($Source9)) ~> source09Gold",
-				"source04Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),Record_Start_Date,Record_End_Date)) ~> filter04OnDate",
 				"source05Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),Record_Start_Date,Record_End_Date)) ~> filter05OnDate",
 				"source03Gold select(mapColumn(",
 				"          Account_Key,",
@@ -548,9 +545,11 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource03Attributes",
-				"filter04OnDate select(mapColumn(",
+				"source04Gold select(mapColumn(",
 				"          Customer_Key,",
-				"          Customer_Number",
+				"          Customer_Number,",
+				"          Record_Start_Date,",
+				"          Record_End_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource04Attributes",
@@ -565,12 +564,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinSource02",
-				"lookupSource03, selectSource04Attributes join(selectSource03Attributes@Customer_Number == selectSource04Attributes@Customer_Number,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinSource04",
-				"joinSource04, selectSource05Attributes join(selectSource03Attributes@Branch_Number == selectSource05Attributes@Branch_Number,",
+				"lookupSource04, selectSource05Attributes join(selectSource03Attributes@Branch_Number == selectSource05Attributes@Branch_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -780,6 +774,12 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> lookupSource03",
+				"lookupSource03, selectSource04Attributes lookup(selectSource03Attributes@Customer_Number == selectSource04Attributes@Customer_Number",
+				"     && RecordEffectiveDate >= selectSource04Attributes@Record_Start_Date",
+				"     && RecordEffectiveDate <= selectSource04Attributes@Record_End_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'right')~> lookupSource04",
 				"selectFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
