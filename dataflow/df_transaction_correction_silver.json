@@ -66,6 +66,9 @@
 				},
 				{
 					"name": "existsCurrent"
+				},
+				{
+					"name": "dcHadnlingNullvalues"
 				}
 			],
 			"scriptLines": [
@@ -208,7 +211,7 @@
 				"     folderPath: ($TgtDir)) ~> tgtTransactionCorrection",
 				"cast1 derive(each(match(type=='string'), $$ = trim($$)),",
 				"          each(match(in(['tran_id','ptid','check_no'],name)), $$ = toInteger($$))) ~> derived01Column",
-				"selectFinalColumns derive(TSInserted = currentUTC(),",
+				"dcHadnlingNullvalues derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
 				"          RecordEffectiveDate = toDate(Effective_Date)) ~> derivedColumnMeta",
@@ -272,6 +275,11 @@
 				"     && derivedColumnMeta@ChangeHash == select01CurrentRecord@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> existsCurrent",
+				"selectFinalColumns derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
+				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
+				"          each(match(in(['Transaction_Amount'],name)), $$ = coalesce($$,0)),",
+				"          each(match(type=='long'), $$ = coalesce($$,-2))) ~> dcHadnlingNullvalues",
 				"existsCurrent sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
