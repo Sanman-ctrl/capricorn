@@ -321,6 +321,95 @@
 						}
 					}
 				}
+			},
+			{
+				"name": "df_account_balance_monthly_silver",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [
+					{
+						"activity": "df_phoenix_transaction_silver",
+						"dependencyConditions": [
+							"Completed"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_account_balance_monthly_silver",
+						"type": "DataFlowReference",
+						"parameters": {
+							"LoadDate": "'2024-05-01'",
+							"SrcLayer": "'bronze'",
+							"TgtLayer": "'silver'",
+							"Source1": "'phoenix_bwk/dbo/gb_profit_history'",
+							"Target": "'phoenix_bwk/dbo/account_balance_monthly'",
+							"SourceEntityPrimaryKey": "'Transaction_Unique_Identifier'",
+							"IncrementalFromDate": "'2023-04-01T00:00:00'",
+							"IncrementalToDate": "'2024-06-11T00:00:00'"
+						}
+					},
+					"integrationRuntime": {
+						"referenceName": "ir-Auto-VNET-Large002",
+						"type": "IntegrationRuntimeReference"
+					},
+					"traceLevel": "None",
+					"cacheSinks": {
+						"firstRowOnly": true
+					}
+				}
+			},
+			{
+				"name": "pl_account_balance_monthly_silver_load_fail_send_mail",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "df_account_balance_monthly_silver",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_SendEmail",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"ErrorMessage": {
+							"value": "@string(replace(replace(replace(replace(replace(activity('df_account_balance_monthly_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+							"type": "Expression"
+						},
+						"Status": {
+							"value": "Fail",
+							"type": "Expression"
+						},
+						"RunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"TableName": {
+							"value": "account_balance_monthly",
+							"type": "Expression"
+						}
+					}
+				}
 			}
 		],
 		"parameters": {
