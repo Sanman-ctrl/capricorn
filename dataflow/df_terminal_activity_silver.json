@@ -43,7 +43,7 @@
 					"name": "derivedColumnsSource01"
 				},
 				{
-					"name": "selectSource01current"
+					"name": "selectColumns"
 				},
 				{
 					"name": "aggregateSource01Current"
@@ -58,7 +58,7 @@
 					"name": "filter01Date"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "derivedColumnMeta"
 				}
 			],
 			"scriptLines": [
@@ -133,23 +133,23 @@
 				"          TablePrimaryKey",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectSource01current",
+				"     skipDuplicateMapOutputs: true) ~> selectColumns",
 				"source01Current aggregate(groupBy(TablePrimaryKey),",
 				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateSource01Current",
-				"selectSource01current, aggregateSource01Current join(selectSource01current@TablePrimaryKey == aggregateSource01Current@TablePrimaryKey",
-				"     && selectSource01current@TSInserted == aggregateSource01Current@TSInserted,",
+				"selectColumns, aggregateSource01Current join(selectColumns@TablePrimaryKey == aggregateSource01Current@TablePrimaryKey",
+				"     && selectColumns@TSInserted == aggregateSource01Current@TSInserted,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join1Source01Current",
-				"derivedColumn1, join1Source01Current exists(sourcechecksum == selectSource01current@ChangeHash,",
+				"derivedColumnMeta, join1Source01Current exists(derivedColumnMeta@TablePrimaryKey == selectColumns@TablePrimaryKey\r",
+				"     && derivedColumnMeta@ChangeHash == selectColumns@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> existsNewRecords",
 				"source01 filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01Date",
 				"dcHandlingNullValues derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
-				"          column2 = ERROR_FUNCTION(''),",
-				"          column3 = ERROR_FUNCTION('')) ~> derivedColumn1",
+				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,','))))) ~> derivedColumnMeta",
 				"existsNewRecords sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
