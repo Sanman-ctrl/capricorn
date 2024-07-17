@@ -3,143 +3,619 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "pl_Account_Ln_load_failure_send_mail_copy1",
-				"type": "ExecutePipeline",
+				"name": "LookupDates",
+				"type": "Lookup",
 				"dependsOn": [
 					{
-						"activity": "df_ln_Account_silver",
+						"activity": "GetWaterMarkvalue",
 						"dependencyConditions": [
-							"Failed"
+							"Succeeded"
 						]
 					}
 				],
 				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
 					"secureInput": false
 				},
 				"userProperties": [],
 				"typeProperties": {
-					"pipeline": {
-						"referenceName": "pl_SendEmail",
-						"type": "PipelineReference"
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey BETWEEN '@{activity('GetWaterMarkvalue').output.resultSets[0].rows[0].LoadStartDate}' AND '@{activity('GetWaterMarkvalue').output.resultSets[0].rows[0].LoadEndDate}'\nORDER BY TheDay",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
 					},
-					"waitOnCompletion": true,
-					"parameters": {
-						"ErrorMessage": {
-							"value": "@string(replace(replace(replace(replace(replace(activity('df_ln_Account_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
-							"type": "Expression"
-						},
-						"Status": {
-							"value": "Fail",
-							"type": "Expression"
-						},
-						"RunID": {
-							"value": "@pipeline().RunId",
-							"type": "Expression"
-						},
-						"PipelineName": {
-							"value": "@pipeline().Pipeline",
-							"type": "Expression"
-						},
-						"TableName": {
-							"value": "Account",
-							"type": "Expression"
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "dbo",
+							"TableName": "TblDate"
 						}
-					}
+					},
+					"firstRowOnly": false
 				}
 			},
 			{
-				"name": "pl_dp_acount_load_failure_send_mail_copy1",
-				"type": "ExecutePipeline",
+				"name": "ForEachDate",
+				"type": "ForEach",
 				"dependsOn": [
 					{
-						"activity": "df_dp_account_silver",
+						"activity": "LookupDates",
 						"dependencyConditions": [
-							"Failed"
+							"Succeeded"
 						]
 					}
 				],
-				"policy": {
-					"secureInput": false
-				},
 				"userProperties": [],
 				"typeProperties": {
-					"pipeline": {
-						"referenceName": "pl_SendEmail",
-						"type": "PipelineReference"
+					"items": {
+						"value": "@activity('LookupDates').output.value",
+						"type": "Expression"
 					},
-					"waitOnCompletion": true,
-					"parameters": {
-						"ErrorMessage": {
-							"value": "@string(replace(replace(replace(replace(replace(activity('df_dp_account_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
-							"type": "Expression"
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "pl_Account_Ln_load_failure_send_mail",
+							"type": "ExecutePipeline",
+							"dependsOn": [
+								{
+									"activity": "df_ln_Account_silver",
+									"dependencyConditions": [
+										"Failed"
+									]
+								}
+							],
+							"policy": {
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "pl_SendEmail",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true,
+								"parameters": {
+									"ErrorMessage": {
+										"value": "@string(replace(replace(replace(replace(replace(activity('df_ln_Account_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+										"type": "Expression"
+									},
+									"Status": {
+										"value": "Fail",
+										"type": "Expression"
+									},
+									"RunID": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"PipelineName": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"TableName": {
+										"value": "Account",
+										"type": "Expression"
+									}
+								}
+							}
 						},
-						"Status": {
-							"value": "Fail",
-							"type": "Expression"
+						{
+							"name": "pl_dp_acount_load_failure_send_mail",
+							"type": "ExecutePipeline",
+							"dependsOn": [
+								{
+									"activity": "df_dp_account_silver",
+									"dependencyConditions": [
+										"Failed"
+									]
+								}
+							],
+							"policy": {
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "pl_SendEmail",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true,
+								"parameters": {
+									"ErrorMessage": {
+										"value": "@string(replace(replace(replace(replace(replace(activity('df_dp_account_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+										"type": "Expression"
+									},
+									"Status": {
+										"value": "Fail",
+										"type": "Expression"
+									},
+									"RunID": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"PipelineName": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"TableName": {
+										"value": "account",
+										"type": "Expression"
+									}
+								}
+							}
 						},
-						"RunID": {
-							"value": "@pipeline().RunId",
-							"type": "Expression"
+						{
+							"name": "pl_account_balance_load_failure_send_mail",
+							"type": "ExecutePipeline",
+							"dependsOn": [
+								{
+									"activity": "df_account_balance_silver",
+									"dependencyConditions": [
+										"Failed"
+									]
+								}
+							],
+							"policy": {
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "pl_SendEmail",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true,
+								"parameters": {
+									"ErrorMessage": {
+										"value": "@string(replace(replace(replace(replace(replace(activity('df_account_balance_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+										"type": "Expression"
+									},
+									"Status": {
+										"value": "Fail",
+										"type": "Expression"
+									},
+									"RunID": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"PipelineName": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"TableName": {
+										"value": "account_balance",
+										"type": "Expression"
+									}
+								}
+							}
 						},
-						"PipelineName": {
-							"value": "@pipeline().Pipeline",
-							"type": "Expression"
+						{
+							"name": "df_dp_account_silver",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_dp_account_silver",
+									"type": "DataFlowReference",
+									"parameters": {
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"SrcLayer": "'bronze'",
+										"TgtLayer": "'silver'",
+										"Source1": "'phoenix_bwk/dbo/dp_acct'",
+										"Source2": "'phoenix_bwk/dbo/ad_gb_acct_type'",
+										"Source3": "'phoenix_bwk/dbo/dp_risk'",
+										"Source4": "'phoenix_bwk/dbo/dp_display'",
+										"Target": "'phoenix_bwk/dbo/account'",
+										"SourceEntityPrimaryKey": "'Account_Number'"
+									}
+								},
+								"integrationRuntime": {
+									"referenceName": "ir-Auto-VNET-Large002",
+									"type": "IntegrationRuntimeReference"
+								},
+								"traceLevel": "None",
+								"cacheSinks": {
+									"firstRowOnly": true
+								}
+							}
 						},
-						"TableName": {
-							"value": "account",
-							"type": "Expression"
+						{
+							"name": "df_ln_Account_silver",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [
+								{
+									"activity": "df_dp_account_silver",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_account_ln_silver",
+									"type": "DataFlowReference",
+									"parameters": {
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"SrcLayer": "'bronze'",
+										"TgtLayer": "'silver'",
+										"Source1": "'phoenix_bwk/dbo/ln_acct'",
+										"Source2": "'phoenix_bwk/dbo/ad_gb_acct_type'",
+										"Source3": "'phoenix_bwk/dbo/ln_risk'",
+										"Source4": "'phoenix_bwk/dbo/ln_display'",
+										"Target": "'phoenix_bwk/dbo/account'",
+										"SourceEntityPrimaryKey": "'Account_Number'"
+									}
+								},
+								"integrationRuntime": {
+									"referenceName": "ir-Auto-VNET-Large002",
+									"type": "IntegrationRuntimeReference"
+								},
+								"traceLevel": "None",
+								"cacheSinks": {
+									"firstRowOnly": true
+								}
+							}
+						},
+						{
+							"name": "df_account_balance_silver",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [
+								{
+									"activity": "df_ln_Account_silver",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_account_balance_silver",
+									"type": "DataFlowReference",
+									"parameters": {
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"SrcLayer": "'bronze'",
+										"TgtLayer": "'silver'",
+										"Source1": "'phoenix_bwk/dbo/dp_display'",
+										"Source3": "'phoenix_bwk/dbo/ln_display'",
+										"Target": "'phoenix_bwk/dbo/account_balance'",
+										"SourceEntityPrimaryKey": "'Account_Number,Balance_Date'",
+										"GoldLayer": "'gold'",
+										"DateDir": "'dim_date'"
+									}
+								},
+								"integrationRuntime": {
+									"referenceName": "ir-Auto-VNET-Large002",
+									"type": "IntegrationRuntimeReference"
+								},
+								"traceLevel": "None",
+								"cacheSinks": {
+									"firstRowOnly": true
+								}
+							}
+						},
+						{
+							"name": "df_dim_account_gold",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [
+								{
+									"activity": "df_account_balance_silver",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_dim_account_gold",
+									"type": "DataFlowReference",
+									"parameters": {
+										"SrcLayer": "'silver'",
+										"Source1": "'phoenix_bwk/dbo/account'",
+										"TargetDir": "'dim_account'",
+										"TargetLayer": "'gold'",
+										"Source2": "'dim_currency'",
+										"Source3": "'dim_employee'",
+										"Source4": "'dim_customer'",
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										}
+									}
+								},
+								"integrationRuntime": {
+									"referenceName": "ir-Auto-VNET-Large002",
+									"type": "IntegrationRuntimeReference"
+								},
+								"traceLevel": "None",
+								"cacheSinks": {
+									"firstRowOnly": true
+								}
+							}
+						},
+						{
+							"name": "pl_dim_account_gold_load_failure_send_mail",
+							"type": "ExecutePipeline",
+							"dependsOn": [
+								{
+									"activity": "df_dim_account_gold",
+									"dependencyConditions": [
+										"Failed"
+									]
+								}
+							],
+							"policy": {
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "pl_SendEmail",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true,
+								"parameters": {
+									"ErrorMessage": {
+										"value": "@string(replace(replace(replace(replace(replace(activity('df_dim_account_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+										"type": "Expression"
+									},
+									"Status": {
+										"value": "Fail",
+										"type": "Expression"
+									},
+									"RunID": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"PipelineName": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"TableName": {
+										"value": "dim_account",
+										"type": "Expression"
+									}
+								}
+							}
+						},
+						{
+							"name": "df_dim_account_rate_gold",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [
+								{
+									"activity": "df_dim_account_gold",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_dim_account_rate_gold",
+									"type": "DataFlowReference",
+									"parameters": {
+										"Source1": "'phoenix_bwk/dbo/account_rate'",
+										"Source2": "'dim_account'",
+										"SrcLayer": "'silver'",
+										"TgtLayer": "'gold'",
+										"Target": "'dim_account_rate'",
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										}
+									}
+								},
+								"integrationRuntime": {
+									"referenceName": "ir-Auto-VNET-Large002",
+									"type": "IntegrationRuntimeReference"
+								},
+								"traceLevel": "None",
+								"cacheSinks": {
+									"firstRowOnly": true
+								}
+							}
+						},
+						{
+							"name": "pl_dim_account_rate_gold_load_failure_send_mail",
+							"type": "ExecutePipeline",
+							"dependsOn": [
+								{
+									"activity": "df_dim_account_rate_gold",
+									"dependencyConditions": [
+										"Failed"
+									]
+								}
+							],
+							"policy": {
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "pl_SendEmail",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true,
+								"parameters": {
+									"ErrorMessage": {
+										"value": "@string(replace(replace(replace(replace(replace(activity('df_dim_account_rate_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+										"type": "Expression"
+									},
+									"Status": {
+										"value": "Fail",
+										"type": "Expression"
+									},
+									"RunID": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"PipelineName": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"TableName": {
+										"value": "dim_account_rate",
+										"type": "Expression"
+									}
+								}
+							}
+						},
+						{
+							"name": "df_fact_account_balance_gold",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [
+								{
+									"activity": "df_dim_account_rate_gold",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_fact_account_balance_gold",
+									"type": "DataFlowReference",
+									"parameters": {
+										"SrcLayer": "'silver'",
+										"SourceDir": "'phoenix_bwk/dbo/'",
+										"Source1": "'account_balance'",
+										"Source2": "'dim_account'",
+										"Source3": "'dim_customer'",
+										"Source4": "'dim_branch'",
+										"Source5": "'dim_currency'",
+										"TgtLayer": "'gold'",
+										"Target": "'fact_account_balance'",
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"Source6": "'dim_date'"
+									}
+								},
+								"integrationRuntime": {
+									"referenceName": "ir-Auto-VNET-Large002",
+									"type": "IntegrationRuntimeReference"
+								},
+								"traceLevel": "None",
+								"cacheSinks": {
+									"firstRowOnly": true
+								}
+							}
+						},
+						{
+							"name": "pl_fact_account_balance_gold_load_failure_send_mail",
+							"type": "ExecutePipeline",
+							"dependsOn": [
+								{
+									"activity": "df_fact_account_balance_gold",
+									"dependencyConditions": [
+										"Failed"
+									]
+								}
+							],
+							"policy": {
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "pl_SendEmail",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true,
+								"parameters": {
+									"ErrorMessage": {
+										"value": "@string(replace(replace(replace(replace(replace(activity('df_fact_account_balance_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+										"type": "Expression"
+									},
+									"Status": {
+										"value": "Fail",
+										"type": "Expression"
+									},
+									"RunID": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"PipelineName": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"TableName": {
+										"value": "fact_account_balance",
+										"type": "Expression"
+									}
+								}
+							}
 						}
-					}
+					]
 				}
 			},
 			{
-				"name": "pl_account_balance_load_failure_send_mail_copy1",
-				"type": "ExecutePipeline",
-				"dependsOn": [
-					{
-						"activity": "df_account_balance_silver",
-						"dependencyConditions": [
-							"Failed"
-						]
-					}
-				],
-				"policy": {
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "pl_SendEmail",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true,
-					"parameters": {
-						"ErrorMessage": {
-							"value": "@string(replace(replace(replace(replace(replace(activity('df_account_balance_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
-							"type": "Expression"
-						},
-						"Status": {
-							"value": "Fail",
-							"type": "Expression"
-						},
-						"RunID": {
-							"value": "@pipeline().RunId",
-							"type": "Expression"
-						},
-						"PipelineName": {
-							"value": "@pipeline().Pipeline",
-							"type": "Expression"
-						},
-						"TableName": {
-							"value": "account_balance",
-							"type": "Expression"
-						}
-					}
-				}
-			},
-			{
-				"name": "df_dp_account_silver",
-				"type": "ExecuteDataFlow",
+				"name": "GetWaterMarkvalue",
+				"type": "Script",
 				"dependsOn": [],
 				"policy": {
 					"timeout": "0.12:00:00",
@@ -149,343 +625,25 @@
 					"secureInput": false
 				},
 				"userProperties": [],
-				"typeProperties": {
-					"dataflow": {
-						"referenceName": "df_dp_account_silver",
-						"type": "DataFlowReference",
-						"parameters": {
-							"LoadDate": "'2024-06-18T00:00:00'",
-							"SrcLayer": "'bronze'",
-							"TgtLayer": "'silver'",
-							"Source1": "'phoenix_bwk/dbo/dp_acct'",
-							"Source2": "'phoenix_bwk/dbo/ad_gb_acct_type'",
-							"Source3": "'phoenix_bwk/dbo/dp_risk'",
-							"Source4": "'phoenix_bwk/dbo/dp_display'",
-							"Target": "'phoenix_bwk/dbo/account'",
-							"SourceEntityPrimaryKey": "'Account_Number'"
-						}
-					},
-					"integrationRuntime": {
-						"referenceName": "ir-Auto-VNET-Large002",
-						"type": "IntegrationRuntimeReference"
-					},
-					"traceLevel": "None",
-					"cacheSinks": {
-						"firstRowOnly": true
-					}
-				}
-			},
-			{
-				"name": "df_ln_Account_silver",
-				"type": "ExecuteDataFlow",
-				"dependsOn": [
-					{
-						"activity": "df_dp_account_silver",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "0.12:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"dataflow": {
-						"referenceName": "df_account_ln_silver",
-						"type": "DataFlowReference",
-						"parameters": {
-							"LoadDate": "'2024-06-18T00:00:00'",
-							"SrcLayer": "'bronze'",
-							"TgtLayer": "'silver'",
-							"Source1": "'phoenix_bwk/dbo/ln_acct'",
-							"Source2": "'phoenix_bwk/dbo/ad_gb_acct_type'",
-							"Source3": "'phoenix_bwk/dbo/ln_risk'",
-							"Source4": "'phoenix_bwk/dbo/ln_display'",
-							"Target": "'phoenix_bwk/dbo/account'",
-							"SourceEntityPrimaryKey": "'Account_Number'"
-						}
-					},
-					"integrationRuntime": {
-						"referenceName": "ir-Auto-VNET-Large002",
-						"type": "IntegrationRuntimeReference"
-					},
-					"traceLevel": "None",
-					"cacheSinks": {
-						"firstRowOnly": true
-					}
-				}
-			},
-			{
-				"name": "df_account_balance_silver",
-				"type": "ExecuteDataFlow",
-				"dependsOn": [
-					{
-						"activity": "df_ln_Account_silver",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "0.12:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"dataflow": {
-						"referenceName": "df_account_balance_silver",
-						"type": "DataFlowReference",
-						"parameters": {
-							"LoadDate": "'2024-06-18T00:00:00'",
-							"SrcLayer": "'bronze'",
-							"TgtLayer": "'silver'",
-							"Source1": "'phoenix_bwk/dbo/dp_display'",
-							"Source3": "'phoenix_bwk/dbo/ln_display'",
-							"Target": "'phoenix_bwk/dbo/account_balance'",
-							"SourceEntityPrimaryKey": "'Account_Number,Balance_Date'",
-							"GoldLayer": "'gold'",
-							"DateDir": "'dim_date'"
-						}
-					},
-					"integrationRuntime": {
-						"referenceName": "ir-Auto-VNET-Large002",
-						"type": "IntegrationRuntimeReference"
-					},
-					"traceLevel": "None",
-					"cacheSinks": {
-						"firstRowOnly": true
-					}
-				}
-			},
-			{
-				"name": "df_dim_account_gold",
-				"type": "ExecuteDataFlow",
-				"dependsOn": [
-					{
-						"activity": "df_account_balance_silver",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "0.12:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"dataflow": {
-						"referenceName": "df_dim_account_gold",
-						"type": "DataFlowReference",
-						"parameters": {
-							"SrcLayer": "'silver'",
-							"Source1": "'phoenix_bwk/dbo/account'",
-							"TargetDir": "'dim_account'",
-							"TargetLayer": "'gold'",
-							"Source2": "'dim_currency'",
-							"Source3": "'dim_employee'",
-							"Source4": "'dim_customer'",
-							"LoadDate": "'2024-06-18T00:00:00'"
-						}
-					},
-					"integrationRuntime": {
-						"referenceName": "ir-Auto-VNET-Large002",
-						"type": "IntegrationRuntimeReference"
-					},
-					"traceLevel": "None",
-					"cacheSinks": {
-						"firstRowOnly": true
-					}
-				}
-			},
-			{
-				"name": "pl_dim_account_gold_load_failure_send_mail_copy1",
-				"type": "ExecutePipeline",
-				"dependsOn": [
-					{
-						"activity": "df_dim_account_gold",
-						"dependencyConditions": [
-							"Failed"
-						]
-					}
-				],
-				"policy": {
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "pl_SendEmail",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true,
+				"linkedServiceName": {
+					"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+					"type": "LinkedServiceReference",
 					"parameters": {
-						"ErrorMessage": {
-							"value": "@string(replace(replace(replace(replace(replace(activity('df_dim_account_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
-							"type": "Expression"
-						},
-						"Status": {
-							"value": "Fail",
-							"type": "Expression"
-						},
-						"RunID": {
-							"value": "@pipeline().RunId",
-							"type": "Expression"
-						},
-						"PipelineName": {
-							"value": "@pipeline().Pipeline",
-							"type": "Expression"
-						},
-						"TableName": {
-							"value": "dim_account",
-							"type": "Expression"
-						}
+						"DBName": "AdfMetastoreDb",
+						"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
 					}
-				}
-			},
-			{
-				"name": "df_dim_account_rate_gold",
-				"type": "ExecuteDataFlow",
-				"dependsOn": [
-					{
-						"activity": "df_dim_account_gold",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "0.12:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
 				},
-				"userProperties": [],
 				"typeProperties": {
-					"dataflow": {
-						"referenceName": "df_dim_account_rate_gold",
-						"type": "DataFlowReference",
-						"parameters": {
-							"Source1": "'phoenix_bwk/dbo/account_rate'",
-							"Source2": "'dim_account'",
-							"SrcLayer": "'silver'",
-							"TgtLayer": "'gold'",
-							"Target": "'dim_account_rate'",
-							"LoadDate": "'2024-06-18T00:00:00'"
+					"scripts": [
+						{
+							"type": "Query",
+							"text": {
+								"value": "SELECT LoadStartDate,LoadEndDate\nFROM dbo.LoadTable_Silver lt\nJOIN dbo.SourceSystem s ON s.SourceSystemID=lt.SourceSystemID\nWHERE s.SourceSystemName=@{pipeline().parameters.SourceSystemName}",
+								"type": "Expression"
+							}
 						}
-					},
-					"integrationRuntime": {
-						"referenceName": "ir-Auto-VNET-Large002",
-						"type": "IntegrationRuntimeReference"
-					},
-					"traceLevel": "None",
-					"cacheSinks": {
-						"firstRowOnly": true
-					}
-				}
-			},
-			{
-				"name": "pl_dim_account_rate_gold_load_failure_send_mail_copy1",
-				"type": "ExecutePipeline",
-				"dependsOn": [
-					{
-						"activity": "df_dim_account_rate_gold",
-						"dependencyConditions": [
-							"Failed"
-						]
-					}
-				],
-				"policy": {
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "pl_SendEmail",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true,
-					"parameters": {
-						"ErrorMessage": {
-							"value": "@string(replace(replace(replace(replace(replace(activity('df_dim_account_rate_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
-							"type": "Expression"
-						},
-						"Status": {
-							"value": "Fail",
-							"type": "Expression"
-						},
-						"RunID": {
-							"value": "@pipeline().RunId",
-							"type": "Expression"
-						},
-						"PipelineName": {
-							"value": "@pipeline().Pipeline",
-							"type": "Expression"
-						},
-						"TableName": {
-							"value": "dim_account_rate",
-							"type": "Expression"
-						}
-					}
-				}
-			},
-			{
-				"name": "df_fact_account_balance_gold",
-				"type": "ExecuteDataFlow",
-				"dependsOn": [
-					{
-						"activity": "df_dim_account_rate_gold",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "0.12:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"dataflow": {
-						"referenceName": "df_fact_account_balance_gold",
-						"type": "DataFlowReference",
-						"parameters": {
-							"SrcLayer": "'silver'",
-							"SourceDir": "'phoenix_bwk/dbo/'",
-							"Source1": "'account_balance'",
-							"Source2": "'dim_account'",
-							"Source3": "'dim_customer'",
-							"Source4": "'dim_branch'",
-							"Source5": "'dim_currency'",
-							"TgtLayer": "'gold'",
-							"Target": "'fact_account_balance'",
-							"LoadDate": "'2024-06-18T00:00:00'",
-							"Source6": "'dim_date'"
-						}
-					},
-					"integrationRuntime": {
-						"referenceName": "ir-Auto-VNET-Large002",
-						"type": "IntegrationRuntimeReference"
-					},
-					"traceLevel": "None",
-					"cacheSinks": {
-						"firstRowOnly": true
-					}
+					],
+					"scriptBlockExecutionTimeout": "02:00:00"
 				}
 			}
 		],
