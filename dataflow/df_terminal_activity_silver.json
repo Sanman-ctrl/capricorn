@@ -29,7 +29,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "terminalactivity"
+					"name": "sink"
 				}
 			],
 			"transformations": [
@@ -37,25 +37,10 @@
 					"name": "source01Columns"
 				},
 				{
-					"name": "source01Hash"
-				},
-				{
-					"name": "source01FinalColumnsList"
-				},
-				{
-					"name": "source01Audit"
-				},
-				{
 					"name": "dcHandlingNullValues"
 				},
 				{
 					"name": "derivedColumnsSource01"
-				},
-				{
-					"name": "window1"
-				},
-				{
-					"name": "source01FilterOnDate"
 				},
 				{
 					"name": "selectSource01current"
@@ -68,6 +53,12 @@
 				},
 				{
 					"name": "existsNewRecords"
+				},
+				{
+					"name": "filter01Date"
+				},
+				{
+					"name": "derivedColumn1"
 				}
 			],
 			"scriptLines": [
@@ -78,7 +69,9 @@
 				"     Layer as string ('silver'),",
 				"     srcLayer as string ('bronze'),",
 				"     LoadDate as string ('2024-06-18T00:00:00'),",
-				"     SourceEntityPrimaryKey as string ('RIMNo,Transaction_Date,Create_Date')",
+				"     SourceEntityPrimaryKey as string ('RIMNo,Transaction_Date,Create_Date'),",
+				"     IncrementalFromDate as string ('2024-06-01T00:00:00'),",
+				"     IncrementalToDate as string ('2024-06-25T00:00:00')",
 				"}",
 				"source(output(",
 				"          TerminalID as string,",
@@ -129,36 +122,11 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> source01Columns",
-				"source01FilterOnDate derive(sourcechecksum = sha2(256,Terminal_Activity_Name,Terminal_Activity_Status_Description,Transaction_Description,Transaction_Date,Create_Date,RIMNo,AcctNo)) ~> source01Hash",
-				"source01Audit select(mapColumn(",
-				"          RIMNo,",
-				"          AcctNo,",
-				"          Terminal_Activity_Name,",
-				"          Terminal_Activity_Status_Description,",
-				"          Transaction_Description,",
-				"          Transaction_Date,",
-				"          Create_Date,",
-				"          ChangeHash = sourcechecksum,",
-				"          TSInserted,",
-				"          RecordEffectiveDate,",
-				"          TablePrimaryKey",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> source01FinalColumnsList",
-				"existsNewRecords derive(TSInserted = currentUTC(),",
-				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),",
-				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,','))))) ~> source01Audit",
 				"source01Columns derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 				"          each(match(type=='long'), $$ = coalesce($$,-2))) ~> dcHandlingNullValues",
-				"source01 derive(Transaction_Status = iif(equals(Event_Message, 'Transaction Error'),'Error','Success'),",
+				"filter01Date derive(Transaction_Status = iif(equals(Event_Message, 'Transaction Error'),'Error','Success'),",
 				"          each(match(in(['AcctNo','RIMNo'],name)), $$ = toLong($$)),",
 				"          Event_TimeStamp = toTimestamp(Event_TimeStamp)) ~> derivedColumnsSource01",
-				"dcHandlingNullValues window(over(RIMNo,",
-				"          Create_Date,",
-				"          Transaction_Date),",
-				"     asc(BusinessDate, true),",
-				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('BusinessDate'))),-1),toDate('2999-12-31'))) ~> window1",
-				"window1 filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), BusinessDate,RecordEndDate)) ~> source01FilterOnDate",
 				"source01Current select(mapColumn(",
 				"          ChangeHash,",
 				"          TSInserted,",
@@ -174,10 +142,15 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join1Source01Current",
-				"source01Hash, join1Source01Current exists(sourcechecksum == ChangeHash,",
+				"derivedColumn1, join1Source01Current exists(sourcechecksum == selectSource01current@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> existsNewRecords",
-				"source01FinalColumnsList sink(allowSchemaDrift: true,",
+				"source01 filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01Date",
+				"dcHandlingNullValues derive(TSInserted = currentUTC(),",
+				"          ChangeHash = sha2(256, toString(columns())),",
+				"          column2 = ERROR_FUNCTION(''),",
+				"          column3 = ERROR_FUNCTION('')) ~> derivedColumn1",
+				"existsNewRecords sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
@@ -196,7 +169,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> terminalactivity"
+				"     skipDuplicateMapOutputs: true) ~> sink"
 			]
 		}
 	}
