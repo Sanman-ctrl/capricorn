@@ -59,13 +59,7 @@
 					"name": "derivedColumnMeta"
 				},
 				{
-					"name": "select1"
-				},
-				{
-					"name": "aggregateLastCurrentRecord"
-				},
-				{
-					"name": "joinLast"
+					"name": "select01CurrentRecord"
 				},
 				{
 					"name": "exists1"
@@ -123,6 +117,12 @@
 				},
 				{
 					"name": "filter03ForDate"
+				},
+				{
+					"name": "filterLast4Months"
+				},
+				{
+					"name": "derivedColumnCurrent"
 				}
 			],
 			"scriptLines": [
@@ -135,8 +135,8 @@
 				"     Target as string ('phoenix_bwk/dbo/postilion_transaction'),",
 				"     SourceEntityPrimaryKey as string ('Transaction_Unique_Identifier'),",
 				"     Source3 as string ('phoenix_bwk/dbo/ln_history'),",
-				"     IncrementalFromDate as string,",
-				"     IncrementalToDate as string",
+				"     IncrementalFromDate as string ('1900-01-01T00:00:00'),",
+				"     IncrementalToDate as string ('2999-12-31T00:00:00')",
 				"}",
 				"source(output(",
 				"          acct_no as string,",
@@ -532,23 +532,14 @@
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
 				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
-				"source01Current select(mapColumn(",
+				"derivedColumnCurrent select(mapColumn(",
 				"          TablePrimaryKey,",
-				"          TSInserted,",
 				"          ChangeHash",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"source01Current aggregate(groupBy(TablePrimaryKey),",
-				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
-				"select1, aggregateLastCurrentRecord join(select1@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
-				"     && select1@TSInserted == aggregateLastCurrentRecord@TSInserted,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinLast",
-				"derivedColumnMeta, joinLast exists(derivedColumnMeta@TablePrimaryKey == select1@TablePrimaryKey",
-				"     && derivedColumnMeta@ChangeHash == select1@ChangeHash,",
+				"     skipDuplicateMapOutputs: true) ~> select01CurrentRecord",
+				"derivedColumnMeta, select01CurrentRecord exists(derivedColumnMeta@TablePrimaryKey == select01CurrentRecord@TablePrimaryKey",
+				"     && derivedColumnMeta@ChangeHash == select01CurrentRecord@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists1",
 				"source02Bronze select(mapColumn(",
@@ -653,6 +644,9 @@
 				"select01Columns filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01ForDate",
 				"select02Columns filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter02ForDate",
 				"select03Columns filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter03ForDate",
+				"source01Current filter(toDate(byName('EffectiveDate')) >= addMonths(currentDate(),-4)) ~> filterLast4Months",
+				"filterLast4Months derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+				"          ChangeHash = toString(byName('ChangeHash'))) ~> derivedColumnCurrent",
 				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
