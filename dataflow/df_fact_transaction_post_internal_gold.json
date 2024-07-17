@@ -80,10 +80,7 @@
 					"name": "selectSource05Attributes"
 				},
 				{
-					"name": "joinSource02"
-				},
-				{
-					"name": "joinSource05"
+					"name": "joinSource03"
 				},
 				{
 					"name": "selectListofColumns"
@@ -119,9 +116,6 @@
 					"name": "filter02OnDate"
 				},
 				{
-					"name": "joinSource06"
-				},
-				{
 					"name": "select02Attributes"
 				},
 				{
@@ -143,10 +137,13 @@
 					"name": "cast3"
 				},
 				{
-					"name": "lookup030"
+					"name": "lookup03"
 				},
 				{
-					"name": "lookup03"
+					"name": "lookup05"
+				},
+				{
+					"name": "lookup06"
 				}
 			],
 			"scriptLines": [
@@ -388,23 +385,14 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource05Attributes",
-				"lookup03, select02Attributes join(acct_no == From_Account_id",
-				"     && ERROR_FUNCTION('') == ERROR_FUNCTION('')",
-				"     && ERROR_FUNCTION('') == ERROR_FUNCTION('')",
-				"     && ERROR_FUNCTION('') == ERROR_FUNCTION('')",
-				"     && ERROR_FUNCTION('') == ERROR_FUNCTION(''),",
+				"lookup03, select02Attributes join(Account_Number == From_Account_id,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinSource02",
-				"lookup030, selectSource05Attributes join(Rsp_Code_Rsp == Response_Code,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinSource05",
+				"     broadcast: 'auto')~> joinSource03",
 				"newrecords select(mapColumn(",
 				"          Post_Transaction_Identifier,",
-				"          Sender_Account_key = selectSource03Attributes@Account_Key,",
+				"          Sender_Account_key = Account_Key,",
 				"          Response_Key,",
 				"          Effective_Date_Key = Date_Key,",
 				"          Transaction_Unique_Identifier,",
@@ -439,7 +427,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectListofColumns",
-				"joinSource06 derive(srchashkey = sha2(256,Post_Transaction_Identifier)) ~> sourcehash",
+				"lookup06 derive(srchashkey = sha2(256,Post_Transaction_Identifier)) ~> sourcehash",
 				"source01Current derive(tgthashkey = sha2(256, Post_Transaction_Identifier)) ~> targethash",
 				"sourcehash, targethash exists(srchashkey == tgthashkey,",
 				"     negate:true,",
@@ -496,11 +484,6 @@
 				"          TSInserted = currentUTC()) ~> dcTransactioKeyGeneration",
 				"source01Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01OnDate",
 				"source02Gold filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter02OnDate",
-				"joinSource05, selectSource06Attributes join(Transaction_Date == Date_Id,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinSource06",
 				"cast3 select(mapColumn(",
 				"          Post_Transaction_Identifier,",
 				"          From_Account_id,",
@@ -557,18 +540,20 @@
 				"          Transaction_Date as date",
 				"     ),",
 				"     errors: true) ~> cast3",
-				"joinSource02, selectSource03Attributes lookup(acct_no == ERROR_FUNCTION('')",
-				"     && RecordEffectiveDate >= selectSource03Attributes@Record_Start_Date",
-				"     && RecordEffectiveDate <= selectSource03Attributes@Record_End_Date,",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     broadcast: 'auto')~> lookup030",
 				"filter01OnDate, selectSource03Attributes lookup(acct_no == Account_Number",
 				"     && RecordEffectiveDate >= Record_Start_Date",
 				"     && RecordEffectiveDate <= Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
-				"     broadcast: 'auto')~> lookup03",
+				"     broadcast: 'right')~> lookup03",
+				"joinSource03, selectSource05Attributes lookup(Rsp_Code_Rsp == Response_Code,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> lookup05",
+				"lookup05, selectSource06Attributes lookup(Transaction_Date == Date_Id,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> lookup06",
 				"selectFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
