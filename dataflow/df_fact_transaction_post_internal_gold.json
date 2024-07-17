@@ -125,9 +125,6 @@
 					"name": "dcHandlingNullvalues"
 				},
 				{
-					"name": "derivedColumn1"
-				},
-				{
 					"name": "join4"
 				},
 				{
@@ -480,7 +477,8 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> maxsurrogatejoin",
 				"maxsurrogatejoin derive(Fact_Transaction_Post_Internal_Key = add(Key,dummy),",
-				"          TSInserted = currentUTC()) ~> dcTransactioKeyGeneration",
+				"          TSInserted = currentUTC(),",
+				"          each(match(in(['Sender_Account_key','Response_Key','Effective_Date_Key','dummy'],name)), $$ = coalesce($$,-1))) ~> dcTransactioKeyGeneration",
 				"source01Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01OnDate",
 				"source02Gold filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter02OnDate",
 				"cast3 select(mapColumn(",
@@ -520,12 +518,11 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource06Attributes",
-				"derivedColumn1 derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
+				"dcTransactioKeyGeneration derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='long'), $$ = coalesce($$,-2)),",
 				"          each(match(in(['Transaction_Amount','Settle_Amount','Settle_Impact_Amount','Request_Transaction_Amount'],name)), $$ = coalesce($$,0))) ~> dcHandlingNullvalues",
-				"dcTransactioKeyGeneration derive(each(match(in(['Sender_Account_key','Response_Key','Effective_Date_Key','dummy'],name)), $$ = coalesce($$,-1))) ~> derivedColumn1",
 				"filter02OnDate, selectSource04Attributes join(source02Gold@Retrieval_Reference_Number == selectSource04Attributes@Retrieval_Reference_Number,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
