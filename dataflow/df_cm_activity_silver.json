@@ -70,6 +70,9 @@
 				},
 				{
 					"name": "derivedColumnRim"
+				},
+				{
+					"name": "filterOnDate"
 				}
 			],
 			"scriptLines": [
@@ -146,7 +149,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
-				"select01Columns derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A'))) ~> derived01Columns",
+				"filterOnDate derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A'))) ~> derived01Columns",
 				"dcHadnlingNullvalues derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,','))))) ~> derivedColumnMeta",
@@ -197,6 +200,7 @@
 				"     broadcast: 'auto')~> exists",
 				"derivedColumnRim derive(each(match(in(['Rim_Number','acct_no'],name)), $$ = toLong($$))) ~> derived01Numeric",
 				"derived01Detail derive(Rim_Number = iif(length(RimNo)==0,toString(Rim),RimNo)) ~> derivedColumnRim",
+				"select01Columns filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filterOnDate",
 				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
