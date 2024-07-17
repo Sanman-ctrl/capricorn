@@ -36,13 +36,7 @@
 					"name": "select01Columns"
 				},
 				{
-					"name": "window01SCD"
-				},
-				{
 					"name": "derived01Columns"
-				},
-				{
-					"name": "filter01ForDate"
 				},
 				{
 					"name": "derivedColumnMeta"
@@ -97,6 +91,9 @@
 				},
 				{
 					"name": "union02"
+				},
+				{
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
@@ -106,7 +103,9 @@
 				"     TgtLayer as string ('silver'),",
 				"     Source1 as string ('phoenix_bwk/dbo/gb_audit'),",
 				"     Target as string ('phoenix_bwk/dbo/customer_audit'),",
-				"     SourceEntityPrimaryKey as string ('Account_Number,Column_Name')",
+				"     SourceEntityPrimaryKey as string ('Account_Number,Column_Name'),",
+				"     IncrementalFromDate as string ('2024-04-01T00:00:00'),",
+				"     IncrementalToDate as string ('2024-07-17T00:00:00')",
 				"}",
 				"source(output(",
 				"          screen_id as integer,",
@@ -164,7 +163,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> source01Current",
-				"source01Bronze select(mapColumn(",
+				"filter1 select(mapColumn(",
 				"          acct_no,",
 				"          column_name,",
 				"          table_name,",
@@ -178,12 +177,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
-				"derived01ColumnNumeric window(over(acct_no,",
-				"          column_name),",
-				"     asc(toDate(byName('BusinessDate')), true),",
-				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('BusinessDate'))),-1),toDate('2999-12-31'))) ~> window01SCD",
 				"select01Columns derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A'))) ~> derived01Columns",
-				"window01SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), BusinessDate,RecordEndDate)) ~> filter01ForDate",
 				"dcHadnlingNullvalues derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
@@ -192,7 +186,7 @@
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='long'), $$ = coalesce($$,-2))) ~> dcHadnlingNullvalues",
-				"filter01ForDate select(mapColumn(",
+				"derived01ColumnNumeric select(mapColumn(",
 				"          Account_Number = acct_no,",
 				"          Column_Name = column_name,",
 				"          Table_Name = table_name,",
@@ -234,8 +228,7 @@
 				"split1@LNACCT derive(ln_acctno = iif(Account_Number==0,toLong(regex_extract(Description,`- (\\d+)`, 1)),Account_Number),",
 				"          Customer_Number = -2) ~> derived03Column",
 				"split1@RMACCT derive(Customer_number1 = ltrim(rtrim(reverse(regex_extract(reverse(Description),`- (\\d+)`, 1)))),",
-				"          Customer_number2 = ltrim(rtrim(regex_extract(Description,`:(\\d+)-`, 1)))\r",
-				",",
+				"          Customer_number2 = ltrim(rtrim(regex_extract(Description,`:(\\d+)-`, 1))),",
 				"          Customer_number3 = ltrim(rtrim(regex_extract(Description,`: (\\d+)`, 1)))) ~> derived04Column",
 				"derived04Column derive(Customer_Number = toLong(iif(length(iif(length(Customer_number3)==0,Customer_number2,Customer_number3))==0,Customer_number1,iif(length(Customer_number3)==0,Customer_number2,Customer_number3))),",
 				"          rm_acctno = -2) ~> derived05Customer",
@@ -280,6 +273,7 @@
 				"     skipDuplicateMapOutputs: true) ~> selectLNColumns",
 				"selectRMColumns, selectDPColumns union(byName: true)~> union01",
 				"union01, selectLNColumns union(byName: true)~> union02",
+				"source01Bronze filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter1",
 				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
