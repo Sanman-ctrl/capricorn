@@ -57,16 +57,10 @@
 					"name": "derived01Hash"
 				},
 				{
-					"name": "filter02Date"
-				},
-				{
 					"name": "select02Columns"
 				},
 				{
 					"name": "join01"
-				},
-				{
-					"name": "filter03Date"
 				},
 				{
 					"name": "select03Columns"
@@ -108,9 +102,6 @@
 					"name": "aggregateSurrogateKey"
 				},
 				{
-					"name": "window01SCD"
-				},
-				{
 					"name": "filter01Date"
 				},
 				{
@@ -132,7 +123,8 @@
 				"     TargetLayer as string ('gold'),",
 				"     TargetDir as string ('fact_cm_activity'),",
 				"     Source4 as string ('dim_date'),",
-				"     LoadDate as string ('2024-06-18T00:00:00')",
+				"     IncrementalFromDate as string ('1900-01-01T00:00:00'),",
+				"     IncrementalToDate as string ('2024-07-18T00:00:00')",
 				"}",
 				"source(output(",
 				"          CM_Activity_Identifier as integer,",
@@ -148,8 +140,7 @@
 				"          Account_Number as long,",
 				"          TSInserted as timestamp,",
 				"          ChangeHash as string,",
-				"          TablePrimaryKey as string,",
-				"          RecordEffectiveDate as date",
+				"          TablePrimaryKey as string",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -303,27 +294,33 @@
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($Source4)) ~> source04Silver",
 				"selectRequiredColumns derive(Srcchecksum = sha2(256,CM_Activity_Identifier,Customer_Key,Account_Key,User_Identifier,Device_User_Identifier,Activity_Name,Activity_Description,Activity_Created_Client,Created_Device_identifier,Created_Session_Identifier,Create_Date)) ~> derived01Hash",
-				"source02Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), Record_Start_Date,Record_End_Date)) ~> filter02Date",
-				"filter02Date select(mapColumn(",
+				"source02Gold select(mapColumn(",
 				"          Customer_Key,",
-				"          Customer_Number",
+				"          Customer_Number,",
+				"          Record_Start_Date,",
+				"          Record_End_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select02Columns",
-				"filter01Date, select02Columns join(Rim_Number == Customer_Number,",
+				"filter01Date, select02Columns join(Rim_Number == Customer_Number",
+				"     && Create_Date >= Record_Start_Date",
+				"     && Create_Date <= Record_End_Date,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join01",
-				"source03Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), Record_Start_Date,Record_End_Date)) ~> filter03Date",
-				"filter03Date select(mapColumn(",
+				"     broadcast: 'off')~> join01",
+				"source03Gold select(mapColumn(",
 				"          Account_Key,",
 				"          Account_Number,",
-				"          Customer_Number",
+				"          Customer_Number,",
+				"          Record_Start_Date_ac = Record_Start_Date,",
+				"          Record_End_Date_ac = Record_End_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select03Columns",
-				"select01Columns, select03Columns join(AccountNumber == Account_Number,",
+				"select01Columns, select03Columns join(AccountNumber == Account_Number",
+				"     && Create_Date >= Record_Start_Date_ac",
+				"     && Create_Date <= Record_End_Date_ac,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -398,10 +395,7 @@
 				"joinSurrogateKey derive(Fact_Cm_Activity_Key = add(Key,FactCMActivityKey),",
 				"          TSInserted = currentUTC()) ~> keyValue",
 				"source01Current aggregate(FactCMActivityKey = coalesce(max(Fact_Cm_Activity_Key),0)) ~> aggregateSurrogateKey",
-				"source01Silver window(over(CM_Activity_Identifier),",
-				"     asc(RecordEffectiveDate, true),",
-				"     RecordEndDate = coalesce(addDays(lead(toDate(byName('RecordEffectiveDate'))),-1),toDate('2999-12-31'))) ~> window01SCD",
-				"window01SCD filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), RecordEffectiveDate,RecordEndDate)) ~> filter01Date",
+				"source01Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <=  toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01Date",
 				"source04Silver select(mapColumn(",
 				"          Date_Key,",
 				"          Date_Id",
