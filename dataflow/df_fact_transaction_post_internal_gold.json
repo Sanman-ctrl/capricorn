@@ -68,9 +68,6 @@
 			],
 			"transformations": [
 				{
-					"name": "filter03OnDate"
-				},
-				{
 					"name": "filter04OnDate"
 				},
 				{
@@ -147,6 +144,9 @@
 				},
 				{
 					"name": "cast3"
+				},
+				{
+					"name": "lookup03"
 				}
 			],
 			"scriptLines": [
@@ -364,14 +364,15 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($Source6)) ~> source06Gold",
-				"source03Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),Record_Start_Date,Record_End_Date)) ~> filter03OnDate",
-				"source04Gold filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') == RecordEffectiveDate) ~> filter04OnDate",
-				"filter03OnDate select(mapColumn(",
+				"source04Gold filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter04OnDate",
+				"source03Gold select(mapColumn(",
 				"          Account_Key,",
 				"          Account_Number,",
 				"          Customer_Number,",
 				"          Branch_Number,",
-				"          Currency_Key",
+				"          Currency_Key,",
+				"          Record_Start_Date,",
+				"          Record_End_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource03Attributes",
@@ -392,7 +393,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinSource02",
-				"joinSource02, select02Attributes join(Account_Number == From_Account_id,",
+				"lookup03, select02Attributes join(selectSource03Attributes@Account_Number == From_Account_id,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -404,7 +405,7 @@
 				"     broadcast: 'auto')~> joinSource05",
 				"newrecords select(mapColumn(",
 				"          Post_Transaction_Identifier,",
-				"          Sender_Account_key = Account_Key,",
+				"          Sender_Account_key = selectSource03Attributes@Account_Key,",
 				"          Response_Key,",
 				"          Effective_Date_Key = Date_Key,",
 				"          Transaction_Unique_Identifier,",
@@ -557,6 +558,12 @@
 				"          Transaction_Date as date",
 				"     ),",
 				"     errors: true) ~> cast3",
+				"joinSource02, selectSource03Attributes lookup(acct_no == selectSource03Attributes@Account_Number",
+				"     && RecordEffectiveDate >= selectSource03Attributes@Record_Start_Date",
+				"     && RecordEffectiveDate <= selectSource03Attributes@Record_End_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> lookup03",
 				"selectFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
