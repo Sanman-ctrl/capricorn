@@ -34,6 +34,303 @@
 					],
 					"scriptBlockExecutionTimeout": "02:00:00"
 				}
+			},
+			{
+				"name": "df_fact_account_balance_monthly_gold",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [
+					{
+						"activity": "GetWaterMarkvalue",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_fact_account_balance_monthly_gold",
+						"type": "DataFlowReference",
+						"parameters": {
+							"ScrLayer": "'silver'",
+							"TgtLayer": "'gold'",
+							"Source1": "'dim_account'",
+							"Sourec2": "'phoenix_bwk/dbo/account_balance_monthly'",
+							"Target": "'fact_account_balance_monthly'",
+							"LoadDate": "'2024-04-18T00:00:00'",
+							"Source3": "'dim_date'",
+							"IncrementalFromDate": {
+								"value": "'@{activity('GetWaterMarkvalue').output.resultSets[0].rows[0].IncrementalFromDate}'",
+								"type": "Expression"
+							},
+							"IncrementalToDate": {
+								"value": "'@{activity('GetWaterMarkvalue').output.resultSets[0].rows[0].IncrementalToDate}'",
+								"type": "Expression"
+							}
+						}
+					},
+					"integrationRuntime": {
+						"referenceName": "ir-Auto-VNET-Large002",
+						"type": "IntegrationRuntimeReference"
+					},
+					"traceLevel": "None",
+					"cacheSinks": {
+						"firstRowOnly": true
+					}
+				}
+			},
+			{
+				"name": "pl_fact_account_balance_monthly_gold_fail_send_mail",
+				"type": "ExecutePipeline",
+				"state": "Inactive",
+				"onInactiveMarkAs": "Succeeded",
+				"dependsOn": [
+					{
+						"activity": "df_fact_account_balance_monthly_gold",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_SendEmail",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"ErrorMessage": {
+							"value": "@string(replace(replace(replace(replace(replace(activity('df_fact_account_balance_monthly_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+							"type": "Expression"
+						},
+						"Status": {
+							"value": "Fail",
+							"type": "Expression"
+						},
+						"RunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"TableName": {
+							"value": "fact_account_balance_monthly",
+							"type": "Expression"
+						}
+					}
+				}
+			},
+			{
+				"name": "df_fact_transaction_correction_gold",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [
+					{
+						"activity": "df_fact_account_balance_monthly_gold",
+						"dependencyConditions": [
+							"Completed"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_fact_transaction_correction_gold",
+						"type": "DataFlowReference",
+						"parameters": {
+							"SrcLayer": "'silver'",
+							"Source1": "'phoenix_bwk/dbo/transaction_correction'",
+							"Source2": "'dim_account'",
+							"Source3": "'dim_customer'",
+							"Source4": "'dim_branch'",
+							"Source5": "'dim_transaction_origin'",
+							"TargetLayer": "'gold'",
+							"TargetDir": "'fact_transaction_correction'",
+							"LoadDate": "'2024-03-13T00:00:00'",
+							"Source6": "'dim_date'",
+							"IncrementalFromDate": {
+								"value": "'@{activity('GetWaterMarkvalue').output.resultSets[0].rows[0].IncrementalFromDate}'",
+								"type": "Expression"
+							},
+							"IncrementalToDate": {
+								"value": "'@{activity('GetWaterMarkvalue').output.resultSets[0].rows[0].IncrementalToDate}'",
+								"type": "Expression"
+							}
+						}
+					},
+					"integrationRuntime": {
+						"referenceName": "ir-Auto-VNET-Large002",
+						"type": "IntegrationRuntimeReference"
+					},
+					"traceLevel": "None",
+					"cacheSinks": {
+						"firstRowOnly": true
+					}
+				}
+			},
+			{
+				"name": "pl_fact_transaction_correction_gold_fail_send_mail",
+				"type": "ExecutePipeline",
+				"state": "Inactive",
+				"onInactiveMarkAs": "Succeeded",
+				"dependsOn": [
+					{
+						"activity": "df_fact_transaction_correction_gold",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_SendEmail",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"ErrorMessage": {
+							"value": "@string(replace(replace(replace(replace(replace(activity('df_fact_transaction_correction_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+							"type": "Expression"
+						},
+						"Status": {
+							"value": "Fail",
+							"type": "Expression"
+						},
+						"RunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"TableName": {
+							"value": "fact_transaction_correction",
+							"type": "Expression"
+						}
+					}
+				}
+			},
+			{
+				"name": "df_fact_transaction_everest_gold",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [
+					{
+						"activity": "df_fact_transaction_correction_gold",
+						"dependencyConditions": [
+							"Completed"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_fact_transaction_everest_gold",
+						"type": "DataFlowReference",
+						"parameters": {
+							"SrcLayer": "'silver'",
+							"Source1": "'everest/default/transaction_everest'",
+							"Source2": "'dim_account'",
+							"TargetLayer": "'gold'",
+							"TargetDir": "'fact_transaction_everest'",
+							"LoadDate": "'2024-06-22T00:00:00.000'",
+							"Source3": "'dim_date'",
+							"IncrementalFromDate": {
+								"value": "'@{activity('GetWaterMarkvalue').output.resultSets[0].rows[0].IncrementalFromDate}'",
+								"type": "Expression"
+							},
+							"IncrementalToDate": {
+								"value": "'@{activity('GetWaterMarkvalue').output.resultSets[0].rows[0].IncrementalToDate}'",
+								"type": "Expression"
+							}
+						}
+					},
+					"integrationRuntime": {
+						"referenceName": "ir-Auto-VNET-Large002",
+						"type": "IntegrationRuntimeReference"
+					},
+					"traceLevel": "None",
+					"cacheSinks": {
+						"firstRowOnly": true
+					}
+				}
+			},
+			{
+				"name": "pl_fact_transaction_everest_gold_fail_send_mail",
+				"type": "ExecutePipeline",
+				"state": "Inactive",
+				"onInactiveMarkAs": "Succeeded",
+				"dependsOn": [
+					{
+						"activity": "df_fact_transaction_everest_gold",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_SendEmail",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"ErrorMessage": {
+							"value": "@string(replace(replace(replace(replace(replace(activity('df_fact_transaction_everest_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+							"type": "Expression"
+						},
+						"Status": {
+							"value": "Fail",
+							"type": "Expression"
+						},
+						"RunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"TableName": {
+							"value": "fact_transaction_everest",
+							"type": "Expression"
+						}
+					}
+				}
 			}
 		],
 		"parameters": {
