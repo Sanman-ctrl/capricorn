@@ -3,53 +3,6 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "df_bronze_to_silver_phoenix_DepositTransaction",
-				"type": "ExecuteDataFlow",
-				"dependsOn": [
-					{
-						"activity": "LookupNewWaterMarkActivity",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					},
-					{
-						"activity": "LookupOldWaterMarkActivity",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "0.12:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"dataflow": {
-						"referenceName": "df_bronze_to_silver_phoenix_DepositTransaction",
-						"type": "DataFlowReference",
-						"parameters": {
-							"IncrementalFromDate": {
-								"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
-								"type": "Expression"
-							},
-							"IncrementalToDate": {
-								"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'",
-								"type": "Expression"
-							}
-						}
-					},
-					"integrationRuntime": {
-						"referenceName": "ir-Auto-VNET-Large004",
-						"type": "IntegrationRuntimeReference"
-					},
-					"traceLevel": "Fine"
-				}
-			},
-			{
 				"name": "LookupNewWaterMarkActivity",
 				"type": "Lookup",
 				"dependsOn": [],
@@ -102,7 +55,7 @@
 					"source": {
 						"type": "AzureSqlSource",
 						"sqlReaderQuery": {
-							"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\nFROM \"dbo\".\"LoadEntity\"\nWHERE \"EntityName\" = '@{pipeline().parameters.EntityName}'",
+							"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\nFROM \"dbo\".\"Load_Siver_Entity\"\nWHERE \"EntityName\" = '@{pipeline().parameters.EntityName}'",
 							"type": "Expression"
 						},
 						"queryTimeout": "02:00:00",
@@ -123,7 +76,7 @@
 				"type": "Script",
 				"dependsOn": [
 					{
-						"activity": "df_bronze_to_silver_phoenix_DepositTransaction",
+						"activity": "df_account_balance_monthly_silver",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -150,12 +103,68 @@
 						{
 							"type": "NonQuery",
 							"text": {
-								"value": "UPDATE \"dbo\".\"LoadEntity\"\nSET\n\"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+								"value": "UPDATE \"dbo\".\"Load_Siver_Entity\"\nSET\n\"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
 								"type": "Expression"
 							}
 						}
 					],
 					"scriptBlockExecutionTimeout": "02:00:00"
+				}
+			},
+			{
+				"name": "df_account_balance_monthly_silver",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [
+					{
+						"activity": "LookupNewWaterMarkActivity",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "LookupOldWaterMarkActivity",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_account_balance_monthly_silver",
+						"type": "DataFlowReference",
+						"parameters": {
+							"LoadDate": "'2024-05-01'",
+							"SrcLayer": "'bronze'",
+							"TgtLayer": "'silver'",
+							"Source1": "'phoenix_bwk/dbo/gb_profit_history'",
+							"Target": "'phoenix_bwk/dbo/account_balance_monthly'",
+							"SourceEntityPrimaryKey": "'Transaction_Unique_Identifier'",
+							"IncrementalFromDate": {
+								"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
+								"type": "Expression"
+							},
+							"IncrementalToDate": {
+								"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'",
+								"type": "Expression"
+							}
+						}
+					},
+					"integrationRuntime": {
+						"referenceName": "ir-Auto-VNET-Large002",
+						"type": "IntegrationRuntimeReference"
+					},
+					"traceLevel": "None",
+					"cacheSinks": {
+						"firstRowOnly": true
+					}
 				}
 			}
 		],
