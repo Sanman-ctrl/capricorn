@@ -39,9 +39,6 @@
 					"name": "derived01Columns"
 				},
 				{
-					"name": "filter01ForDate"
-				},
-				{
 					"name": "derivedColumnMeta"
 				},
 				{
@@ -70,6 +67,9 @@
 				},
 				{
 					"name": "derived02ColumnCredit"
+				},
+				{
+					"name": "filter01ForDate"
 				}
 			],
 			"scriptLines": [
@@ -124,7 +124,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> source01Current",
-				"source01Bronze select(mapColumn(",
+				"filter01ForDate select(mapColumn(",
 				"          UniqueID,",
 				"          rim_no,",
 				"          Empirica_score,",
@@ -134,7 +134,6 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
 				"select01Columns derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A'))) ~> derived01Columns",
-				"derived01ColumnNumeric filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), BusinessDate,RecordEndDate)) ~> filter01ForDate",
 				"dcHadnlingNullvalues derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
@@ -157,7 +156,7 @@
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
 				"derived01Columns derive(each(match(in(['UniqueID','rim_no'],name)), $$ = toLong($$)),",
 				"          each(match(in(['Empirica_score'],name)), $$ = toInteger($$))) ~> derived01ColumnNumeric",
-				"filter01ForDate derive(Capricorn_Credit_Score = -2,",
+				"derived01ColumnNumeric derive(Capricorn_Credit_Score = -2,",
 				"          Credit_Exposure_Amount = toDecimal(0),",
 				"          Fiscal_Year = year(currentDate('utc')),",
 				"          Fiscal_Quarter_Date = toTimestamp(concat(quarter, '01 00:00:00'),'yyyyMMdd HH:mm:ss')) ~> derived02Column",
@@ -181,6 +180,7 @@
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists",
 				"selectFinalColumns derive(Credit_Score_Date = Fiscal_Quarter_Date) ~> derived02ColumnCredit",
+				"source01Bronze filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01ForDate",
 				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
