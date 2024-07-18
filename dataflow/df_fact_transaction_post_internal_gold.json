@@ -122,9 +122,6 @@
 					"name": "selectSource06Attributes"
 				},
 				{
-					"name": "dcHandlingNullvalues"
-				},
-				{
 					"name": "join4"
 				},
 				{
@@ -141,6 +138,9 @@
 				},
 				{
 					"name": "derivedColumnKeys"
+				},
+				{
+					"name": "derivedColumnNull"
 				}
 			],
 			"scriptLines": [
@@ -426,7 +426,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectListofColumns",
-				"derivedColumnKeys derive(srchashkey = sha2(256,Post_Transaction_Identifier)) ~> sourcehash",
+				"derivedColumnNull derive(srchashkey = sha2(256,Post_Transaction_Identifier)) ~> sourcehash",
 				"source01Current derive(tgthashkey = sha2(256, Post_Transaction_Identifier)) ~> targethash",
 				"sourcehash, targethash exists(srchashkey == tgthashkey,",
 				"     negate:true,",
@@ -434,7 +434,7 @@
 				"selectListofColumns keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
-				"dcHandlingNullvalues select(mapColumn(",
+				"dcTransactioKeyGeneration select(mapColumn(",
 				"          Post_Transaction_Identifier,",
 				"          Sender_Account_key,",
 				"          Response_Key,",
@@ -520,12 +520,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource06Attributes",
-				"dcTransactioKeyGeneration derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
-				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
-				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
-				"          each(match(type=='long'), $$ = coalesce($$,-2)),",
-				"          each(match(in(['Transaction_Amount','Settle_Amount','Settle_Impact_Amount','Request_Transaction_Amount'],name)), $$ = coalesce($$,0)),",
-				"          each(match(in([toDate('Transaction_Date')],name)), $$ = coalesce($$,'1900-01-01'))) ~> dcHandlingNullvalues",
 				"filter02OnDate, selectSource04Attributes join(source02Gold@Retrieval_Reference_Number == selectSource04Attributes@Retrieval_Reference_Number,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
@@ -559,6 +553,12 @@
 				"     ),",
 				"     broadcast: 'auto')~> lookup06",
 				"lookup06 derive(each(match(in(['Sender_Account_key','Response_Key','Effective_Date_Key'],name)), $$ = coalesce($$,-1))) ~> derivedColumnKeys",
+				"derivedColumnKeys derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
+				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
+				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
+				"          each(match(type=='long'), $$ = coalesce($$,-2)),",
+				"          each(match(in(['Transaction_Amount','Settle_Amount','Settle_Impact_Amount','Request_Transaction_Amount'],name)), $$ = coalesce($$,0)),",
+				"          each(match(in([toDate('Transaction_Date')],name)), $$ = coalesce($$,toDate('1900-01-01')))) ~> derivedColumnNull",
 				"selectFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
