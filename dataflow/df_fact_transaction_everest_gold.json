@@ -83,16 +83,16 @@
 					"name": "select03Attributes"
 				},
 				{
-					"name": "dcHandlingNullvalues"
-				},
-				{
-					"name": "derivedColumn1"
-				},
-				{
 					"name": "lookup02"
 				},
 				{
 					"name": "lookup03"
+				},
+				{
+					"name": "dcKeys"
+				},
+				{
+					"name": "dcHandlingNulls"
 				}
 			],
 			"scriptLines": [
@@ -251,7 +251,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectListofColumns",
-				"lookup03 derive(srchashkey = sha2(256,Transaction_Identifier)) ~> sourcehash",
+				"dcHandlingNulls derive(srchashkey = sha2(256,Transaction_Identifier)) ~> sourcehash",
 				"source01Current derive(tgthashkey = sha2(256,Transaction_Identifier)) ~> targethash",
 				"sourcehash, targethash exists(srchashkey == tgthashkey,",
 				"     negate:true,",
@@ -259,7 +259,7 @@
 				"selectListofColumns keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
-				"dcHandlingNullvalues select(mapColumn(",
+				"dcTransactioKeyGeneration select(mapColumn(",
 				"          Fact_Transaction_Everest_Key,",
 				"          Transaction_Identifier,",
 				"          Sender_Account_Key,",
@@ -293,12 +293,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select03Attributes",
-				"derivedColumn1 derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
-				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
-				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
-				"          each(match(type=='long'), $$ = coalesce($$,-2)),",
-				"          each(match(in(['Transaction_Amount','Transaction_Charge'],name)), $$ = coalesce($$,0))) ~> dcHandlingNullvalues",
-				"dcTransactioKeyGeneration derive(each(match(in(['Sender_Account_key','Effective_Date_Key','dummy'],name)), $$ = coalesce($$,-1))) ~> derivedColumn1",
 				"filter01OnDate, selectSource02Attributes lookup(From_Acctno == Account_Number",
 				"     && RecordEffectiveDate >= Record_Start_Date",
 				"     && RecordEffectiveDate <= Record_End_Date,",
@@ -309,6 +303,12 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'auto')~> lookup03",
+				"lookup03 derive(each(match(in(['Sender_Account_key','Effective_Date_Key','dummy'],name)), $$ = coalesce($$,-1))) ~> dcKeys",
+				"dcKeys derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
+				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
+				"          each(match(type=='long'), $$ = coalesce($$,-2)),",
+				"          each(match(in(['Transaction_Amount','Transaction_Charge'],name)), $$ = coalesce($$,0))) ~> dcHandlingNulls",
 				"selectFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
