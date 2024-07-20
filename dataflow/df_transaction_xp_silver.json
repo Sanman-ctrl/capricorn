@@ -54,16 +54,16 @@
 					"name": "filter01"
 				},
 				{
-					"name": "derivedColumnCurrent"
-				},
-				{
-					"name": "filterLast4Months"
-				},
-				{
-					"name": "select01CurrentRecord"
-				},
-				{
 					"name": "existsCurrent"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "aggregate1"
+				},
+				{
+					"name": "join1"
 				}
 			],
 			"scriptLines": [
@@ -327,19 +327,25 @@
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
 				"derived01Columns derive(each(match(in(['ptid','history_ptid'],name)), $$ = toLong($$))) ~> derivedColumn2",
 				"source01Bronze filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01",
-				"filterLast4Months derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
-				"          ChangeHash = toString(byName('ChangeHash'))) ~> derivedColumnCurrent",
-				"source01Current filter(toDate(byName('EffectiveDate')) >= addMonths(currentDate(),-4)) ~> filterLast4Months",
-				"derivedColumnCurrent select(mapColumn(",
+				"derivedColumnMeta, join1 exists(derivedColumnMeta@TablePrimaryKey ==   select1@TablePrimaryKey",
+				"     && derivedColumnMeta@ChangeHash == select1@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> existsCurrent",
+				"source01Current select(mapColumn(",
+				"          TSInserted,",
 				"          ChangeHash,",
 				"          TablePrimaryKey",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select01CurrentRecord",
-				"derivedColumnMeta, select01CurrentRecord exists(derivedColumnMeta@TablePrimaryKey ==   select01CurrentRecord@TablePrimaryKey",
-				"     && derivedColumnMeta@ChangeHash == select01CurrentRecord@ChangeHash,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> existsCurrent",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"source01Current aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregate1",
+				"select1, aggregate1 join(select1@TSInserted == aggregate1@TSInserted",
+				"     && select1@TablePrimaryKey == aggregate1@TablePrimaryKey,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
 				"existsCurrent sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
