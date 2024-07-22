@@ -92,6 +92,9 @@
 				},
 				{
 					"name": "dcCustomerKey"
+				},
+				{
+					"name": "dcNullHandlings"
 				}
 			],
 			"scriptLines": [
@@ -213,7 +216,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
-				"dcCustomerKey derive(srcchecksum = sha2(256,Customer_Key,User_Defined_Identifier,User_Value_Identifier,User_Value_Description,User_Value_Status_Description,Create_Date)) ~> source01Hash",
+				"dcNullHandlings derive(srcchecksum = sha2(256,Customer_Key,User_Defined_Identifier,User_Value_Identifier,User_Value_Description,User_Value_Status_Description,Create_Date)) ~> source01Hash",
 				"source01Current derive(tgtchecksum = sha2(256,Customer_Key,User_Defined_Identifier,User_Value_Identifier,User_Value_Description,User_Value_Status_Description,Create_Date)) ~> tgt01Hash",
 				"source01Hash, tgt01Hash exists(srcchecksum == tgtchecksum,",
 				"     negate:true,",
@@ -257,6 +260,10 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectjoin01columns",
 				"selectjoin01columns derive(each(match(in(['Customer_Key'],name)), $$ = coalesce($$,-1))) ~> dcCustomerKey",
+				"dcCustomerKey derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
+				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
+				"          each(match(type=='long'), $$ = coalesce($$,-2))) ~> dcNullHandlings",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
