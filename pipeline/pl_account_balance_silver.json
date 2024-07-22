@@ -1,5 +1,5 @@
 {
-	"name": "pl_phoenix_silver_copy1",
+	"name": "pl_account_balance_silver",
 	"properties": {
 		"activities": [
 			{
@@ -62,8 +62,10 @@
 					"isSequential": true,
 					"activities": [
 						{
-							"name": "df_phoenix_transaction_silver",
+							"name": "df_account_balance_silver",
 							"type": "ExecuteDataFlow",
+							"state": "Inactive",
+							"onInactiveMarkAs": "Succeeded",
 							"dependsOn": [],
 							"policy": {
 								"timeout": "0.12:00:00",
@@ -75,7 +77,7 @@
 							"userProperties": [],
 							"typeProperties": {
 								"dataflow": {
-									"referenceName": "df_phoenix_transaction_silver",
+									"referenceName": "df_account_balance_silver",
 									"type": "DataFlowReference",
 									"parameters": {
 										"LoadDate": {
@@ -84,12 +86,12 @@
 										},
 										"SrcLayer": "'bronze'",
 										"TgtLayer": "'silver'",
-										"Source1": "'phoenix_bwk/dbo/dp_history'",
-										"Source2": "'phoenix_bwk/dbo/xp_tran_log'",
-										"Target": "'phoenix_bwk/dbo/Transaction'",
-										"SourceEntityPrimaryKey": "'Transaction_Unique_Identifier'",
-										"Source3": "'phoenix_bwk/dbo/ln_history'",
-										"Source4": "'phoenix_bwk/dbo/ad_gb_acct_type'"
+										"Source1": "'phoenix_bwk/dbo/dp_display'",
+										"Source3": "'phoenix_bwk/dbo/ln_display'",
+										"Target": "'phoenix_bwk/dbo/account_balance'",
+										"SourceEntityPrimaryKey": "'Account_Number,Current_Balance_Date'",
+										"GoldLayer": "'gold'",
+										"DateDir": "'dim_date'"
 									}
 								},
 								"compute": {
@@ -103,47 +105,52 @@
 							}
 						},
 						{
-							"name": "pl_phoenix_transaction_load_failure_send_mail",
-							"type": "ExecutePipeline",
+							"name": "df_fact_account_balance_gold",
+							"type": "ExecuteDataFlow",
 							"dependsOn": [
 								{
-									"activity": "df_phoenix_transaction_silver",
+									"activity": "df_account_balance_silver",
 									"dependencyConditions": [
-										"Failed"
+										"Succeeded"
 									]
 								}
 							],
 							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
 								"secureInput": false
 							},
 							"userProperties": [],
 							"typeProperties": {
-								"pipeline": {
-									"referenceName": "pl_SendEmail",
-									"type": "PipelineReference"
-								},
-								"waitOnCompletion": true,
-								"parameters": {
-									"ErrorMessage": {
-										"value": "@string(replace(replace(replace(replace(replace(activity('df_phoenix_transaction_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
-										"type": "Expression"
-									},
-									"Status": {
-										"value": "Fail",
-										"type": "Expression"
-									},
-									"RunID": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"PipelineName": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"TableName": {
-										"value": "phoenix_transaction",
-										"type": "Expression"
+								"dataflow": {
+									"referenceName": "df_fact_account_balance_gold",
+									"type": "DataFlowReference",
+									"parameters": {
+										"SrcLayer": "'silver'",
+										"SourceDir": "'phoenix_bwk/dbo/'",
+										"Source1": "'account_balance'",
+										"Source2": "'dim_account'",
+										"Source3": "'dim_customer'",
+										"Source4": "'dim_branch'",
+										"Source5": "'dim_currency'",
+										"TgtLayer": "'gold'",
+										"Target": "'fact_account_balance'",
+										"LoadDate": {
+											"value": "'@{item().TheDay}'",
+											"type": "Expression"
+										},
+										"Source6": "'dim_date'"
 									}
+								},
+								"integrationRuntime": {
+									"referenceName": "ir-Auto-VNET-Large002",
+									"type": "IntegrationRuntimeReference"
+								},
+								"traceLevel": "None",
+								"cacheSinks": {
+									"firstRowOnly": true
 								}
 							}
 						}
