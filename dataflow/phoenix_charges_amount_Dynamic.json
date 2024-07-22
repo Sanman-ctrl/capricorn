@@ -13,6 +13,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sourceFACTTransaction"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source02DIMTRANSACTIONTYPE"
 				}
 			],
 			"sinks": [
@@ -24,13 +31,18 @@
 					"name": "source01sink"
 				}
 			],
-			"transformations": [],
+			"transformations": [
+				{
+					"name": "selectRequiredColumns"
+				}
+			],
 			"scriptLines": [
 				"parameters{",
 				"     srcLayer as string ('gold'),",
 				"     source01 as string ('fact_transaction'),",
 				"     LoadDate as string ('2024-02-29T00:00:00'),",
 				"     target as string ('Fact_phoenix_charges_amount_Dynamic'),",
+				"     source02 as string ('dim_transaction_type'),",
 				"     Benfit_Of_Funds_par as string ('case( (Deposit_Loan == \\'DP\\' && Average_Balance_Amount > 0) || ( Deposit_Loan  == \\'LN\\' && Average_Balance_Amount < 0), (Average_Balance_Amount * Fund_Transfer_Pricing_Rate / 365)* Month_Day_Number,toDecimal(0.0))')",
 				"}",
 				"source(output(",
@@ -92,7 +104,37 @@
 				"     format: 'delta',",
 				"     fileSystem: ($srcLayer),",
 				"     folderPath: ($source01)) ~> sourceFACTTransaction",
-				"sourceFACTTransaction sink(allowSchemaDrift: true,",
+				"source(output(",
+				"          Transaction_Type_Key as long,",
+				"          Record_End_Date as date,",
+				"          Record_Current_Flag as string,",
+				"          Transaction_Type as integer,",
+				"          Transaction_Type_Description as string,",
+				"          Transaction_Teller_Indicator as string,",
+				"          Debit_Credit_Indicator as integer,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Transaction_Charge as string,",
+				"          Record_Start_Date as date,",
+				"          System_Created_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($srcLayer),",
+				"     folderPath: ($source02)) ~> source02DIMTRANSACTIONTYPE",
+				"sourceFACTTransaction select(mapColumn(",
+				"          Account_Key,",
+				"          Effective_Date,",
+				"          Local_Equivalent_Amount,",
+				"          Transaction_Amount,",
+				"          Transaction_Code,",
+				"          Reversal_Code",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectRequiredColumns",
+				"selectRequiredColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
