@@ -87,6 +87,12 @@
 				},
 				{
 					"name": "aggregateTotalCommissionAmount"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "selectOutPutColumns"
 				}
 			],
 			"scriptLines": [
@@ -320,10 +326,22 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinWithSubQueryResultSet",
-				"joinWithSubQueryResultSet aggregate(groupBy(select01RequiredColumns@Account_Key,",
+				"derivedColumn1 aggregate(groupBy(Account_Key = select01RequiredColumns@Account_Key,",
 				"          Account_Number,",
 				"          Effective_Date),",
-				"     Total_Commission_Amount = sum(123)) ~> aggregateTotalCommissionAmount",
+				"     Total_Commission_Amount = sum((iifNull(case(Reversal_Code == 1 && Debit_Credit == 0, Amount,Reversal_Code == 1 && Debit_Credit != 0, Amount * - 1,Reversal_Code != 1 && Debit_Credit == 0, Amount * - 1,Reversal_Code != 1 && Debit_Credit != 0,Amount,Amount), 0)* 100 /115) * Commission_Rate)) ~> aggregateTotalCommissionAmount",
+				"selectOutPutColumns derive(Total_Commission_Amount = case((Reversal_Code == 1 && Debit_Credit != 0) || (Reversal_Code != 1 && Debit_Credit == 0),Amount * - 1,Amount)) ~> derivedColumn1",
+				"joinWithSubQueryResultSet select(mapColumn(",
+				"          Account_Key = select01RequiredColumns@Account_Key,",
+				"          Effective_Date,",
+				"          Account_Number,",
+				"          Commission_Rate,",
+				"          Reversal_Code = selectSubQueryColumns@Reversal_Code,",
+				"          debit_credit,",
+				"          amount",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectOutPutColumns",
 				"aggregateTotalCommissionAmount sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
