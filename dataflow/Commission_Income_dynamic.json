@@ -75,6 +75,12 @@
 				},
 				{
 					"name": "joinFACTTransactionWithDimaccount"
+				},
+				{
+					"name": "joinWithDIMCOMMISSIONRATE"
+				},
+				{
+					"name": "filterOnEffectiveDate"
 				}
 			],
 			"scriptLines": [
@@ -93,7 +99,8 @@
 				"     debit_credit_param as string ('case( (Deposit_Loan == \\'LN\\' && Transaction_Code == 4002) , 1 ,Debit_Credit_Indicator )'),",
 				"     amount_param as string ('case(Deposit_Loan == \\'LN\\' && in([300,4002,4502],Transaction_Code) , Principal_Amount ,Deposit_Loan == \\'LN\\' && Principal_Amount != 0,Principal_Amount, Deposit_Loan == \\'LN\\' && Escrow_Amount == 0 && Principal_Amount == 0, Transaction_Amount, Deposit_Loan == \\'LN\\',0,Transaction_Amount * - 1)'),",
 				"     transaction_code_not_in_1 as string[] (['305','308','311','316','331','333','345','363','370','371','373','381','383']),",
-				"     transaction_code_not_in_2 as string[] (['168','185','304','305','960'])",
+				"     transaction_code_not_in_2 as string[] (['168','185','304','305','960']),",
+				"     Commission_Name_Param as string ('MobiPay account payment - DSTV/ GoTV / Mun of Walvis Bay')",
 				"}",
 				"source(output(",
 				"          Fact_Transaction_Key as long,",
@@ -295,7 +302,13 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinFACTTransactionWithDimaccount",
-				"joinFACTTransactionWithDimaccount sink(allowSchemaDrift: true,",
+				"joinFACTTransactionWithDimaccount, select03RequiredColumns join($Commission_Name_Param == Commission_Name,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinWithDIMCOMMISSIONRATE",
+				"joinWithDIMCOMMISSIONRATE filter(between(Effective_Date, Record_Start_Date, Record_End_Date)) ~> filterOnEffectiveDate",
+				"filterOnEffectiveDate sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
