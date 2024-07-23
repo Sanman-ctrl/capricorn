@@ -32,9 +32,6 @@
 					"name": "derivedColumnsRequired"
 				},
 				{
-					"name": "castRequiredColumns"
-				},
-				{
 					"name": "filter1"
 				}
 			],
@@ -91,23 +88,14 @@
 				"     fileSystem: ($srcLayer),",
 				"     folderPath: ($source01)) ~> sourceFACTTRANSACTIONPOSTINTERNAL",
 				"sourceFACTTRANSACTIONPOSTINTERNAL select(mapColumn(",
-				"          Fact_Transaction_Post_Internal_Key",
+				"          Fact_Transaction_Post_Internal_Key,",
+				"          Transaction_Type_Code,",
+				"          Message_Type_Code",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1RequiredColumns",
-				"select1RequiredColumns derive(Interchange_Transaction_Source_Key = 123,",
-				"          Interchange_Locale_Key = 123,",
-				"          Interchange_Type_Key = 123,",
-				"          Interchange_Amount = 123.45) ~> derivedColumnsRequired",
-				"derivedColumnsRequired cast(output(",
-				"          Fact_Transaction_Post_Internal_Key as long,",
-				"          Interchange_Transaction_Source_Key as integer,",
-				"          Interchange_Locale_Key as integer,",
-				"          Interchange_Type_Key as integer,",
-				"          Interchange_Amount as decimal(18,2)",
-				"     ),",
-				"     errors: true) ~> castRequiredColumns",
-				"castRequiredColumns filter(1 == 2) ~> filter1",
+				"select1RequiredColumns derive(Interchange_Transaction_Source_Key = case(in(['01','30','31'],Transaction_Type_Code) || Message_Type_Code == '00' , 1, in(['00','09','11','20','22'],Transaction_Type_Code) && !in(['90' ,'91','92','93','94','95','96'],Message_Type_Code), 2,in(['00','09','11','20','22'],Transaction_Type_Code) && in(['90','91','92','93','94','95','96'],Message_Type_Code),3, -1 )) ~> derivedColumnsRequired",
+				"derivedColumnsRequired filter(Interchange_Transaction_Source_Key != -1) ~> filter1",
 				"filter1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
