@@ -41,19 +41,7 @@
 					"name": "derivedColumnMeta"
 				},
 				{
-					"name": "filterSrcForDate"
-				},
-				{
 					"name": "selSourceFields"
-				},
-				{
-					"name": "aggregateLastCurrentRecord"
-				},
-				{
-					"name": "selTgtColumns"
-				},
-				{
-					"name": "joinLast"
 				},
 				{
 					"name": "derived01ColumnNullHandling"
@@ -62,10 +50,25 @@
 					"name": "selectFinalColumns"
 				},
 				{
-					"name": "exists"
+					"name": "cast1"
 				},
 				{
-					"name": "cast1"
+					"name": "filter01"
+				},
+				{
+					"name": "existsCurrent"
+				},
+				{
+					"name": "dcHadnlingNullvalues"
+				},
+				{
+					"name": "aggregate1"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "join1"
 				}
 			],
 			"scriptLines": [
@@ -75,7 +78,9 @@
 				"     TgtLayer as string ('silver'),",
 				"     TgtDir as string ('phoenix_bwk/dbo/transaction_correction'),",
 				"     LoadDate as string ('2024-03-12T00:00:00'),",
-				"     SourceEntityPrimaryKey as string ('Transaction_Identifier')",
+				"     SourceEntityPrimaryKey as string ('Transaction_Identifier'),",
+				"     IncrementalFromDate as string ('2024-07-02 15:16:15.7650000'),",
+				"     IncrementalToDate as string ('2024-07-20 12:02:58.2220000')",
 				"}",
 				"source(output(",
 				"          tran_id as decimal(12,0),",
@@ -206,12 +211,11 @@
 				"     folderPath: ($TgtDir)) ~> tgtTransactionCorrection",
 				"cast1 derive(each(match(type=='string'), $$ = trim($$)),",
 				"          each(match(in(['tran_id','ptid','check_no'],name)), $$ = toInteger($$))) ~> derived01Column",
-				"selectFinalColumns derive(TSInserted = currentUTC(),",
+				"dcHadnlingNullvalues derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
-				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
-				"derived01Column filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') == BusinessDate) ~> filterSrcForDate",
-				"source01Bronze select(mapColumn(",
+				"          RecordEffectiveDate = toDate(Effective_Date)) ~> derivedColumnMeta",
+				"filter01 select(mapColumn(",
 				"          tran_id,",
 				"          description,",
 				"          check_no,",
@@ -230,22 +234,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selSourceFields",
-				"tgtTransactionCorrection aggregate(groupBy(TablePrimaryKey),",
-				"     Effective_Date = max(toTimestamp(byName('Effective_Date')))) ~> aggregateLastCurrentRecord",
-				"tgtTransactionCorrection select(mapColumn(",
-				"          ChangeHash,",
-				"          TablePrimaryKey,",
-				"          Effective_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selTgtColumns",
-				"selTgtColumns, aggregateLastCurrentRecord join(selTgtColumns@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
-				"     && selTgtColumns@Effective_Date == aggregateLastCurrentRecord@Effective_Date,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinLast",
-				"filterSrcForDate derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+				"derived01Column derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(in(['amt'],name)), $$ = coalesce($$,0))) ~> derived01ColumnNullHandling",
@@ -267,16 +256,37 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
-				"derivedColumnMeta, joinLast exists(derivedColumnMeta@TablePrimaryKey == selTgtColumns@TablePrimaryKey\r",
-				"     && derivedColumnMeta@ChangeHash == selTgtColumns@ChangeHash,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> exists",
 				"selSourceFields cast(output(",
 				"          rim_no as long,",
 				"          acct_no as long",
 				"     ),",
 				"     errors: true) ~> cast1",
-				"exists sink(allowSchemaDrift: true,",
+				"source01Bronze filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01",
+				"derivedColumnMeta, join1 exists(derivedColumnMeta@TablePrimaryKey ==   select1@TablePrimaryKey",
+				"     && derivedColumnMeta@ChangeHash == select1@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> existsCurrent",
+				"selectFinalColumns derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
+				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
+				"          each(match(in(['Transaction_Amount'],name)), $$ = coalesce($$,0)),",
+				"          each(match(type=='long'), $$ = coalesce($$,-2))) ~> dcHadnlingNullvalues",
+				"tgtTransactionCorrection aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregate1",
+				"tgtTransactionCorrection select(mapColumn(",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1, aggregate1 join(select1@TSInserted == aggregate1@TSInserted",
+				"     && select1@TablePrimaryKey == aggregate1@TablePrimaryKey,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"existsCurrent sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",

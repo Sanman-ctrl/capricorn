@@ -47,13 +47,10 @@
 			],
 			"transformations": [
 				{
-					"name": "filter01"
-				},
-				{
 					"name": "selaccount"
 				},
 				{
-					"name": "joinaccount"
+					"name": "joinfilter02"
 				},
 				{
 					"name": "selectListOfColumns"
@@ -83,13 +80,19 @@
 					"name": "joinmax"
 				},
 				{
-					"name": "filter02"
-				},
-				{
 					"name": "joinSource3"
 				},
 				{
 					"name": "castMonthEndDate"
+				},
+				{
+					"name": "source02CastMonthEndDate"
+				},
+				{
+					"name": "filter1"
+				},
+				{
+					"name": "filter2"
 				}
 			],
 			"scriptLines": [
@@ -100,7 +103,9 @@
 				"     Sourec2 as string ('phoenix_bwk/dbo/account_balance_monthly'),",
 				"     Target as string ('fact_account_balance_monthly'),",
 				"     LoadDate as string ('2024-04-18T00:00:00'),",
-				"     Source3 as string ('dim_date')",
+				"     Source3 as string ('dim_date'),",
+				"     IncrementalFromDate as string ('1900-01-01T00:00:00'),",
+				"     IncrementalToDate as string ('2024-07-16T00:00:00')",
 				"}",
 				"source(output(",
 				"          Acct_No as long,",
@@ -219,18 +224,19 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Source3)) ~> source3",
-				"source1Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), Record_Start_Date,Record_End_Date)) ~> filter01",
-				"filter01 select(mapColumn(",
+				"source1Gold select(mapColumn(",
 				"          Account_Key,",
-				"          Account_Number",
+				"          Account_Number,",
+				"          Record_Start_Date,",
+				"          Record_End_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selaccount",
-				"selaccount, filter02 join(Account_Number == Acct_No,",
+				"selaccount, source02CastMonthEndDate join(Account_Number == Acct_No,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinaccount",
+				"     broadcast: 'auto')~> joinfilter02",
 				"joinSource3 select(mapColumn(",
 				"          Account_Key,",
 				"          Transaction_Unique_Identifier,",
@@ -280,16 +286,21 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinmax",
-				"source2Silver filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')==RecordEffectiveDate) ~> filter02",
 				"castMonthEndDate, source3 join(Month_End_Date == Date_Id,",
-				"     joinType:'inner',",
+				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinSource3",
-				"joinaccount cast(output(",
+				"filter1 cast(output(",
 				"          Month_End_Date as date",
 				"     ),",
 				"     errors: true) ~> castMonthEndDate",
+				"source2Silver cast(output(",
+				"          Month_End_Date as date",
+				"     ),",
+				"     errors: true) ~> source02CastMonthEndDate",
+				"joinfilter02 filter(Record_Start_Date <= Month_End_Date && Month_End_Date<= Record_End_Date) ~> filter1",
+				"source02CastMonthEndDate filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <=  toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter2",
 				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
