@@ -28,7 +28,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "sink"
 				}
 			],
 			"transformations": [
@@ -45,22 +45,37 @@
 					"name": "join01"
 				},
 				{
-					"name": "join2"
+					"name": "join02"
 				},
 				{
-					"name": "select1"
+					"name": "select03Columns"
 				},
 				{
-					"name": "window1"
+					"name": "window01"
 				},
 				{
-					"name": "filter1"
+					"name": "filter03Records"
 				},
 				{
-					"name": "filter2"
+					"name": "select03RenameColumns"
 				},
 				{
-					"name": "select2"
+					"name": "filter03Date"
+				},
+				{
+					"name": "filter01Date"
+				},
+				{
+					"name": "selectFinalColumns"
+				},
+				{
+					"name": "derivedColumnNullHandling"
+				},
+				{
+					"name": "derived01ColumnNumeric"
+				},
+				{
+					"name": "derivedColumnMeta"
 				}
 			],
 			"scriptLines": [
@@ -333,7 +348,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($GoldLayer),",
 				"     folderPath: ($DateDir)) ~> source03Gold",
-				"source01Bronze select(mapColumn(",
+				"filter01Date select(mapColumn(",
 				"          acct_no,",
 				"          last_dep_dt,",
 				"          last_dep_amt,",
@@ -346,34 +361,33 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
 				"select01Columns derive(each(match(type=='string'), $$ = trim($$))) ~> derived01Columns",
-				"filter1 aggregate(groupBy(acct_no),",
+				"derived01ColumnNumeric aggregate(groupBy(acct_no),",
 				"     StartDate = min(BusinessDate)) ~> aggregateMinStartDate",
-				"select1, aggregateMinStartDate join(1==1,",
+				"select03Columns, aggregateMinStartDate join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> join01",
-				"filter2, filter1 join(Date_Id == BusinessDate",
-				"     && aggregateMinStartDate@acct_no == derived01Columns@acct_no,",
+				"filter03Records, derived01ColumnNumeric join(Date_Id == BusinessDate",
+				"     && aggregateMinStartDate@acct_no == derived01ColumnNumeric@acct_no,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join2",
-				"source03Gold select(mapColumn(",
+				"     broadcast: 'auto')~> join02",
+				"filter03Date select(mapColumn(",
 				"          Date_Id",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"select2 window(over(acct_no),",
+				"     skipDuplicateMapOutputs: true) ~> select03Columns",
+				"select03RenameColumns window(over(acct_no),",
 				"     asc(Date_Id, true),",
 				"     rangeSpecified: true,",
 				"     endRowOffset: 0L,",
-				"     filled_balance = last(cur_bal,true())) ~> window1",
-				"derived01Columns filter(acct_no=='1000166313') ~> filter1",
-				"join01 filter(Date_Id>=StartDate) ~> filter2",
-				"join2 select(mapColumn(",
-				"          Date_Id,",
+				"     filled_balance = last(cur_bal,true())) ~> window01",
+				"join01 filter(Date_Id>=StartDate) ~> filter03Records",
+				"join02 select(mapColumn(",
 				"          acct_no = aggregateMinStartDate@acct_no,",
+				"          Date_Id,",
 				"          StartDate,",
 				"          last_dep_dt,",
 				"          last_dep_amt,",
@@ -384,8 +398,28 @@
 				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select2",
-				"window1 sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> select03RenameColumns",
+				"source03Gold filter(Date_Id >= toDate($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && Date_Id <= toDate($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter03Date",
+				"source01Bronze filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01Date",
+				"window01 select(mapColumn(",
+				"          Account_Number = acct_no,",
+				"          Balance_Date = Date_Id,",
+				"          Deposit_Date = last_dep_dt,",
+				"          Deposit_Amount = last_dep_amt,",
+				"          Overlimit_Over_Day_Number = no_days_overlmt_concur,",
+				"          Balance_Amount = filled_balance",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"selectFinalColumns derive(each(match(type=='long'), $$ = coalesce($$,-2)),",
+				"          each(match(type=='date'), $$ = coalesce($$,toDate('1900-01-01'))),",
+				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
+				"          each(match(in(['Deposit_Amount','Balance_Amount'],name)), $$ = coalesce($$,0))) ~> derivedColumnNullHandling",
+				"derived01Columns derive(each(match(in(['acct_no'],name)), $$ = toLong($$))) ~> derived01ColumnNumeric",
+				"derivedColumnNullHandling derive(TSInserted = currentUTC(),",
+				"          ChangeHash = sha2(256, toString(columns())),",
+				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,','))))) ~> derivedColumnMeta",
+				"derivedColumnMeta sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
@@ -402,7 +436,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"     skipDuplicateMapOutputs: true) ~> sink"
 			]
 		}
 	}
