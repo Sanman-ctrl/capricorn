@@ -40,6 +40,12 @@
 				},
 				{
 					"name": "filter1"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "selectOutPutColumns"
 				}
 			],
 			"scriptLines": [
@@ -122,7 +128,28 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join1",
 				"join1 filter(Interchange_Transaction_Source_Key != -1) ~> filter1",
-				"filter1 sink(allowSchemaDrift: true,",
+				"filter1 derive(Interchange_Type_Key = case (Interchange_Transaction_Source_Key == 2 && Interchange_Locale_Key == 1,1,\r",
+				"Interchange_Transaction_Source_Key == 2 && Interchange_Locale_Key == 2,2,\r",
+				"Interchange_Transaction_Source_Key == 2 && Interchange_Locale_Key == 3,3,\r",
+				"Interchange_Transaction_Source_Key == 2 && !in([1,2,3],Interchange_Locale_Key),-1,\r",
+				"Interchange_Transaction_Source_Key == 3 && Interchange_Locale_Key == 1,4,\r",
+				"Interchange_Transaction_Source_Key == 3 && Interchange_Locale_Key == 2,5,\r",
+				"Interchange_Transaction_Source_Key == 3 && Interchange_Locale_Key == 3,6,\r",
+				"Interchange_Transaction_Source_Key == 3 && !in([1,2,3],Interchange_Locale_Key),-1,\r",
+				"Interchange_Transaction_Source_Key == 1 && in(['30','31'],Transaction_Type_Code) && Interchange_Locale_Key == 2 ,20,\r",
+				"Interchange_Transaction_Source_Key == 1 && in(['01'],Transaction_Type_Code) && Interchange_Locale_Key == 1 ,7,\r",
+				"Interchange_Transaction_Source_Key == 1 && in(['01'],Transaction_Type_Code) && Interchange_Locale_Key == 2 ,8,\r",
+				"Interchange_Transaction_Source_Key == 1 && in(['01'],Transaction_Type_Code) && Interchange_Locale_Key == 3 ,9,-1)) ~> derivedColumn1",
+				"derivedColumn1 select(mapColumn(",
+				"          Fact_Transaction_Post_Internal_Key = source1@Fact_Transaction_Post_Internal_Key,",
+				"          Interchange_Transaction_Source_Key,",
+				"          Interchange_Locale_Key,",
+				"          Interchange_Type_Key,",
+				"          Interchange_Amount",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectOutPutColumns",
+				"selectOutPutColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($srcLayer),",
