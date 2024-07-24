@@ -50,13 +50,19 @@
 				},
 				{
 					"name": "selectSource3"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "selectOutputColumns"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
 				"     source01 as string ('FACT_TRANSACTION_POST_INTERNAL_CardInterchange'),",
 				"     srcLayer as string ('gold'),",
-				"     target as string ('FACT_TRANSACTION_POST_INTERNAL_CardInterchange_2'),",
+				"     target as string ('FACT_TRANSACTION_POST_INTERNAL_CardInterchange'),",
 				"     LoadDate as string ('2024-02-29T00:00:00'),",
 				"     source02 as string ('fact_transaction_post_internal'),",
 				"     source03 as string ('dim_node')",
@@ -184,11 +190,24 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource3",
-				"selectSource2 sink(allowSchemaDrift: true,",
+				"join2 derive(Interchange_Locale_Key = case(Bank_Device_Indicator == 1,1,Domestic_Indicator == 1 ||(Card_Acceptor_Loacation_Description\r",
+				" == 'NA' && Bank_Device_Indicator == 0 ), 2,(International_Indicator == 1 && Card_Acceptor_Loacation_Description\r",
+				" != 'NA'), 3,-1)) ~> derivedColumn1",
+				"derivedColumn1 select(mapColumn(",
+				"          Fact_Transaction_Post_Internal_Key = source1@Fact_Transaction_Post_Internal_Key,",
+				"          Interchange_Transaction_Source_Key,",
+				"          Interchange_Locale_Key,",
+				"          Interchange_Type_Key,",
+				"          Interchange_Amount",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectOutputColumns",
+				"selectOutputColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($srcLayer),",
 				"     folderPath: ($target),",
+				"     deltaTruncate: true,",
 				"     mergeSchema: false,",
 				"     autoCompact: false,",
 				"     optimizedWrite: false,",
