@@ -29,14 +29,27 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sink1"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink2"
 				}
 			],
 			"transformations": [
 				{
-					"name": "filter1"
+					"name": "select1"
 				},
 				{
-					"name": "select1"
+					"name": "filter2"
+				},
+				{
+					"name": "filter3"
+				},
+				{
+					"name": "select2"
 				}
 			],
 			"scriptLines": [
@@ -236,14 +249,24 @@
 				"     format: 'delta',",
 				"     fileSystem: ($srcLayer),",
 				"     folderPath: ($source2)) ~> source2",
-				"select1 filter(acct_no == '1000111613') ~> filter1",
-				"source1 select(mapColumn(",
+				"filter2 select(mapColumn(",
 				"          each(match(/* All input columns */ true()),",
 				"               /* Input name */ $$ = $$)",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
-				"filter1 sink(allowSchemaDrift: true,",
+				"source1 filter(acct_no == '1000111613') ~> filter2",
+				"source2 filter(acct_no=='8002955346') ~> filter3",
+				"filter3 select(mapColumn(",
+				"          acct_no,",
+				"          acct_type,",
+				"          effective_dt,",
+				"          ptid,",
+				"          BusinessDate",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select2",
+				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($tgtLayer),",
@@ -260,7 +283,25 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"     skipDuplicateMapOutputs: true) ~> sink1",
+				"select2 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($tgtLayer),",
+				"     folderPath: ($target2),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink2"
 			]
 		}
 	}
