@@ -64,7 +64,7 @@
 					"name": "selectSource1RequiredColumns"
 				},
 				{
-					"name": "derivedColumnsRequired"
+					"name": "derivedColumnInterchangeTransactionSourceKey"
 				},
 				{
 					"name": "selectDimNodeRequiredColumns"
@@ -74,6 +74,9 @@
 				},
 				{
 					"name": "derivedColumnInterchangeLocaleKey"
+				},
+				{
+					"name": "filterInterchangeTransactionSourceKey"
 				}
 			],
 			"scriptLines": [
@@ -266,7 +269,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource1RequiredColumns",
-				"selectSource1RequiredColumns derive(Interchange_Transaction_Source_Key = case(in(['01','30','31'],Transaction_Type_Code) || Message_Type_Code == '00' , 1, in(['00','09','11','20','22'],Transaction_Type_Code) && !in(['90' ,'91','92','93','94','95','96'],Message_Type_Code), 2,in(['00','09','11','20','22'],Transaction_Type_Code) && in(['90','91','92','93','94','95','96'],Message_Type_Code),3, -1 )) ~> derivedColumnsRequired",
+				"selectSource1RequiredColumns derive(Interchange_Transaction_Source_Key = case(in(['01','30','31'],Transaction_Type_Code) || Message_Type_Code == '00' , 1, in(['00','09','11','20','22'],Transaction_Type_Code) && !in(['90' ,'91','92','93','94','95','96'],Message_Type_Code), 2,in(['00','09','11','20','22'],Transaction_Type_Code) && in(['90','91','92','93','94','95','96'],Message_Type_Code),3, -1 )) ~> derivedColumnInterchangeTransactionSourceKey",
 				"SourceDimNode select(mapColumn(",
 				"          Node_Identifier,",
 				"          Bank_Device_Indicator,",
@@ -275,13 +278,14 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDimNodeRequiredColumns",
-				"derivedColumnsRequired, selectDimNodeRequiredColumns join(Sink_Node_Name == Node_Identifier,",
+				"derivedColumnInterchangeTransactionSourceKey, selectDimNodeRequiredColumns join(Sink_Node_Name == Node_Identifier,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinFACTTRANSACTIONPOSTINTERNALAndDIMNode",
 				"joinFACTTRANSACTIONPOSTINTERNALAndDIMNode derive(Interchange_Locale_Key = case(Bank_Device_Indicator == 1,1,Domestic_Indicator == 1 ||(Card_Acceptor_Loacation_Description == 'NA' && Bank_Device_Indicator == 0 ), 2,(International_Indicator == 1 && Card_Acceptor_Loacation_Description != 'NA'), 3,-1)) ~> derivedColumnInterchangeLocaleKey",
-				"derivedColumnInterchangeLocaleKey sink(allowSchemaDrift: true,",
+				"derivedColumnInterchangeLocaleKey filter(Interchange_Transaction_Source_Key != -1) ~> filterInterchangeTransactionSourceKey",
+				"filterInterchangeTransactionSourceKey sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($srcLayer),",
