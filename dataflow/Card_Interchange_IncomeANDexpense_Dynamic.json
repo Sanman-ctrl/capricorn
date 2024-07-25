@@ -117,6 +117,18 @@
 				},
 				{
 					"name": "filterColumns"
+				},
+				{
+					"name": "joinWithDimAccount"
+				},
+				{
+					"name": "joinWithDimRateAgain"
+				},
+				{
+					"name": "filterOnInterchangeTypeKey"
+				},
+				{
+					"name": "derivedColumn1"
 				}
 			],
 			"scriptLines": [
@@ -417,6 +429,20 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectOutPutColumns",
 				"derivedColumnInterchangeAmount filter(in([1,2,3,4,5,6],Interchange_Type_Key) && in(['0100','0120','0200'],Message_Type_Code) && toInteger(Pos_Entry_Code) == 0) ~> filterColumns",
+				"derivedColumnInterchangeAmount, selectDimAccount join(Sender_Account_key == Account_Key,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinWithDimAccount",
+				"joinWithDimAccount, selectDimRateColumns join('Optional Issuer Rate' == selectDimRateColumns@Rate_Name,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinWithDimRateAgain",
+				"joinWithDimRateAgain filter(iifNull(Interchange_Type_Key,-1) != -1) ~> filterOnInterchangeTypeKey",
+				"filterOnInterchangeTypeKey derive(NonInterestIncome_Amount = case(iifNull(Interchange_Amount,0) >= 0,Interchange_Amount,toDecimal(0, 18, 2)),",
+				"          NonInterestExpense_Amount = case(iifNull(Interchange_Amount,0) < 0,Interchange_Amount,toDecimal(0, 18, 2)),",
+				"          NonInterestIncomeOIF_Amount = iifNull(case(in([3,6],Interchange_Type_Key),Rate_Value * (Settle_Amount/100),0),0)) ~> derivedColumn1",
 				"selectOutPutColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
