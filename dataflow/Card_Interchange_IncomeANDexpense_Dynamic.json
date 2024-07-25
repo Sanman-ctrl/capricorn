@@ -57,6 +57,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sinkFACTTRANSACTIONPOSTINTERNALCardInterchange"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "Finalsink"
 				}
 			],
 			"transformations": [
@@ -153,7 +160,8 @@
 				"     source03 as string ('dim_response'),",
 				"     source04 as string ('dim_card_rate'),",
 				"     source05 as string ('dim_rate'),",
-				"     source06 as string ('dim_account')",
+				"     source06 as string ('dim_account'),",
+				"     targetFinal as string ('Fact_Transaction_Post_Internal_CardInterchange_Final')",
 				"}",
 				"source(output(",
 				"          Fact_Transaction_Post_Internal_Key as long,",
@@ -441,7 +449,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectOutPutColumns",
 				"derivedColumnInterchangeAmount filter(in([1,2,3,4,5,6],Interchange_Type_Key) && in(['0100','0120','0200'],Message_Type_Code) && toInteger(Pos_Entry_Code) == 0) ~> filterColumns",
-				"derivedColumnInterchangeAmount, selectDimAccount join(Sender_Account_key == Account_Key,",
+				"filterColumns, selectDimAccount join(Sender_Account_key == Account_Key,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -498,7 +506,28 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkFACTTRANSACTIONPOSTINTERNALCardInterchange"
+				"     skipDuplicateMapOutputs: true) ~> sinkFACTTRANSACTIONPOSTINTERNALCardInterchange",
+				"select1 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($srcLayer),",
+				"     folderPath: ($targetFinal),",
+				"     deltaTruncate: true,",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> Finalsink"
 			]
 		}
 	}
