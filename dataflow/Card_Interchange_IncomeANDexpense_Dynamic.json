@@ -129,6 +129,12 @@
 				},
 				{
 					"name": "derivedColumn1"
+				},
+				{
+					"name": "selectReqColumns"
+				},
+				{
+					"name": "aggregateOutputColumns"
 				}
 			],
 			"scriptLines": [
@@ -440,9 +446,24 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> joinWithDimRateAgain",
 				"joinWithDimRateAgain filter(iifNull(Interchange_Type_Key,-1) != -1) ~> filterOnInterchangeTypeKey",
-				"filterOnInterchangeTypeKey derive(NonInterestIncome_Amount = case(iifNull(Interchange_Amount,0) >= 0,Interchange_Amount,toDecimal(0, 18, 2)),",
+				"selectReqColumns derive(NonInterestIncome_Amount = case(iifNull(Interchange_Amount,0) >= 0,Interchange_Amount,toDecimal(0, 18, 2)),",
 				"          NonInterestExpense_Amount = case(iifNull(Interchange_Amount,0) < 0,Interchange_Amount,toDecimal(0, 18, 2)),",
-				"          NonInterestIncomeOIF_Amount = iifNull(case(in([3,6],Interchange_Type_Key),Rate_Value * (Settle_Amount/100),0),0)) ~> derivedColumn1",
+				"          NonInterestIncomeOIF_Amount = iifNull(case(in([3,6],Interchange_Type_Key),toDecimal(Rate_Value * (Settle_Amount/100)),toDecimal(0, 18, 2)),0)) ~> derivedColumn1",
+				"filterOnInterchangeTypeKey select(mapColumn(",
+				"          Transaction_Date,",
+				"          Settle_Amount,",
+				"          Interchange_Type_Key,",
+				"          Interchange_Amount,",
+				"          Account_Number,",
+				"          Rate_Value = selectDimRateColumns@Rate_Value",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectReqColumns",
+				"derivedColumn1 aggregate(groupBy(Account_Number,",
+				"          Transaction_Date),",
+				"     NonInterestIncome_Amount = sum(NonInterestIncome_Amount),",
+				"          NonInterestExpense_Amount = sum(NonInterestExpense_Amount),",
+				"          NonInterestIncomeOIF_Amount = sum(NonInterestIncomeOIF_Amount)) ~> aggregateOutputColumns",
 				"selectOutPutColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
