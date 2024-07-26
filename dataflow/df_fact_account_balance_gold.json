@@ -134,10 +134,10 @@
 					"name": "selectDateColumns"
 				},
 				{
-					"name": "lookup01"
+					"name": "select01Columns"
 				},
 				{
-					"name": "select01Columns"
+					"name": "joinSource01"
 				}
 			],
 			"scriptLines": [
@@ -353,13 +353,12 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Source6)) ~> source06Gold",
-				"lookup01, source03Attributes join(source02Attributes@Customer_Number == source03Attributes@Customer_Number",
+				"joinSource01, source03Attributes join(source02Attributes@Customer_Number == source03Attributes@Customer_Number",
 				"     && Balance_Date >= source03Attributes@Record_Start_Date",
 				"     && Balance_Date <= source03Attributes@Record_End_Date,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     partitionBy('roundRobin', 700),",
 				"     broadcast: 'right')~> joinSource03",
 				"source02Gold select(mapColumn(",
 				"          Account_Key,",
@@ -402,7 +401,6 @@
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     partitionBy('roundRobin', 700),",
 				"     broadcast: 'right')~> joinSource04",
 				"joinSource04, source05Attributes join(source02Attributes@Currency_Key == source05Attributes@Currency_Key",
 				"     && Balance_Date >= source05Attributes@Record_Start_Date",
@@ -410,7 +408,6 @@
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     partitionBy('roundRobin', 700),",
 				"     broadcast: 'right')~> joinSource05",
 				"dcHandlingNullValues select(mapColumn(",
 				"          Account_Key,",
@@ -493,13 +490,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDateColumns",
-				"source02Attributes, filter01onLoadDate lookup(source02Attributes@Account_Number == select01Columns@Account_Number",
-				"     && Record_Start_Date <= Balance_Date",
-				"     && Record_End_Date >= Balance_Date,",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     partitionBy('roundRobin', 700),",
-				"     broadcast: 'right')~> lookup01",
 				"source01Silver select(mapColumn(",
 				"          Account_Number,",
 				"          Deposit_Date,",
@@ -515,6 +505,13 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
+				"source02Attributes, filter01onLoadDate join(source02Attributes@Account_Number == select01Columns@Account_Number",
+				"     && Record_Start_Date <= Balance_Date",
+				"     && Record_End_Date >= Balance_Date,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'left')~> joinSource01",
 				"selectFinalListcolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
