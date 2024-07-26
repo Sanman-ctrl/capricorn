@@ -28,6 +28,12 @@
 			"transformations": [
 				{
 					"name": "dcNullhandling"
+				},
+				{
+					"name": "derivedColumnfiscalyeamonth"
+				},
+				{
+					"name": "derivedColumnQuarterNumbername"
 				}
 			],
 			"scriptLines": [
@@ -75,9 +81,13 @@
 				"     isolationLevel: 'READ_UNCOMMITTED',",
 				"     query: 'SELECT  [Date_Key]\\n        ,[Date_Id]\\n      ,[Year_Month]\\n      ,[Date_Name]\\n      ,[Year]\\n      ,[DayNumberOfWeek]\\n      ,[DayNameOfWeek]\\n      ,[WeekDayType]\\n      ,[DayNumberOfMonth]\\n      ,[DayNumberOfYear]\\n      ,[WeekNumberOfYear]\\n      ,[MonthNameOfYear]\\n      ,[MonthNumberOfYear]\\n      ,[QuarterNumberCalendar]\\n      ,[QuarterNameCalendar]\\n      ,[SemesterNumberCalendar]\\n      ,[SemesterNameCalendar]\\n      ,[YearCalendar]\\n      ,[MonthNumberFiscal]\\n      ,[QuarterNumberFiscal]\\n      ,[QuarterNameFiscal]\\n      ,[SemesterNumberFiscal]\\n      ,[SemesterNameFiscal]\\n      ,[YearFiscal]\\n      ,[Is_FirstDayOfMonth]\\n      ,[Is_LastDayOfMonth]\\n      ,[Next_Date]\\n      ,[Previous_Date]\\n      ,[This_Month_End]\\n      ,[Next_Month_End]\\n      ,[Last_Month_End]\\n      ,[WeekNumberOfMonth]\\n      ,[Project_Increment]\\n  FROM [dbo].[Date]',",
 				"     format: 'query') ~> AdfMetaStore",
-				"AdfMetaStore derive(each(match(type=='date'), $$ = coalesce($$,toDate('1900-01-01'))),",
+				"derivedColumnQuarterNumbername derive(each(match(type=='date'), $$ = coalesce($$,toDate('1900-01-01'))),",
 				"          each(match(type=='string'), $$ = coalesce($$,'N/A')),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2))) ~> dcNullhandling",
+				"AdfMetaStore derive(YearFiscal = iif(month(Date_Id)>=7,year(Date_Id),year(Date_Id)-1),",
+				"          MonthNumberFiscal = iif(month(Date_Id)>=7,month(Date_Id)-6,month(Date_Id)+6)) ~> derivedColumnfiscalyeamonth",
+				"derivedColumnfiscalyeamonth derive(QuarterNumberFiscal = ceil(toInteger(MonthNumberFiscal)/3),",
+				"          QuarterNameFiscal = iif(toInteger(MonthNumberFiscal)<=3,'FYQ1',iif(toInteger(MonthNumberFiscal)<=6,'FYQ2',iif(toInteger(MonthNumberFiscal)<=9,'FYQ3','FYQ4')))) ~> derivedColumnQuarterNumbername",
 				"dcNullhandling sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
