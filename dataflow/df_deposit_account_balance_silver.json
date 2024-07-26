@@ -20,6 +20,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "source03Gold"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source02Current"
 				}
 			],
 			"sinks": [
@@ -76,6 +83,18 @@
 				},
 				{
 					"name": "derivedColumnMeta"
+				},
+				{
+					"name": "aggregateLastCurrentRecord"
+				},
+				{
+					"name": "selectColumns"
+				},
+				{
+					"name": "joinLast"
+				},
+				{
+					"name": "exists"
 				}
 			],
 			"scriptLines": [
@@ -347,6 +366,23 @@
 				"     format: 'delta',",
 				"     fileSystem: ($GoldLayer),",
 				"     folderPath: ($DateDir)) ~> source03Gold",
+				"source(output(",
+				"          Account_Number as long,",
+				"          Balance_Date as date,",
+				"          Deposit_Date as decimal(21,6),",
+				"          Overlimit_Over_Day_Number as integer,",
+				"          Balance_Amount as decimal(21,6),",
+				"          Effective_Date as timestamp,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> source02Current",
 				"filter01Date select(mapColumn(",
 				"          acct_no,",
 				"          last_dep_dt,",
@@ -424,7 +460,26 @@
 				"derivedColumnNullHandling derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,','))))) ~> derivedColumnMeta",
-				"derivedColumnMeta sink(allowSchemaDrift: true,",
+				"source02Current aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
+				"source02Current select(mapColumn(",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectColumns",
+				"selectColumns, aggregateLastCurrentRecord join(selectColumns@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
+				"     && selectColumns@TSInserted == aggregateLastCurrentRecord@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLast",
+				"derivedColumnMeta, joinLast exists(derivedColumnMeta@TablePrimaryKey == selectColumns@TablePrimaryKey\r",
+				"     && derivedColumnMeta@ChangeHash == selectColumns@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists",
+				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
