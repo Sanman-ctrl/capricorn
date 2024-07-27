@@ -152,6 +152,15 @@
 				},
 				{
 					"name": "filter1"
+				},
+				{
+					"name": "filter04greaterDate"
+				},
+				{
+					"name": "union1"
+				},
+				{
+					"name": "aggregate1"
 				}
 			],
 			"scriptLines": [
@@ -163,8 +172,8 @@
 				"     Source2 as string ('dim_currency'),",
 				"     Source3 as string ('dim_employee'),",
 				"     Source4 as string ('dim_customer_newtest'),",
-				"     LoadDate as string ('2024-07-19T00:00:00'),",
-				"     acctno as string ('8041648257')",
+				"     LoadDate as string ('2024-06-22T00:00:00'),",
+				"     acctno as string ('8041016633')",
 				"}",
 				"source(output(",
 				"          Account_Number as long,",
@@ -425,7 +434,7 @@
 				"     skipDuplicateMapOutputs: true) ~> selectColumns",
 				"Source01Current filter(Record_Current_Flag == 'Y') ~> filter02ActiveRecords",
 				"source04Customer filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), Record_Start_Date,Record_End_Date)) ~> filter04Date",
-				"filter04Date select(mapColumn(",
+				"aggregate1 select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number",
 				"     ),",
@@ -482,6 +491,10 @@
 				"          Employee_Key = coalesce(Employee_Key,-1),",
 				"          Customer_Key = coalesce(Customer_Key,-1)) ~> derived01ColumnHandlingKeys",
 				"source01Silver filter(Account_Number == toLong($acctno)) ~> filter1",
+				"source04Customer filter(Record_Start_Date>toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter04greaterDate",
+				"filter04Date, filter04greaterDate union(byName: true)~> union1",
+				"union1 aggregate(groupBy(Customer_Number),",
+				"     Customer_Key = max(Customer_Key)) ~> aggregate1",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
