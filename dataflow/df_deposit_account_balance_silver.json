@@ -1,5 +1,5 @@
 {
-	"name": "df_account_balance_silver_onetime",
+	"name": "df_deposit_account_balance_silver",
 	"properties": {
 		"folder": {
 			"name": "silver_data_load_new"
@@ -20,6 +20,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "source03Gold"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source02Current"
 				}
 			],
 			"sinks": [
@@ -76,6 +83,18 @@
 				},
 				{
 					"name": "derivedColumnMeta"
+				},
+				{
+					"name": "aggregateLastCurrentRecord"
+				},
+				{
+					"name": "selectColumns"
+				},
+				{
+					"name": "joinLast"
+				},
+				{
+					"name": "exists"
 				}
 			],
 			"scriptLines": [
@@ -83,13 +102,12 @@
 				"     SrcLayer as string ('bronze'),",
 				"     TgtLayer as string ('silver'),",
 				"     Source1 as string ('phoenix_bwk/dbo/dp_display'),",
-				"     Source3 as string ('phoenix_bwk/dbo/ln_display'),",
-				"     Target as string ('phoenix_bwk/dbo/account_balance_test'),",
+				"     Target as string ('phoenix_bwk/dbo/account_balance_partition'),",
 				"     SourceEntityPrimaryKey as string ('Account_Number,Balance_Date'),",
 				"     GoldLayer as string ('gold'),",
 				"     DateDir as string ('dim_date'),",
 				"     IncrementalFromDate as string ('2024-02-22T00:00:00'),",
-				"     IncrementalToDate as string ('2024-07-24T00:00:00')",
+				"     IncrementalToDate as string ('2024-07-22T00:00:00')",
 				"}",
 				"source(output(",
 				"          acct_no as string,",
@@ -348,6 +366,24 @@
 				"     format: 'delta',",
 				"     fileSystem: ($GoldLayer),",
 				"     folderPath: ($DateDir)) ~> source03Gold",
+				"source(output(",
+				"          Account_Number as long,",
+				"          Balance_Date as date,",
+				"          Deposit_Date as timestamp,",
+				"          Deposit_Amount as decimal(21,6),",
+				"          Overlimit_Over_Day_Number as integer,",
+				"          Balance_Amount as decimal(21,6),",
+				"          Effective_Date as timestamp,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> source02Current",
 				"filter01Date select(mapColumn(",
 				"          acct_no,",
 				"          last_dep_dt,",
@@ -386,6 +422,7 @@
 				"          filled_deposit_date = last(last_dep_dt,true()),",
 				"          filled_deposit_amount = last(last_dep_amt,true()),",
 				"          filled_overlmt = last(no_days_overlmt_concur,true()),",
+				"          filled_effective_date = last(effective_dt,true()),",
 				"     rangeSpecified: true) ~> window01",
 				"join01 filter(Date_Id>=StartDate) ~> filter03Records",
 				"join02 select(mapColumn(",
@@ -407,10 +444,11 @@
 				"window01 select(mapColumn(",
 				"          Account_Number = acct_no,",
 				"          Balance_Date = Date_Id,",
-				"          Deposit_Date = filled_deposit_amount,",
+				"          Deposit_Date = filled_deposit_date,",
 				"          Deposit_Amount = filled_deposit_amount,",
 				"          Overlimit_Over_Day_Number = filled_overlmt,",
-				"          Balance_Amount = filled_balance",
+				"          Balance_Amount = filled_balance,",
+				"          Effective_Date = filled_effective_date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
@@ -422,8 +460,28 @@
 				"derived01Columns derive(each(match(in(['acct_no'],name)), $$ = toLong($$))) ~> derived01ColumnNumeric",
 				"derivedColumnNullHandling derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
-				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,','))))) ~> derivedColumnMeta",
-				"derivedColumnMeta sink(allowSchemaDrift: true,",
+				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
+				"          Part_Balance_Date = Balance_Date) ~> derivedColumnMeta",
+				"source02Current aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
+				"source02Current select(mapColumn(",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectColumns",
+				"selectColumns, aggregateLastCurrentRecord join(selectColumns@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
+				"     && selectColumns@TSInserted == aggregateLastCurrentRecord@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLast",
+				"derivedColumnMeta, joinLast exists(derivedColumnMeta@TablePrimaryKey == selectColumns@TablePrimaryKey\r",
+				"     && derivedColumnMeta@ChangeHash == selectColumns@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists",
+				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
@@ -440,7 +498,11 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink"
+				"     skipDuplicateMapOutputs: true,",
+				"     partitionBy('key',",
+				"          1,",
+				"          Part_Balance_Date",
+				"     )) ~> sink"
 			]
 		}
 	}
