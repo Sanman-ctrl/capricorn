@@ -102,7 +102,7 @@
 				"     SrcLayer as string ('bronze'),",
 				"     TgtLayer as string ('silver'),",
 				"     Source1 as string ('phoenix_bwk/dbo/dp_display'),",
-				"     Target as string ('phoenix_bwk/dbo/account_balance_test'),",
+				"     Target as string ('phoenix_bwk/dbo/account_balance_partition'),",
 				"     SourceEntityPrimaryKey as string ('Account_Number,Balance_Date'),",
 				"     GoldLayer as string ('gold'),",
 				"     DateDir as string ('dim_date'),",
@@ -369,7 +369,8 @@
 				"source(output(",
 				"          Account_Number as long,",
 				"          Balance_Date as date,",
-				"          Deposit_Date as decimal(21,6),",
+				"          Deposit_Date as timestamp,",
+				"          Deposit_Amount as decimal(21,6),",
 				"          Overlimit_Over_Day_Number as integer,",
 				"          Balance_Amount as decimal(21,6),",
 				"          Effective_Date as timestamp,",
@@ -443,7 +444,7 @@
 				"window01 select(mapColumn(",
 				"          Account_Number = acct_no,",
 				"          Balance_Date = Date_Id,",
-				"          Deposit_Date = filled_deposit_amount,",
+				"          Deposit_Date = filled_deposit_date,",
 				"          Deposit_Amount = filled_deposit_amount,",
 				"          Overlimit_Over_Day_Number = filled_overlmt,",
 				"          Balance_Amount = filled_balance,",
@@ -459,7 +460,8 @@
 				"derived01Columns derive(each(match(in(['acct_no'],name)), $$ = toLong($$))) ~> derived01ColumnNumeric",
 				"derivedColumnNullHandling derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
-				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,','))))) ~> derivedColumnMeta",
+				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
+				"          Part_Balance_Date = Balance_Date) ~> derivedColumnMeta",
 				"source02Current aggregate(groupBy(TablePrimaryKey),",
 				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
 				"source02Current select(mapColumn(",
@@ -496,7 +498,11 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink"
+				"     skipDuplicateMapOutputs: true,",
+				"     partitionBy('key',",
+				"          1,",
+				"          Part_Balance_Date",
+				"     )) ~> sink"
 			]
 		}
 	}
