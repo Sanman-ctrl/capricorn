@@ -40,9 +40,6 @@
 			],
 			"transformations": [
 				{
-					"name": "join01"
-				},
-				{
 					"name": "select02MapColumns"
 				},
 				{
@@ -83,6 +80,9 @@
 				},
 				{
 					"name": "filter01Date"
+				},
+				{
+					"name": "lookup01"
 				}
 			],
 			"scriptLines": [
@@ -171,14 +171,11 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> source01Current",
-				"select01columns, select02MapColumns join(Customer_No == Customer_Number,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join01",
 				"source02Gold select(mapColumn(",
 				"          Customer_Key,",
-				"          Customer_Number",
+				"          Customer_Number,",
+				"          Record_End_Date,",
+				"          Record_Start_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select02MapColumns",
@@ -208,7 +205,7 @@
 				"     broadcast: 'auto')~> join01SurrogateKey",
 				"surrogateKey derive(Fact_Churn_Percentage_Key = add(Key, dummy),",
 				"          TSInserted = currentUTC()) ~> derived01ColumnAudit",
-				"join01 derive(Sender_Account_Key = coalesce(Customer_Key,-1)) ~> derived01ColumnDefaultKeys",
+				"lookup01 derive(Sender_Account_Key = coalesce(Customer_Key,-1)) ~> derived01ColumnDefaultKeys",
 				"derived01ColumnAudit derive(each(match(in(['Customer_Key','dummy'],name)), $$ = coalesce($$,-1))) ~> derivedColumnkeynullvalue",
 				"derivedColumnkeynullvalue derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
@@ -217,11 +214,18 @@
 				"          Customer_No,",
 				"          Customer_Segment,",
 				"          Churn_Percentage,",
-				"          Month_End_Date",
+				"          Month_End_Date,",
+				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01columns",
 				"source01Silver filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') == toDate(Month_End_Date,'yyyy-MM-dd')) ~> filter01Date",
+				"select01columns, select02MapColumns lookup(Customer_No == Customer_Number",
+				"     && TSInserted >= Record_Start_Date",
+				"     && TSInserted <= Record_End_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> lookup01",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
