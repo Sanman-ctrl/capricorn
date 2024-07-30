@@ -20,6 +20,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "source02DIMTRANSACTIONTYPE"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source03dimaccount"
 				}
 			],
 			"sinks": [
@@ -55,6 +62,12 @@
 				},
 				{
 					"name": "aggregatePhoenixChargesAmount"
+				},
+				{
+					"name": "selectDimAccountColumns"
+				},
+				{
+					"name": "joinWithdimaccount"
 				}
 			],
 			"scriptLines": [
@@ -64,7 +77,8 @@
 				"     LoadDate as string ('2024-02-29T00:00:00'),",
 				"     target as string ('Fact_phoenix_charges_amount_Dynamic_Updated'),",
 				"     source02 as string ('dim_transaction_type'),",
-				"     Benfit_Of_Funds_par as string ('case( (Deposit_Loan == \\'DP\\' && Average_Balance_Amount > 0) || ( Deposit_Loan  == \\'LN\\' && Average_Balance_Amount < 0), (Average_Balance_Amount * Fund_Transfer_Pricing_Rate / 365)* Month_Day_Number,toDecimal(0.0))')",
+				"     Benfit_Of_Funds_par as string ('case( (Deposit_Loan == \\'DP\\' && Average_Balance_Amount > 0) || ( Deposit_Loan  == \\'LN\\' && Average_Balance_Amount < 0), (Average_Balance_Amount * Fund_Transfer_Pricing_Rate / 365)* Month_Day_Number,toDecimal(0.0))'),",
+				"     source03 as string ('dim_account')",
 				"}",
 				"source(output(",
 				"          Fact_Transaction_Key as long,",
@@ -145,6 +159,41 @@
 				"     format: 'delta',",
 				"     fileSystem: ($srcLayer),",
 				"     folderPath: ($source02)) ~> source02DIMTRANSACTIONTYPE",
+				"source(output(",
+				"          Account_Key as long,",
+				"          Record_End_Date as date,",
+				"          Record_Current_Flag as string,",
+				"          Customer_Key as long,",
+				"          Account_Number as long,",
+				"          Account_Title as string,",
+				"          Account_Class_Code as integer,",
+				"          Account_Type as string,",
+				"          Account_Type_Description as string,",
+				"          Account_Status_Description as string,",
+				"          Customer_Number as long,",
+				"          Branch_Number as integer,",
+				"          Risk_Reason_Code as integer,",
+				"          Risk_Reason_Description as string,",
+				"          Currency_Key as long,",
+				"          Overdraft_Payment_Code as string,",
+				"          Overdraft_Limit_Amount as decimal(21,6),",
+				"          Deposit_Loan as string,",
+				"          Employee_Key as long,",
+				"          Overdraft_Limit_Date as timestamp,",
+				"          Closed_Date as timestamp,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Record_Start_Date as date,",
+				"          System_Created_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($srcLayer),",
+				"     folderPath: ($source03)) ~> source03dimaccount",
 				"sourceFACTTransaction select(mapColumn(",
 				"          Account_Key,",
 				"          Effective_Date,",
@@ -169,12 +218,23 @@
 				"     broadcast: 'auto')~> joinFACTTRANSACTIONWithDIMTRANSACTIONTYPE",
 				"filterTransactiontype aggregate(groupBy(Transaction_Type),",
 				"     Dis_Transaction_type = max(Transaction_Type)) ~> aggregateTransactiontype",
-				"selectRequiredColumns filter(Reversal_Code == 0) ~> filterReversalCode",
+				"joinWithdimaccount filter(Reversal_Code == 0) ~> filterReversalCode",
 				"joinFACTTRANSACTIONWithDIMTRANSACTIONTYPE derive(Effective_Date_MonthEnd = lastDayOfMonth(Effective_Date),",
 				"          Phoenix_Charges_Amount = iifNull(Local_Equivalent_Amount,iifNull(Transaction_Amount,0))) ~> derivedColumnPhoenixChargesAmount",
-				"derivedColumnPhoenixChargesAmount aggregate(groupBy(Account_Key,",
+				"derivedColumnPhoenixChargesAmount aggregate(groupBy(selectRequiredColumns@Account_Key,",
 				"          Effective_Date_MonthEnd),",
 				"     Phoenix_Charges_Amount = sum(Phoenix_Charges_Amount)) ~> aggregatePhoenixChargesAmount",
+				"source03dimaccount select(mapColumn(",
+				"          Account_Key,",
+				"          Account_Number",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectDimAccountColumns",
+				"selectRequiredColumns, selectDimAccountColumns join(selectRequiredColumns@Account_Key == selectDimAccountColumns@Account_Key,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinWithdimaccount",
 				"aggregatePhoenixChargesAmount sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
