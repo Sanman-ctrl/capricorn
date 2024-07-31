@@ -62,86 +62,121 @@
 					"isSequential": true,
 					"activities": [
 						{
-							"name": "df_cm_userdevices_silver",
-							"type": "ExecuteDataFlow",
+							"name": "If Condition1",
+							"type": "IfCondition",
 							"dependsOn": [],
-							"policy": {
-								"timeout": "0.12:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
 							"userProperties": [],
 							"typeProperties": {
-								"dataflow": {
-									"referenceName": "df_cm_userdevices_silver",
-									"type": "DataFlowReference",
-									"parameters": {
-										"LoadDate": {
-											"value": "'@{item().TheDay}'",
-											"type": "Expression"
+								"expression": {
+									"value": "@variables('DataFlowFailed')",
+									"type": "Expression"
+								},
+								"ifFalseActivities": [
+									{
+										"name": "df_cm_userdevices_silver",
+										"type": "ExecuteDataFlow",
+										"dependsOn": [],
+										"policy": {
+											"timeout": "0.12:00:00",
+											"retry": 0,
+											"retryIntervalInSeconds": 30,
+											"secureOutput": false,
+											"secureInput": false
 										},
-										"SrcLayer": "'bronze'",
-										"TgtLayer": "'silver'",
-										"Source1": "'capricorn_auth/dbo/UserDevices'",
-										"Target": "'capricorn_auth/dbo/cm_userdevices'",
-										"SourceEntityPrimaryKey": "'CM_Userdevice_Identifier'"
+										"userProperties": [],
+										"typeProperties": {
+											"dataflow": {
+												"referenceName": "df_cm_userdevices_silver",
+												"type": "DataFlowReference",
+												"parameters": {
+													"LoadDate": {
+														"value": "'@{item().TheDay}'",
+														"type": "Expression"
+													},
+													"SrcLayer": "'bronze'",
+													"TgtLayer": "'silver'",
+													"Source1": "'capricorn_auth/dbo/UserDevices'",
+													"Target": "'capricorn_auth/dbo/cm_userdevices'",
+													"SourceEntityPrimaryKey": "'CM_Userdevice_Identifier'"
+												}
+											},
+											"integrationRuntime": {
+												"referenceName": "ir-Auto-VNET-Large002",
+												"type": "IntegrationRuntimeReference"
+											},
+											"traceLevel": "None",
+											"cacheSinks": {
+												"firstRowOnly": true
+											}
+										}
+									},
+									{
+										"name": "pl_cm_userdevices_load_failure_send_mail",
+										"type": "ExecutePipeline",
+										"dependsOn": [
+											{
+												"activity": "df_cm_userdevices_silver",
+												"dependencyConditions": [
+													"Failed"
+												]
+											}
+										],
+										"policy": {
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"pipeline": {
+												"referenceName": "pl_SendEmail",
+												"type": "PipelineReference"
+											},
+											"waitOnCompletion": true,
+											"parameters": {
+												"ErrorMessage": {
+													"value": "@string(replace(replace(replace(replace(replace(activity('df_cm_userdevices_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+													"type": "Expression"
+												},
+												"Status": {
+													"value": "Fail",
+													"type": "Expression"
+												},
+												"RunID": {
+													"value": "@pipeline().RunId",
+													"type": "Expression"
+												},
+												"PipelineName": {
+													"value": "@pipeline().Pipeline",
+													"type": "Expression"
+												},
+												"TableName": {
+													"value": "cm_userdevices",
+													"type": "Expression"
+												}
+											}
+										}
+									},
+									{
+										"name": "Set variable1",
+										"type": "SetVariable",
+										"dependsOn": [
+											{
+												"activity": "pl_cm_userdevices_load_failure_send_mail",
+												"dependencyConditions": [
+													"Succeeded"
+												]
+											}
+										],
+										"policy": {
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"variableName": "DataFlowFailed",
+											"value": true
+										}
 									}
-								},
-								"integrationRuntime": {
-									"referenceName": "ir-Auto-VNET-Large002",
-									"type": "IntegrationRuntimeReference"
-								},
-								"traceLevel": "None",
-								"cacheSinks": {
-									"firstRowOnly": true
-								}
-							}
-						},
-						{
-							"name": "pl_cm_userdevices_load_failure_send_mail",
-							"type": "ExecutePipeline",
-							"dependsOn": [
-								{
-									"activity": "df_cm_userdevices_silver",
-									"dependencyConditions": [
-										"Failed"
-									]
-								}
-							],
-							"policy": {
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"pipeline": {
-									"referenceName": "pl_SendEmail",
-									"type": "PipelineReference"
-								},
-								"waitOnCompletion": true,
-								"parameters": {
-									"ErrorMessage": {
-										"value": "@string(replace(replace(replace(replace(replace(activity('df_cm_userdevices_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
-										"type": "Expression"
-									},
-									"Status": {
-										"value": "Fail",
-										"type": "Expression"
-									},
-									"RunID": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"PipelineName": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"TableName": {
-										"value": "cm_userdevices",
-										"type": "Expression"
-									}
-								}
+								]
 							}
 						}
 					]
@@ -190,6 +225,10 @@
 		"variables": {
 			"LoadEndDate": {
 				"type": "String"
+			},
+			"DataFlowFailed": {
+				"type": "Boolean",
+				"defaultValue": false
 			}
 		},
 		"folder": {
