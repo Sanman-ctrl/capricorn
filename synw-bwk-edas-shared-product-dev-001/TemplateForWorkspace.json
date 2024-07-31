@@ -1359,6 +1359,266 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/pl_Fact_Account_Balance_Gold')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "LookupNewWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n DATEADD(MINUTE,1,max(\"TSInserted\")) WatermarkValue \nFROM \"@{pipeline().parameters.SourceSchemaName}\".\"@{pipeline().parameters.SourceTableName}\"",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_SynapseSqlTable_bwk_edas",
+								"type": "DatasetReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "silver",
+										"type": "Expression"
+									},
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupOldWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\nFROM \"dbo\".\"Load_Gold_Entity\"\nWHERE \"EntityName\" = '@{pipeline().parameters.EntityName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "ScriptUpdateWatermark",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_fact_account_balance_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"DBName": "AdfMetastoreDb",
+								"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "UPDATE \"dbo\".\"Load_Gold_Entity\"\nSET\n\"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "pl_fact_account_balance_monthly_send_mail",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "df_fact_account_balance_gold",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_SendEmail",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"ErrorMessage": {
+									"value": "@string(replace(replace(replace(replace(replace(activity('df_fact_account_balance_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+									"type": "Expression"
+								},
+								"Status": {
+									"value": "Fail",
+									"type": "Expression"
+								},
+								"RunID": {
+									"value": "@pipeline().RunId",
+									"type": "Expression"
+								},
+								"PipelineName": {
+									"value": "@pipeline().Pipeline",
+									"type": "Expression"
+								},
+								"TableName": {
+									"value": "fact_account_balance",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "df_fact_account_balance_gold",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "LookupNewWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupOldWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_fact_account_balance_gold",
+								"type": "DataFlowReference",
+								"parameters": {
+									"SrcLayer": "'silver'",
+									"SourceDir": "'phoenix_bwk/dbo/'",
+									"Source1": "'account_balance'",
+									"Source2": "'dim_account'",
+									"Source3": "'dim_customer'",
+									"Source4": "'dim_branch'",
+									"Source5": "'dim_currency'",
+									"TgtLayer": "'gold'",
+									"Target": "'fact_account_balance'",
+									"Source6": "'dim_date'",
+									"IncrementalFromDate": {
+										"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
+										"type": "Expression"
+									},
+									"IncrementalToDate": {
+										"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'",
+										"type": "Expression"
+									}
+								},
+								"datasetParameters": {
+									"source01Silver": {},
+									"source02Gold": {},
+									"source03Gold": {},
+									"source04Gold": {},
+									"source05Gold": {},
+									"tgtfactaactbalance": {},
+									"source06Gold": {},
+									"sinkFactAccountBalance": {}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Large002",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Fine"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"SourceSchemaName": {
+						"type": "string",
+						"defaultValue": "dbo"
+					},
+					"SourceTableName": {
+						"type": "string",
+						"defaultValue": "account_balance"
+					},
+					"EntityName": {
+						"type": "string",
+						"defaultValue": "FactAccountBalance"
+					}
+				},
+				"folder": {
+					"name": "silver_to_gold_new/transaction"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_SynapseSqlTable_bwk_edas')]",
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/pipelines/pl_SendEmail')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_fact_account_balance_gold')]",
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/pl_Fact_Account_Balance_Monthly_Gold')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
@@ -4604,6 +4864,263 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/pl_deposit_account_balance_silver')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "LookupNewWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n DATEADD(MINUTE,1,max(\"TSInserted\")) WatermarkValue \nFROM \"@{pipeline().parameters.SourceSchemaName}\".\"@{pipeline().parameters.SourceTableName}\"",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_SynapseSqlTable_bwk_edas",
+								"type": "DatasetReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('bronze','_',pipeline().parameters.SourceSystemName)",
+										"type": "Expression"
+									},
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupOldWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\nFROM \"dbo\".\"Load_Silver_Entity\"\nWHERE \"EntityName\" = '@{pipeline().parameters.EntityName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "ScriptUpdateWatermark",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_deposit_account_balance_silver",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"DBName": "AdfMetastoreDb",
+								"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "UPDATE \"dbo\".\"Load_Silver_Entity\"\nSET\n\"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "pl_account_balance_monthly_send_mail",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "df_deposit_account_balance_silver",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_SendEmail",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"ErrorMessage": {
+									"value": "@string(replace(replace(replace(replace(replace(activity('df_deposit_account_balance_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+									"type": "Expression"
+								},
+								"Status": {
+									"value": "Fail",
+									"type": "Expression"
+								},
+								"RunID": {
+									"value": "@pipeline().RunId",
+									"type": "Expression"
+								},
+								"PipelineName": {
+									"value": "@pipeline().Pipeline",
+									"type": "Expression"
+								},
+								"TableName": {
+									"value": "deposit_account_balance",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "df_deposit_account_balance_silver",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "LookupNewWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupOldWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_deposit_account_balance_silver",
+								"type": "DataFlowReference",
+								"parameters": {
+									"SrcLayer": "'bronze'",
+									"TgtLayer": "'silver'",
+									"Source1": "'phoenix_bwk/dbo/dp_display'",
+									"Target": "'phoenix_bwk/dbo/account_balance'",
+									"SourceEntityPrimaryKey": "'Account_Number,Balance_Date'",
+									"GoldLayer": "'gold'",
+									"DateDir": "'dim_date'",
+									"IncrementalFromDate": {
+										"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
+										"type": "Expression"
+									},
+									"IncrementalToDate": {
+										"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'",
+										"type": "Expression"
+									}
+								},
+								"datasetParameters": {
+									"source01Bronze": {},
+									"source03Gold": {},
+									"source02Current": {},
+									"sink": {}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Large002",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Fine"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"SourceSchemaName": {
+						"type": "string",
+						"defaultValue": "dbo"
+					},
+					"SourceTableName": {
+						"type": "string",
+						"defaultValue": "dp_display"
+					},
+					"EntityName": {
+						"type": "string",
+						"defaultValue": "DepositAccountBalance"
+					},
+					"SourceSystemName": {
+						"type": "string",
+						"defaultValue": "phoenix_bwk"
+					}
+				},
+				"folder": {
+					"name": "silver_data_load_new/transaction"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_SynapseSqlTable_bwk_edas')]",
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/pipelines/pl_SendEmail')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_deposit_account_balance_silver')]",
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/pl_dim_date_load')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
@@ -6255,8 +6772,6 @@
 											{
 												"name": "df_dim_account_class_gold",
 												"type": "ExecuteDataFlow",
-												"state": "Inactive",
-												"onInactiveMarkAs": "Succeeded",
 												"dependsOn": [
 													{
 														"activity": "df_dim_account_gold",
@@ -6308,8 +6823,6 @@
 											{
 												"name": "df_dim_branch_gold",
 												"type": "ExecuteDataFlow",
-												"state": "Inactive",
-												"onInactiveMarkAs": "Succeeded",
 												"dependsOn": [],
 												"policy": {
 													"timeout": "0.12:00:00",
@@ -6459,8 +6972,6 @@
 											{
 												"name": "df_dim_service_gold",
 												"type": "ExecuteDataFlow",
-												"state": "Inactive",
-												"onInactiveMarkAs": "Succeeded",
 												"dependsOn": [
 													{
 														"activity": "df_dim_employee_gold",
@@ -6512,8 +7023,6 @@
 											{
 												"name": "df_dim_transaction_origin_gold",
 												"type": "ExecuteDataFlow",
-												"state": "Inactive",
-												"onInactiveMarkAs": "Succeeded",
 												"dependsOn": [
 													{
 														"activity": "df_dim_service_gold",
@@ -6565,8 +7074,6 @@
 											{
 												"name": "df_dim_transaction_type_gold",
 												"type": "ExecuteDataFlow",
-												"state": "Inactive",
-												"onInactiveMarkAs": "Succeeded",
 												"dependsOn": [
 													{
 														"activity": "df_dim_transaction_origin_gold",
@@ -6618,8 +7125,6 @@
 											{
 												"name": "pl_dim_branch_load_failure_send_mail",
 												"type": "ExecutePipeline",
-												"state": "Inactive",
-												"onInactiveMarkAs": "Succeeded",
 												"dependsOn": [
 													{
 														"activity": "df_dim_branch_gold",
@@ -6755,8 +7260,6 @@
 											{
 												"name": "pl_dim_service_gold_load_failure_send_mail",
 												"type": "ExecutePipeline",
-												"state": "Inactive",
-												"onInactiveMarkAs": "Succeeded",
 												"dependsOn": [
 													{
 														"activity": "df_dim_service_gold",
@@ -6802,8 +7305,6 @@
 											{
 												"name": "pl_dim_transaction_origin_gold_load_failure_send_mail",
 												"type": "ExecutePipeline",
-												"state": "Inactive",
-												"onInactiveMarkAs": "Succeeded",
 												"dependsOn": [
 													{
 														"activity": "df_dim_transaction_origin_gold",
@@ -6849,8 +7350,6 @@
 											{
 												"name": "pl_dim_transaction_type_gold_load_failure_send_mail",
 												"type": "ExecutePipeline",
-												"state": "Inactive",
-												"onInactiveMarkAs": "Succeeded",
 												"dependsOn": [
 													{
 														"activity": "df_dim_transaction_type_gold",
@@ -6986,8 +7485,6 @@
 											{
 												"name": "pl_dim_account_class_gold_load_failure_send_mail",
 												"type": "ExecutePipeline",
-												"state": "Inactive",
-												"onInactiveMarkAs": "Succeeded",
 												"dependsOn": [
 													{
 														"activity": "df_dim_account_class_gold",
@@ -7168,8 +7665,6 @@
 											{
 												"name": "df_dim_ov_control_gold",
 												"type": "ExecuteDataFlow",
-												"state": "Inactive",
-												"onInactiveMarkAs": "Succeeded",
 												"dependsOn": [
 													{
 														"activity": "df_dim_customer_contact_gold",
@@ -7221,8 +7716,6 @@
 											{
 												"name": "pl_dim_ov_control_gold_load_failure_send_mail_copy1",
 												"type": "ExecutePipeline",
-												"state": "Inactive",
-												"onInactiveMarkAs": "Succeeded",
 												"dependsOn": [
 													{
 														"activity": "df_dim_ov_control_gold",
@@ -7709,8 +8202,6 @@
 											{
 												"name": "Set variable9",
 												"type": "SetVariable",
-												"state": "Inactive",
-												"onInactiveMarkAs": "Succeeded",
 												"dependsOn": [
 													{
 														"activity": "pl_dim_ov_control_gold_load_failure_send_mail_copy1",
@@ -8914,51 +9405,6 @@
 							"isSequential": true,
 							"activities": [
 								{
-									"name": "pl_fact_account_balance_gold_load_failure_send_mail",
-									"type": "ExecutePipeline",
-									"dependsOn": [
-										{
-											"activity": "df_fact_account_balance_gold",
-											"dependencyConditions": [
-												"Failed"
-											]
-										}
-									],
-									"policy": {
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"pipeline": {
-											"referenceName": "pl_SendEmail",
-											"type": "PipelineReference"
-										},
-										"waitOnCompletion": true,
-										"parameters": {
-											"ErrorMessage": {
-												"value": "@string(replace(replace(replace(replace(replace(activity('df_fact_account_balance_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
-												"type": "Expression"
-											},
-											"Status": {
-												"value": "Fail",
-												"type": "Expression"
-											},
-											"RunID": {
-												"value": "@pipeline().RunId",
-												"type": "Expression"
-											},
-											"PipelineName": {
-												"value": "@pipeline().Pipeline",
-												"type": "Expression"
-											},
-											"TableName": {
-												"value": "fact_account_balance",
-												"type": "Expression"
-											}
-										}
-									}
-								},
-								{
 									"name": "pl_fact_customer_segmentation_gold_load_fail_send_mail",
 									"type": "ExecutePipeline",
 									"dependsOn": [
@@ -9055,63 +9501,6 @@
 											"firstRowOnly": true
 										}
 									}
-								},
-								{
-									"name": "df_fact_account_balance_gold",
-									"type": "ExecuteDataFlow",
-									"dependsOn": [
-										{
-											"activity": "df_fact_customer_segmentation_gold",
-											"dependencyConditions": [
-												"Succeeded"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"dataflow": {
-											"referenceName": "df_fact_account_balance_gold",
-											"type": "DataFlowReference",
-											"parameters": {
-												"SrcLayer": "'silver'",
-												"SourceDir": "'phoenix_bwk/dbo/'",
-												"Source1": "'account_balance'",
-												"Source2": "'dim_account'",
-												"Source3": "'dim_customer'",
-												"Source4": "'dim_branch'",
-												"Source5": "'dim_currency'",
-												"TgtLayer": "'gold'",
-												"Target": "'fact_account_balance'",
-												"Source6": "'dim_date'"
-											},
-											"datasetParameters": {
-												"source01Silver": {},
-												"source02Gold": {},
-												"source03Gold": {},
-												"source04Gold": {},
-												"source05Gold": {},
-												"tgtfactaactbalance": {},
-												"source06Gold": {},
-												"sinkFactAccountBalance": {}
-											}
-										},
-										"staging": {},
-										"integrationRuntime": {
-											"referenceName": "ir-Auto-VNET-Large002",
-											"type": "IntegrationRuntimeReference"
-										},
-										"traceLevel": "None",
-										"cacheSinks": {
-											"firstRowOnly": true
-										}
-									}
 								}
 							]
 						}
@@ -9168,8 +9557,7 @@
 				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
 				"[concat(variables('workspaceId'), '/pipelines/pl_SendEmail')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_fact_customer_segmentation_gold')]",
-				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_fact_account_balance_gold')]"
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]"
 			]
 		},
 		{
@@ -12946,6 +13334,263 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/pl_loan_Account_balance_Silver')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "LookupNewWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n DATEADD(MINUTE,1,max(\"TSInserted\")) WatermarkValue \nFROM \"@{pipeline().parameters.SourceSchemaName}\".\"@{pipeline().parameters.SourceTableName}\"",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_SynapseSqlTable_bwk_edas",
+								"type": "DatasetReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('bronze','_',pipeline().parameters.SourceSystemName)",
+										"type": "Expression"
+									},
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupOldWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\nFROM \"dbo\".\"Load_Silver_Entity\"\nWHERE \"EntityName\" = '@{pipeline().parameters.EntityName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "ScriptUpdateWatermark",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_loan_account_balance_silver",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"DBName": "AdfMetastoreDb",
+								"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "UPDATE \"dbo\".\"Load_Silver_Entity\"\nSET\n\"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "pl_account_balance_monthly_send_mail",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "df_loan_account_balance_silver",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_SendEmail",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"ErrorMessage": {
+									"value": "@string(replace(replace(replace(replace(replace(activity('df_loan_account_balance_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+									"type": "Expression"
+								},
+								"Status": {
+									"value": "Fail",
+									"type": "Expression"
+								},
+								"RunID": {
+									"value": "@pipeline().RunId",
+									"type": "Expression"
+								},
+								"PipelineName": {
+									"value": "@pipeline().Pipeline",
+									"type": "Expression"
+								},
+								"TableName": {
+									"value": "loan_account_balance",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "df_loan_account_balance_silver",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "LookupNewWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupOldWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_loan_account_balance_silver",
+								"type": "DataFlowReference",
+								"parameters": {
+									"SrcLayer": "'bronze'",
+									"TgtLayer": "'silver'",
+									"Source1": "'phoenix_bwk/dbo/ln_display'",
+									"Target": "'phoenix_bwk/dbo/account_balance'",
+									"SourceEntityPrimaryKey": "'Account_Number,Balance_Date'",
+									"GoldLayer": "'gold'",
+									"DateDir": "'dim_date'",
+									"IncrementalFromDate": {
+										"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
+										"type": "Expression"
+									},
+									"IncrementalToDate": {
+										"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'",
+										"type": "Expression"
+									}
+								},
+								"datasetParameters": {
+									"source01Bronze": {},
+									"source03Gold": {},
+									"source02Current": {},
+									"sink": {}
+								}
+							},
+							"staging": {},
+							"integrationRuntime": {
+								"referenceName": "ir-Auto-VNET-Large002",
+								"type": "IntegrationRuntimeReference"
+							},
+							"traceLevel": "Fine"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"SourceSchemaName": {
+						"type": "string",
+						"defaultValue": "dbo"
+					},
+					"SourceTableName": {
+						"type": "string",
+						"defaultValue": "ln_display"
+					},
+					"EntityName": {
+						"type": "string",
+						"defaultValue": "LoanAccountBalance"
+					},
+					"SourceSystemName": {
+						"type": "string",
+						"defaultValue": "phoenix_bwk"
+					}
+				},
+				"folder": {
+					"name": "silver_data_load_new/transaction"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_SynapseSqlTable_bwk_edas')]",
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/pipelines/pl_SendEmail')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_loan_account_balance_silver')]",
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/pl_main_bronze_silver_gold')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
@@ -13354,6 +13999,30 @@
 							"waitOnCompletion": true,
 							"parameters": {}
 						}
+					},
+					{
+						"name": "pl_Fact_Account_Balance_gold",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "pl_Fact_Transaction_Gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_Fact_Account_Balance_Gold",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"policy": {
@@ -13368,7 +14037,8 @@
 				"[concat(variables('workspaceId'), '/pipelines/pl_Fact_Account_Balance_Monthly_Gold')]",
 				"[concat(variables('workspaceId'), '/pipelines/pl_Fact_Transaction_Correction_Gold')]",
 				"[concat(variables('workspaceId'), '/pipelines/pl_Fact_Transaction_Everest_Gold')]",
-				"[concat(variables('workspaceId'), '/pipelines/pl_Fact_Transaction_Gold')]"
+				"[concat(variables('workspaceId'), '/pipelines/pl_Fact_Transaction_Gold')]",
+				"[concat(variables('workspaceId'), '/pipelines/pl_Fact_Account_Balance_Gold')]"
 			]
 		},
 		{
@@ -18462,6 +19132,54 @@
 							"waitOnCompletion": true,
 							"parameters": {}
 						}
+					},
+					{
+						"name": "pl_Deposit_Account_Balnce_Silver",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "pl_Phoenix_TransactionXp_silver",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_deposit_account_balance_silver",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "pl_Loan_Account_Balance_Silver",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "pl_Deposit_Account_Balnce_Silver",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_loan_Account_balance_Silver",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"policy": {
@@ -18477,7 +19195,9 @@
 				"[concat(variables('workspaceId'), '/pipelines/pl_Phoenix_Account_Balance_Monthly_Silver')]",
 				"[concat(variables('workspaceId'), '/pipelines/pl_Phoenix_PhoenixTransaction_Silver')]",
 				"[concat(variables('workspaceId'), '/pipelines/pl_Phoenix_Transaction_Correction_Silver')]",
-				"[concat(variables('workspaceId'), '/pipelines/pl_Phoenix_TransactionXp_silver')]"
+				"[concat(variables('workspaceId'), '/pipelines/pl_Phoenix_TransactionXp_silver')]",
+				"[concat(variables('workspaceId'), '/pipelines/pl_deposit_account_balance_silver')]",
+				"[concat(variables('workspaceId'), '/pipelines/pl_loan_Account_balance_Silver')]"
 			]
 		},
 		{
@@ -20754,56 +21474,11 @@
 									}
 								},
 								{
-									"name": "pl_account_balance_load_failure_send_mail",
-									"type": "ExecutePipeline",
-									"dependsOn": [
-										{
-											"activity": "df_account_balance_silver",
-											"dependencyConditions": [
-												"Failed"
-											]
-										}
-									],
-									"policy": {
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"pipeline": {
-											"referenceName": "pl_SendEmail",
-											"type": "PipelineReference"
-										},
-										"waitOnCompletion": true,
-										"parameters": {
-											"ErrorMessage": {
-												"value": "@string(replace(replace(replace(replace(replace(activity('df_account_balance_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
-												"type": "Expression"
-											},
-											"Status": {
-												"value": "Fail",
-												"type": "Expression"
-											},
-											"RunID": {
-												"value": "@pipeline().RunId",
-												"type": "Expression"
-											},
-											"PipelineName": {
-												"value": "@pipeline().Pipeline",
-												"type": "Expression"
-											},
-											"TableName": {
-												"value": "account_balance",
-												"type": "Expression"
-											}
-										}
-									}
-								},
-								{
 									"name": "df_ov_control_silver",
 									"type": "ExecuteDataFlow",
 									"dependsOn": [
 										{
-											"activity": "df_account_balance_silver",
+											"activity": "df_phoenix_customer_contact_silver",
 											"dependencyConditions": [
 												"Succeeded"
 											]
@@ -21052,62 +21727,6 @@
 											"firstRowOnly": true
 										}
 									}
-								},
-								{
-									"name": "df_account_balance_silver",
-									"type": "ExecuteDataFlow",
-									"dependsOn": [
-										{
-											"activity": "df_phoenix_customer_contact_silver",
-											"dependencyConditions": [
-												"Succeeded"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"dataflow": {
-											"referenceName": "df_account_balance_silver",
-											"type": "DataFlowReference",
-											"parameters": {
-												"LoadDate": {
-													"value": "'@{item().TheDay}'",
-													"type": "Expression"
-												},
-												"SrcLayer": "'bronze'",
-												"TgtLayer": "'silver'",
-												"Source1": "'phoenix_bwk/dbo/dp_display'",
-												"Source3": "'phoenix_bwk/dbo/ln_display'",
-												"Target": "'phoenix_bwk/dbo/account_balance'",
-												"SourceEntityPrimaryKey": "'Account_Number,Balance_Date'",
-												"GoldLayer": "'gold'",
-												"DateDir": "'dim_date'"
-											},
-											"datasetParameters": {
-												"source01Bronze": {},
-												"source03Bronze": {},
-												"source01Current": {},
-												"source03Gold": {},
-												"sinkDelta": {}
-											}
-										},
-										"staging": {},
-										"integrationRuntime": {
-											"referenceName": "ir-Auto-VNET-Large002",
-											"type": "IntegrationRuntimeReference"
-										},
-										"traceLevel": "None",
-										"cacheSinks": {
-											"firstRowOnly": true
-										}
-									}
 								}
 							]
 						}
@@ -21183,8 +21802,7 @@
 				"[concat(variables('workspaceId'), '/dataflows/df_ov_control_silver')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_transaction_origin_silver')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_dp_account_silver')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_account_ln_silver')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_account_balance_silver')]"
+				"[concat(variables('workspaceId'), '/dataflows/df_account_ln_silver')]"
 			]
 		},
 		{
@@ -41442,7 +42060,7 @@
 						"     SrcLayer as string ('bronze'),",
 						"     TgtLayer as string ('silver'),",
 						"     Source1 as string ('phoenix_bwk/dbo/dp_display'),",
-						"     Target as string ('phoenix_bwk/dbo/account_balance_partition'),",
+						"     Target as string ('phoenix_bwk/dbo/account_balance'),",
 						"     SourceEntityPrimaryKey as string ('Account_Number,Balance_Date'),",
 						"     GoldLayer as string ('gold'),",
 						"     DateDir as string ('dim_date'),",
@@ -41800,8 +42418,7 @@
 						"derived01Columns derive(each(match(in(['acct_no'],name)), $$ = toLong($$))) ~> derived01ColumnNumeric",
 						"derivedColumnNullHandling derive(TSInserted = currentUTC(),",
 						"          ChangeHash = sha2(256, toString(columns())),",
-						"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
-						"          Part_Balance_Date = Balance_Date) ~> derivedColumnMeta",
+						"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,','))))) ~> derivedColumnMeta",
 						"source02Current aggregate(groupBy(TablePrimaryKey),",
 						"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
 						"source02Current select(mapColumn(",
@@ -41826,9 +42443,9 @@
 						"     format: 'delta',",
 						"     fileSystem: ($TgtLayer),",
 						"     folderPath: ($Target),",
-						"     mergeSchema: false,",
-						"     autoCompact: false,",
-						"     optimizedWrite: false,",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
 						"     vacuum: 0,",
 						"     deletable: false,",
 						"     insertable: true,",
@@ -41838,11 +42455,7 @@
 						"     preCommands: [],",
 						"     postCommands: [],",
 						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true,",
-						"     partitionBy('key',",
-						"          0,",
-						"          Part_Balance_Date",
-						"     )) ~> sink"
+						"     skipDuplicateMapOutputs: true) ~> sink"
 					]
 				}
 			},
@@ -63309,13 +63922,13 @@
 						"parameters{",
 						"     SrcLayer as string ('silver'),",
 						"     SourceDir as string ('phoenix_bwk/dbo/'),",
-						"     Source1 as string ('account_balance_test'),",
+						"     Source1 as string ('account_balance'),",
 						"     Source2 as string ('dim_account'),",
 						"     Source3 as string ('dim_customer'),",
 						"     Source4 as string ('dim_branch'),",
 						"     Source5 as string ('dim_currency'),",
 						"     TgtLayer as string ('gold'),",
-						"     Target as string ('fact_account_balance_test'),",
+						"     Target as string ('fact_account_balance'),",
 						"     Source6 as string ('dim_date'),",
 						"     IncrementalFromDate as string ('2024-07-26T07:47:22.0130000'),",
 						"     IncrementalToDate as string ('2024-07-26T07:55:41.3230000')",
@@ -67747,7 +68360,19 @@
 							"name": "filter05OnDate"
 						},
 						{
-							"name": "joinsource03"
+							"name": "source01MonthDateColumn"
+						},
+						{
+							"name": "join1"
+						},
+						{
+							"name": "Source01CurrentHash"
+						},
+						{
+							"name": "exists1"
+						},
+						{
+							"name": "aggregate1"
 						}
 					],
 					"scriptLines": [
@@ -68055,11 +68680,12 @@
 						"     format: 'delta',",
 						"     fileSystem: ($tgtLayer),",
 						"     folderPath: ($source3)) ~> source3",
-						"filter01OnDate select(mapColumn(",
+						"join1 select(mapColumn(",
 						"          Customer_Key,",
 						"          Customer_Number,",
 						"          Customer_Branch_Number,",
-						"          Customer_Class_Code",
+						"          Customer_Class_Code,",
+						"          Date_Key",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectRequiredCustomerColumns",
@@ -68103,11 +68729,10 @@
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selecto2FinalListColumns",
 						"selecto2FinalListColumns filter((Branch_Number != 40 || Branch_Number != 630) && Is_Internal_Product == 0 && Is_OldMutual == 0 && product_no != 'DPCHK135' && (Account_Type != 'CFC'  || Account_Type != 'OFC' )) ~> filterBusinessConditions",
-						"joinsource03 select(mapColumn(",
+						"filter05OnDate select(mapColumn(",
 						"          Account_Key,",
 						"          Month_End_Date,",
-						"          Average_Balance_Amount,",
-						"          Date_Key",
+						"          Average_Balance_Amount",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectSource05Columns",
@@ -68132,8 +68757,7 @@
 						"          is_Transactional = selecto2FinalListColumns@is_Transactional,",
 						"          Branch_Number = selecto2FinalListColumns@Branch_Number,",
 						"          Average_Balance_Amount,",
-						"          Employee_Name = selecto2FinalListColumns@Employee_Name,",
-						"          Date_Key",
+						"          Employee_Name = selecto2FinalListColumns@Employee_Name",
 						"     ),",
 						"     skipDuplicateMapInputs: false,",
 						"     skipDuplicateMapOutputs: true) ~> selectAccountAndJoinTableRequiredColumns",
@@ -68164,12 +68788,12 @@
 						"     broadcast: 'auto')~> joinCustomerWithAccountBalances",
 						"joinCustomerWithAccountBalances aggregate(groupBy(selectRequiredColumnsforAggregate@Customer_Number,",
 						"          Customer_Key,",
-						"          Date_Key,",
 						"          Customer_Branch_Number,",
 						"          Customer_Class_Code,",
 						"          Employee_Name,",
 						"          Type_Correction,",
-						"          product_no),",
+						"          product_no,",
+						"          Date_Key),",
 						"     SAV_Average_Balance = sum(case(TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator == 'SAV' || product_no == 'DPSAV220' || product_no == 'DPSAV200',Average_Balance_Amount , toDecimal(0))),",
 						"          CRCRD_Average_Balance = sum(case(TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator == 'CC' ,Average_Balance_Amount , toDecimal(0))),",
 						"          INV_Average_Balance = sum(case(TRN_CC_SAV_INV_AF_IL_ML_CL_FC_Indicator == 'INV' ,Average_Balance_Amount , toDecimal(0))),",
@@ -68189,7 +68813,6 @@
 						"          Customer_Number = aggregateRequiredAttributesDerivation@Customer_Number,",
 						"          Customer_Key,",
 						"          Customer_Derived_Segment,",
-						"          Date_Key,",
 						"          Customer_Branch_Number,",
 						"          product_no = aggregateRequiredAttributesDerivation@product_no,",
 						"          Customer_Class_Code,",
@@ -68205,7 +68828,8 @@
 						"          Employee_Name = aggregateRequiredAttributesDerivation@Employee_Name,",
 						"          Type_Correction,",
 						"          Current_Balance_Amount,",
-						"          CRCRD_Average_Balance",
+						"          CRCRD_Average_Balance,",
+						"          Date_Key",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectAllBusinessColumns",
@@ -68238,7 +68862,8 @@
 						"          Customer_Number = selectRequiredCustomerColumns@Customer_Number,",
 						"          Customer_Branch_Number,",
 						"          Customer_Class_Code,",
-						"          Type_Correction",
+						"          Type_Correction,",
+						"          Date_Key",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectRequiredColumnsforAggregate",
@@ -68334,7 +68959,7 @@
 						"                                        )\r",
 						"                  )\r",
 						"          ),",
-						"          System_Created_Date = currentDate()) ~> dcAuditColumns",
+						"          sourcehash = sha2(256,Customer_Key,Date_Key)) ~> dcAuditColumns",
 						"dcDerivingSurrogateMaxKey select(mapColumn(",
 						"          Fact_Customer_Segmentation_Key,",
 						"          Customer_Key,",
@@ -68353,29 +68978,12 @@
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
 						"     broadcast: 'auto')~> joinMaxkey",
-						"joinMaxkey derive(Fact_Customer_Segmentation_Key = Surrogated_Key+ coalesce(max_key,0)) ~> dcDerivingSurrogateMaxKey",
-						"dcAuditColumns select(mapColumn(",
-						"          Customer_Number,",
+						"joinMaxkey derive(Fact_Customer_Segmentation_Key = Surrogated_Key+ coalesce(max_key,0),",
+						"          System_Created_Date = currentDate()) ~> dcDerivingSurrogateMaxKey",
+						"aggregate1 select(mapColumn(",
 						"          Customer_Key,",
 						"          Customer_Derived_Segment,",
-						"          Date_Key,",
-						"          Customer_Branch_Number,",
-						"          product_no,",
-						"          Customer_Class_Code,",
-						"          SAV_Average_Balance,",
-						"          INV_Average_Balance,",
-						"          ML_Account_Count,",
-						"          AF_Account_Count,",
-						"          CL_Account_Count,",
-						"          IL_Account_Count,",
-						"          CC_Average_Balance,",
-						"          TRN_Average_Balance,",
-						"          Top_Transactional_Account_Profile_Key,",
-						"          Employee_Name,",
-						"          Type_Correction,",
-						"          Current_Balance_Amount,",
-						"          CRCRD_Average_Balance,",
-						"          System_Created_Date",
+						"          Date_Key",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectRequiredColumns",
@@ -68389,11 +68997,19 @@
 						"     ignoreSpaces: false,",
 						"     broadcast: 'auto')~> joinTopTransactionAccount",
 						"source05 filter(Month_End_Date == lastDayOfMonth(addMonths(toDate($LoadDate1,'yyyy-MM-dd\\'T\\'HH:mm:ss'),-1))) ~> filter05OnDate",
-						"filter05OnDate, source3 join(Month_End_Date == Date_Id,",
-						"     joinType:'left',",
+						"filter01OnDate derive(SourceMonthEndDate = lastDayOfMonth(addMonths(toDate($LoadDate1,'yyyy-MM-dd\\'T\\'HH:mm:ss'),-1))) ~> source01MonthDateColumn",
+						"source01MonthDateColumn, source3 join(SourceMonthEndDate == Date_Id,",
+						"     joinType:'inner',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
-						"     broadcast: 'auto')~> joinsource03",
+						"     broadcast: 'auto')~> join1",
+						"srcFactCustomerSegmentation derive(targetHash = sha2(256,Customer_Key,Date_Key)) ~> Source01CurrentHash",
+						"dcAuditColumns, Source01CurrentHash exists(sourcehash == targetHash,",
+						"     negate:true,",
+						"     broadcast: 'auto')~> exists1",
+						"exists1 aggregate(groupBy(Customer_Key,",
+						"          Date_Key),",
+						"     Customer_Derived_Segment = max(Customer_Derived_Segment)) ~> aggregate1",
 						"selectFinalListColumns sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -75933,7 +76549,7 @@
 						"     SrcLayer as string ('bronze'),",
 						"     TgtLayer as string ('silver'),",
 						"     Source1 as string ('phoenix_bwk/dbo/ln_display'),",
-						"     Target as string ('phoenix_bwk/dbo/account_balance_test'),",
+						"     Target as string ('phoenix_bwk/dbo/account_balance'),",
 						"     SourceEntityPrimaryKey as string ('Account_Number,Balance_Date'),",
 						"     GoldLayer as string ('gold'),",
 						"     DateDir as string ('dim_date'),",
@@ -76353,9 +76969,9 @@
 						"     format: 'delta',",
 						"     fileSystem: ($TgtLayer),",
 						"     folderPath: ($Target),",
-						"     mergeSchema: false,",
-						"     autoCompact: false,",
-						"     optimizedWrite: false,",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
 						"     vacuum: 0,",
 						"     deletable: false,",
 						"     insertable: true,",
