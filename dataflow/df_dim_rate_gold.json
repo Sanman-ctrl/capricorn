@@ -1,0 +1,145 @@
+{
+	"name": "df_dim_rate_gold",
+	"properties": {
+		"folder": {
+			"name": "gold_data_load_new"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source01"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source01Current"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source01Sink"
+				}
+			],
+			"transformations": [
+				{
+					"name": "aggregate"
+				},
+				{
+					"name": "surrogateKeyjoin"
+				},
+				{
+					"name": "surrogateKey"
+				},
+				{
+					"name": "dcSurrogateKeyGeneration"
+				},
+				{
+					"name": "source01FinalListOfColumns"
+				},
+				{
+					"name": "source01Hash"
+				},
+				{
+					"name": "tgthash"
+				},
+				{
+					"name": "source01NewRecordsCheck"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     SrcLayer as string ('silver'),",
+				"     TgtLayer as string ('gold'),",
+				"     Source as string ('lookup/rate'),",
+				"     Target as string ('dim_rate')",
+				"}",
+				"source(output(",
+				"          Rate_Identifier as integer,",
+				"          Rate_Name as string,",
+				"          Rate_Type_Short_Description as string,",
+				"          Rate_Type_Long_Description as string,",
+				"          Rate_Value as double",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($Source)) ~> source01",
+				"source(output(",
+				"          Rate_Identifier as integer,",
+				"          Rate_Name as string,",
+				"          Rate_Type_Short_Description as string,",
+				"          Rate_Type_Long_Description as string,",
+				"          Rate_Value as double,",
+				"          Rate_Key as long,",
+				"          System_Create_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target)) ~> source01Current",
+				"tgthash aggregate(dummy = coalesce(max(Rate_Key),0)) ~> aggregate",
+				"source01NewRecordsCheck, aggregate join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> surrogateKeyjoin",
+				"surrogateKeyjoin keyGenerate(output(Key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey",
+				"surrogateKey derive(Rate_Key = add(Key,dummy),",
+				"          System_Create_Date = currentTimestamp()) ~> dcSurrogateKeyGeneration",
+				"dcSurrogateKeyGeneration select(mapColumn(",
+				"          Rate_Key,",
+				"          Rate_Identifier,",
+				"          Rate_Name,",
+				"          Rate_Type_Short_Description,",
+				"          Rate_Type_Long_Description,",
+				"          Rate_Value,",
+				"          System_Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> source01FinalListOfColumns",
+				"source01 derive(srcchecksum = sha2(256,Rate_Identifier,Rate_Name,Rate_Type_Short_Description,Rate_Type_Long_Description,Rate_Value)) ~> source01Hash",
+				"source01Current derive(tgtchecksum = sha2(256,Rate_Identifier,Rate_Name,Rate_Type_Short_Description,Rate_Type_Long_Description,Rate_Value)) ~> tgthash",
+				"source01Hash, tgthash exists(srcchecksum==tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> source01NewRecordsCheck",
+				"source01FinalListOfColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0222,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> source01Sink"
+			]
+		}
+	}
+}
