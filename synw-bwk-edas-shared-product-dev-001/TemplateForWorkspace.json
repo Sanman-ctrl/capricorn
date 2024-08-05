@@ -41,6 +41,32 @@
 			"metadata": "Secure string for 'connectionString' of 'synw-bwk-edas-shared-product-dev-001-WorkspaceDefaultSqlServer'",
 			"defaultValue": "Integrated Security=False;Encrypt=True;Connection Timeout=30;Data Source=tcp:synw-bwk-edas-shared-product-dev-001.sql.azuresynapse.net,1433;Initial Catalog=@{linkedService().DBName}"
 		},
+		"ls_adls_bwk_dlake_encur_properties_typeProperties_url": {
+			"type": "string",
+			"defaultValue": "https://dlsbwkdlakeencurdev001.dfs.core.windows.net/"
+		},
+		"ir-Auto-VNET-Large004_properties_typeProperties_computeProperties": {
+			"type": "object",
+			"defaultValue": {
+				"location": "AutoResolve",
+				"dataFlowProperties": {
+					"computeType": "General",
+					"coreCount": 32,
+					"timeToLive": 10,
+					"cleanup": false,
+					"customProperties": []
+				},
+				"pipelineExternalComputeScaleProperties": {
+					"timeToLive": 30,
+					"numberOfPipelineNodes": 1,
+					"numberOfExternalNodes": 1
+				}
+			}
+		},
+		"ls_adls_bwk_dlake_raw_properties_typeProperties_url": {
+			"type": "string",
+			"defaultValue": "https://dlsbwkdlakerawdev001.dfs.core.windows.net/"
+		},
 		"pl_SendEmail_properties_0_typeProperties": {
 			"type": "object",
 			"defaultValue": {}
@@ -48,14 +74,6 @@
 		"ls_AzureKeyVault_bwk_edas_properties_typeProperties_baseUrl": {
 			"type": "secureString",
 			"metadata": "Secure string for 'baseUrl' of 'ls_AzureKeyVault_bwk_edas'"
-		},
-		"ls_adls_bwk_dlake_encur_properties_typeProperties_url": {
-			"type": "string",
-			"defaultValue": "https://dlsbwkdlakeencurdev001.dfs.core.windows.net/"
-		},
-		"ls_adls_bwk_dlake_raw_properties_typeProperties_url": {
-			"type": "string",
-			"defaultValue": "https://dlsbwkdlakerawdev001.dfs.core.windows.net/"
 		},
 		"synw-bwk-edas-shared-product-dev-001-WorkspaceDefaultStorage_properties_typeProperties_url": {
 			"type": "string",
@@ -91,24 +109,6 @@
 					"timeToLive": 60,
 					"numberOfPipelineNodes": 4,
 					"numberOfExternalNodes": 4
-				}
-			}
-		},
-		"ir-Auto-VNET-Large004_properties_typeProperties_computeProperties": {
-			"type": "object",
-			"defaultValue": {
-				"location": "AutoResolve",
-				"dataFlowProperties": {
-					"computeType": "General",
-					"coreCount": 32,
-					"timeToLive": 10,
-					"cleanup": false,
-					"customProperties": []
-				},
-				"pipelineExternalComputeScaleProperties": {
-					"timeToLive": 30,
-					"numberOfPipelineNodes": 1,
-					"numberOfExternalNodes": 1
 				}
 			}
 		},
@@ -319,6 +319,72 @@
 		"workspaceId": "[concat('Microsoft.Synapse/workspaces/', parameters('workspaceName'))]"
 	},
 	"resources": [
+		{
+			"name": "[concat(parameters('workspaceName'), '/ls_adls_bwk_dlake_encur')]",
+			"type": "Microsoft.Synapse/workspaces/linkedServices",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Bank Windhoek Enriched/Curated Data Lake",
+				"annotations": [],
+				"type": "AzureBlobFS",
+				"typeProperties": {
+					"url": "[parameters('ls_adls_bwk_dlake_encur_properties_typeProperties_url')]"
+				},
+				"connectVia": {
+					"referenceName": "ir-Auto-VNET-Large004",
+					"type": "IntegrationRuntimeReference"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large004')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/ir-Auto-VNET-Large004')]",
+			"type": "Microsoft.Synapse/workspaces/integrationRuntimes",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"type": "Managed",
+				"description": "Azure Runtime - Region Auto -VNET  Large Compute",
+				"typeProperties": {
+					"computeProperties": "[parameters('ir-Auto-VNET-Large004_properties_typeProperties_computeProperties')]"
+				},
+				"managedVirtualNetwork": {
+					"type": "ManagedVirtualNetworkReference",
+					"referenceName": "default"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/managedVirtualNetworks/default')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/default')]",
+			"type": "Microsoft.Synapse/workspaces/managedVirtualNetworks",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/ls_adls_bwk_dlake_raw')]",
+			"type": "Microsoft.Synapse/workspaces/linkedServices",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Bank Windhoek RAW Data Lake",
+				"annotations": [],
+				"type": "AzureBlobFS",
+				"typeProperties": {
+					"url": "[parameters('ls_adls_bwk_dlake_raw_properties_typeProperties_url')]"
+				},
+				"connectVia": {
+					"referenceName": "ir-Auto-VNET-Large004",
+					"type": "IntegrationRuntimeReference"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large004')]"
+			]
+		},
 		{
 			"name": "[concat(parameters('workspaceName'), '/01_pl_Everest_transaction_Bronze_To_Silver')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
@@ -10750,6 +10816,486 @@
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_user_defined_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_customer_address_gold')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_account_collateral_gold')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/pl_dim_gold_reload')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "LookupDates",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "GetWaterMarkvalue",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey BETWEEN '@{activity('GetWaterMarkvalue').output.resultSets[0].rows[0].LoadStartDate}' AND '@{activity('GetWaterMarkvalue').output.resultSets[0].rows[0].LoadEndDate}'\nORDER BY TheDay",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "dbo",
+									"TableName": "TblDate"
+								}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEachDate",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "LookupDates",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('LookupDates').output.value",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "If Condition1",
+									"type": "IfCondition",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@variables('DataFlowFailed')",
+											"type": "Expression"
+										},
+										"ifFalseActivities": [
+											{
+												"name": "df_dim_account_class_gold",
+												"type": "ExecuteDataFlow",
+												"dependsOn": [
+													{
+														"activity": "df_dim_service_gold",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"timeout": "0.12:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"dataflow": {
+														"referenceName": "df_dim_account_class_gold",
+														"type": "DataFlowReference",
+														"parameters": {
+															"SrcLayer": "'silver'",
+															"TgtLayer": "'gold'",
+															"TgtDir": "'dim_account_class'",
+															"Source1": "'phoenix_bwk/dbo/account_class'",
+															"LoadDate": {
+																"value": "'@{item().TheDay}'",
+																"type": "Expression"
+															}
+														},
+														"datasetParameters": {
+															"source01Silver": {},
+															"target01Gold": {},
+															"snkAddaccountclass": {},
+															"snkUpdDimaccountclass": {}
+														}
+													},
+													"staging": {},
+													"integrationRuntime": {
+														"referenceName": "ir-Auto-VNET-Large002",
+														"type": "IntegrationRuntimeReference"
+													},
+													"traceLevel": "Fine"
+												}
+											},
+											{
+												"name": "df_dim_branch_gold",
+												"type": "ExecuteDataFlow",
+												"dependsOn": [],
+												"policy": {
+													"timeout": "0.12:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"dataflow": {
+														"referenceName": "df_dim_branch_gold",
+														"type": "DataFlowReference",
+														"parameters": {
+															"SrcLayer": "'silver'",
+															"Source": "'branch'",
+															"SourceDir": "'phoenix_bwk/dbo/'",
+															"TargetDir": "'dim_branch'",
+															"TargetLayer": "'gold'",
+															"LoadDate": {
+																"value": "'@{item().TheDay}'",
+																"type": "Expression"
+															}
+														},
+														"datasetParameters": {
+															"source01": {},
+															"Source01Current": {},
+															"dimbranch": {},
+															"sinkDimBranch": {},
+															"sinkDimBranchupdate": {}
+														}
+													},
+													"staging": {},
+													"integrationRuntime": {
+														"referenceName": "ir-Auto-VNET-Large002",
+														"type": "IntegrationRuntimeReference"
+													},
+													"traceLevel": "Fine"
+												}
+											},
+											{
+												"name": "df_dim_service_gold",
+												"type": "ExecuteDataFlow",
+												"dependsOn": [
+													{
+														"activity": "df_dim_branch_gold",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"timeout": "0.12:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"dataflow": {
+														"referenceName": "df_dim_service_gold",
+														"type": "DataFlowReference",
+														"parameters": {
+															"SrcLayer": "'silver'",
+															"TgtLayer": "'gold'",
+															"SourceDir": "'phoenix_bwk/dbo/'",
+															"Source": "'service'",
+															"Target": "'dim_service'",
+															"LoadDate": {
+																"value": "'@{item().TheDay}'",
+																"type": "Expression"
+															}
+														},
+														"datasetParameters": {
+															"source01Silver": {},
+															"source01Current": {},
+															"snkService": {}
+														}
+													},
+													"staging": {},
+													"integrationRuntime": {
+														"referenceName": "ir-Auto-VNET-Large002",
+														"type": "IntegrationRuntimeReference"
+													},
+													"traceLevel": "Fine"
+												}
+											},
+											{
+												"name": "pl_dim_branch_load_failure_send_mail",
+												"type": "ExecutePipeline",
+												"dependsOn": [
+													{
+														"activity": "df_dim_branch_gold",
+														"dependencyConditions": [
+															"Failed"
+														]
+													}
+												],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "pl_SendEmail",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {
+														"ErrorMessage": {
+															"value": "@string(replace(replace(replace(replace(replace(activity('df_dim_branch_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+															"type": "Expression"
+														},
+														"Status": {
+															"value": "Fail",
+															"type": "Expression"
+														},
+														"RunID": {
+															"value": "@pipeline().RunId",
+															"type": "Expression"
+														},
+														"PipelineName": {
+															"value": "@pipeline().Pipeline",
+															"type": "Expression"
+														},
+														"TableName": {
+															"value": "dim_branch",
+															"type": "Expression"
+														}
+													}
+												}
+											},
+											{
+												"name": "pl_dim_service_gold_load_failure_send_mail",
+												"type": "ExecutePipeline",
+												"dependsOn": [
+													{
+														"activity": "df_dim_service_gold",
+														"dependencyConditions": [
+															"Failed"
+														]
+													}
+												],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "pl_SendEmail",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {
+														"ErrorMessage": {
+															"value": "@string(replace(replace(replace(replace(replace(activity('df_dim_service_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+															"type": "Expression"
+														},
+														"Status": {
+															"value": "Fail",
+															"type": "Expression"
+														},
+														"RunID": {
+															"value": "@pipeline().RunId",
+															"type": "Expression"
+														},
+														"PipelineName": {
+															"value": "@pipeline().Pipeline",
+															"type": "Expression"
+														},
+														"TableName": {
+															"value": "dim_service",
+															"type": "Expression"
+														}
+													}
+												}
+											},
+											{
+												"name": "pl_dim_account_class_gold_load_failure_send_mail",
+												"type": "ExecutePipeline",
+												"dependsOn": [
+													{
+														"activity": "df_dim_account_class_gold",
+														"dependencyConditions": [
+															"Failed"
+														]
+													}
+												],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "pl_SendEmail",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {
+														"ErrorMessage": {
+															"value": "@string(replace(replace(replace(replace(replace(activity('df_dim_account_class_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+															"type": "Expression"
+														},
+														"Status": {
+															"value": "Fail",
+															"type": "Expression"
+														},
+														"RunID": {
+															"value": "@pipeline().RunId",
+															"type": "Expression"
+														},
+														"PipelineName": {
+															"value": "@pipeline().Pipeline",
+															"type": "Expression"
+														},
+														"TableName": {
+															"value": "dim_account_class",
+															"type": "Expression"
+														}
+													}
+												}
+											},
+											{
+												"name": "Set variable1",
+												"type": "SetVariable",
+												"dependsOn": [
+													{
+														"activity": "pl_dim_branch_load_failure_send_mail",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"variableName": "DataFlowFailed",
+													"value": true
+												}
+											},
+											{
+												"name": "Set variable5",
+												"type": "SetVariable",
+												"dependsOn": [
+													{
+														"activity": "pl_dim_service_gold_load_failure_send_mail",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"variableName": "DataFlowFailed",
+													"value": true
+												}
+											},
+											{
+												"name": "Set variable14",
+												"type": "SetVariable",
+												"dependsOn": [
+													{
+														"activity": "pl_dim_account_class_gold_load_failure_send_mail",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"variableName": "DataFlowFailed",
+													"value": true
+												}
+											}
+										]
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "GetWaterMarkvalue",
+						"type": "Script",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"DBName": "AdfMetastoreDb",
+								"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "Query",
+									"text": {
+										"value": "SELECT LoadStartDate,LoadEndDate\nFROM dbo.LoadTable_Gold",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"LoadEndDate": {
+						"type": "String"
+					},
+					"DataFlowFailed": {
+						"type": "Boolean",
+						"defaultValue": false
+					}
+				},
+				"folder": {
+					"name": "silver_to_gold_new"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_dim_account_class_gold')]",
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_dim_branch_gold')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_dim_service_gold')]",
+				"[concat(variables('workspaceId'), '/pipelines/pl_SendEmail')]"
 			]
 		},
 		{
@@ -28877,174 +29423,6 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('workspaceName'), '/pl_silver_master_table_load')]",
-			"type": "Microsoft.Synapse/workspaces/pipelines",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {
-				"activities": [
-					{
-						"name": "pl_lookup_c360_silver",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "pl_phoenix_c360_silver",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "pl_lookup_c360_silver",
-								"dependencyConditions": [
-									"Completed"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "pl_phoenix_c360_silver",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "pl_capricorn_auth_c360_silver",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "pl_phoenix_c360_silver",
-								"dependencyConditions": [
-									"Completed"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "pl_capricorn_auth_c360_silver",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "pl_channel_manager_c360_silver",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "pl_capricorn_auth_c360_silver",
-								"dependencyConditions": [
-									"Completed"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "pl_channel_manager_c360_silver",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "pl_ifris_c360_silver",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "pl_channel_manager_c360_silver",
-								"dependencyConditions": [
-									"Completed"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "pl_ssk_c360_silver",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "pl_atm_c360_silver",
-								"dependencyConditions": [
-									"Completed"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "pl_atm_c360_silver",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "pl_ifris_c360_silver",
-								"dependencyConditions": [
-									"Completed"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "pl_atm_c360_silver",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"annotations": []
-			},
-			"dependsOn": [
-				"[concat(variables('workspaceId'), '/pipelines/pl_phoenix_c360_silver')]",
-				"[concat(variables('workspaceId'), '/pipelines/pl_capricorn_auth_c360_silver')]",
-				"[concat(variables('workspaceId'), '/pipelines/pl_channel_manager_c360_silver')]",
-				"[concat(variables('workspaceId'), '/pipelines/pl_atm_c360_silver')]"
-			]
-		},
-		{
 			"name": "[concat(parameters('workspaceName'), '/pl_table_data_cleanup')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
@@ -30035,46 +30413,6 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('workspaceName'), '/ls_adls_bwk_dlake_encur')]",
-			"type": "Microsoft.Synapse/workspaces/linkedServices",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {
-				"description": "Bank Windhoek Enriched/Curated Data Lake",
-				"annotations": [],
-				"type": "AzureBlobFS",
-				"typeProperties": {
-					"url": "[parameters('ls_adls_bwk_dlake_encur_properties_typeProperties_url')]"
-				},
-				"connectVia": {
-					"referenceName": "ir-Auto-VNET-Large004",
-					"type": "IntegrationRuntimeReference"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large004')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('workspaceName'), '/ls_adls_bwk_dlake_raw')]",
-			"type": "Microsoft.Synapse/workspaces/linkedServices",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {
-				"description": "Bank Windhoek RAW Data Lake",
-				"annotations": [],
-				"type": "AzureBlobFS",
-				"typeProperties": {
-					"url": "[parameters('ls_adls_bwk_dlake_raw_properties_typeProperties_url')]"
-				},
-				"connectVia": {
-					"referenceName": "ir-Auto-VNET-Large004",
-					"type": "IntegrationRuntimeReference"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large004')]"
-			]
-		},
-		{
 			"name": "[concat(parameters('workspaceName'), '/ls_serverless_sql_pool_bwk_edas_shared_product')]",
 			"type": "Microsoft.Synapse/workspaces/linkedServices",
 			"apiVersion": "2019-06-01-preview",
@@ -30305,25 +30643,6 @@
 				"description": "Azure Runtime - Region Auto - Large Compute",
 				"typeProperties": {
 					"computeProperties": "[parameters('ir-Auto-VNET-Large002_properties_typeProperties_computeProperties')]"
-				},
-				"managedVirtualNetwork": {
-					"type": "ManagedVirtualNetworkReference",
-					"referenceName": "default"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('workspaceId'), '/managedVirtualNetworks/default')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('workspaceName'), '/ir-Auto-VNET-Large004')]",
-			"type": "Microsoft.Synapse/workspaces/integrationRuntimes",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {
-				"type": "Managed",
-				"description": "Azure Runtime - Region Auto -VNET  Large Compute",
-				"typeProperties": {
-					"computeProperties": "[parameters('ir-Auto-VNET-Large004_properties_typeProperties_computeProperties')]"
 				},
 				"managedVirtualNetwork": {
 					"type": "ManagedVirtualNetworkReference",
@@ -112124,13 +112443,6 @@
 				"type": "ManagedIdentity",
 				"typeProperties": {}
 			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('workspaceName'), '/default')]",
-			"type": "Microsoft.Synapse/workspaces/managedVirtualNetworks",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {},
 			"dependsOn": []
 		},
 		{
