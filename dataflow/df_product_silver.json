@@ -41,6 +41,18 @@
 				},
 				{
 					"name": "derivedColumnMeta"
+				},
+				{
+					"name": "selectColumns"
+				},
+				{
+					"name": "aggregateLastCurrentRecord"
+				},
+				{
+					"name": "joinLast"
+				},
+				{
+					"name": "NotExists"
 				}
 			],
 			"scriptLines": [
@@ -71,7 +83,9 @@
 				"          Product_Description as string,",
 				"          Funding_Category_Description as string,",
 				"          Advance_Category_Description as string,",
-				"          TSInserted as timestamp",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -93,14 +107,32 @@
 				"derived01ColumnNullHandling derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,','))))) ~> derivedColumnMeta",
-				"derivedColumnMeta sink(allowSchemaDrift: true,",
+				"source01Current select(mapColumn(",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectColumns",
+				"source01Current aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(TSInserted)) ~> aggregateLastCurrentRecord",
+				"selectColumns, aggregateLastCurrentRecord join(selectColumns@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
+				"     && selectColumns@TSInserted == aggregateLastCurrentRecord@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLast",
+				"derivedColumnMeta, joinLast exists(derivedColumnMeta@TablePrimaryKey == selectColumns@TablePrimaryKey",
+				"     && derivedColumnMeta@ChangeHash == selectColumns@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> NotExists",
+				"NotExists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
 				"     fileSystem: ($tgtLayer),",
 				"     folderPath: ($Target),",
-				"     deltaTruncate: true,",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
 				"     optimizedWrite: true,",
