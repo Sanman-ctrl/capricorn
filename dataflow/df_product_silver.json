@@ -13,7 +13,14 @@
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcSource01"
+					"name": "source01Bronze"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source01Current"
 				}
 			],
 			"sinks": [
@@ -27,16 +34,16 @@
 			],
 			"transformations": [
 				{
-					"name": "source01RequiredColumns"
+					"name": "select01Columns"
 				},
 				{
-					"name": "dcHandlingNullValues"
+					"name": "derived01ColumnNullHandling"
 				},
 				{
 					"name": "source01FinalListOfColumns"
 				},
 				{
-					"name": "dcAuditColumn"
+					"name": "derivedColumnMeta"
 				}
 			],
 			"scriptLines": [
@@ -44,7 +51,8 @@
 				"     Target as string ('lookup/product'),",
 				"     Source as string ('lookup/product'),",
 				"     tgtLayer as string ('silver'),",
-				"     srcLayer as string ('bronze')",
+				"     srcLayer as string ('bronze'),",
+				"     SourceEntityPrimaryKey as string ('Product_Number')",
 				"}",
 				"source(output(",
 				"          Product_No as string,",
@@ -59,8 +67,22 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($srcLayer),",
-				"     folderPath: ($Source)) ~> srcSource01",
-				"srcSource01 select(mapColumn(",
+				"     folderPath: ($Source)) ~> source01Bronze",
+				"source(output(",
+				"          Product_Number as string,",
+				"          Cost_Benefit_Fund_Indicator as integer,",
+				"          Product_Description as string,",
+				"          Funding_Category_Description as string,",
+				"          Advance_Category_Description as string,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($tgtLayer),",
+				"     folderPath: ($Target)) ~> source01Current",
+				"source01Bronze select(mapColumn(",
 				"          Product_Number = Product_No,",
 				"          Cost_Benefit_Fund_Indicator = Has_COF_BOF,",
 				"          Product_Description = Product,",
@@ -68,10 +90,10 @@
 				"          Advance_Category_Description = Advances_FTP_Category",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> source01RequiredColumns",
-				"source01RequiredColumns derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
-				"          each(match(type=='integer'), $$ = coalesce($$,-2))) ~> dcHandlingNullValues",
-				"dcAuditColumn select(mapColumn(",
+				"     skipDuplicateMapOutputs: true) ~> select01Columns",
+				"select01Columns derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+				"          each(match(type=='integer'), $$ = coalesce($$,-2))) ~> derived01ColumnNullHandling",
+				"derivedColumnMeta select(mapColumn(",
 				"          Product_Number,",
 				"          Cost_Benefit_Fund_Indicator,",
 				"          Product_Description,",
@@ -81,7 +103,9 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> source01FinalListOfColumns",
-				"dcHandlingNullValues derive(TSInserted = currentUTC()) ~> dcAuditColumn",
+				"derived01ColumnNullHandling derive(TSInserted = currentUTC(),",
+				"          ChangeHash = sha2(256, toString(columns())),",
+				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,','))))) ~> derivedColumnMeta",
 				"source01FinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
