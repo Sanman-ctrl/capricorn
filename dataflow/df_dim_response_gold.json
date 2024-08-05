@@ -45,29 +45,34 @@
 					"name": "selectFinalColumns"
 				},
 				{
-					"name": "source01Hash"
+					"name": "derived01Hash"
 				},
 				{
-					"name": "tgt01Hash"
+					"name": "derived02Hash"
 				},
 				{
-					"name": "dupliacteRecordscheck"
+					"name": "newRecordsCheck"
 				},
 				{
 					"name": "aggregateSurrogateKey"
+				},
+				{
+					"name": "aggregateDistinctRecords"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
 				"     SrcLayer as string ('silver'),",
 				"     TgtLayer as string ('gold'),",
-				"     Source as string ('lookup/response_code'),",
+				"     Source as string ('lookup/response'),",
 				"     Target as string ('dim_response')",
 				"}",
 				"source(output(",
 				"          Response_Code as string,",
 				"          Response_Description as string,",
-				"          TSInserted as timestamp",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -87,7 +92,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> source01Current",
-				"dupliacteRecordscheck, aggregateSurrogateKey join(1==1,",
+				"newRecordsCheck, aggregateSurrogateKey join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -105,12 +110,15 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
-				"source01Silver derive(srcchecksum = sha2(256,Response_Code,Response_Description)) ~> source01Hash",
-				"source01Current derive(tgtchecksum = sha2(256,Response_Code,Response_Description)) ~> tgt01Hash",
-				"source01Hash, tgt01Hash exists(srcchecksum==tgtchecksum,",
+				"source01Silver derive(srcKeychecksum = sha2(256,Response_Code),",
+				"          srcNonKeyCheckSum = sha2(256,Response_Description)) ~> derived01Hash",
+				"source01Current derive(tgtKeyCheckSum = sha2(256,Response_Code),",
+				"          tgtNonKeyCheckSum = sha2(256,Response_Description)) ~> derived02Hash",
+				"derived01Hash, derived02Hash exists(srcKeychecksum == tgtKeyCheckSum && srcNonKeyCheckSum==tgtNonKeyCheckSum,",
 				"     negate:true,",
-				"     broadcast: 'right')~> dupliacteRecordscheck",
-				"tgt01Hash aggregate(ResponseKey = coalesce(max(Response_Key),0)) ~> aggregateSurrogateKey",
+				"     broadcast: 'right')~> newRecordsCheck",
+				"derived02Hash aggregate(ResponseKey = coalesce(max(Response_Key),0)) ~> aggregateSurrogateKey",
+				"source01Current aggregate(groupBy(Response_Code)) ~> aggregateDistinctRecords",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
