@@ -13,13 +13,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "source01Bronze"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "source01Current"
 				}
 			],
 			"sinks": [
@@ -48,18 +41,6 @@
 					"name": "dcHadnlingNullvalues"
 				},
 				{
-					"name": "aggregateLastCurrentRecord"
-				},
-				{
-					"name": "selectColumns"
-				},
-				{
-					"name": "joinLast"
-				},
-				{
-					"name": "exists"
-				},
-				{
 					"name": "filter01OnDate"
 				}
 			],
@@ -69,7 +50,7 @@
 				"     SrcLayer as string ('bronze'),",
 				"     TgtLayer as string ('silver'),",
 				"     Source1 as string ('postilion_stats/dbo/post_customer_oneview_monthly'),",
-				"     Target as string ('phoenix_bwk/dbo/account_balance_monthly'),",
+				"     Target as string ('postilion_stats/dbo/post_customer_oneview_monthly'),",
 				"     SourceEntityPrimaryKey as string ('Customer_Number,Month_End_Date'),",
 				"     IncrementalFromDate as string ('2024-07-02T15:21:35.3070000'),",
 				"     IncrementalToDate as string ('2024-07-02T15:23:35.3070000')",
@@ -220,27 +201,6 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source1)) ~> source01Bronze",
-				"source(output(",
-				"          Acct_No as long,",
-				"          Transaction_Unique_Identifier as long,",
-				"          Month_End_Date as timestamp,",
-				"          Average_Balance_Amount as decimal(21,6),",
-				"          Interest_Earn_Amount as decimal(21,6),",
-				"          Interest_Paid_Amount as decimal(21,6),",
-				"          Interest_Expense_Amount as decimal(21,6),",
-				"          Credit_Amount as decimal(21,6),",
-				"          Debit_Amount as decimal(21,6),",
-				"          Create_Date as timestamp,",
-				"          TSInserted as timestamp,",
-				"          ChangeHash as string,",
-				"          TablePrimaryKey as string",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> source01Current",
 				"source01Bronze select(mapColumn(",
 				"          rim_no,",
 				"          cust_period,",
@@ -266,27 +226,8 @@
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='decimal'), $$ = coalesce($$,0.0))) ~> dcHadnlingNullvalues",
-				"source01Current aggregate(groupBy(TablePrimaryKey),",
-				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
-				"source01Current select(mapColumn(",
-				"          TablePrimaryKey,",
-				"          TSInserted,",
-				"          ChangeHash",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectColumns",
-				"selectColumns, aggregateLastCurrentRecord join(selectColumns@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
-				"     && selectColumns@TSInserted == aggregateLastCurrentRecord@TSInserted,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinLast",
-				"derivedColumnMeta, joinLast exists(derivedColumnMeta@TablePrimaryKey == selectColumns@TablePrimaryKey\r",
-				"     && derivedColumnMeta@ChangeHash == selectColumns@ChangeHash,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> exists",
 				"derived01Columns filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01OnDate",
-				"exists sink(allowSchemaDrift: true,",
+				"derivedColumnMeta sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
