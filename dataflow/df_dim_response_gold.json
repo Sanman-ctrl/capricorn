@@ -29,6 +29,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "snkResponse"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sinkUpdResponse"
 				}
 			],
 			"transformations": [
@@ -54,10 +61,31 @@
 					"name": "newRecordsCheck"
 				},
 				{
+					"name": "aggregateDistinctRecords"
+				},
+				{
+					"name": "join01"
+				},
+				{
+					"name": "derived01Audit"
+				},
+				{
+					"name": "exists02"
+				},
+				{
+					"name": "derived02ColumnAudit"
+				},
+				{
+					"name": "select02Columns"
+				},
+				{
+					"name": "alterRow"
+				},
+				{
 					"name": "aggregateSurrogateKey"
 				},
 				{
-					"name": "aggregateDistinctRecords"
+					"name": "select01Columns"
 				}
 			],
 			"scriptLines": [
@@ -92,7 +120,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> source01Current",
-				"newRecordsCheck, aggregateSurrogateKey join(1==1,",
+				"select01Columns, aggregateSurrogateKey join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -101,12 +129,15 @@
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
 				"surrogateKey derive(Response_Key = add(Key,ResponseKey),",
-				"          System_Created_Date = currentTimestamp()) ~> keycolumn",
+				"          TSInserted = currentUTC()) ~> keycolumn",
 				"keycolumn select(mapColumn(",
 				"          Response_Key,",
-				"          Response_Code,",
+				"          Response_Code = Response_Description,",
 				"          Response_Description,",
-				"          System_Created_Date",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
@@ -117,8 +148,39 @@
 				"derived01Hash, derived02Hash exists(srcKeychecksum == tgtKeyCheckSum && srcNonKeyCheckSum==tgtNonKeyCheckSum,",
 				"     negate:true,",
 				"     broadcast: 'right')~> newRecordsCheck",
-				"derived02Hash aggregate(ResponseKey = coalesce(max(Response_Key),0)) ~> aggregateSurrogateKey",
-				"source01Current aggregate(groupBy(Response_Code)) ~> aggregateDistinctRecords",
+				"source01Current aggregate(groupBy(Response_Code),",
+				"     dummy = max(Response_Code)) ~> aggregateDistinctRecords",
+				"newRecordsCheck, aggregateDistinctRecords join(source01Silver@Response_Code == aggregateDistinctRecords@Response_Code,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join01",
+				"join01 derive(Record_End_Date = toDate('2999-12-31','yyyy-MM-dd'),",
+				"          Record_Current_Flag = 'Y',",
+				"          Record_Start_Date = iif(isNull(aggregateDistinctRecords@Response_Code),toDate(TSInserted),currentDate())) ~> derived01Audit",
+				"derived02Hash, derived01Hash exists(srcKeychecksum ==tgtKeyCheckSum && srcNonKeyCheckSum != tgtNonKeyCheckSum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> exists02",
+				"exists02 derive(Record_End_Date = subDays(currentDate(), 1),",
+				"          Record_Current_Flag = 'N') ~> derived02ColumnAudit",
+				"derived02ColumnAudit select(mapColumn(",
+				"          Response_Key,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select02Columns",
+				"select02Columns alterRow(updateIf(true())) ~> alterRow",
+				"source01Current aggregate(ResponseKey = coalesce(max(Response_Key),0)) ~> aggregateSurrogateKey",
+				"derived01Audit select(mapColumn(",
+				"          Response_Code = source01Silver@Response_Code,",
+				"          Response_Description,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          Record_Start_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select01Columns",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -138,7 +200,26 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> snkResponse"
+				"     skipDuplicateMapOutputs: true) ~> snkResponse",
+				"alterRow sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: true,",
+				"     upsertable: false,",
+				"     keys:['Response_Key'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sinkUpdResponse"
 			]
 		}
 	}
