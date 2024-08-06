@@ -51,10 +51,22 @@
 					"name": "filter01OnDate"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "dcMonthEndDate"
 				},
 				{
 					"name": "filter1"
+				},
+				{
+					"name": "select01CurrentColumns"
+				},
+				{
+					"name": "aggregateLastCurrentRecord"
+				},
+				{
+					"name": "joinLast"
+				},
+				{
+					"name": "exists1"
 				}
 			],
 			"scriptLines": [
@@ -214,13 +226,22 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source1)) ~> source01Bronze",
-				"source(allowSchemaDrift: true,",
+				"source(output(",
+				"          Customer_Number as integer,",
+				"          Month_End_Date as date,",
+				"          Acquiring_Contribution_Amount as decimal(18,2),",
+				"          Acquiring_Interchange_Expense_Amount as decimal(18,2),",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> source1Current",
-				"derivedColumn1 select(mapColumn(",
+				"dcMonthEndDate select(mapColumn(",
 				"          rim_no,",
 				"          rm_acq_contrib,",
 				"          Month_End_Date,",
@@ -246,9 +267,28 @@
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='decimal'), $$ = coalesce($$,0.0))) ~> dcHadnlingNullvalues",
 				"derived01Columns filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01OnDate",
-				"filter1 derive(Month_End_Date = lastDayOfMonth(toDate(cust_period, 'yyyy-MM'))) ~> derivedColumn1",
+				"filter1 derive(Month_End_Date = lastDayOfMonth(toDate(cust_period, 'yyyy-MM'))) ~> dcMonthEndDate",
 				"source01Bronze filter(rim_no == 43) ~> filter1",
-				"derivedColumnMeta sink(allowSchemaDrift: true,",
+				"source1Current select(mapColumn(",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select01CurrentColumns",
+				"source1Current aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregateLastCurrentRecord",
+				"aggregateLastCurrentRecord, select01CurrentColumns join(aggregateLastCurrentRecord@TablePrimaryKey == select01CurrentColumns@TablePrimaryKey",
+				"     && aggregateLastCurrentRecord@TSInserted == select01CurrentColumns@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLast",
+				"derivedColumnMeta, joinLast exists(derivedColumnMeta@TablePrimaryKey == select01CurrentColumns@TablePrimaryKey",
+				"     && derivedColumnMeta@TSInserted == select01CurrentColumns@TSInserted,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists1",
+				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
