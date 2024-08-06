@@ -14,6 +14,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "source01Bronze"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source01Current"
 				}
 			],
 			"sinks": [
@@ -34,6 +41,18 @@
 				},
 				{
 					"name": "derivedColumnMeta"
+				},
+				{
+					"name": "aggregateLastCurrentRecord"
+				},
+				{
+					"name": "selectColumns"
+				},
+				{
+					"name": "joinLast"
+				},
+				{
+					"name": "exists"
 				}
 			],
 			"scriptLines": [
@@ -70,6 +89,33 @@
 				"     format: 'delta',",
 				"     fileSystem: ($srcLayer),",
 				"     folderPath: ($Source)) ~> source01Bronze",
+				"source(output(",
+				"          Commission_Rate_Identifier as integer,",
+				"          Commission_Name as string,",
+				"          Commission_Type_Description as string,",
+				"          Commission_Rate_Type as string,",
+				"          Commission_Lower_Transaction_Value as decimal(10,0),",
+				"          Commission_Upper_Transaction_Value as decimal(10,0),",
+				"          Commission_Rate as double,",
+				"          Rate_Indicator as integer,",
+				"          Transaction_Code_Identifier as integer,",
+				"          Transaction_Code_Description as string,",
+				"          Transaction_Description as string,",
+				"          Commission_Rate_Status_Indicator as integer,",
+				"          Create_Date as date,",
+				"          Valid_From_Date as date,",
+				"          Valid_To_Date as date,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          TSInserted as timestamp,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($tgtLayer),",
+				"     folderPath: ($Target)) ~> source01Current",
 				"source01Bronze select(mapColumn(",
 				"          Commission_Rate_Identifier = Comm_Key,",
 				"          Commission_Name = Comm_Name,",
@@ -98,7 +144,26 @@
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
 				"          TSInserted = currentUTC(),",
 				"          RecordEffectiveDate = Create_Date) ~> derivedColumnMeta",
-				"derivedColumnMeta sink(allowSchemaDrift: true,",
+				"source01Current aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(TSInserted)) ~> aggregateLastCurrentRecord",
+				"source01Current select(mapColumn(",
+				"          ChangeHash,",
+				"          TablePrimaryKey,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectColumns",
+				"selectColumns, aggregateLastCurrentRecord join(selectColumns@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
+				"     && selectColumns@TSInserted == aggregateLastCurrentRecord@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLast",
+				"derivedColumnMeta, joinLast exists(derivedColumnMeta@TablePrimaryKey == selectColumns@TablePrimaryKey\r",
+				"     && derivedColumnMeta@ChangeHash == selectColumns@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists",
+				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
