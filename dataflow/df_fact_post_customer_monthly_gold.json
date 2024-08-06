@@ -26,13 +26,6 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "source02Current"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
 					"name": "source3"
 				}
 			],
@@ -56,13 +49,7 @@
 					"name": "selectListOfColumns"
 				},
 				{
-					"name": "tgthash"
-				},
-				{
 					"name": "srchash"
-				},
-				{
-					"name": "existstNewRecords"
 				},
 				{
 					"name": "surrogateKey"
@@ -72,12 +59,6 @@
 				},
 				{
 					"name": "selectFinalListOfColumns"
-				},
-				{
-					"name": "aggmax"
-				},
-				{
-					"name": "joinmax"
 				},
 				{
 					"name": "joinSource3"
@@ -164,27 +145,6 @@
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Source1)) ~> source1Gold",
 				"source(output(",
-				"          Fact_Account_Balance_Monthly_Key as long,",
-				"          Account_Key as long,",
-				"          Transaction_Unique_Identifier as long,",
-				"          Month_End_Date as date,",
-				"          Effective_Date_Key as integer,",
-				"          Average_Balance_Amount as decimal(21,6),",
-				"          Interest_Earn_Amount as decimal(21,6),",
-				"          Interest_Paid_Amount as decimal(21,6),",
-				"          Interest_Expense_Amount as decimal(21,6),",
-				"          Credit_Amount as decimal(21,6),",
-				"          Debit_Amount as decimal(21,6),",
-				"          Create_Date as timestamp,",
-				"          TSInserted as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target)) ~> source02Current",
-				"source(output(",
 				"          Date_Key as integer,",
 				"          Date_Id as date,",
 				"          Year_Month as string,",
@@ -249,40 +209,24 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectListOfColumns",
-				"source02Current derive(tgtchecksum = sha2(256, Account_Key,Transaction_Unique_Identifier,Month_End_Date,Effective_Date_Key,Average_Balance_Amount, Interest_Earn_Amount, Interest_Paid_Amount, Interest_Expense_Amount,Credit_Amount, Debit_Amount,Create_Date)) ~> tgthash",
 				"selectListOfColumns derive(ChangeHash = sha2(256, Customer_Key,Month_End_Date),",
 				"          TSInserted = currentUTC()) ~> srchash",
-				"srchash, tgthash exists(ChangeHash == tgtchecksum,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> existstNewRecords",
-				"joinmax keyGenerate(output(key as long),",
+				"srchash keyGenerate(output(key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"surrogateKey derive(fact_account_balance_monthly_key = add(dummy,key),",
+				"surrogateKey derive(fact_post_customer_monthly_key = key,",
 				"          TSInserted = currentUTC()) ~> dcKeyCreation",
 				"dcKeyCreation select(mapColumn(",
-				"          Fact_Account_Balance_Monthly_Key = fact_account_balance_monthly_key,",
-				"          Account_Key,",
-				"          Transaction_Unique_Identifier,",
+				"          fact_post_customer_monthly_key,",
+				"          Customer_Key,",
 				"          Month_End_Date,",
 				"          Effective_Date_Key,",
-				"          Average_Balance_Amount,",
-				"          Interest_Earn_Amount,",
-				"          Interest_Paid_Amount,",
-				"          Interest_Expense_Amount,",
-				"          Credit_Amount,",
-				"          Debit_Amount,",
-				"          Create_Date,",
+				"          Acquiring_Contribution_Amount,",
+				"          Acquiring_Interchange_Expense_Amount,",
 				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalListOfColumns",
-				"tgthash aggregate(dummy = coalesce(max(Fact_Account_Balance_Monthly_Key),0)) ~> aggmax",
-				"existstNewRecords, aggmax join(1==1,",
-				"     joinType:'cross',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinmax",
 				"joinfilter02, source3 join(Month_End_Date == Date_Id,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
