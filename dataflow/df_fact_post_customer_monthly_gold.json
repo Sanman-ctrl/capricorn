@@ -65,6 +65,9 @@
 				},
 				{
 					"name": "Source02filter"
+				},
+				{
+					"name": "dcHandlingNullKey"
 				}
 			],
 			"scriptLines": [
@@ -200,8 +203,8 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'left')~> joinfilter02",
-				"joinSource3 select(mapColumn(",
-				"          Customer_Key,",
+				"dcHandlingNullKey select(mapColumn(",
+				"          Customer_Key = Customer_key_new,",
 				"          Customer_Number = source2Silver@Customer_Number,",
 				"          Month_End_Date,",
 				"          Effective_Date_Key = Date_Key,",
@@ -211,7 +214,6 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectListOfColumns",
 				"selectListOfColumns derive(ChangeHash = sha2(256, Customer_Key,Month_End_Date),",
-				"          Customer_key_new = coalesce(Customer_Key,-1),",
 				"          TSInserted = currentUTC()) ~> srchash",
 				"srchash keyGenerate(output(key as long),",
 				"     startAt: 1L,",
@@ -220,14 +222,13 @@
 				"          TSInserted = currentUTC()) ~> dcKeyCreation",
 				"dcKeyCreation select(mapColumn(",
 				"          fact_post_customer_monthly_key,",
-				"          Customer_Key = selectListOfColumns@Customer_Key,",
+				"          Customer_Key,",
 				"          Customer_Number,",
 				"          Month_End_Date,",
 				"          Effective_Date_Key,",
 				"          Acquiring_Contribution_Amount,",
 				"          Acquiring_Interchange_Expense_Amount,",
-				"          TSInserted,",
-				"          Customer_key_new",
+				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalListOfColumns",
@@ -237,6 +238,7 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinSource3",
 				"source2Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <=  toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> Source02filter",
+				"joinSource3 derive(Customer_key_new = coalesce(Customer_Key,-1)) ~> dcHandlingNullKey",
 				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
