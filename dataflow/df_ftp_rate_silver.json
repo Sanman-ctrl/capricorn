@@ -1,5 +1,5 @@
 {
-	"name": "df_balance_sheet_silver",
+	"name": "df_ftp_rate_silver",
 	"properties": {
 		"description": "Loading ad_gb_branch data ",
 		"folder": {
@@ -13,7 +13,7 @@
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
-					"name": "source01"
+					"name": "source01Bronze"
 				}
 			],
 			"sinks": [
@@ -22,79 +22,66 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "snksource01"
+					"name": "sinkFtpRate"
 				}
 			],
 			"transformations": [
 				{
-					"name": "selectSourceColumnsList"
+					"name": "select01Columns"
 				},
 				{
 					"name": "dcHandlingNullValues"
 				},
 				{
-					"name": "selectFinalListOfColumns"
-				},
-				{
-					"name": "dcAuditColumn"
+					"name": "derivedColumnMeta"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
-				"     Target as string ('lookup/balance_sheet'),",
-				"     Source as string ('lookup/balance_sheet'),",
+				"     Target as string ('lookup/ftp_rate'),",
+				"     Source as string ('lookup/ftp_rate'),",
 				"     tgtLayer as string ('silver'),",
-				"     srcLayer as string ('bronze')",
+				"     srcLayer as string ('bronze'),",
+				"     SourceTablePrimaryKey as string ('Period_End_Date,Balance_Sheet_Description,Balance_Sheet_Category_Description')",
 				"}",
 				"source(output(",
-				"          Month as date,",
-				"          Balance_Sheet as string,",
+				"          Date as date,",
+				"          Group as string,",
 				"          BS_Category as string,",
-				"          Lookup_Category as string,",
 				"          FTP_Rate as double,",
-				"          Number_Days as integer,",
-				"          TSInserted as timestamp",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($srcLayer),",
-				"     folderPath: ($Source)) ~> source01",
-				"source01 select(mapColumn(",
-				"          Period_End_Date = Month,",
-				"          Balance_Sheet_Description = Balance_Sheet,",
+				"     folderPath: ($Source)) ~> source01Bronze",
+				"source01Bronze select(mapColumn(",
+				"          Period_End_Date = Date,",
+				"          Balance_Sheet_Description = Group,",
 				"          Balance_Sheet_Category_Description = BS_Category,",
-				"          Balance_Sheet_Sub_Category_Description = Lookup_Category,",
 				"          Fund_Transfer_Pricing_Rate = FTP_Rate,",
-				"          Month_Day_Number = Number_Days",
+				"          Create_Date = TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectSourceColumnsList",
-				"selectSourceColumnsList derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
-				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
+				"     skipDuplicateMapOutputs: true) ~> select01Columns",
+				"select01Columns derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 				"          each(match(type=='date'), $$ = coalesce($$,toDate('1900-01-01'))),",
-				"          each(match(type=='double'), $$ = coalesce($$,0))) ~> dcHandlingNullValues",
-				"dcAuditColumn select(mapColumn(",
-				"          Period_End_Date,",
-				"          Balance_Sheet_Description,",
-				"          Balance_Sheet_Category_Description,",
-				"          Balance_Sheet_Sub_Category_Description,",
-				"          Fund_Transfer_Pricing_Rate,",
-				"          Month_Day_Number,",
-				"          TSInserted",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectFinalListOfColumns",
-				"dcHandlingNullValues derive(TSInserted = currentUTC()) ~> dcAuditColumn",
-				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
+				"          each(match(in(['Fund_Transfer_Pricing_Rate'],name)), $$ = coalesce($$,0))) ~> dcHandlingNullValues",
+				"dcHandlingNullValues derive(TSInserted = currentUTC(),",
+				"          ChangeHash = sha2(256, toString(columns())),",
+				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
+				"          RecordEffectiveDate = toDate(Create_Date)) ~> derivedColumnMeta",
+				"derivedColumnMeta sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
 				"     fileSystem: ($tgtLayer),",
 				"     folderPath: ($Target),",
-				"     deltaTruncate: true,",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
 				"     optimizedWrite: true,",
@@ -108,7 +95,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 1) ~> snksource01"
+				"     saveOrder: 1) ~> sinkFtpRate"
 			]
 		}
 	}
