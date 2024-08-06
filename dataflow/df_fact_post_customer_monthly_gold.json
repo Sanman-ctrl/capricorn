@@ -75,6 +75,18 @@
 				},
 				{
 					"name": "dcHandlingNullKey"
+				},
+				{
+					"name": "dctgtChecksum"
+				},
+				{
+					"name": "aggMaxkey"
+				},
+				{
+					"name": "existsSurrogateKey"
+				},
+				{
+					"name": "join1"
 				}
 			],
 			"scriptLines": [
@@ -238,10 +250,10 @@
 				"     skipDuplicateMapOutputs: true) ~> selectListOfColumns",
 				"selectListOfColumns derive(ChangeHash = sha2(256, Customer_Key,Month_End_Date),",
 				"          TSInserted = currentUTC()) ~> srchash",
-				"srchash keyGenerate(output(key as long),",
+				"join1 keyGenerate(output(key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"surrogateKey derive(fact_post_customer_monthly_key = key,",
+				"surrogateKey derive(fact_post_customer_monthly_key = key + maxkey,",
 				"          TSInserted = currentUTC()) ~> dcKeyCreation",
 				"dcKeyCreation select(mapColumn(",
 				"          fact_post_customer_monthly_key,",
@@ -262,6 +274,16 @@
 				"     broadcast: 'auto')~> joinSource3",
 				"source2Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <=  toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> Source02filter",
 				"joinSource3 derive(Customer_key_new = coalesce(Customer_Key,-1)) ~> dcHandlingNullKey",
+				"source01Current derive(tgtchecksum = sha2(256, Customer_Key,Month_End_Date)) ~> dctgtChecksum",
+				"dctgtChecksum aggregate(maxkey = coalesce(max(fact_post_customer_monthly_key),0)) ~> aggMaxkey",
+				"srchash, dctgtChecksum exists(ChangeHash == tgtchecksum,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> existsSurrogateKey",
+				"existsSurrogateKey, aggMaxkey join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
 				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
