@@ -33,9 +33,6 @@
 					"name": "dcHandlingNullValues"
 				},
 				{
-					"name": "source01FinalListOfColumns"
-				},
-				{
 					"name": "derivedColumnMeta"
 				}
 			],
@@ -44,7 +41,8 @@
 				"     Target as string ('lookup/card_rate'),",
 				"     Source as string ('lookup/card_rate'),",
 				"     tgtLayer as string ('silver'),",
-				"     srcLayer as string ('bronze')",
+				"     srcLayer as string ('bronze'),",
+				"     SourceEntityPrimaryKey as string ('Card_Type_Description')",
 				"}",
 				"source(output(",
 				"          Card_Product_Alternative_CI_Rate_Key as integer,",
@@ -81,24 +79,11 @@
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='date'), $$ = coalesce($$,toDate('1900-01-01'))),",
 				"          each(match(in(['Current_Rate','Domestic_Rate','International_Rate'],name)), $$ = coalesce($$,0))) ~> dcHandlingNullValues",
-				"derivedColumnMeta select(mapColumn(",
-				"          Card_Rate_Identifier,",
-				"          Income_Type,",
-				"          Card_Type_Description,",
-				"          Card_Orphan_Indicator,",
-				"          Current_Rate,",
-				"          Domestic_Rate,",
-				"          International_Rate,",
-				"          Create_Date,",
-				"          TSInserted",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> source01FinalListOfColumns",
 				"dcHandlingNullValues derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
-				"          column2 = ERROR_FUNCTION(''),",
-				"          column3 = ERROR_FUNCTION('')) ~> derivedColumnMeta",
-				"source01FinalListOfColumns sink(allowSchemaDrift: true,",
+				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
+				"          RecordEffectiveDate = Create_Date) ~> derivedColumnMeta",
+				"derivedColumnMeta sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
