@@ -29,13 +29,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "snkCommission"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "sinkUpdCommission"
 				}
 			],
 			"transformations": [
@@ -61,25 +54,7 @@
 					"name": "newRecordsCheck"
 				},
 				{
-					"name": "aggregateDistinctRecords"
-				},
-				{
-					"name": "join01"
-				},
-				{
 					"name": "derived01Audit"
-				},
-				{
-					"name": "exists02"
-				},
-				{
-					"name": "derived02ColumnAudit"
-				},
-				{
-					"name": "select02Columns"
-				},
-				{
-					"name": "alterRow"
 				},
 				{
 					"name": "aggregateSurrogateKey"
@@ -185,37 +160,15 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
-				"selectColumns derive(srcKeychecksum = sha2(256,Commission_Rate_Identifier),",
-				"          srcNonKeyCheckSum = sha2(256,Commission_Name,Commission_Type_Description,Commission_Rate_Type,Commission_Lower_Transaction_Value,Commission_Upper_Transaction_Value,Commission_Rate,Rate_Indicator,Transaction_Code_Identifier,Transaction_Code_Description,Transaction_Description,Commission_Rate_Status_Indicator,Create_Date,Valid_From_Date,Valid_To_Date)) ~> derived01Hash",
-				"source01Current derive(tgtKeyCheckSum = sha2(256,Commission_Rate_Identifier),",
-				"          tgtNonKeyCheckSum = sha2(256,Commission_Name,Commission_Type_Description,Commission_Rate_Type,Commission_Lower_Transaction_Value,Commission_Upper_Transaction_Value,Commission_Rate,Rate_Indicator,Transaction_Code_Identifier,Transaction_Code_Description,Transaction_Description,Commission_Rate_Status_Indicator,Create_Date,Valid_From_Date,Valid_To_Date)) ~> derived02Hash",
-				"derived01Hash, derived02Hash exists(srcKeychecksum == tgtKeyCheckSum && srcNonKeyCheckSum==tgtNonKeyCheckSum,",
+				"selectColumns derive(srcChecksum = sha2(256,Commission_Rate_Identifier,Commission_Name,Commission_Type_Description,Commission_Rate_Type,Commission_Lower_Transaction_Value,Commission_Upper_Transaction_Value,Commission_Rate,Rate_Indicator,Transaction_Code_Identifier,Transaction_Code_Description,Transaction_Description,Commission_Rate_Status_Indicator,Create_Date,Valid_From_Date,Valid_To_Date)) ~> derived01Hash",
+				"source01Current derive(tgtCheckSum = sha2(256,Commission_Rate_Identifier,Commission_Name,Commission_Type_Description,Commission_Rate_Type,Commission_Lower_Transaction_Value,Commission_Upper_Transaction_Value,Rate_Indicator,Transaction_Code_Identifier,Transaction_Code_Description,Transaction_Description,Commission_Rate_Status_Indicator,Create_Date,Valid_From_Date,Valid_To_Date)) ~> derived02Hash",
+				"derived01Hash, derived02Hash exists(srcChecksum == tgtCheckSum ,",
 				"     negate:true,",
 				"     broadcast: 'right')~> newRecordsCheck",
-				"source01Current aggregate(groupBy(Commission_Rate_Identifier),",
-				"     dummy = max(Commission_Rate_Identifier)) ~> aggregateDistinctRecords",
-				"newRecordsCheck, aggregateDistinctRecords join(selectColumns@Commission_Rate_Identifier == aggregateDistinctRecords@Commission_Rate_Identifier,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join01",
-				"join01 derive(Record_End_Date = toDate('2999-12-31','yyyy-MM-dd'),",
+				"newRecordsCheck derive(Record_End_Date = toDate('2999-12-31','yyyy-MM-dd'),",
 				"          Record_Current_Flag = 'Y',",
 				"          Record_Start_Date = iif(isNull(aggregateDistinctRecords@Commission_Rate_Identifier),RecordEffectiveDate,currentDate()),",
 				"          TSInserted = currentUTC()) ~> derived01Audit",
-				"derived02Hash, derived01Hash exists(srcKeychecksum ==tgtKeyCheckSum && srcNonKeyCheckSum != tgtNonKeyCheckSum,",
-				"     negate:false,",
-				"     broadcast: 'auto')~> exists02",
-				"exists02 derive(Record_End_Date = subDays(currentDate(), 1),",
-				"          Record_Current_Flag = 'N') ~> derived02ColumnAudit",
-				"derived02ColumnAudit select(mapColumn(",
-				"          Commission_Rate_Key,",
-				"          Record_End_Date,",
-				"          Record_Current_Flag",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select02Columns",
-				"select02Columns alterRow(updateIf(true())) ~> alterRow",
 				"source01Current aggregate(CommissionRateKey = coalesce(max(Commission_Rate_Key),0)) ~> aggregateSurrogateKey",
 				"source01Silver select(mapColumn(",
 				"          Commission_Rate_Identifier,",
@@ -232,13 +185,12 @@
 				"          Commission_Rate_Status_Indicator,",
 				"          Create_Date,",
 				"          Valid_From_Date,",
-				"          Valid_To_Date,",
-				"          RecordEffectiveDate",
+				"          Valid_To_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectColumns",
 				"surrogateKeyjoin select(mapColumn(",
-				"          Commission_Rate_Identifier = selectColumns@Commission_Rate_Identifier,",
+				"          Commission_Rate_Identifier,",
 				"          Commission_Name,",
 				"          Commission_Type_Description,",
 				"          Commission_Rate_Type,",
@@ -281,27 +233,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 2) ~> snkCommission",
-				"alterRow sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($Target),",
-				"     mergeSchema: true,",
-				"     autoCompact: true,",
-				"     optimizedWrite: true,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: false,",
-				"     updateable: true,",
-				"     upsertable: false,",
-				"     keys:['Response_Key'],",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 1) ~> sinkUpdCommission"
+				"     saveOrder: 1) ~> snkCommission"
 			]
 		}
 	}
