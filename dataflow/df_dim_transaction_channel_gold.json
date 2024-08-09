@@ -1,0 +1,153 @@
+{
+	"name": "df_dim_transaction_channel_gold",
+	"properties": {
+		"folder": {
+			"name": "gold_data_load_new"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "Source01Silver"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "snkDimTransactionChannel"
+				}
+			],
+			"transformations": [
+				{
+					"name": "selectFinalListOfColumns"
+				},
+				{
+					"name": "derived01Hash"
+				},
+				{
+					"name": "surrogateKey"
+				},
+				{
+					"name": "selectColumns"
+				},
+				{
+					"name": "dcAuditColumns"
+				},
+				{
+					"name": "selectListOfColumns"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     SrcLayer as string ('silver'),",
+				"     Source as string ('lookup/transaction_channel'),",
+				"     TgtLayer as string ('gold'),",
+				"     Target as string ('dim_transaction_channel')",
+				"}",
+				"source(output(",
+				"          Account_Number as long,",
+				"          Account_Type as string,",
+				"          Account_Type_Description as string,",
+				"          Channel_Description as string,",
+				"          Commission_Indicator as integer,",
+				"          Account_Class_Code as integer,",
+				"          Account_Class_Description as string,",
+				"          Customer_Class_Code as integer,",
+				"          Customer_Class_Description as string,",
+				"          Transaction_Channel_Description as string,",
+				"          Create_Date as timestamp,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($Source)) ~> Source01Silver",
+				"dcAuditColumns select(mapColumn(",
+				"          Account_Number,",
+				"          Account_Type,",
+				"          Account_Type_Description,",
+				"          Channel_Description,",
+				"          Commission_Indicator,",
+				"          Account_Class_Code,",
+				"          Account_Class_Description,",
+				"          Customer_Class_Code,",
+				"          Customer_Class_Description,",
+				"          Transaction_Channel_Description,",
+				"          Create_Date,",
+				"          TSInserted,",
+				"          Dim_Transaction_Channel_Key",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalListOfColumns",
+				"selectListOfColumns derive(srchashkey = sha2(256,Account_Number)) ~> derived01Hash",
+				"selectColumns keyGenerate(output(Key as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> surrogateKey",
+				"derived01Hash select(mapColumn(",
+				"          Account_Number,",
+				"          Account_Type,",
+				"          Account_Type_Description,",
+				"          Channel_Description,",
+				"          Commission_Indicator,",
+				"          Account_Class_Code,",
+				"          Account_Class_Description,",
+				"          Customer_Class_Code,",
+				"          Customer_Class_Description,",
+				"          Transaction_Channel_Description,",
+				"          Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectColumns",
+				"surrogateKey derive(TSInserted = currentUTC(),",
+				"          Dim_Transaction_Channel_Key = Key) ~> dcAuditColumns",
+				"Source01Silver select(mapColumn(",
+				"          Account_Number,",
+				"          Account_Type,",
+				"          Account_Type_Description,",
+				"          Channel_Description,",
+				"          Commission_Indicator,",
+				"          Account_Class_Code,",
+				"          Account_Class_Description,",
+				"          Customer_Class_Code,",
+				"          Customer_Class_Description,",
+				"          Transaction_Channel_Description,",
+				"          Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectListOfColumns",
+				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> snkDimTransactionChannel"
+			]
+		}
+	}
+}
