@@ -36,7 +36,7 @@
 					"name": "source01FinalListOfColumns"
 				},
 				{
-					"name": "dcAuditColumn"
+					"name": "derivedColumnMeta"
 				}
 			],
 			"scriptLines": [
@@ -80,8 +80,8 @@
 				"select01Columns derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='date'), $$ = coalesce($$,toDate('1900-01-01'))),",
-				"          column1 = ERROR_FUNCTION('')) ~> dcHandlingNullValues",
-				"dcAuditColumn select(mapColumn(",
+				"          each(match(in(['Current_Rate','Domestic_Rate','International_Rate'],name)), $$ = coalesce($$,0))) ~> dcHandlingNullValues",
+				"derivedColumnMeta select(mapColumn(",
 				"          Card_Rate_Identifier,",
 				"          Income_Type,",
 				"          Card_Type_Description,",
@@ -94,7 +94,10 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> source01FinalListOfColumns",
-				"dcHandlingNullValues derive(TSInserted = currentUTC()) ~> dcAuditColumn",
+				"dcHandlingNullValues derive(TSInserted = currentUTC(),",
+				"          ChangeHash = sha2(256, toString(columns())),",
+				"          column2 = ERROR_FUNCTION(''),",
+				"          column3 = ERROR_FUNCTION('')) ~> derivedColumnMeta",
 				"source01FinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
