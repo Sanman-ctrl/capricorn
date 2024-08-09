@@ -12,14 +12,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sourceFACTTransaction"
+					"name": "sourcefactpostcustomermonthly"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "source03dimaccount"
+					"name": "sourcedimaccount"
 				}
 			],
 			"sinks": [
@@ -36,22 +36,7 @@
 					"name": "selectRequiredColumns"
 				},
 				{
-					"name": "joinFACTTRANSACTIONWithDIMTRANSACTIONTYPE"
-				},
-				{
-					"name": "filterReversalCode"
-				},
-				{
-					"name": "derivedColumnPhoenixChargesAmount"
-				},
-				{
-					"name": "aggregatePhoenixChargesAmount"
-				},
-				{
 					"name": "selectDimAccountColumns"
-				},
-				{
-					"name": "joinWithdimaccount"
 				}
 			],
 			"scriptLines": [
@@ -121,7 +106,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($srcLayer),",
-				"     folderPath: ($source01)) ~> sourceFACTTransaction",
+				"     folderPath: ($source01)) ~> sourcefactpostcustomermonthly",
 				"source(output(",
 				"          Account_Key as long,",
 				"          Record_End_Date as date,",
@@ -156,8 +141,8 @@
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
 				"     fileSystem: ($srcLayer),",
-				"     folderPath: ($source03)) ~> source03dimaccount",
-				"sourceFACTTransaction select(mapColumn(",
+				"     folderPath: ($source02)) ~> sourcedimaccount",
+				"sourcefactpostcustomermonthly select(mapColumn(",
 				"          Account_Key,",
 				"          Effective_Date,",
 				"          Local_Equivalent_Amount,",
@@ -167,30 +152,13 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectRequiredColumns",
-				"filterReversalCode join(Transaction_Code == Dis_Transaction_type,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinFACTTRANSACTIONWithDIMTRANSACTIONTYPE",
-				"joinWithdimaccount filter(Reversal_Code == 0) ~> filterReversalCode",
-				"joinFACTTRANSACTIONWithDIMTRANSACTIONTYPE derive(Effective_Date_MonthEnd = lastDayOfMonth(Effective_Date),",
-				"          Phoenix_Charges_Amount = case(Local_Equivalent_Amount > toDecimal(0), Local_Equivalent_Amount,Transaction_Amount > toDecimal(0), Transaction_Amount,toDecimal(0))) ~> derivedColumnPhoenixChargesAmount",
-				"derivedColumnPhoenixChargesAmount aggregate(groupBy(Account_Number,",
-				"          Effective_Date_MonthEnd),",
-				"     Phoenix_Charges_Amount = sum(Phoenix_Charges_Amount),",
-				"          Account_Key = max(selectRequiredColumns@Account_Key)) ~> aggregatePhoenixChargesAmount",
-				"source03dimaccount select(mapColumn(",
+				"sourcedimaccount select(mapColumn(",
 				"          Account_Key,",
 				"          Account_Number",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDimAccountColumns",
-				"selectRequiredColumns, selectDimAccountColumns join(selectRequiredColumns@Account_Key == selectDimAccountColumns@Account_Key,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinWithdimaccount",
-				"aggregatePhoenixChargesAmount sink(allowSchemaDrift: true,",
+				"selectRequiredColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
