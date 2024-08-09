@@ -29,6 +29,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "snkDimTransactionChannel"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "snkUpdTrans"
 				}
 			],
 			"transformations": [
@@ -49,6 +56,30 @@
 				},
 				{
 					"name": "selectListOfColumns"
+				},
+				{
+					"name": "derived02Hash"
+				},
+				{
+					"name": "newRecords"
+				},
+				{
+					"name": "existingRecords"
+				},
+				{
+					"name": "derived01ColumnAudit"
+				},
+				{
+					"name": "alterRow"
+				},
+				{
+					"name": "select01Columns"
+				},
+				{
+					"name": "aggregateSurrogateKey"
+				},
+				{
+					"name": "join01"
 				}
 			],
 			"scriptLines": [
@@ -123,7 +154,7 @@
 				"selectColumns keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"derived01Hash select(mapColumn(",
+				"newRecords select(mapColumn(",
 				"          Account_Number,",
 				"          Account_Type,",
 				"          Account_Type_Description,",
@@ -138,8 +169,8 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectColumns",
-				"surrogateKey derive(TSInserted = currentUTC(),",
-				"          Dim_Transaction_Channel_Key = Key) ~> dcAuditColumns",
+				"join01 derive(TSInserted = currentUTC(),",
+				"          Dim_Transaction_Channel_Key = add(DimTransactionChannelKey,Key)) ~> dcAuditColumns",
 				"Source01Silver select(mapColumn(",
 				"          Account_Number,",
 				"          Account_Type,",
@@ -155,6 +186,37 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectListOfColumns",
+				"source01Current derive(tgtHashKey = sha2(256,Account_Number)) ~> derived02Hash",
+				"derived01Hash, derived02Hash exists(srchashkey==tgtHashKey,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> newRecords",
+				"derived01Hash, derived02Hash exists(srchashkey==tgtHashKey,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> existingRecords",
+				"existingRecords derive(TSInserted = currentUTC()) ~> derived01ColumnAudit",
+				"select01Columns alterRow(updateIf(true())) ~> alterRow",
+				"derived01ColumnAudit select(mapColumn(",
+				"          Account_Number,",
+				"          Account_Type,",
+				"          Account_Type_Description,",
+				"          Channel_Description,",
+				"          Commission_Indicator,",
+				"          Account_Class_Code,",
+				"          Account_Class_Description,",
+				"          Customer_Class_Code,",
+				"          Customer_Class_Description,",
+				"          Transaction_Channel_Description,",
+				"          Create_Date,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select01Columns",
+				"source01Current aggregate(DimTransactionChannelKey = coalesce(max(Dim_Transaction_Channel_Key),0)) ~> aggregateSurrogateKey",
+				"surrogateKey, aggregateSurrogateKey join(1==1,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join01",
 				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -174,7 +236,26 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> snkDimTransactionChannel"
+				"     skipDuplicateMapOutputs: true) ~> snkDimTransactionChannel",
+				"alterRow sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: true,",
+				"     upsertable: false,",
+				"     keys:['Account_Number'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> snkUpdTrans"
 			]
 		}
 	}
