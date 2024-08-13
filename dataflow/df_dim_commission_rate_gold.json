@@ -29,6 +29,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "snkCommission"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sinkCommissionRate"
 				}
 			],
 			"transformations": [
@@ -64,6 +71,27 @@
 				},
 				{
 					"name": "select03Columns"
+				},
+				{
+					"name": "filter01Date"
+				},
+				{
+					"name": "aggregateDistinctRecords"
+				},
+				{
+					"name": "join01"
+				},
+				{
+					"name": "existingRecords"
+				},
+				{
+					"name": "derived02ColumnAudit"
+				},
+				{
+					"name": "select02Columns"
+				},
+				{
+					"name": "alterRow"
 				}
 			],
 			"scriptLines": [
@@ -71,7 +99,9 @@
 				"     SrcLayer as string ('silver'),",
 				"     TgtLayer as string ('gold'),",
 				"     Source as string ('lookup/commission_rate'),",
-				"     Target as string ('dim_commission_rate')",
+				"     Target as string ('dim_commission_rate'),",
+				"     IncrementalFromDate as string ('2024-06-18T00:00:00'),",
+				"     IncrementalToDate as string ('2024-06-18T00:00:00')",
 				"}",
 				"source(output(",
 				"          Commission_Rate_Identifier as integer,",
@@ -89,6 +119,7 @@
 				"          Create_Date as date,",
 				"          Valid_From_Date as date,",
 				"          Valid_To_Date as date,",
+				"          BulkLoad as string,",
 				"          ChangeHash as string,",
 				"          TablePrimaryKey as string,",
 				"          TSInserted as timestamp,",
@@ -143,24 +174,28 @@
 				"          Commission_Upper_Transaction_Value,",
 				"          Commission_Rate,",
 				"          Rate_Indicator,",
-				"          Transaction_Code_Identifier = Commission_Rate_Identifier,",
+				"          Transaction_Code_Identifier,",
 				"          Transaction_Code_Description,",
 				"          Transaction_Description,",
-				"          Commission_Rate_Status_Indicator,",
 				"          Create_Date,",
-				"          Valid_From_Date,",
-				"          Valid_To_Date,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
 				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
-				"selectColumns derive(srcKeyChecksum = sha2(256,Commission_Name,Commission_Type_Description,Commission_Rate_Type,Commission_Lower_Transaction_Value,Commission_Upper_Transaction_Value),",
+				"filter01Date derive(srcKeyChecksum = sha2(256,Commission_Name,Commission_Type_Description,Commission_Rate_Type,Commission_Lower_Transaction_Value,Commission_Upper_Transaction_Value),",
 				"          srcNonKeyCheckSum = sha2(256,Commission_Rate_Identifier,Commission_Rate,Rate_Indicator,Transaction_Code_Identifier,Transaction_Code_Description,Transaction_Description)) ~> derived01Hash",
-				"source01Current derive(tgtCheckSum = sha2(256,Commission_Rate_Identifier,Commission_Name,Commission_Type_Description,Commission_Rate_Type,Commission_Lower_Transaction_Value,Commission_Upper_Transaction_Value,Rate_Indicator,Transaction_Code_Identifier,Transaction_Code_Description,Transaction_Description,Commission_Rate_Status_Indicator,Create_Date,Valid_From_Date,Valid_To_Date)) ~> derived02Hash",
-				"derived01Hash, derived02Hash exists(srcKeyChecksum == tgtCheckSum,",
+				"source01Current derive(tgtKeyCheckSum = sha2(256,Commission_Name,Commission_Type_Description,Commission_Rate_Type,Commission_Lower_Transaction_Value,Commission_Upper_Transaction_Value),",
+				"          tgtNonKeyCheckSum = sha2(256,Commission_Rate_Identifier,Commission_Rate,Rate_Indicator,Transaction_Code_Description,Transaction_Description)) ~> derived02Hash",
+				"derived01Hash, derived02Hash exists(srcKeyChecksum==tgtKeyCheckSum,",
 				"     negate:true,",
 				"     broadcast: 'right')~> newRecordsCheck",
-				"newRecordsCheck derive(TSInserted = currentUTC()) ~> derived01Audit",
+				"join01 derive(TSInserted = currentUTC(),",
+				"          Record_Start_Date = iif(BulkLoad=='Y' && isNull(aggregateDistinctRecords@Commission_Name),Valid_From_Date,iif(BulkLoad=='N' && isNull(aggregateDistinctRecords@Commission_Name),Create_Date,currentDate())),",
+				"          Record_End_Date = iif(BulkLoad=='Y',Valid_To_Date,toDate('2999-12-31')),",
+				"          Record_Current_Flag = iif(BulkLoad=='N','Y',iif(Commission_Rate_Status_Indicator==1,'Y','N'))) ~> derived01Audit",
 				"source01Current aggregate(CommissionRateKey = coalesce(max(Commission_Rate_Key),0)) ~> aggregateSurrogateKey",
 				"source01Silver select(mapColumn(",
 				"          Commission_Rate_Identifier,",
@@ -177,17 +212,19 @@
 				"          Commission_Rate_Status_Indicator,",
 				"          Create_Date,",
 				"          Valid_From_Date,",
-				"          Valid_To_Date",
+				"          Valid_To_Date,",
+				"          TSInserted,",
+				"          BulkLoad",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectColumns",
 				"surrogateKeyjoin select(mapColumn(",
 				"          Commission_Rate_Identifier,",
-				"          Commission_Name,",
-				"          Commission_Type_Description,",
-				"          Commission_Rate_Type,",
-				"          Commission_Lower_Transaction_Value,",
-				"          Commission_Upper_Transaction_Value,",
+				"          Commission_Name = selectColumns@Commission_Name,",
+				"          Commission_Type_Description = selectColumns@Commission_Type_Description,",
+				"          Commission_Rate_Type = selectColumns@Commission_Rate_Type,",
+				"          Commission_Lower_Transaction_Value = selectColumns@Commission_Lower_Transaction_Value,",
+				"          Commission_Upper_Transaction_Value = selectColumns@Commission_Upper_Transaction_Value,",
 				"          Commission_Rate,",
 				"          Rate_Indicator,",
 				"          Transaction_Code_Identifier,",
@@ -195,13 +232,43 @@
 				"          Transaction_Description,",
 				"          Commission_Rate_Status_Indicator,",
 				"          Create_Date,",
-				"          Valid_From_Date,",
-				"          Valid_To_Date,",
 				"          TSInserted,",
-				"          CommissionRateKey",
+				"          CommissionRateKey,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select03Columns",
+				"selectColumns filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01Date",
+				"source01Current aggregate(groupBy(Commission_Name,",
+				"          Commission_Type_Description,",
+				"          Commission_Rate_Type,",
+				"          Commission_Lower_Transaction_Value,",
+				"          Commission_Upper_Transaction_Value),",
+				"     dummy = max(Commission_Rate_Identifier)) ~> aggregateDistinctRecords",
+				"newRecordsCheck, aggregateDistinctRecords join(selectColumns@Commission_Name == aggregateDistinctRecords@Commission_Name",
+				"     && selectColumns@Commission_Type_Description == aggregateDistinctRecords@Commission_Type_Description",
+				"     && selectColumns@Commission_Rate_Type == aggregateDistinctRecords@Commission_Rate_Type",
+				"     && selectColumns@Commission_Lower_Transaction_Value == aggregateDistinctRecords@Commission_Lower_Transaction_Value",
+				"     && selectColumns@Commission_Upper_Transaction_Value == aggregateDistinctRecords@Commission_Upper_Transaction_Value,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join01",
+				"derived02Hash, derived01Hash exists(srcKeyChecksum == tgtKeyCheckSum && srcNonKeyCheckSum != tgtNonKeyCheckSum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> existingRecords",
+				"existingRecords derive(Record_End_Date = subDays(currentDate(),1),",
+				"          Record_Current_Flag = 'N') ~> derived02ColumnAudit",
+				"derived02ColumnAudit select(mapColumn(",
+				"          Record_End_Date,",
+				"          Record_Current_Flag,",
+				"          Commission_Rate_Key",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select02Columns",
+				"select02Columns alterRow(updateIf(true())) ~> alterRow",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -222,7 +289,26 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 1) ~> snkCommission"
+				"     saveOrder: 1) ~> snkCommission",
+				"alterRow sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($Target),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: true,",
+				"     upsertable: false,",
+				"     keys:['Commission_Rate_Key'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sinkCommissionRate"
 			]
 		}
 	}
