@@ -16,7 +16,11 @@
 					"name": "source01Bronze"
 				},
 				{
-					"name": "source1"
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source01Current"
 				}
 			],
 			"sinks": [
@@ -25,7 +29,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "snkSource01"
+					"name": "snkNode"
 				}
 			],
 			"transformations": [
@@ -40,6 +44,18 @@
 				},
 				{
 					"name": "derivedColumnMeta"
+				},
+				{
+					"name": "aggregateLastCurrentRecord"
+				},
+				{
+					"name": "selectColumns"
+				},
+				{
+					"name": "joinLast"
+				},
+				{
+					"name": "exists"
 				}
 			],
 			"scriptLines": [
@@ -85,8 +101,46 @@
 				"     format: 'delta',",
 				"     fileSystem: ($srcLayer),",
 				"     folderPath: ($Source)) ~> source01Bronze",
-				"source(allowSchemaDrift: true,",
-				"     validateSchema: false) ~> source1",
+				"source(output(",
+				"          Node_Number as integer,",
+				"          Node_Identifier as string,",
+				"          Granularity_Value as integer,",
+				"          Orphan_Indicator as integer,",
+				"          Issuer_Description as string,",
+				"          Bank_Device_Indicator as integer,",
+				"          Domestic_Indicator as integer,",
+				"          International_Indicator as integer,",
+				"          Interchange_Indicator as integer,",
+				"          Merchant_Commission_Indicator as integer,",
+				"          Node_Short_Description as string,",
+				"          Node_Long_Description as string,",
+				"          POS_Indicator as integer,",
+				"          ATM_CashWithdrawal_Indicator as integer,",
+				"          Zero_Amount_Indicator as integer,",
+				"          Bank_Windhoek_Sender_Indicator as integer,",
+				"          Bank_Windhoek_Receiver_Indicator as integer,",
+				"          Bank_Windhoek_Card_Indicator as integer,",
+				"          Phoenix_Indicator as integer,",
+				"          Postilion_Transaction_Origin_Indicator as integer,",
+				"          POS_Postilion_Transaction_Origin_Indicator as integer,",
+				"          Source_Node_Indicator as integer,",
+				"          Sink_Node_Indicator as integer,",
+				"          Transaction_Currency_Type as string,",
+				"          Settlement_Currency_Type as string,",
+				"          Create_Date as date,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($tgtLayer),",
+				"     folderPath: ($Target)) ~> source01Current",
 				"derivedColumnMeta select(mapColumn(",
 				"          Node_Number = Node_Key,",
 				"          Node_Identifier = Node_ID,",
@@ -160,17 +214,35 @@
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
 				"          has_POS = toInteger(has_POS),",
 				"          RecordEffectiveDate = toDate(TSInserted)) ~> derivedColumnMeta",
-				"source01FinalListOfColumns sink(allowSchemaDrift: true,",
+				"source01Current aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(TSInserted)) ~> aggregateLastCurrentRecord",
+				"source01Current select(mapColumn(",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectColumns",
+				"selectColumns, aggregateLastCurrentRecord join(selectColumns@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
+				"     && selectColumns@TSInserted == aggregateLastCurrentRecord@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLast",
+				"source01FinalListOfColumns, joinLast exists(source01FinalListOfColumns@TablePrimaryKey == selectColumns@TablePrimaryKey",
+				"     && source01FinalListOfColumns@ChangeHash == selectColumns@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists",
+				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($tgtLayer),",
-				"     folderPath: ($Target),",
-				"     deltaTruncate: true,",
-				"     mergeSchema: true,",
-				"     autoCompact: true,",
-				"     optimizedWrite: true,",
+				"     fileSystem: '$TgtLayer',",
+				"     folderPath: '$Target',",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
 				"     vacuum: 0,",
 				"     deletable: false,",
 				"     insertable: true,",
@@ -180,7 +252,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> snkSource01"
+				"     skipDuplicateMapOutputs: true) ~> snkNode"
 			]
 		}
 	}
