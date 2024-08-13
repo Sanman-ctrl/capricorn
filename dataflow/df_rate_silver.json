@@ -53,6 +53,9 @@
 				},
 				{
 					"name": "exists1"
+				},
+				{
+					"name": "filterOnDate"
 				}
 			],
 			"scriptLines": [
@@ -61,7 +64,9 @@
 				"     Source as string ('lookup/rate'),",
 				"     tgtLayer as string ('silver'),",
 				"     srcLayer as string ('bronze'),",
-				"     SourceEntityPrimaryKey as string ('Rate_Identifier')",
+				"     SourceEntityPrimaryKey as string ('Rate_Identifier'),",
+				"     IncrementalFromDate as string ('2024-07-26T07:47:22.0130000'),",
+				"     IncrementalToDate as string ('2024-07-26T07:55:41.3230000')",
 				"}",
 				"source(output(",
 				"          Rate_Key as short,",
@@ -104,7 +109,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($tgtLayer),",
 				"     folderPath: ($Target)) ~> source01Current",
-				"source01Bronze select(mapColumn(",
+				"filterOnDate select(mapColumn(",
 				"          Rate_Identifier = Rate_Key,",
 				"          Rate_Name,",
 				"          Rate_Type_Short_Description = Rate_Type,",
@@ -146,6 +151,7 @@
 				"derivedColumnMeta, joinLast exists(derivedColumnMeta@ChangeHash == selectColumns@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists1",
+				"source01Bronze filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filterOnDate",
 				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
