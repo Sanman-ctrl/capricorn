@@ -92,6 +92,9 @@
 				},
 				{
 					"name": "alterRow"
+				},
+				{
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
@@ -132,7 +135,11 @@
 				"          Rate_Type_Short_Description as string,",
 				"          Rate_Type_Long_Description as string,",
 				"          Rate_Value as double,",
-				"          System_Create_Date as timestamp",
+				"          Create_Date as date,",
+				"          TSInserted as timestamp,",
+				"          Record_Start_Date as date,",
+				"          Record_End_Date as date,",
+				"          Record_Current_Flag as string",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -166,9 +173,9 @@
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
 				"filter01Date derive(srcKeyChecksum = sha2(256,Rate_Name,Rate_Type_Short_Description),",
 				"          srcNonKeyCheckSum = sha2(256,Rate_Identifier,Rate_Type_Long_Description,Rate_Value,Create_Date)) ~> derived01Hash",
-				"source01Current derive(tgtKeyCheckSum = sha2(256,Rate_Name,Rate_Type_Short_Description),",
-				"          tgtNonKeyCheckSum = sha2(256,Rate_Identifier,Rate_Type_Long_Description,Rate_Value)) ~> derived02Hash",
-				"derived01Hash, derived02Hash exists(srcKeyChecksum==tgtKeyCheckSum,",
+				"filter1 derive(tgtKeyCheckSum = sha2(256,Rate_Name,Rate_Type_Short_Description),",
+				"          tgtNonKeyCheckSum = sha2(256,Rate_Identifier,Rate_Type_Long_Description,Rate_Value,Create_Date)) ~> derived02Hash",
+				"derived01Hash, derived02Hash exists(srcKeyChecksum == tgtKeyCheckSum && srcNonKeyCheckSum==tgtNonKeyCheckSum,",
 				"     negate:true,",
 				"     broadcast: 'right')~> newRecordsCheck",
 				"join01 derive(TSInserted = currentUTC(),",
@@ -229,6 +236,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select02Columns",
 				"select02Columns alterRow(updateIf(true())) ~> alterRow",
+				"source01Current filter(Record_Current_Flag=='Y') ~> filter1",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
