@@ -37,6 +37,9 @@
 				},
 				{
 					"name": "dcAuditColumn"
+				},
+				{
+					"name": "derivedColumn1"
 				}
 			],
 			"scriptLines": [
@@ -67,7 +70,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> source01RequiredColumns",
-				"source01RequiredColumns derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+				"derivedColumn1 derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='date'), $$ = coalesce($$,toDate('1900-01-01'))),",
 				"          each(match(type=='decimal'), $$ = coalesce($$,0))) ~> dcHandlingNullValues",
@@ -75,12 +78,14 @@
 				"          Customer_No,",
 				"          Customer_Segment,",
 				"          Churn_Percentage,",
-				"          Month_End_Date,",
+				"          Month_End_Date = dcHandlingNullValues@Month_End_Date,",
 				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> source01FinalListOfColumns",
 				"dcHandlingNullValues derive(TSInserted = currentUTC()) ~> dcAuditColumn",
+				"source01RequiredColumns derive(Churn_Percentage = toDecimal(Churn_Percentage,38,10),",
+				"          Month_End_Date = toDate(Month_End_Date,'ddMMMyyyy')) ~> derivedColumn1",
 				"source01FinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
