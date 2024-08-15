@@ -48,19 +48,31 @@
 					"name": "selectFinalListOfColumns"
 				},
 				{
-					"name": "source01Hash"
+					"name": "derived01Hash"
 				},
 				{
 					"name": "source01CurrentHash"
 				},
 				{
-					"name": "source01NewRecords"
+					"name": "newRecordsCheck"
 				},
 				{
 					"name": "selectColumns"
 				},
 				{
 					"name": "aggregateSurrogateKey"
+				},
+				{
+					"name": "aggregateDistinctRecords"
+				},
+				{
+					"name": "derived02Hash"
+				},
+				{
+					"name": "exists02"
+				},
+				{
+					"name": "join1"
 				}
 			],
 			"scriptLines": [
@@ -142,7 +154,7 @@
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> source01Current",
 				"source01CurrentHash aggregate(dummy = coalesce(max(Node_Key),0)) ~> source01CurrentMaxVal",
-				"source01NewRecords, source01CurrentMaxVal join(1==1,",
+				"join1, source01CurrentMaxVal join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -150,12 +162,12 @@
 				"source01CurrentMaxValue keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"surrogateKey derive(Node_Key = add(Key,dummy),",
+				"surrogateKey derive(Node_Key = add(Key,source01CurrentMaxVal@dummy),",
 				"          System_created_date = currentTimestamp()) ~> surrogatekeyValueDerivation",
 				"surrogatekeyValueDerivation select(mapColumn(",
 				"          Node_Key,",
 				"          Node_Number,",
-				"          Node_Identifier,",
+				"          Node_Identifier = selectColumns@Node_Identifier,",
 				"          Granularity_Value,",
 				"          Orphan_Indicator,",
 				"          Issuer_Description,",
@@ -190,11 +202,11 @@
 				"Node_Short_Description,Node_Long_Description,POS_Indicator,ATM_CashWithdrawal_Indicator,Zero_Amount_Indicator,\r",
 				"Bank_Windhoek_Sender_Indicator,Bank_Windhoek_Receiver_Indicator,Bank_Windhoek_Card_Indicator,Phoenix_Indicator,\r",
 				"Postilion_Transaction_Origin_Indicator,POS_Postilion_Transaction_Origin_Indicator,Source_Node_Indicator,\r",
-				"Sink_Node_Indicator,Transaction_Currency_Type,Settlement_Currency_Type,Create_Date)) ~> source01Hash",
-				"source01Current derive(tgtchecksum = sha2(256,Node_Number,Node_Identifier,Granularity_Value,Orphan_Indicator,Issuer_Description,Bank_Device_Indicator,Domestic_Indicator,International_Indicator,Interchange_Indicator,Merchant_Commission_Indicator,Node_Short_Description,Node_Long_Description,POS_Indicator,ATM_CashWithdrawal_Indicator,Zero_Amount_Indicator,Bank_Windhoek_Sender_Indicator,Bank_Windhoek_Receiver_Indicator,Bank_Windhoek_Card_Indicator,Phoenix_Indicator,Postilion_Transaction_Origin_Indicator,POS_Postilion_Transaction_Origin_Indicator,Source_Node_Indicator,Sink_Node_Indicator,Transaction_Currency_Type,Settlement_Currency_Type,Create_Date)) ~> source01CurrentHash",
-				"source01Hash, source01CurrentHash exists(srcKeychecksum==tgtchecksum,",
+				"Sink_Node_Indicator,Transaction_Currency_Type,Settlement_Currency_Type,Create_Date)) ~> derived01Hash",
+				"aggregateDistinctRecords derive(tgtchecksum = sha2(256,Node_Number,Node_Identifier,Granularity_Value,Orphan_Indicator,Issuer_Description,Bank_Device_Indicator,Domestic_Indicator,International_Indicator,Interchange_Indicator,Merchant_Commission_Indicator,Node_Short_Description,Node_Long_Description,POS_Indicator,ATM_CashWithdrawal_Indicator,Zero_Amount_Indicator,Bank_Windhoek_Sender_Indicator,Bank_Windhoek_Receiver_Indicator,Bank_Windhoek_Card_Indicator,Phoenix_Indicator,Postilion_Transaction_Origin_Indicator,POS_Postilion_Transaction_Origin_Indicator,Source_Node_Indicator,Sink_Node_Indicator,Transaction_Currency_Type,Settlement_Currency_Type,Create_Date)) ~> source01CurrentHash",
+				"derived01Hash, source01CurrentHash exists(srcKeychecksum==tgtchecksum,",
 				"     negate:true,",
-				"     broadcast: 'auto')~> source01NewRecords",
+				"     broadcast: 'auto')~> newRecordsCheck",
 				"source01Silver select(mapColumn(",
 				"          Node_Number,",
 				"          Node_Identifier,",
@@ -226,7 +238,20 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectColumns",
-				"source01Current aggregate(Node_Key = coalesce(max(Node_Key),0)) ~> aggregateSurrogateKey",
+				"source01Current aggregate(groupBy(Node_Identifier),",
+				"     dummy = coalesce(max(Node_Key),0)) ~> aggregateSurrogateKey",
+				"source01Current aggregate(groupBy(Node_Identifier),",
+				"     dummy = max(Node_Identifier)) ~> aggregateDistinctRecords",
+				"source01Current derive(tgtKeyCheckSum = sha2(256,Node_Number),",
+				"          srcNonKeyCheckSum = sha2(256,Granularity_Value,Orphan_Indicator,Issuer_Description,Bank_Device_Indicator,Domestic_Indicator,International_Indicator,Interchange_Indicator,Merchant_Commission_Indicator,Node_Short_Description,Node_Long_Description,POS_Indicator,ATM_CashWithdrawal_Indicator,Zero_Amount_Indicator,Bank_Windhoek_Sender_Indicator,Bank_Windhoek_Receiver_Indicator,Bank_Windhoek_Card_Indicator,Phoenix_Indicator,Postilion_Transaction_Origin_Indicator,POS_Postilion_Transaction_Origin_Indicator,Source_Node_Indicator,Sink_Node_Indicator,Transaction_Currency_Type,Settlement_Currency_Type,Create_Date)) ~> derived02Hash",
+				"derived02Hash, derived01Hash exists(srcKeychecksum ==tgtKeyCheckSum && srcNonKeyCheckSum != tgtNonKeyCheckSum,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> exists02",
+				"newRecordsCheck, aggregateDistinctRecords join(selectColumns@Node_Identifier == ERROR_FUNCTION(''),",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
 				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
