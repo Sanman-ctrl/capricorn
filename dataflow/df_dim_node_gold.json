@@ -29,6 +29,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sink"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sinkUpdResponse"
 				}
 			],
 			"transformations": [
@@ -70,6 +77,15 @@
 				},
 				{
 					"name": "derived01Audit"
+				},
+				{
+					"name": "derived02ColumnAudit"
+				},
+				{
+					"name": "select02Columns"
+				},
+				{
+					"name": "alterRow"
 				}
 			],
 			"scriptLines": [
@@ -251,6 +267,16 @@
 				"          Record_Current_Flag = 'Y',",
 				"          Record_Start_Date = iif(isNull(aggregateDistinctRecords@Node_Identifier),toDate('1900-01-01'),currentDate()),",
 				"          TSInserted = currentUTC()) ~> derived01Audit",
+				"exists02 derive(Record_End_Date = subDays(currentDate(), 1),",
+				"          Record_Current_Flag = 'N') ~> derived02ColumnAudit",
+				"derived02ColumnAudit select(mapColumn(",
+				"          Node_Key,",
+				"          Record_End_Date,",
+				"          Record_Current_Flag",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select02Columns",
+				"select02Columns alterRow(updateIf(true())) ~> alterRow",
 				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -270,7 +296,26 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink"
+				"     skipDuplicateMapOutputs: true) ~> sink",
+				"alterRow sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: '$TgtLayer',",
+				"     folderPath: ($Target),",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: true,",
+				"     upsertable: false,",
+				"     keys:['Node_Key'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sinkUpdResponse"
 			]
 		}
 	}
