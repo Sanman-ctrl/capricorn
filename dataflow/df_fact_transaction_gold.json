@@ -179,10 +179,10 @@
 					"name": "dcHandlingNulls"
 				},
 				{
-					"name": "filter02OnDate"
+					"name": "window02"
 				},
 				{
-					"name": "window02"
+					"name": "filter02rnk"
 				}
 			],
 			"scriptLines": [
@@ -683,7 +683,7 @@
 				"maxsurrogatejoin derive(Fact_Transaction_Key = add(Key,dummy),",
 				"          TSInserted = currentUTC()) ~> dcTransactioKeyGeneration",
 				"source01Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01OnDate",
-				"filter02OnDate select(mapColumn(",
+				"filter02rnk select(mapColumn(",
 				"          EV_Transaction_Identifier,",
 				"          EV_Transaction_Type,",
 				"          EV_Transaction_Type_Description,",
@@ -828,7 +828,6 @@
 				"          each(match(type=='long'), $$ = coalesce($$,-2)),",
 				"          each(match(in(['Escrow_Amount','Principal_Amount','Local_Equivalent_Amount','Transaction_Amount','XP_Transaction_Amount','XP_Transaction_Local_Equivalent_Amount','EV_Transaction_Amount','EV_Transaction_Charge'],name)), $$ = coalesce($$,0)),",
 				"          each(match(in(['Effective_Date'],name)), $$ = coalesce($$,toDate('1900-01-01')))) ~> dcHandlingNulls",
-				"window02 filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter02OnDate",
 				"source02Gold window(over(EV_Transaction_Identifier,",
 				"          EV_Transaction_Type_Description,",
 				"          EV_Receiver_Account_Number,",
@@ -841,6 +840,7 @@
 				"          EV_Transaction_Date),",
 				"     desc(TSInserted, true),",
 				"     rnk = denseRank()) ~> window02",
+				"window02 filter(rnk==1) ~> filter02rnk",
 				"selectFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
