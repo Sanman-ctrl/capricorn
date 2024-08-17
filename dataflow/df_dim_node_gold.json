@@ -89,6 +89,9 @@
 				},
 				{
 					"name": "filterOnDate"
+				},
+				{
+					"name": "filterActiveRecords"
 				}
 			],
 			"scriptLines": [
@@ -163,7 +166,10 @@
 				"          Transaction_Currency_Type as string,",
 				"          Settlement_Currency_Type as string,",
 				"          Create_Date as date,",
-				"          System_Create_Date as timestamp",
+				"          Record_Start_Date as date,",
+				"          Record_End_Date as date,",
+				"          Record_Current_Flag as string,",
+				"          TSInserted as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -223,7 +229,7 @@
 				"Bank_Windhoek_Sender_Indicator,Bank_Windhoek_Receiver_Indicator,Bank_Windhoek_Card_Indicator,Phoenix_Indicator,\r",
 				"Postilion_Transaction_Origin_Indicator,POS_Postilion_Transaction_Origin_Indicator,Source_Node_Indicator,\r",
 				"Sink_Node_Indicator,Transaction_Currency_Type,Settlement_Currency_Type,Create_Date)) ~> derived01Hash",
-				"derived01Hash, aggregateDistinctRecords exists(srcKeyChecksum == tgtKeyCheckSum && srcNonKeyCheckSum==tgtNonKeyCheckSum,",
+				"derived01Hash, derived02Hash exists(srcKeychecksum == tgtKeyCheckSum && srcNonKeyCheckSum==tgtNonKeyCheckSum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> newRecordsCheck",
 				"filterOnDate select(mapColumn(",
@@ -261,7 +267,7 @@
 				"     dummy = coalesce(max(Node_Key),0)) ~> aggregateSurrogateKey",
 				"source01Current aggregate(groupBy(Node_Identifier),",
 				"     dummy = max(Node_Identifier)) ~> aggregateDistinctRecords",
-				"source01Current derive(tgtKeyCheckSum = sha2(256,Node_Number),",
+				"filterActiveRecords derive(tgtKeyCheckSum = sha2(256,Node_Number),",
 				"          tgtNonKeyCheckSum = sha2(256,Granularity_Value,Orphan_Indicator,Issuer_Description,Bank_Device_Indicator,Domestic_Indicator,International_Indicator,Interchange_Indicator,Merchant_Commission_Indicator,Node_Short_Description,Node_Long_Description,POS_Indicator,ATM_CashWithdrawal_Indicator,Zero_Amount_Indicator,Bank_Windhoek_Sender_Indicator,Bank_Windhoek_Receiver_Indicator,Bank_Windhoek_Card_Indicator,Phoenix_Indicator,Postilion_Transaction_Origin_Indicator,POS_Postilion_Transaction_Origin_Indicator,Source_Node_Indicator,Sink_Node_Indicator,Transaction_Currency_Type,Settlement_Currency_Type,Create_Date)) ~> derived02Hash",
 				"derived02Hash, derived01Hash exists(srcKeychecksum ==tgtKeyCheckSum && srcNonKeyCheckSum != tgtNonKeyCheckSum,",
 				"     negate:false,",
@@ -286,6 +292,7 @@
 				"     skipDuplicateMapOutputs: true) ~> select02Columns",
 				"select02Columns alterRow(updateIf(true())) ~> alterRow",
 				"source01Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filterOnDate",
+				"source01Current filter(Record_Current_Flag=='Y') ~> filterActiveRecords",
 				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
