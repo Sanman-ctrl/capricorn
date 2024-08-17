@@ -86,6 +86,9 @@
 				},
 				{
 					"name": "alterRow"
+				},
+				{
+					"name": "filterOnDate"
 				}
 			],
 			"scriptLines": [
@@ -93,7 +96,9 @@
 				"     SrcLayer as string ('silver'),",
 				"     TgtLayer as string ('gold'),",
 				"     Source as string ('lookup/node'),",
-				"     Target as string ('dim_node')",
+				"     Target as string ('dim_node'),",
+				"     IncrementalFromDate as string ('2024-08-17T00:00:00'),",
+				"     IncrementalToDate as string ('2024-08-17T00:00:00')",
 				"}",
 				"source(output(",
 				"          Node_Number as integer,",
@@ -215,10 +220,10 @@
 				"Bank_Windhoek_Sender_Indicator,Bank_Windhoek_Receiver_Indicator,Bank_Windhoek_Card_Indicator,Phoenix_Indicator,\r",
 				"Postilion_Transaction_Origin_Indicator,POS_Postilion_Transaction_Origin_Indicator,Source_Node_Indicator,\r",
 				"Sink_Node_Indicator,Transaction_Currency_Type,Settlement_Currency_Type,Create_Date)) ~> derived01Hash",
-				"derived01Hash, aggregateDistinctRecords exists(srcKeychecksum==tgtchecksum,",
+				"derived01Hash, aggregateDistinctRecords exists(srcKeyChecksum == tgtKeyCheckSum && srcNonKeyCheckSum==tgtNonKeyCheckSum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> newRecordsCheck",
-				"source01Silver select(mapColumn(",
+				"filterOnDate select(mapColumn(",
 				"          Node_Number,",
 				"          Node_Identifier,",
 				"          Granularity_Value,",
@@ -277,6 +282,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select02Columns",
 				"select02Columns alterRow(updateIf(true())) ~> alterRow",
+				"source01Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filterOnDate",
 				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
