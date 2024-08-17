@@ -64,9 +64,6 @@
 					"name": "aggregateSurrogateKey"
 				},
 				{
-					"name": "aggregateDistinctRecords"
-				},
-				{
 					"name": "derived02Hash"
 				},
 				{
@@ -92,6 +89,9 @@
 				},
 				{
 					"name": "filterActiveRecords"
+				},
+				{
+					"name": "distinctNodeIdentifier"
 				}
 			],
 			"scriptLines": [
@@ -177,7 +177,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> source01Current",
-				"derived01Audit, aggregateDistinctRecords join(1==1,",
+				"derived01Audit, aggregateSurrogateKey join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -185,7 +185,7 @@
 				"source01CurrentMaxValue keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
-				"surrogateKey derive(Node_Key = add(Key,source01CurrentMaxVal@dummy),",
+				"surrogateKey derive(Node_Key = add(Key,dummy),",
 				"          System_created_date = currentTimestamp()) ~> surrogatekeyValueDerivation",
 				"surrogatekeyValueDerivation select(mapColumn(",
 				"          Node_Key,",
@@ -218,7 +218,7 @@
 				"          Record_Start_Date,",
 				"          Record_End_Date,",
 				"          Record_Current_Flag,",
-				"          System_Create_Date = System_created_date",
+				"          TSInserted = System_created_date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalListOfColumns",
@@ -263,23 +263,20 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectColumns",
-				"source01Current aggregate(groupBy(Node_Identifier),",
-				"     dummy = coalesce(max(Node_Key),0)) ~> aggregateSurrogateKey",
-				"source01Current aggregate(groupBy(Node_Identifier),",
-				"     dummy = max(Node_Identifier)) ~> aggregateDistinctRecords",
+				"source01Current aggregate(dummy = coalesce(max(Node_Key),0)) ~> aggregateSurrogateKey",
 				"filterActiveRecords derive(tgtKeyCheckSum = sha2(256,Node_Number),",
 				"          tgtNonKeyCheckSum = sha2(256,Granularity_Value,Orphan_Indicator,Issuer_Description,Bank_Device_Indicator,Domestic_Indicator,International_Indicator,Interchange_Indicator,Merchant_Commission_Indicator,Node_Short_Description,Node_Long_Description,POS_Indicator,ATM_CashWithdrawal_Indicator,Zero_Amount_Indicator,Bank_Windhoek_Sender_Indicator,Bank_Windhoek_Receiver_Indicator,Bank_Windhoek_Card_Indicator,Phoenix_Indicator,Postilion_Transaction_Origin_Indicator,POS_Postilion_Transaction_Origin_Indicator,Source_Node_Indicator,Sink_Node_Indicator,Transaction_Currency_Type,Settlement_Currency_Type,Create_Date)) ~> derived02Hash",
 				"derived02Hash, derived01Hash exists(srcKeychecksum ==tgtKeyCheckSum && srcNonKeyCheckSum != tgtNonKeyCheckSum,",
 				"     negate:false,",
 				"     broadcast: 'auto')~> exists02",
-				"newRecordsCheck, aggregateDistinctRecords join(selectColumns@Node_Identifier == aggregateDistinctRecords@Node_Identifier,",
+				"newRecordsCheck, distinctNodeIdentifier join(selectColumns@Node_Identifier == distinctNodeIdentifier@Node_Identifier,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join1",
 				"join1 derive(Record_End_Date = toDate('2999-12-31','yyyy-MM-dd'),",
 				"          Record_Current_Flag = 'Y',",
-				"          Record_Start_Date = iif(isNull(aggregateDistinctRecords@Node_Identifier),toDate('1900-01-01'),currentDate()),",
+				"          Record_Start_Date = iif(isNull(distinctNodeIdentifier@Node_Identifier),toDate('1900-01-01'),currentDate()),",
 				"          TSInserted = currentUTC()) ~> derived01Audit",
 				"exists02 derive(Record_End_Date = subDays(currentDate(), 1),",
 				"          Record_Current_Flag = 'N') ~> derived02ColumnAudit",
@@ -293,6 +290,8 @@
 				"select02Columns alterRow(updateIf(true())) ~> alterRow",
 				"source01Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filterOnDate",
 				"source01Current filter(Record_Current_Flag=='Y') ~> filterActiveRecords",
+				"source01Current aggregate(groupBy(Node_Identifier),",
+				"     abc = count(Node_Key)) ~> distinctNodeIdentifier",
 				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
