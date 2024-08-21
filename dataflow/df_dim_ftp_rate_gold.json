@@ -89,6 +89,9 @@
 				},
 				{
 					"name": "select03Columns"
+				},
+				{
+					"name": "filter01Date"
 				}
 			],
 			"scriptLines": [
@@ -96,7 +99,9 @@
 				"     SrcLayer as string ('silver'),",
 				"     TgtLayer as string ('gold'),",
 				"     Source as string ('lookup/ftp_rate'),",
-				"     Target as string ('dim_ftp_rate')",
+				"     Target as string ('dim_ftp_rate'),",
+				"     IncrementalFromDate as string ('2024-08-20T05:52:15.9890000'),",
+				"     IncrementalToDate as string ('2024-08-20T05:52:15.9890000')",
 				"}",
 				"source(output(",
 				"          Period_End_Date as date,",
@@ -159,7 +164,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
-				"selectColumns derive(srcKeychecksum = sha2(256,Period_End_Date,Balance_Sheet_Description,Balance_Sheet_Category_Description,Balance_Sheet_Lookup_Category_Description),",
+				"filter01Date derive(srcKeychecksum = sha2(256,Period_End_Date,Balance_Sheet_Description,Balance_Sheet_Category_Description,Balance_Sheet_Lookup_Category_Description),",
 				"          srcNonKeyCheckSum = sha2(256,Fund_Transfer_Pricing_Rate,Create_Date)) ~> derived01Hash",
 				"source01Current derive(tgtKeyCheckSum = sha2(256,Period_End_Date,Balance_Sheet_Description,Balance_Sheet_Category_Description,Balance_Sheet_Lookup_Category_Description),",
 				"          tgtNonKeyCheckSum = sha2(256,Fund_Transfer_Pricing_Rate,Create_Date)) ~> derived02Hash",
@@ -204,7 +209,8 @@
 				"          Balance_Sheet_Lookup_Category_Description,",
 				"          Fund_Transfer_Pricing_Rate,",
 				"          Create_Date,",
-				"          RecordEffectiveDate",
+				"          RecordEffectiveDate,",
+				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectColumns",
@@ -223,6 +229,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select03Columns",
+				"selectColumns filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01Date",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
