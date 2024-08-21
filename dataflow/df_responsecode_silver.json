@@ -53,6 +53,9 @@
 				},
 				{
 					"name": "exists"
+				},
+				{
+					"name": "filter01Date"
 				}
 			],
 			"scriptLines": [
@@ -61,7 +64,9 @@
 				"     Source as string ('lookup/response'),",
 				"     SrcLayer as string ('bronze'),",
 				"     TgtLayer as string ('silver'),",
-				"     SourceEntityPrimaryKey as string ('Response_Code')",
+				"     SourceEntityPrimaryKey as string ('Response_Code'),",
+				"     IncrementalFromDate as string ('2024-08-20T05:52:15.9890000'),",
+				"     IncrementalToDate as string ('2024-08-20T05:52:15.9890000')",
 				"}",
 				"source(output(",
 				"          {S:No:} as integer,",
@@ -92,7 +97,7 @@
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> source01Current",
 				"select01Columns derive(each(match(type=='string'), $$ = coalesce(trim(iif($$=='-' || length($$)==0,'N/A',$$)),'N/A'))) ~> derived01ColumnNullHandling",
-				"source01Bronze select(mapColumn(",
+				"filter01Date select(mapColumn(",
 				"          Response_Code,",
 				"          Response_Description,",
 				"          TSInserted",
@@ -122,6 +127,7 @@
 				"     && derivedColumnMeta@ChangeHash == selectColumns@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists",
+				"source01Bronze filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01Date",
 				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
