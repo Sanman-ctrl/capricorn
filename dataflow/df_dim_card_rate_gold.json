@@ -89,6 +89,9 @@
 				},
 				{
 					"name": "select03Columns"
+				},
+				{
+					"name": "filter01Date"
 				}
 			],
 			"scriptLines": [
@@ -96,7 +99,9 @@
 				"     SrcLayer as string ('silver'),",
 				"     TgtLayer as string ('gold'),",
 				"     Source as string ('lookup/card_rate'),",
-				"     Target as string ('dim_card_rate')",
+				"     Target as string ('dim_card_rate'),",
+				"     IncrementalFromDate as string ('2024-08-20T05:52:15.9890000'),",
+				"     IncrementalToDate as string ('2024-08-20T05:52:15.9890000')",
 				"}",
 				"source(output(",
 				"          Card_Rate_Identifier as integer,",
@@ -197,7 +202,7 @@
 				"     skipDuplicateMapOutputs: true) ~> select02Columns",
 				"select02Columns alterRow(updateIf(true())) ~> alterRow",
 				"source01Current aggregate(CardRateKey = coalesce(max(Card_Rate_Key),0)) ~> aggregateSurrogateKey",
-				"source01Silver select(mapColumn(",
+				"filter01Date select(mapColumn(",
 				"          Card_Rate_Identifier,",
 				"          Income_Type,",
 				"          Card_Type_Description,",
@@ -227,6 +232,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select03Columns",
+				"source01Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01Date",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
