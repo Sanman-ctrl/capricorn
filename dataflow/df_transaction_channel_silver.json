@@ -53,6 +53,9 @@
 				},
 				{
 					"name": "exists1"
+				},
+				{
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
@@ -61,7 +64,9 @@
 				"     Source as string ('lookup/transaction_channel'),",
 				"     SrcLayer as string ('bronze'),",
 				"     TgtLayer as string ('silver'),",
-				"     SourceEntityPrimaryKey as string ('Account_Number')",
+				"     SourceEntityPrimaryKey as string ('Account_Number'),",
+				"     IncrementalFromDate as string ('2024-08-20T05:52:15.9890000'),",
+				"     IncrementalToDate as string ('2024-08-20T05:52:15.9890000')",
 				"}",
 				"source(output(",
 				"          Account_No as long,",
@@ -111,7 +116,7 @@
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='long'), $$ = coalesce($$,-2))) ~> derived01ColumnNullHandling",
-				"source01Bronze select(mapColumn(",
+				"filter1 select(mapColumn(",
 				"          Account_Number = Account_No,",
 				"          Account_Type = Type,",
 				"          Account_Type_Description = Description,",
@@ -149,6 +154,7 @@
 				"     && derivedColumnMeta@ChangeHash == selectColumns@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists1",
+				"source01Bronze filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter1",
 				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
