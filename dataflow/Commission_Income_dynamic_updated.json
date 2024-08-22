@@ -103,6 +103,15 @@
 				},
 				{
 					"name": "castOutPutColumns"
+				},
+				{
+					"name": "selectdimtransactionchannel"
+				},
+				{
+					"name": "selecttranreceiver"
+				},
+				{
+					"name": "joinwithtranreceiver"
 				}
 			],
 			"scriptLines": [
@@ -348,7 +357,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSubQueryColumns",
-				"select01RequiredColumns, select02RequiredColumns join(select01RequiredColumns@Account_Key == select02RequiredColumns@Account_Key,",
+				"joinwithtranreceiver, select02RequiredColumns join(selecttranreceiver@Account_Key == select02RequiredColumns@Account_Key,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -358,9 +367,9 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> joinWithDIMCOMMISSIONRATE",
-				"joinWithDIMCOMMISSIONRATE filter(between(Effective_Date, Record_Start_Date, Record_End_Date)) ~> filterOnEffectiveDate",
+				"joinWithDIMCOMMISSIONRATE filter(between(source01FACTTransaction@Effective_Date, Record_Start_Date, Record_End_Date)) ~> filterOnEffectiveDate",
 				"filterOnEffectiveDate, selectSubQueryColumns join(select02RequiredColumns@Deposit_Loan == selectSubQueryColumns@Deposit_Loan",
-				"     && select01RequiredColumns@Transaction_Unique_Identifier == selectSubQueryColumns@Transaction_Unique_Identifier,",
+				"     && selecttranreceiver@Transaction_Unique_Identifier == selectSubQueryColumns@Transaction_Unique_Identifier,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -373,7 +382,7 @@
 				"          Effective_Date = lastDayOfMonth(addMonths(Effective_Date,-1))) ~> derivedColumn1",
 				"joinWithSubQueryResultSet select(mapColumn(",
 				"          Account_Key = select01RequiredColumns@Account_Key,",
-				"          Effective_Date,",
+				"          Effective_Date = source01FACTTransaction@Effective_Date,",
 				"          Account_Number,",
 				"          Commission_Rate,",
 				"          Reversal_Code = selectSubQueryColumns@Reversal_Code,",
@@ -392,6 +401,26 @@
 				"          amount as long",
 				"     ),",
 				"     errors: true) ~> castOutPutColumns",
+				"sourcedimtransactionchannel select(mapColumn(",
+				"          Account_Number,",
+				"          Account_Type,",
+				"          Commission_Indicator",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectdimtransactionchannel",
+				"select01RequiredColumns select(mapColumn(",
+				"          Account_Key,",
+				"          Transaction_Code,",
+				"          Origin_Tracer_Number",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selecttranreceiver",
+				"selecttranreceiver, select01RequiredColumns join(selecttranreceiver@Transaction_Code == 107",
+				"     && selecttranreceiver@Origin_Tracer_Number == select01RequiredColumns@Origin_Tracer_Number,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'left')~> joinwithtranreceiver",
 				"aggregateTotalCommissionAmount sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
