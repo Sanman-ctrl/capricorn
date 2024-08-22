@@ -41,6 +41,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sourcedimtransactionchannel"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sourcefacttransactionduplicate"
 				}
 			],
 			"sinks": [
@@ -118,9 +125,6 @@
 				},
 				{
 					"name": "filter1"
-				},
-				{
-					"name": "selectTransreceiver"
 				}
 			],
 			"scriptLines": [
@@ -141,7 +145,8 @@
 				"     transaction_code_not_in_1 as string[] (['305','308','311','316','331','333','345','363','370','371','373','381','383']),",
 				"     transaction_code_not_in_2 as string[] (['168','185','304','305','960']),",
 				"     Commission_Name_Param as string ('MobiPay account payment - DSTV/ GoTV / Mun of Walvis Bay'),",
-				"     source05 as string ('dim_transaction_channel')",
+				"     source05 as string ('dim_transaction_channel'),",
+				"     source06 as string ('fact_transaction_dup')",
 				"}",
 				"source(output(",
 				"          Fact_Transaction_Key as long,",
@@ -303,6 +308,14 @@
 				"     compressionLevel: 'Fastest',",
 				"     fileSystem: ($srcLayer),",
 				"     folderPath: ($source05)) ~> sourcedimtransactionchannel",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($srcLayer),",
+				"     folderPath: ($source06)) ~> sourcefacttransactionduplicate",
 				"source01FACTTransaction select(mapColumn(",
 				"          Account_Key,",
 				"          Effective_Date,",
@@ -395,7 +408,7 @@
 				"          XP_Service_Identifier,",
 				"          XP_Service_Type_Number,",
 				"          Commission_Rate,",
-				"          Reversal_Code,",
+				"          Reversal_Code = selectSubQueryColumns@Reversal_Code,",
 				"          debit_credit,",
 				"          amount",
 				"     ),",
@@ -408,9 +421,8 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectdimtransactionchannel",
-				"selectTransreceiver join(107 == selecttranreceiver@Transaction_Code",
-				"     && select01RequiredColumns@Origin_Tracer_Number == selecttranreceiver@Origin_Tracer_Number,",
-				"     joinType:'left',",
+				"select01RequiredColumns, source01FACTTransaction join(iifNull(select01RequiredColumns@Origin_Tracer_Number,'')    == iifNull(selectTransreceiver@Origin_Tracer_Number, ''),",
+				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> joinwithtranreceiver",
@@ -472,13 +484,6 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> DropIntermediatecolumns",
 				"selectOutPutColumns filter(((XP_Service_Identifier == 53 && in([2,4,3],XP_Service_Type_Number)) || (XP_Service_Identifier == 1001 && XP_Service_Type_Number == 3) || (XP_Service_Identifier == 1015 && XP_Service_Type_Number == 8)) && Transaction_Code < 600) ~> filter1",
-				"select01RequiredColumns select(mapColumn(",
-				"          Account_Key,",
-				"          Transaction_Code,",
-				"          Origin_Tracer_Number",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectTransreceiver",
 				"DropIntermediatecolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
