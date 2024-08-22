@@ -102,9 +102,6 @@
 					"name": "selectOutPutColumns"
 				},
 				{
-					"name": "castOutPutColumns"
-				},
-				{
 					"name": "selectdimtransactionchannel"
 				},
 				{
@@ -118,6 +115,9 @@
 				},
 				{
 					"name": "selectColumns"
+				},
+				{
+					"name": "cast1"
 				}
 			],
 			"scriptLines": [
@@ -384,7 +384,7 @@
 				"          Account_Number,",
 				"          Effective_Date),",
 				"     Total_Commission_Amount = sum(Commission_Amount)) ~> aggregateTotalCommissionAmount",
-				"castOutPutColumns derive(Commission_Amount = (iifNull(case((Reversal_Code == 1 && debit_credit != 0) || (Reversal_Code != 1 && debit_credit == 0),(amount * -1),amount), 0)* 100 /115) * Commission_Rate,",
+				"cast1 derive(Commission_Amount = (iifNull(case((Reversal_Code == 1 && debit_credit != 0) || (Reversal_Code != 1 && debit_credit == 0),(amount * -1),amount), 0)* 100 /115) * Commission_Rate,",
 				"          Effective_Date = lastDayOfMonth(addMonths(Effective_Date,-1))) ~> derivedColumn1",
 				"joinWithSubQueryResultSet select(mapColumn(",
 				"          Account_Key = selectColumns@Account_Key,",
@@ -394,16 +394,12 @@
 				"          XP_Service_Identifier,",
 				"          XP_Service_Type_Number,",
 				"          Commission_Rate,",
-				"          Reversal_Code = selectSubQueryColumns@Reversal_Code",
+				"          Reversal_Code = selectSubQueryColumns@Reversal_Code,",
+				"          debit_credit,",
+				"          amount",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectOutPutColumns",
-				"selectOutPutColumns cast(output(",
-				"          Account_Key as long,",
-				"          Effective_Date as date,",
-				"          Commission_Rate as decimal(10,0)",
-				"     ),",
-				"     errors: true) ~> castOutPutColumns",
 				"sourcedimtransactionchannel select(mapColumn(",
 				"          Account_Number,",
 				"          Account_Type,",
@@ -456,6 +452,19 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectColumns",
+				"selectOutPutColumns cast(output(",
+				"          Account_Key as long,",
+				"          Effective_Date as date,",
+				"          Transaction_Code as integer,",
+				"          Effective_Date_Key as integer,",
+				"          XP_Service_Identifier as integer,",
+				"          XP_Service_Type_Number as integer,",
+				"          Commission_Rate as decimal(10,0),",
+				"          Reversal_Code as integer,",
+				"          debit_credit as long,",
+				"          amount as long",
+				"     ),",
+				"     errors: true) ~> cast1",
 				"aggregateTotalCommissionAmount sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
