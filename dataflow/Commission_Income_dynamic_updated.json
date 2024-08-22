@@ -93,9 +93,6 @@
 					"name": "joinWithSubQueryResultSet"
 				},
 				{
-					"name": "aggregateTotalCommissionAmount"
-				},
-				{
 					"name": "derivedColumn1"
 				},
 				{
@@ -118,6 +115,9 @@
 				},
 				{
 					"name": "castoutPutColumns"
+				},
+				{
+					"name": "DropIntermediatecolumns"
 				}
 			],
 			"scriptLines": [
@@ -380,16 +380,14 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinWithSubQueryResultSet",
-				"derivedColumn1 aggregate(groupBy(Account_Key,",
-				"          Account_Number,",
-				"          Effective_Date),",
-				"     Total_Commission_Amount = sum(Commission_Amount)) ~> aggregateTotalCommissionAmount",
-				"castoutPutColumns derive(Commission_Amount = (iifNull(case((Reversal_Code == 1 && debit_credit != 0) || (Reversal_Code != 1 && debit_credit == 0),(amount * -1),amount), 0)* 100 /115) * Commission_Rate,",
-				"          Effective_Date = lastDayOfMonth(addMonths(Effective_Date,-1))) ~> derivedColumn1",
+				"castoutPutColumns derive(Commission_Amount = (iifNull(case((Reversal_Code == 1 && debit_credit != 0) || (Reversal_Code != 1 && debit_credit == 0),(amount * -1),amount), 0)* 100 /115) * Commission_Rate * -1,",
+				"          Effective_Date = lastDayOfMonth(addMonths(Effective_Date,-1)),",
+				"          commissionType = 'Multi Choice commission') ~> derivedColumn1",
 				"joinWithSubQueryResultSet select(mapColumn(",
 				"          Account_Key = selectColumns@Account_Key,",
 				"          Effective_Date,",
 				"          Transaction_Code,",
+				"          Transaction_Unique_Identifier = selectColumns@Transaction_Unique_Identifier,",
 				"          Effective_Date_Key,",
 				"          XP_Service_Identifier,",
 				"          XP_Service_Type_Number,",
@@ -465,7 +463,19 @@
 				"          amount as long",
 				"     ),",
 				"     errors: true) ~> castoutPutColumns",
-				"aggregateTotalCommissionAmount sink(allowSchemaDrift: true,",
+				"derivedColumn1 select(mapColumn(",
+				"          Account_Key,",
+				"          commissionType,",
+				"          Commission_Rate,",
+				"          Commission_Amount,",
+				"          amount,",
+				"          Transaction_Unique_Identifier,",
+				"          Effective_Date_Key,",
+				"          Effective_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> DropIntermediatecolumns",
+				"DropIntermediatecolumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
