@@ -47,7 +47,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sourceTransReceiver"
+					"name": "sourceTransReceiverAccount"
 				}
 			],
 			"sinks": [
@@ -56,7 +56,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink5"
+					"name": "sink1"
 				}
 			],
 			"transformations": [
@@ -73,9 +73,6 @@
 					"name": "select04RequiredColumns"
 				},
 				{
-					"name": "joinFACTTransactionWithDimaccount"
-				},
-				{
 					"name": "joinWithDIMCOMMISSIONRATE"
 				},
 				{
@@ -89,9 +86,6 @@
 				},
 				{
 					"name": "selectColumns"
-				},
-				{
-					"name": "selectAfterJoinColumn"
 				}
 			],
 			"scriptLines": [
@@ -290,7 +284,8 @@
 				"          Origin_Tracer_Number as string,",
 				"          Deposit_Loan as string,",
 				"          XP_Service_Identifier as integer,",
-				"          XP_Service_Type_Number as integer",
+				"          XP_Service_Type_Number as integer,",
+				"          Account_Number as long",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -299,7 +294,7 @@
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
 				"     fileSystem: ($srcLayer),",
-				"     folderPath: ('Jay_Test/fact_transaction_tranreceiver')) ~> sourceTransReceiver",
+				"     folderPath: ('Jay_Test/join_account')) ~> sourceTransReceiverAccount",
 				"source01FACTTransaction select(mapColumn(",
 				"          Account_Key,",
 				"          Effective_Date,",
@@ -340,11 +335,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select04RequiredColumns",
-				"sourceTransReceiver, select02RequiredColumns join(sourceTransReceiver@Account_Key == select02RequiredColumns@Account_Key,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'right')~> joinFACTTransactionWithDimaccount",
 				"joinwithDimTransactionChannel, select03RequiredColumns join('MobiPay account payment - DSTV/ GoTV / Mun of Walvis Bay' == Commission_Name,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
@@ -358,7 +348,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectdimtransactionchannel",
-				"selectdimtransactionchannel, selectAfterJoinColumn join(selectdimtransactionchannel@Account_Number == selectAfterJoinColumn@Account_Number",
+				"selectdimtransactionchannel, sourceTransReceiverAccount join(selectdimtransactionchannel@Account_Number == sourceTransReceiverAccount@Account_Number",
 				"     && Commission_Indicator == 1",
 				"     && Account_Type == 'DSTV',",
 				"     joinType:'inner',",
@@ -390,36 +380,17 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectColumns",
-				"joinFACTTransactionWithDimaccount select(mapColumn(",
-				"          Account_Key = sourceTransReceiver@Account_Key,",
-				"          Effective_Date,",
-				"          Transaction_Unique_Identifier,",
-				"          Reversal_Code,",
-				"          Transaction_Code,",
-				"          Principal_Amount,",
-				"          Escrow_Amount,",
-				"          Transaction_Amount,",
-				"          Transaction_Type_Key,",
-				"          Capitalize_Indicator,",
-				"          Effective_Date_Key,",
-				"          Origin_Tracer_Number,",
-				"          Deposit_Loan = sourceTransReceiver@Deposit_Loan,",
-				"          XP_Service_Identifier,",
-				"          XP_Service_Type_Number,",
-				"          Account_Number,",
-				"          Deposit_Loan = select02RequiredColumns@Deposit_Loan",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectAfterJoinColumn",
-				"selectAfterJoinColumn sink(allowSchemaDrift: true,",
+				"joinwithDimTransactionChannel sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
 				"     fileSystem: ($srcLayer),",
-				"     folderPath: ('Jay_Test/join_account'),",
+				"     folderPath: ('Jay_Test/join_dimchannel'),",
 				"     deltaTruncate: true,",
 				"     mergeSchema: false,",
-				"     autoCompact: true,",
-				"     optimizedWrite: true,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
 				"     vacuum: 0,",
 				"     deletable: false,",
 				"     insertable: true,",
@@ -429,7 +400,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink5"
+				"     skipDuplicateMapOutputs: true) ~> sink1"
 			]
 		}
 	}
