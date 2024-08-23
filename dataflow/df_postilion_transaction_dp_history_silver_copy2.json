@@ -104,6 +104,9 @@
 				},
 				{
 					"name": "filterrnk01"
+				},
+				{
+					"name": "cast02"
 				}
 			],
 			"scriptLines": [
@@ -419,6 +422,7 @@
 				"     broadcast: 'auto')~> exists1",
 				"source02Bronze select(mapColumn(",
 				"          service_id,",
+				"          tran_acct_no,",
 				"          ptid,",
 				"          history_ptid,",
 				"          reference_no,",
@@ -432,6 +436,7 @@
 				"          Service_Identifier = service_id,",
 				"          ptid,",
 				"          Reference_Number = reference_no,",
+				"          tran_acct_no,",
 				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
@@ -476,13 +481,15 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumnsList",
-				"select02Columns window(over(service_id,",
+				"cast02 window(over(service_id,",
+				"          tran_acct_no,",
 				"          ptid,",
 				"          reference_no),",
 				"     desc(TSInserted, true),",
 				"     rnk = denseRank()) ~> window02",
 				"window02 filter(rnk==1) ~> filterrnk",
-				"select01MapColumns, select02MapColumns lookup(Transaction_History_Unique_Identifier == ptid,",
+				"select01MapColumns, select02MapColumns lookup(Transaction_History_Unique_Identifier == ptid",
+				"     && acct_no == tran_acct_no,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'auto')~> lookup02",
@@ -493,6 +500,10 @@
 				"     asc(Transaction_Unique_Identifier, true),",
 				"     rnk = denseRank()) ~> window3",
 				"window3 filter(rnk==1) ~> filterrnk01",
+				"select02Columns cast(output(",
+				"          tran_acct_no as long",
+				"     ),",
+				"     errors: true) ~> cast02",
 				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
