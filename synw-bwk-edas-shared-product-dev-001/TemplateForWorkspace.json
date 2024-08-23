@@ -25850,6 +25850,379 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/pl_ov_control')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "LookupDates",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "GetWaterMarkvalue",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey BETWEEN '@{activity('GetWaterMarkvalue').output.resultSets[0].rows[0].LoadStartDate}' AND '@{activity('GetWaterMarkvalue').output.resultSets[0].rows[0].LoadEndDate}'\nORDER BY TheDay",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "dbo",
+									"TableName": "TblDate"
+								}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEachDate",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "LookupDates",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('LookupDates').output.value",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "If Condition1",
+									"type": "IfCondition",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@variables('DataFlowFailed')",
+											"type": "Expression"
+										},
+										"ifFalseActivities": [
+											{
+												"name": "df_ov_control_silver",
+												"type": "ExecuteDataFlow",
+												"dependsOn": [],
+												"policy": {
+													"timeout": "0.12:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"dataflow": {
+														"referenceName": "df_ov_control_silver",
+														"type": "DataFlowReference",
+														"parameters": {
+															"SrcLayer": "'bronze'",
+															"SrcDir": "'phoenix_bwk/dbo/ov_control'",
+															"TgtLayer": "'silver'",
+															"TgtDir": "'phoenix_bwk/dbo/ov_control'",
+															"LoadDate": {
+																"value": "'@{item().TheDay}'",
+																"type": "Expression"
+															},
+															"SourceEntityPrimaryKey": "'Employee_Identifier'"
+														},
+														"datasetParameters": {
+															"srcOvControl": {},
+															"silverOVcontrol": {},
+															"snkOVControl": {}
+														}
+													},
+													"staging": {},
+													"integrationRuntime": {
+														"referenceName": "ir-Auto-VNET-Mediuml002",
+														"type": "IntegrationRuntimeReference"
+													},
+													"traceLevel": "Fine"
+												}
+											},
+											{
+												"name": "pl_ov_control_load_failure_send_mail_copy1",
+												"type": "ExecutePipeline",
+												"dependsOn": [
+													{
+														"activity": "df_ov_control_silver",
+														"dependencyConditions": [
+															"Failed"
+														]
+													}
+												],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "pl_SendEmail",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {
+														"ErrorMessage": {
+															"value": "@string(replace(replace(replace(replace(replace(activity('df_ov_control_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+															"type": "Expression"
+														},
+														"Status": {
+															"value": "Fail",
+															"type": "Expression"
+														},
+														"RunID": {
+															"value": "@pipeline().RunId",
+															"type": "Expression"
+														},
+														"PipelineName": {
+															"value": "@pipeline().Pipeline",
+															"type": "Expression"
+														},
+														"TableName": {
+															"value": "ov_control",
+															"type": "Expression"
+														}
+													}
+												}
+											},
+											{
+												"name": "Set variable13",
+												"type": "SetVariable",
+												"dependsOn": [
+													{
+														"activity": "pl_ov_control_load_failure_send_mail_copy1",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"variableName": "DataFlowFailed",
+													"value": true
+												}
+											},
+											{
+												"name": "df_dim_ov_control_gold",
+												"type": "ExecuteDataFlow",
+												"dependsOn": [
+													{
+														"activity": "df_ov_control_silver",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"timeout": "0.12:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"dataflow": {
+														"referenceName": "df_dim_ov_control_gold",
+														"type": "DataFlowReference",
+														"parameters": {
+															"SrcLayer": "'silver'",
+															"TgtLayer": "'gold'",
+															"SourceDir": "'phoenix_bwk/dbo/'",
+															"Source": "'ov_control'",
+															"Target": "'dim_ov_control'",
+															"LoadDate": {
+																"value": "'@{item().TheDay}'",
+																"type": "Expression"
+															}
+														},
+														"datasetParameters": {
+															"source01Silver": {},
+															"source1Current": {},
+															"snkOvControl": {}
+														}
+													},
+													"staging": {},
+													"integrationRuntime": {
+														"referenceName": "ir-Auto-VNET-Large002",
+														"type": "IntegrationRuntimeReference"
+													},
+													"traceLevel": "None",
+													"cacheSinks": {
+														"firstRowOnly": true
+													}
+												}
+											},
+											{
+												"name": "pl_dim_ov_control_gold_load_failure_send_mail_copy1",
+												"type": "ExecutePipeline",
+												"dependsOn": [
+													{
+														"activity": "df_dim_ov_control_gold",
+														"dependencyConditions": [
+															"Failed"
+														]
+													}
+												],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "pl_SendEmail",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {
+														"ErrorMessage": {
+															"value": "@string(replace(replace(replace(replace(replace(activity('df_dim_ov_control_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+															"type": "Expression"
+														},
+														"Status": {
+															"value": "Fail",
+															"type": "Expression"
+														},
+														"RunID": {
+															"value": "@pipeline().RunId",
+															"type": "Expression"
+														},
+														"PipelineName": {
+															"value": "@pipeline().Pipeline",
+															"type": "Expression"
+														},
+														"TableName": {
+															"value": "dim_ov_control",
+															"type": "Expression"
+														}
+													}
+												}
+											},
+											{
+												"name": "Set variable9",
+												"type": "SetVariable",
+												"dependsOn": [
+													{
+														"activity": "pl_dim_ov_control_gold_load_failure_send_mail_copy1",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"variableName": "DataFlowFailed",
+													"value": true
+												}
+											}
+										]
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "GetWaterMarkvalue",
+						"type": "Script",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"DBName": "AdfMetastoreDb",
+								"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "Query",
+									"text": {
+										"value": "SELECT LoadStartDate,LoadEndDate\nFROM dbo.LoadTable_Silver lt\nJOIN dbo.SourceSystem s ON s.SourceSystemID=lt.SourceSystemID\nWHERE s.SourceSystemName=@{pipeline().parameters.SourceSystemName}",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"SourceSystemName": {
+						"type": "string",
+						"defaultValue": "'phoenix_bwk'"
+					}
+				},
+				"variables": {
+					"LoadEndDate": {
+						"type": "String"
+					},
+					"DataFlowFailed": {
+						"type": "Boolean",
+						"defaultValue": false
+					}
+				},
+				"folder": {
+					"name": "silver_data_load_new"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_ov_control_silver')]",
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Mediuml002')]",
+				"[concat(variables('workspaceId'), '/pipelines/pl_SendEmail')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_dim_ov_control_gold')]",
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/pl_phoenix_c360_silver')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
@@ -67858,7 +68231,7 @@
 						"     SourceDir as string ('phoenix_bwk/dbo/'),",
 						"     Source as string ('ov_control'),",
 						"     Target as string ('dim_ov_control'),",
-						"     LoadDate as string ('2024-06-18T00:00:00')",
+						"     LoadDate as string ('2024-08-22')",
 						"}",
 						"source(output(",
 						"          Employee_Identifier as integer,",
@@ -67896,7 +68269,7 @@
 						"          Old_Unique_Identifier as long,",
 						"          Recovery_Interval_Non_Number as integer,",
 						"          Recovery_Interval_Number as integer,",
-						"          Auto_Load_Refresh_Date as integer,",
+						"          Auto_Load_Refresh_Date as timestamp,",
 						"          Purge_Stop_Date as timestamp,",
 						"          Holding_Company_Subsidiary_Indicator as string,",
 						"          Holding_Company_Read_Indicator as string,",
@@ -67959,7 +68332,7 @@
 						"          Old_Unique_Identifier as long,",
 						"          Recovery_Interval_Non_Number as integer,",
 						"          Recovery_Interval_Number as integer,",
-						"          Auto_Load_Refresh_Date as integer,",
+						"          Auto_Load_Refresh_Date as timestamp,",
 						"          Purge_Stop_Date as timestamp,",
 						"          Holding_Company_Subsidiary_Indicator as string,",
 						"          Holding_Company_Read_Indicator as string,",
@@ -94004,10 +94377,10 @@
 							"name": "selSourceColumnList"
 						},
 						{
-							"name": "castRequiredColumns"
+							"name": "exists1"
 						},
 						{
-							"name": "exists1"
+							"name": "cast1"
 						}
 					],
 					"scriptLines": [
@@ -94016,7 +94389,7 @@
 						"     SrcDir as string ('phoenix_bwk/dbo/ov_control'),",
 						"     TgtLayer as string ('silver'),",
 						"     TgtDir as string ('phoenix_bwk/dbo/ov_control'),",
-						"     LoadDate as string ('2024-06-22T00:00:00'),",
+						"     LoadDate as string ('2024-06-18T12:33:28.9440000'),",
 						"     SourceEntityPrimaryKey as string ('Employee_Identifier')",
 						"}",
 						"source(output(",
@@ -94142,7 +94515,7 @@
 						"     format: 'delta',",
 						"     fileSystem: ($TgtLayer),",
 						"     folderPath: ($TgtDir)) ~> silverOVcontrol",
-						"srcOvControl derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+						"cast1 derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 						"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 						"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 						"          each(match(type=='long'), $$ = coalesce($$,-2))) ~> dcHandlingNullValues",
@@ -94204,7 +94577,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selFinalListColumns",
-						"castRequiredColumns derive(TSInserted = currentUTC(),",
+						"selSourceColumnList derive(TSInserted = currentUTC(),",
 						"          ChangeHash = sha2(256, toString(columns())),",
 						"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd')) ~> dcSrcHash",
 						"dcHandlingNullValues filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') == BusinessDate) ~> filterSrcForDate",
@@ -94263,15 +94636,16 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selSourceColumnList",
-						"selSourceColumnList cast(output(",
-						"          Dp_Value_Date_Indentifier as long,",
-						"          Start_Unique_Identifier as long,",
-						"          Old_Unique_Identifier as long",
-						"     ),",
-						"     errors: true) ~> castRequiredColumns",
 						"dcSrcHash, silverOVcontrol exists(dcSrcHash@ChangeHash == silverOVcontrol@ChangeHash,",
 						"     negate:true,",
 						"     broadcast: 'auto')~> exists1",
+						"srcOvControl cast(output(",
+						"          dp_value_dt_ptid as long,",
+						"          start_xapi_ptid as long,",
+						"          old_xapi_ptid as long,",
+						"          auto_load_refresh as timestamp",
+						"     ),",
+						"     errors: true) ~> cast1",
 						"selFinalListColumns sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
