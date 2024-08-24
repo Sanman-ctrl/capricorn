@@ -48,17 +48,16 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sourceTransReceiverAccount"
-				}
-			],
-			"sinks": [
+				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "sourceSubquery"
 				}
 			],
+			"sinks": [],
 			"transformations": [
 				{
 					"name": "select01RequiredColumns"
@@ -86,6 +85,9 @@
 				},
 				{
 					"name": "selectColumns"
+				},
+				{
+					"name": "joinWithSubQuery"
 				}
 			],
 			"scriptLines": [
@@ -300,6 +302,22 @@
 				"     compressionLevel: 'Fastest',",
 				"     fileSystem: ($srcLayer),",
 				"     folderPath: ('Jay_Test/join_account_upd')) ~> sourceTransReceiverAccount",
+				"source(output(",
+				"          Account_Key as long,",
+				"          Transaction_Unique_Identifier as long,",
+				"          Reversal_Code as integer,",
+				"          Deposit_Loan as string,",
+				"          debit_credit as integer,",
+				"          amount as decimal(32,6)",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($srcLayer),",
+				"     folderPath: ('Jay_Test/select_subquery_columns')) ~> sourceSubquery",
 				"source01FACTTransaction select(mapColumn(",
 				"          Account_Key,",
 				"          Effective_Date,",
@@ -385,53 +403,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectColumns",
-				"joinwithDimTransactionChannel sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     compressionType: 'snappy',",
-				"     compressionLevel: 'Fastest',",
-				"     fileSystem: ($srcLayer),",
-				"     folderPath: ('Jay_Test/join_dimchannel_upd'),",
-				"     deltaTruncate: true,",
-				"     mergeSchema: false,",
-				"     autoCompact: false,",
-				"     optimizedWrite: false,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: true,",
-				"     updateable: false,",
-				"     upsertable: false,",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true,",
-				"     mapColumn(",
-				"          dimchannel_Account_Number = selectdimtransactionchannel@Account_Number,",
-				"          Account_Type,",
-				"          Commission_Indicator,",
-				"          Account_Key,",
-				"          Effective_Date,",
-				"          Transaction_Unique_Identifier,",
-				"          Reversal_Code,",
-				"          Transaction_Code,",
-				"          Principal_Amount,",
-				"          Escrow_Amount,",
-				"          Transaction_Amount,",
-				"          Transaction_Type_Key,",
-				"          Capitalize_Indicator,",
-				"          Effective_Date_Key,",
-				"          Origin_Tracer_Number,",
-				"          Deposit_Loan,",
-				"          XP_Service_Identifier,",
-				"          XP_Service_Type_Number,",
-				"          tranreceiver_Account_Key,",
-				"          tranreceiver_Transaction_Code,",
-				"          tranreceiver_Origin_Tracer_Number,",
-				"          Account_Number = sourceTransReceiverAccount@Account_Number,",
-				"          account_Account_Key,",
-				"          account_Deposit_Loan",
-				"     )) ~> sink1"
+				"filterOnEffectiveDate, sourceSubquery join(selectColumns@Deposit_Loan == sourceSubquery@Deposit_Loan",
+				"     && selectColumns@Transaction_Unique_Identifier == sourceSubquery@Transaction_Unique_Identifier,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinWithSubQuery"
 			]
 		}
 	}
