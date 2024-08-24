@@ -91,6 +91,18 @@
 				},
 				{
 					"name": "select1"
+				},
+				{
+					"name": "filter1"
+				},
+				{
+					"name": "cast1"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "select2"
 				}
 			],
 			"scriptLines": [
@@ -426,7 +438,36 @@
 				"          amount",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1"
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 filter(((XP_Service_Identifier == 53 && in([2,4,3],XP_Service_Type_Number)) || (XP_Service_Identifier == 1001 && XP_Service_Type_Number == 3) || (XP_Service_Identifier == 1015 && XP_Service_Type_Number == 8)) && Transaction_Code < 600) ~> filter1",
+				"filter1 cast(output(",
+				"          Account_Key as long,",
+				"          Effective_Date as date,",
+				"          Transaction_Code as integer,",
+				"          Effective_Date_Key as integer,",
+				"          XP_Service_Identifier as integer,",
+				"          XP_Service_Type_Number as integer,",
+				"          Commission_Rate as decimal(10,0),",
+				"          Reversal_Code as integer,",
+				"          debit_credit as long,",
+				"          amount as long",
+				"     ),",
+				"     errors: true) ~> cast1",
+				"cast1 derive(Commission_Amount = (iifNull(case((Reversal_Code == 1 && debit_credit != 0) || (Reversal_Code != 1 && debit_credit == 0),(amount * -1),amount), 0)* 100 /115) * Commission_Rate * -1,",
+				"          Effective_Date = lastDayOfMonth(addMonths(Effective_Date,-1)),",
+				"          commissionType = 'Multi Choice commission') ~> derivedColumn1",
+				"derivedColumn1 select(mapColumn(",
+				"          Account_Key,",
+				"          Effective_Date,",
+				"          Transaction_Unique_Identifier,",
+				"          Effective_Date_Key,",
+				"          Commission_Rate,",
+				"          amount,",
+				"          Commission_Amount,",
+				"          commissionType",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select2"
 			]
 		}
 	}
