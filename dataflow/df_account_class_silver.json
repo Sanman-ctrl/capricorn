@@ -113,6 +113,12 @@
 				},
 				{
 					"name": "joinAcctTypeLn"
+				},
+				{
+					"name": "windowLatestRecord"
+				},
+				{
+					"name": "filterLatestRecord"
 				}
 			],
 			"scriptLines": [
@@ -492,7 +498,8 @@
 				"          Effective_Date = source01Bronze@effective_dt,",
 				"          BusinessDate = source01Bronze@BusinessDate,",
 				"          Account_Type_Description = source01Bronze@description,",
-				"          Deposit_Loan = dep_loan",
+				"          Deposit_Loan = dep_loan,",
+				"          TSInserted = source01Bronze@TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
@@ -507,7 +514,8 @@
 				"          Effective_Date = source02Bronze@effective_dt,",
 				"          BusinessDate = source02Bronze@BusinessDate,",
 				"          Account_Type_Description = source03AcctType@description,",
-				"          Deposit_Loan = dep_loan",
+				"          Deposit_Loan = dep_loan,",
+				"          TSInserted = source02Bronze@TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select02Columns",
@@ -543,7 +551,7 @@
 				"     && derivedColumnMeta@ChangeHash == select1@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists1",
-				"union1 derive(product_no = Deposit_Loan + coalesce(Account_Type,'Unknown' ) + coalesce(toString(Account_Class_Code),'Unknown' )) ~> derived01Productno",
+				"filterLatestRecord derive(product_no = Deposit_Loan + coalesce(Account_Type,'Unknown' ) + coalesce(toString(Account_Class_Code),'Unknown' )) ~> derived01Productno",
 				"derived01Productno derive(Is_Internal_Product = case(product_no == 'DPCHK120' || product_no == 'DPCHK121' || product_no == 'DPCHK122' || product_no == 'DPCHK123',1,0),",
 				"          Is_OldMutual = case(product_no == 'LNIL503' || product_no == 'LNIL504' || product_no == 'LNIL508' ,1,0),",
 				"          Class_Level = iif(Deposit_Loan == 'DP' && (Account_Type == 'CHK' || Account_Type == 'SAV' )\r",
@@ -647,6 +655,11 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinAcctTypeLn",
+				"union1 window(over(Account_Unique_Identifier,",
+				"          Account_Class_Code),",
+				"     desc(TSInserted, true),",
+				"     LatestRecord = rowNumber()) ~> windowLatestRecord",
+				"windowLatestRecord filter(LatestRecord == 1) ~> filterLatestRecord",
 				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
