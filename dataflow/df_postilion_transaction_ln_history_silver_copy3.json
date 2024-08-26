@@ -88,16 +88,22 @@
 					"name": "selectFinalColumnsList"
 				},
 				{
-					"name": "window2"
+					"name": "window02"
 				},
 				{
-					"name": "filterrnk"
+					"name": "filterrnk02"
 				},
 				{
 					"name": "lookup02"
 				},
 				{
 					"name": "dcreferencenumber"
+				},
+				{
+					"name": "window03"
+				},
+				{
+					"name": "filterrnk03"
 				}
 			],
 			"scriptLines": [
@@ -437,7 +443,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select03Columns",
-				"filter03ForDate derive(each(match(type=='string'), $$ = trim($$))) ~> derived03Columns",
+				"filterrnk03 derive(each(match(type=='string'), $$ = trim($$))) ~> derived03Columns",
 				"derived03ColumnNumeric select(mapColumn(",
 				"          acct_no,",
 				"          Transaction_Unique_Identifier = ptid,",
@@ -493,16 +499,25 @@
 				"          reference_no,",
 				"          tran_acct_no),",
 				"     asc(ptid, true),",
-				"     rnk = denseRank()) ~> window2",
-				"window2 filter(rnk==1) ~> filterrnk",
+				"     rnk = denseRank()) ~> window02",
+				"window02 filter(rnk==1) ~> filterrnk02",
 				"select03MapColumns, select02MapColumns lookup(Transaction_History_Unique_Identifier == ptid",
 				"     && acct_no == tran_acct_no,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'auto')~> lookup02",
-				"filterrnk derive(reference_no = right('0000000000'+toString(coalesce(reference_no)),10),",
+				"filterrnk02 derive(reference_no = right('0000000000'+toString(coalesce(reference_no)),10),",
 				"          ptid = toLong(ptid),",
 				"          tran_acct_no = toLong(tran_acct_no)) ~> dcreferencenumber",
+				"filter03ForDate window(over(acct_no,",
+				"          reversal,",
+				"          effective_dt,",
+				"          amt,",
+				"          tran_code),",
+				"     asc(ptid, true),",
+				"     asc(xp_ptid, true),",
+				"     rnk = denseRank()) ~> window03",
+				"window03 filter(rnk==1) ~> filterrnk03",
 				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
