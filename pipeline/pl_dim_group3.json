@@ -411,6 +411,108 @@
 					"variableName": "DataFlowFailed",
 					"value": "true"
 				}
+			},
+			{
+				"name": "df_dim_user_defined_gold",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_dim_user_defined_gold",
+						"type": "DataFlowReference",
+						"parameters": {
+							"SrcLayer": "'silver'",
+							"TgtLayer": "'gold'",
+							"SourceDir": "'phoenix_bwk/dbo/'",
+							"Source": "'user_defined'",
+							"Target": "'dim_user_defined'",
+							"LoadDate": {
+								"value": "'@{item().TheDay}'",
+								"type": "Expression"
+							},
+							"Source02": "'dim_customer'"
+						}
+					},
+					"integrationRuntime": {
+						"referenceName": "ir-Auto-VNET-Mediuml002",
+						"type": "IntegrationRuntimeReference"
+					},
+					"traceLevel": "Fine"
+				}
+			},
+			{
+				"name": "pl_dim_user_defined_gold_load_failure_send_mail",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "df_dim_user_defined_gold",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_SendEmail",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"ErrorMessage": {
+							"value": "@string(replace(replace(replace(replace(replace(activity('df_dim_user_defined_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+							"type": "Expression"
+						},
+						"Status": {
+							"value": "Fail",
+							"type": "Expression"
+						},
+						"RunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"TableName": {
+							"value": "dim_user_defined",
+							"type": "Expression"
+						}
+					}
+				}
+			},
+			{
+				"name": "Set variable16",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "pl_dim_user_defined_gold_load_failure_send_mail",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "DataFlowFailed",
+					"value": "true"
+				}
 			}
 		],
 		"folder": {
