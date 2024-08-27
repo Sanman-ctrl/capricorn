@@ -73,7 +73,73 @@
 								},
 								"ifFalseActivities": [
 									{
-										"name": "df_ov_control_silver",
+										"name": "pl_account_class_load_failure_send_mail_copy1",
+										"type": "ExecutePipeline",
+										"dependsOn": [
+											{
+												"activity": "df_account_class_silver",
+												"dependencyConditions": [
+													"Succeeded"
+												]
+											}
+										],
+										"policy": {
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"pipeline": {
+												"referenceName": "pl_SendEmail",
+												"type": "PipelineReference"
+											},
+											"waitOnCompletion": true,
+											"parameters": {
+												"ErrorMessage": {
+													"value": "@string(replace(replace(replace(replace(replace(activity('df_account_class_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+													"type": "Expression"
+												},
+												"Status": {
+													"value": "Fail",
+													"type": "Expression"
+												},
+												"RunID": {
+													"value": "@pipeline().RunId",
+													"type": "Expression"
+												},
+												"PipelineName": {
+													"value": "@pipeline().Pipeline",
+													"type": "Expression"
+												},
+												"TableName": {
+													"value": "account_class",
+													"type": "Expression"
+												}
+											}
+										}
+									},
+									{
+										"name": "Set variable13",
+										"type": "SetVariable",
+										"dependsOn": [
+											{
+												"activity": "pl_account_class_load_failure_send_mail_copy1",
+												"dependencyConditions": [
+													"Succeeded"
+												]
+											}
+										],
+										"policy": {
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"variableName": "DataFlowFailed",
+											"value": true
+										}
+									},
+									{
+										"name": "df_account_class_silver",
 										"type": "ExecuteDataFlow",
 										"dependsOn": [],
 										"policy": {
@@ -86,18 +152,20 @@
 										"userProperties": [],
 										"typeProperties": {
 											"dataflow": {
-												"referenceName": "df_ov_control_silver",
+												"referenceName": "df_account_class_silver",
 												"type": "DataFlowReference",
 												"parameters": {
 													"SrcLayer": "'bronze'",
-													"SrcDir": "'phoenix_bwk/dbo/ov_control'",
 													"TgtLayer": "'silver'",
-													"TgtDir": "'phoenix_bwk/dbo/ov_control'",
+													"SrcDirDP": "'phoenix_bwk/dbo/ad_dp_cls'",
+													"SrcDirLN": "'phoenix_bwk/dbo/ad_ln_cls'",
+													"TgtDir": "'phoenix_bwk/dbo/account_class'",
 													"LoadDate": {
 														"value": "'@{item().TheDay}'",
 														"type": "Expression"
 													},
-													"SourceEntityPrimaryKey": "'Employee_Identifier'"
+													"SourceEntityPrimaryKey": "'Account_Unique_Identifier,Account_Class_Code'",
+													"SrcAcctType": "'phoenix_bwk/dbo/ad_gb_acct_type'"
 												}
 											},
 											"integrationRuntime": {
@@ -105,183 +173,6 @@
 												"type": "IntegrationRuntimeReference"
 											},
 											"traceLevel": "Fine"
-										}
-									},
-									{
-										"name": "pl_ov_control_load_failure_send_mail_copy1",
-										"type": "ExecutePipeline",
-										"dependsOn": [
-											{
-												"activity": "df_ov_control_silver",
-												"dependencyConditions": [
-													"Failed"
-												]
-											}
-										],
-										"policy": {
-											"secureInput": false
-										},
-										"userProperties": [],
-										"typeProperties": {
-											"pipeline": {
-												"referenceName": "pl_SendEmail",
-												"type": "PipelineReference"
-											},
-											"waitOnCompletion": true,
-											"parameters": {
-												"ErrorMessage": {
-													"value": "@string(replace(replace(replace(replace(replace(activity('df_ov_control_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
-													"type": "Expression"
-												},
-												"Status": {
-													"value": "Fail",
-													"type": "Expression"
-												},
-												"RunID": {
-													"value": "@pipeline().RunId",
-													"type": "Expression"
-												},
-												"PipelineName": {
-													"value": "@pipeline().Pipeline",
-													"type": "Expression"
-												},
-												"TableName": {
-													"value": "ov_control",
-													"type": "Expression"
-												}
-											}
-										}
-									},
-									{
-										"name": "Set variable13",
-										"type": "SetVariable",
-										"dependsOn": [
-											{
-												"activity": "pl_ov_control_load_failure_send_mail_copy1",
-												"dependencyConditions": [
-													"Succeeded"
-												]
-											}
-										],
-										"policy": {
-											"secureOutput": false,
-											"secureInput": false
-										},
-										"userProperties": [],
-										"typeProperties": {
-											"variableName": "DataFlowFailed",
-											"value": true
-										}
-									},
-									{
-										"name": "df_dim_ov_control_gold",
-										"type": "ExecuteDataFlow",
-										"dependsOn": [
-											{
-												"activity": "df_ov_control_silver",
-												"dependencyConditions": [
-													"Succeeded"
-												]
-											}
-										],
-										"policy": {
-											"timeout": "0.12:00:00",
-											"retry": 0,
-											"retryIntervalInSeconds": 30,
-											"secureOutput": false,
-											"secureInput": false
-										},
-										"userProperties": [],
-										"typeProperties": {
-											"dataflow": {
-												"referenceName": "df_dim_ov_control_gold",
-												"type": "DataFlowReference",
-												"parameters": {
-													"SrcLayer": "'silver'",
-													"TgtLayer": "'gold'",
-													"SourceDir": "'phoenix_bwk/dbo/'",
-													"Source": "'ov_control'",
-													"Target": "'dim_ov_control'",
-													"LoadDate": {
-														"value": "'@{item().TheDay}'",
-														"type": "Expression"
-													}
-												}
-											},
-											"integrationRuntime": {
-												"referenceName": "ir-Auto-VNET-Large002",
-												"type": "IntegrationRuntimeReference"
-											},
-											"traceLevel": "None",
-											"cacheSinks": {
-												"firstRowOnly": true
-											}
-										}
-									},
-									{
-										"name": "pl_dim_ov_control_gold_load_failure_send_mail_copy1",
-										"type": "ExecutePipeline",
-										"dependsOn": [
-											{
-												"activity": "df_dim_ov_control_gold",
-												"dependencyConditions": [
-													"Failed"
-												]
-											}
-										],
-										"policy": {
-											"secureInput": false
-										},
-										"userProperties": [],
-										"typeProperties": {
-											"pipeline": {
-												"referenceName": "pl_SendEmail",
-												"type": "PipelineReference"
-											},
-											"waitOnCompletion": true,
-											"parameters": {
-												"ErrorMessage": {
-													"value": "@string(replace(replace(replace(replace(replace(activity('df_dim_ov_control_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
-													"type": "Expression"
-												},
-												"Status": {
-													"value": "Fail",
-													"type": "Expression"
-												},
-												"RunID": {
-													"value": "@pipeline().RunId",
-													"type": "Expression"
-												},
-												"PipelineName": {
-													"value": "@pipeline().Pipeline",
-													"type": "Expression"
-												},
-												"TableName": {
-													"value": "dim_ov_control",
-													"type": "Expression"
-												}
-											}
-										}
-									},
-									{
-										"name": "Set variable9",
-										"type": "SetVariable",
-										"dependsOn": [
-											{
-												"activity": "pl_dim_ov_control_gold_load_failure_send_mail_copy1",
-												"dependencyConditions": [
-													"Succeeded"
-												]
-											}
-										],
-										"policy": {
-											"secureOutput": false,
-											"secureInput": false
-										},
-										"userProperties": [],
-										"typeProperties": {
-											"variableName": "DataFlowFailed",
-											"value": true
 										}
 									}
 								]

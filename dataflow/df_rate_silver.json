@@ -13,7 +13,14 @@
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
-					"name": "srcSource01"
+					"name": "source01Bronze"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source01Current"
 				}
 			],
 			"sinks": [
@@ -27,24 +34,39 @@
 			],
 			"transformations": [
 				{
-					"name": "source01RequiredColumns"
+					"name": "select01Columns"
 				},
 				{
 					"name": "dcHandlingNullValues"
 				},
 				{
-					"name": "source01FinalListOfColumns"
+					"name": "derivedColumnMeta"
 				},
 				{
-					"name": "dcAuditColumn"
+					"name": "aggregateLastCurrentRecord"
+				},
+				{
+					"name": "selectColumns"
+				},
+				{
+					"name": "joinLast"
+				},
+				{
+					"name": "exists1"
+				},
+				{
+					"name": "filterOnDate"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
-				"     Target as string ('lookup/rate'),",
-				"     Source as string ('lookup/rate'),",
+				"     Target as string ('lookup/dbo/rate'),",
+				"     Source as string ('lookup/dbo/rate'),",
 				"     tgtLayer as string ('silver'),",
-				"     srcLayer as string ('bronze')",
+				"     srcLayer as string ('bronze'),",
+				"     SourceEntityPrimaryKey as string ('Rate_Name,Rate_Type_Short_Description'),",
+				"     IncrementalFromDate as string ('2024-07-26T07:47:22.0130000'),",
+				"     IncrementalToDate as string ('2024-07-26T07:55:41.3230000')",
 				"}",
 				"source(output(",
 				"          Rate_Key as integer,",
@@ -52,50 +74,83 @@
 				"          Rate_Type as string,",
 				"          Description as string,",
 				"          Rate_Value as double,",
-				"          Record_Active as boolean,",
 				"          Record_Capture_Date as date,",
-				"          Record_Valid_From as date,",
-				"          Record_Valid_To as date,",
-				"          TSInserted as timestamp",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($srcLayer),",
-				"     folderPath: ($Source)) ~> srcSource01",
-				"srcSource01 select(mapColumn(",
-				"          Rate_Key,",
+				"     folderPath: ($Source)) ~> source01Bronze",
+				"source(output(",
+				"          Rate_Identifier as integer,",
+				"          Rate_Name as string,",
+				"          Rate_Type_Short_Description as string,",
+				"          Rate_Type_Long_Description as string,",
+				"          Rate_Value as double,",
+				"          Record_Current_Flag as boolean,",
+				"          Create_Date as date,",
+				"          Record_Start_Date as date,",
+				"          Record_End_Date as date,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          TSInserted as timestamp,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($tgtLayer),",
+				"     folderPath: ($Target)) ~> source01Current",
+				"filterOnDate select(mapColumn(",
+				"          Rate_Identifier = Rate_Key,",
 				"          Rate_Name,",
 				"          Rate_Type_Short_Description = Rate_Type,",
 				"          Rate_Type_Long_Description = Description,",
-				"          Rate_Value",
+				"          Rate_Value,",
+				"          Create_Date = Record_Capture_Date,",
+				"          ChangeHash",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> source01RequiredColumns",
-				"source01RequiredColumns derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+				"     skipDuplicateMapOutputs: true) ~> select01Columns",
+				"select01Columns derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='date'), $$ = coalesce($$,toDate('1900-01-01'))),",
-				"          each(match(type=='double'), $$ = coalesce($$,0))) ~> dcHandlingNullValues",
-				"dcAuditColumn select(mapColumn(",
-				"          Rate_Identifier = Rate_Key,",
-				"          Rate_Name,",
-				"          Rate_Type_Short_Description,",
-				"          Rate_Type_Long_Description,",
-				"          Rate_Value,",
+				"          each(match(in(['Rate_Value'],name)), $$ = coalesce($$,0))) ~> dcHandlingNullValues",
+				"dcHandlingNullValues derive(ChangeHash = sha2(256, toString(columns())),",
+				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
+				"          TSInserted = currentUTC(),",
+				"          RecordEffectiveDate = Create_Date) ~> derivedColumnMeta",
+				"source01Current aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(TSInserted)) ~> aggregateLastCurrentRecord",
+				"source01Current select(mapColumn(",
+				"          ChangeHash,",
+				"          TablePrimaryKey,",
 				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> source01FinalListOfColumns",
-				"dcHandlingNullValues derive(TSInserted = currentUTC()) ~> dcAuditColumn",
-				"source01FinalListOfColumns sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectColumns",
+				"selectColumns, aggregateLastCurrentRecord join(selectColumns@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
+				"     && selectColumns@TSInserted == aggregateLastCurrentRecord@TSInserted,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinLast",
+				"derivedColumnMeta, joinLast exists(derivedColumnMeta@ChangeHash == selectColumns@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists1",
+				"source01Bronze filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filterOnDate",
+				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
 				"     fileSystem: ($tgtLayer),",
 				"     folderPath: ($Target),",
-				"     deltaTruncate: true,",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
 				"     optimizedWrite: true,",
