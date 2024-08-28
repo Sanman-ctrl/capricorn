@@ -12776,7 +12776,7 @@
 						"type": "Script",
 						"dependsOn": [
 							{
-								"activity": "df_dim_product_gold",
+								"activity": "df_dim_product_fund_rate_gold",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -12816,7 +12816,7 @@
 						"type": "ExecutePipeline",
 						"dependsOn": [
 							{
-								"activity": "df_dim_product_gold",
+								"activity": "df_dim_product_fund_rate_gold",
 								"dependencyConditions": [
 									"Failed"
 								]
@@ -12834,7 +12834,7 @@
 							"waitOnCompletion": true,
 							"parameters": {
 								"ErrorMessage": {
-									"value": "@string(replace(replace(replace(replace(replace(activity('df_dim_product_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+									"value": "@string(replace(replace(replace(replace(replace(activity('df_dim_product_fund_rate_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
 									"type": "Expression"
 								},
 								"Status": {
@@ -12850,14 +12850,14 @@
 									"type": "Expression"
 								},
 								"TableName": {
-									"value": "dim_product",
+									"value": "dim_product_fund_rate",
 									"type": "Expression"
 								}
 							}
 						}
 					},
 					{
-						"name": "df_dim_product_gold",
+						"name": "df_dim_product_fund_rate_gold",
 						"type": "ExecuteDataFlow",
 						"dependsOn": [
 							{
@@ -12889,7 +12889,7 @@
 									"SrcLayer": "'silver'",
 									"TgtLayer": "'gold'",
 									"Source": "'lookup/dbo/product'",
-									"Target": "'dim_product'",
+									"Target": "'dim_product_fund_rate'",
 									"IncrementalFromDate": {
 										"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
 										"type": "Expression"
@@ -111512,6 +111512,12 @@
 						},
 						{
 							"name": "filter1"
+						},
+						{
+							"name": "dcRefernceLength"
+						},
+						{
+							"name": "fltrReference"
 						}
 					],
 					"scriptLines": [
@@ -111882,7 +111888,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectFinalColumnsList",
-						"select02Columns window(over(service_id,",
+						"fltrReference window(over(service_id,",
 						"          reference_no,",
 						"          tran_acct_no),",
 						"     asc(ptid, true),",
@@ -111905,6 +111911,8 @@
 						"     asc(xp_ptid, true),",
 						"     rnk = denseRank()) ~> window3",
 						"window3 filter(rnk==1) ~> filter1",
+						"select02Columns derive(lenreference = length(reference_no)) ~> dcRefernceLength",
+						"dcRefernceLength filter(lenreference < 11) ~> fltrReference",
 						"exists1 sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -113668,6 +113676,12 @@
 						},
 						{
 							"name": "filterrnk03"
+						},
+						{
+							"name": "dcRefernceLength"
+						},
+						{
+							"name": "fltrRefenceLength"
 						}
 					],
 					"scriptLines": [
@@ -114059,9 +114073,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectFinalColumnsList",
-						"select02Columns window(over(service_id,",
-						"          reference_no,",
-						"          tran_acct_no),",
+						"fltrRefenceLength window(over(reference_no),",
 						"     asc(ptid, true),",
 						"     rnk = denseRank()) ~> window02",
 						"window02 filter(rnk==1) ~> filterrnk02",
@@ -114082,6 +114094,8 @@
 						"     asc(xp_ptid, true),",
 						"     rnk = denseRank()) ~> window03",
 						"window03 filter(rnk==1) ~> filterrnk03",
+						"select02Columns derive(lenReference = length(reference_no)) ~> dcRefernceLength",
+						"dcRefernceLength filter(lenReference < 11) ~> fltrRefenceLength",
 						"exists1 sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
