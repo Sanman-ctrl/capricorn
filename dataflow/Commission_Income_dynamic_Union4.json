@@ -91,6 +91,9 @@
 				},
 				{
 					"name": "filterOnAccountType"
+				},
+				{
+					"name": "joinWithDimComissionRate"
 				}
 			],
 			"scriptLines": [
@@ -247,6 +250,8 @@
 				"          Commission_Rate,",
 				"          Commission_Name,",
 				"          Rate_Indicator,",
+				"          Commission_Lower_Transaction_Value,",
+				"          Commission_Upper_Transaction_Value,",
 				"          Record_Start_Date,",
 				"          Record_End_Date",
 				"     ),",
@@ -288,7 +293,7 @@
 				"selectandRenameColumns filter(((XP_Service_Identifier == 53 && XP_Service_Type_Number == 6) || (in([1001,1002],XP_Service_Identifier) && iifNull(XP_Service_Type_Number,-2) == -2) || (XP_Service_Identifier == 1015 && XP_Service_Type_Number == 3) || (XP_Service_Identifier == 1020 && XP_Service_Type_Number == 2)) && Transaction_Code < 600) ~> filterOnServiceIdentifierAndTypeNumber",
 				"filterOnServiceIdentifierAndTypeNumber derive(Amount_Signed = (iifNull(case((Reversal_Code == 1 && debit_credit != 0) || (Reversal_Code != 1 && debit_credit == 0),(amount * -1),amount), 0)* 100 /115),",
 				"          commissionType = 'MTC Contract') ~> CalculateCommissionAmount",
-				"CalculateCommissionAmount select(mapColumn(",
+				"joinWithDimComissionRate select(mapColumn(",
 				"          Account_Key,",
 				"          Effective_Date,",
 				"          Transaction_Unique_Identifier,",
@@ -330,6 +335,11 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> SelectColumnstoJoin",
 				"joinwithDimTransactionChannel filter(in(['Airtime Con','Airtime Con (EPAC)'],Account_Type)) ~> filterOnAccountType",
+				"CalculateCommissionAmount, select03RequiredColumns join('MTC contract airtime sales' == Commission_Name,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinWithDimComissionRate",
 				"filterBasedOnEffectiveDate sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
