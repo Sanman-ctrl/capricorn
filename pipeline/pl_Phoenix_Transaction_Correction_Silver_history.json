@@ -3,44 +3,7 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "LookupNewWaterMarkActivity",
-				"type": "Lookup",
-				"dependsOn": [],
-				"policy": {
-					"timeout": "0.12:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"source": {
-						"type": "SqlDWSource",
-						"sqlReaderQuery": {
-							"value": "SELECT\n DATEADD(MINUTE,1,max(\"TSInserted\")) WatermarkValue \nFROM \"@{pipeline().parameters.SourceSchemaName}\".\"@{pipeline().parameters.SourceTableName}\"",
-							"type": "Expression"
-						},
-						"queryTimeout": "02:00:00",
-						"partitionOption": "None"
-					},
-					"dataset": {
-						"referenceName": "ds_SynapseSqlTable_bwk_edas",
-						"type": "DatasetReference",
-						"parameters": {
-							"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
-							"DBName": {
-								"value": "@concat('bronze','_',pipeline().parameters.SourceSystemName)",
-								"type": "Expression"
-							},
-							"SchemaName": "default",
-							"TableName": "default"
-						}
-					}
-				}
-			},
-			{
-				"name": "LookupOldWaterMarkActivity",
+				"name": "LookupWaterMarkActivity",
 				"type": "Lookup",
 				"dependsOn": [],
 				"policy": {
@@ -55,7 +18,7 @@
 					"source": {
 						"type": "AzureSqlSource",
 						"sqlReaderQuery": {
-							"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\nFROM \"dbo\".\"Load_Silver_Entity\"\nWHERE \"EntityName\" = '@{pipeline().parameters.EntityName}'",
+							"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\n      ,\"IncrementalToValue\"\nFROM \"dbo\".\"Load_Silver_Entity\"\nWHERE \"EntityName\" = '@{pipeline().parameters.EntityName}'",
 							"type": "Expression"
 						},
 						"queryTimeout": "02:00:00",
@@ -72,57 +35,11 @@
 				}
 			},
 			{
-				"name": "ScriptUpdateWatermark",
-				"type": "Script",
-				"dependsOn": [
-					{
-						"activity": "df_transaction_correction_silver",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "0.12:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"linkedServiceName": {
-					"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
-					"type": "LinkedServiceReference",
-					"parameters": {
-						"DBName": "AdfMetastoreDb",
-						"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
-					}
-				},
-				"typeProperties": {
-					"scripts": [
-						{
-							"type": "NonQuery",
-							"text": {
-								"value": "UPDATE \"dbo\".\"Load_Silver_Entity\"\nSET\n\"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
-								"type": "Expression"
-							}
-						}
-					],
-					"scriptBlockExecutionTimeout": "02:00:00"
-				}
-			},
-			{
 				"name": "df_transaction_correction_silver",
 				"type": "ExecuteDataFlow",
 				"dependsOn": [
 					{
-						"activity": "LookupNewWaterMarkActivity",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					},
-					{
-						"activity": "LookupOldWaterMarkActivity",
+						"activity": "LookupWaterMarkActivity",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -148,11 +65,11 @@
 							"LoadDate": "'2024-03-12T00:00:00'",
 							"SourceEntityPrimaryKey": "'Transaction_Identifier'",
 							"IncrementalFromDate": {
-								"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
+								"value": "'@{activity('LookupWaterMarkActivity').output.firstRow.WatermarkValue}'",
 								"type": "Expression"
 							},
 							"IncrementalToDate": {
-								"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'",
+								"value": "'@{activity('LookupWaterMarkActivity').output.firstRow.IncrementalToValue}'",
 								"type": "Expression"
 							}
 						}
