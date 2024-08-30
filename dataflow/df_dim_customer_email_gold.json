@@ -91,9 +91,6 @@
 					"name": "derived01Hash"
 				},
 				{
-					"name": "derived02Hash"
-				},
-				{
 					"name": "join02"
 				},
 				{
@@ -107,9 +104,6 @@
 				},
 				{
 					"name": "sourceexists"
-				},
-				{
-					"name": "exists1"
 				},
 				{
 					"name": "filterActiveRecords"
@@ -152,6 +146,18 @@
 				},
 				{
 					"name": "aggregateSurrogateKey"
+				},
+				{
+					"name": "join4"
+				},
+				{
+					"name": "select03FinalColumns"
+				},
+				{
+					"name": "exists1"
+				},
+				{
+					"name": "derivedColumn8"
 				}
 			],
 			"scriptLines": [
@@ -276,7 +282,12 @@
 				"     format: 'delta',",
 				"     fileSystem: ($SrcLayer),",
 				"     folderPath: ($Source2)) ~> source02Silver",
-				"source(allowSchemaDrift: true,",
+				"source(output(",
+				"          CM_Email_Address as string,",
+				"          Customer_Number as long,",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
@@ -340,13 +351,10 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectupdatecolumns",
 				"selectupdatecolumns alterRow(updateIf(1==1)) ~> alterRowupdate",
-				"derived01HandlingKeys derive(nonkeysrcchecksum = sha2(256,Phoenix_Email_Address),",
-				"          srckeychecksum = sha2(256,Customer_Key,Address_Identifier,Address_Type_Identifier,Phoenix_Email_Address,CM_Email_Address),",
+				"derived01HandlingKeys derive(srckeychecksum = sha2(256,Customer_Key,Address_Identifier,Address_Type_Identifier,Phoenix_Email_Address,CM_Email_Address),",
 				"          Record_End_Date = toDate('2999-12-31','yyyy-MM-dd'),",
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentUTC()) ~> derived01Hash",
-				"filterActiveRecords derive(nonkeytgtchecksum = sha2(256,Phoenix_Email_Address),",
-				"          tgtkeychecksum = sha2(256,Customer_Key,Address_Identifier,Address_Type_Identifier,Phoenix_Email_Address,CM_Email_Address)) ~> derived02Hash",
 				"join01, select03Columns join(select01columns@Customer_Number == select03Columns@Customer_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
@@ -369,12 +377,9 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select04Columns",
-				"derived01Hash, derived02Hash exists(srckeychecksum==tgtkeychecksum,",
+				"derived01Hash, derivedColumn8 exists(srckeychecksum==tgtkeychecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> sourceexists",
-				"derived02Hash, derived01Hash exists(nonkeysrcchecksum!=nonkeytgtchecksum && srckeychecksum==tgtkeychecksum,",
-				"     negate:false,",
-				"     broadcast: 'auto')~> exists1",
 				"selectGoldColumns filter(Record_Current_Flag=='Y') ~> filterActiveRecords",
 				"derivedColumn7 select(mapColumn(",
 				"          Customer_Key,",
@@ -431,6 +436,22 @@
 				"          Address_Identifier),",
 				"     dummy = max(Customer_Number)) ~> aggregateDistinctRecords",
 				"scrcustomeraddress aggregate(MaxCustomerAddressKey = coalesce(max(Customer_Address_Key),0)) ~> aggregateSurrogateKey",
+				"source3Silver, select03Columns join(source3Silver@Customer_Number == select03Columns@Customer_Number,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join4",
+				"join4 select(mapColumn(",
+				"          CM_Email_Address,",
+				"          Customer_Key",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select03FinalColumns",
+				"derivedColumn8, select03FinalColumns exists(selectGoldColumns@Customer_Key == select03FinalColumns@Customer_Key",
+				"     && selectGoldColumns@CM_Email_Address == select03FinalColumns@CM_Email_Address,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists1",
+				"filterActiveRecords derive(tgtkeychecksum = sha2(256,Customer_Key,Address_Identifier,Address_Type_Identifier,Phoenix_Email_Address,CM_Email_Address)) ~> derivedColumn8",
 				"alterRowupdate sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
