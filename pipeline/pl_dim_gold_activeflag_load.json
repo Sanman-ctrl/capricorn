@@ -2028,6 +2028,113 @@
 											"variableName": "DataFlowFailed",
 											"value": true
 										}
+									},
+									{
+										"name": "df_dim_customer_email_gold",
+										"type": "ExecuteDataFlow",
+										"dependsOn": [
+											{
+												"activity": "df_dim_account_collateral_gold",
+												"dependencyConditions": [
+													"Succeeded"
+												]
+											}
+										],
+										"policy": {
+											"timeout": "0.12:00:00",
+											"retry": 0,
+											"retryIntervalInSeconds": 30,
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"dataflow": {
+												"referenceName": "df_dim_customer_email_gold",
+												"type": "DataFlowReference",
+												"parameters": {
+													"SrcLayer": "'silver'",
+													"TgtLayer": "'gold'",
+													"Source1": "'phoenix_bwk/dbo/customer_address'",
+													"TgtDir": "'dim_customer_email'",
+													"TgtDir2": "'dim_customer'",
+													"Source2": "'channel_manager/dbo/customer_address'",
+													"LoadDate": "'2024-06-26T00:00:00'",
+													"Source3": "'channel_manager/dbo/customer_email'"
+												}
+											},
+											"integrationRuntime": {
+												"referenceName": "ir-Auto-VNET-Mediuml002",
+												"type": "IntegrationRuntimeReference"
+											},
+											"traceLevel": "Fine"
+										}
+									},
+									{
+										"name": "pl_dim_customer_email_gold_load_failure_send_mail_copy1",
+										"type": "ExecutePipeline",
+										"dependsOn": [
+											{
+												"activity": "df_dim_customer_email_gold",
+												"dependencyConditions": [
+													"Failed"
+												]
+											}
+										],
+										"policy": {
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"pipeline": {
+												"referenceName": "pl_SendEmail",
+												"type": "PipelineReference"
+											},
+											"waitOnCompletion": true,
+											"parameters": {
+												"ErrorMessage": {
+													"value": "@string(replace(replace(replace(replace(replace(activity('df_dim_customer_email_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+													"type": "Expression"
+												},
+												"Status": {
+													"value": "Fail",
+													"type": "Expression"
+												},
+												"RunID": {
+													"value": "@pipeline().RunId",
+													"type": "Expression"
+												},
+												"PipelineName": {
+													"value": "@pipeline().Pipeline",
+													"type": "Expression"
+												},
+												"TableName": {
+													"value": "dim_customer_email",
+													"type": "Expression"
+												}
+											}
+										}
+									},
+									{
+										"name": "Set variable20",
+										"type": "SetVariable",
+										"dependsOn": [
+											{
+												"activity": "pl_dim_customer_email_gold_load_failure_send_mail_copy1",
+												"dependencyConditions": [
+													"Succeeded"
+												]
+											}
+										],
+										"policy": {
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"variableName": "DataFlowFailed",
+											"value": true
+										}
 									}
 								]
 							}
