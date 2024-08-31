@@ -172,6 +172,111 @@
 											"variableName": "DataFlowFailed",
 											"value": true
 										}
+									},
+									{
+										"name": "df_cm_customer_email_silver",
+										"type": "ExecuteDataFlow",
+										"dependsOn": [
+											{
+												"activity": "df_cm_customer_address_silver",
+												"dependencyConditions": [
+													"Succeeded"
+												]
+											}
+										],
+										"policy": {
+											"timeout": "0.12:00:00",
+											"retry": 0,
+											"retryIntervalInSeconds": 30,
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"dataflow": {
+												"referenceName": "df_cm_customer_email_silver",
+												"type": "DataFlowReference",
+												"parameters": {
+													"LoadDate": "'2024-06-18T00:00:00'",
+													"SrcLayer": "'bronze'",
+													"TgtLayer": "'silver'",
+													"Source1": "'channel_manager/dbo/SnapChannelUsers'",
+													"Target": "'channel_manager/dbo/customer_email'",
+													"SourceEntityPrimaryKey": "'Customer_Number,CM_Email_Address'"
+												}
+											},
+											"integrationRuntime": {
+												"referenceName": "ir-Auto-VNET-Mediuml002",
+												"type": "IntegrationRuntimeReference"
+											},
+											"traceLevel": "Fine"
+										}
+									},
+									{
+										"name": "pl_cm_customer_email_silver_load_fail_send_mail_copy1",
+										"type": "ExecutePipeline",
+										"dependsOn": [
+											{
+												"activity": "df_cm_customer_email_silver",
+												"dependencyConditions": [
+													"Failed"
+												]
+											}
+										],
+										"policy": {
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"pipeline": {
+												"referenceName": "pl_SendEmail",
+												"type": "PipelineReference"
+											},
+											"waitOnCompletion": true,
+											"parameters": {
+												"ErrorMessage": {
+													"value": "@string(replace(replace(replace(replace(replace(activity('df_cm_customer_email_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+													"type": "Expression"
+												},
+												"Status": {
+													"value": "Fail",
+													"type": "Expression"
+												},
+												"RunID": {
+													"value": "@pipeline().RunId",
+													"type": "Expression"
+												},
+												"PipelineName": {
+													"value": "@pipeline().Pipeline",
+													"type": "Expression"
+												},
+												"TableName": {
+													"value": "customer_email",
+													"type": "Expression"
+												}
+											}
+										}
+									},
+									{
+										"name": "Set variable2",
+										"type": "SetVariable",
+										"dependsOn": [
+											{
+												"activity": "pl_cm_customer_email_silver_load_fail_send_mail_copy1",
+												"dependencyConditions": [
+													"Succeeded"
+												]
+											}
+										],
+										"policy": {
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"variableName": "DataFlowFailed",
+											"value": true
+										}
 									}
 								]
 							}
