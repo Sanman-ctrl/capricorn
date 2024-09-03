@@ -61,6 +61,12 @@
 				},
 				{
 					"name": "exists1"
+				},
+				{
+					"name": "window01"
+				},
+				{
+					"name": "filter01rnk"
 				}
 			],
 			"scriptLines": [
@@ -194,6 +200,7 @@
 				"          Restrict_Identifier = RESTRICT_ID,",
 				"          Create_Date = CREATE_DT,",
 				"          user_name = USER_NAME,",
+				"          TSInserted,",
 				"          BusinessDate",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
@@ -203,7 +210,7 @@
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
 				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000')))) ~> derivedColumnMeta",
-				"select01Columns derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+				"filter01rnk derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2))) ~> derived01Columns",
 				"derived01Columns window(over(Employee_Identifier),",
 				"     asc(BusinessDate, true),",
@@ -237,6 +244,10 @@
 				"     && derivedColumnMeta@ChangeHash == select1@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists1",
+				"select01Columns window(over(Employee_Identifier),",
+				"     desc(TSInserted, true),",
+				"     rnk = denseRank()) ~> window01",
+				"window01 filter(rnk==1) ~> filter01rnk",
 				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
