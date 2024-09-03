@@ -92,9 +92,6 @@
 					"name": "derivedColumnCurrent"
 				},
 				{
-					"name": "selectFinalColumnsList"
-				},
-				{
 					"name": "window02"
 				},
 				{
@@ -120,6 +117,12 @@
 				},
 				{
 					"name": "joinAdGbAcctType"
+				},
+				{
+					"name": "aggregateRequiredColumns"
+				},
+				{
+					"name": "selectFinalColumnList"
 				}
 			],
 			"scriptLines": [
@@ -479,8 +482,8 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01CurrentRecord",
-				"selectFinalColumnsList, select01CurrentRecord exists(selectFinalColumnsList@TablePrimaryKey == select01CurrentRecord@TablePrimaryKey",
-				"     && selectFinalColumnsList@ChangeHash == select01CurrentRecord@ChangeHash,",
+				"selectFinalColumnList, select01CurrentRecord exists(selectFinalColumnList@TablePrimaryKey== select01CurrentRecord@TablePrimaryKey",
+				"     && selectFinalColumnList@ChangeHash == select01CurrentRecord@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists1",
 				"source02Bronze select(mapColumn(",
@@ -525,23 +528,6 @@
 				"source01Current filter(toDate(byName('RecordEffectiveDate')) >= addMonths(currentDate(),-4)) ~> filterLast4Months",
 				"filterLast4Months derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          ChangeHash = toString(byName('ChangeHash'))) ~> derivedColumnCurrent",
-				"derivedColumnMeta select(mapColumn(",
-				"          acct_no,",
-				"          debit_credit,",
-				"          Transaction_Unique_Identifier,",
-				"          Transaction_History_Unique_Identifier,",
-				"          Transaction_Code,",
-				"          Reversal_Code,",
-				"          Transaction_Amount,",
-				"          Service_Identifier,",
-				"          Reference_Number,",
-				"          TSInserted,",
-				"          ChangeHash,",
-				"          TablePrimaryKey,",
-				"          RecordEffectiveDate",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectFinalColumnsList",
 				"fltrReference window(over(service_id,",
 				"          reference_no,",
 				"          tran_acct_no),",
@@ -572,6 +558,37 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinAdGbAcctType",
+				"derivedColumnMeta aggregate(groupBy(acct_no,",
+				"          debit_credit,",
+				"          Transaction_Unique_Identifier,",
+				"          Transaction_History_Unique_Identifier,",
+				"          Transaction_Code,",
+				"          Reversal_Code,",
+				"          Transaction_Amount,",
+				"          Service_Identifier,",
+				"          Reference_Number,",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey,",
+				"          RecordEffectiveDate),",
+				"     cnt = count(acct_no)) ~> aggregateRequiredColumns",
+				"aggregateRequiredColumns select(mapColumn(",
+				"          acct_no,",
+				"          debit_credit,",
+				"          Transaction_Unique_Identifier,",
+				"          Transaction_History_Unique_Identifier,",
+				"          Transaction_Code,",
+				"          Reversal_Code,",
+				"          Transaction_Amount,",
+				"          Service_Identifier,",
+				"          Reference_Number,",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey,",
+				"          RecordEffectiveDate",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColumnList",
 				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
