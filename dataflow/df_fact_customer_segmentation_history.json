@@ -1,0 +1,86 @@
+{
+	"name": "df_fact_customer_segmentation_history",
+	"properties": {
+		"folder": {
+			"name": "gold_data_load_new"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source01Silver",
+					"description": "phoenix.ad_gb_crncy source data"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "snkAddaccountclass",
+					"description": "Loading Currency Entity"
+				}
+			],
+			"transformations": [
+				{
+					"name": "select01Columns"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     SrcLayer as string ('bronze'),",
+				"     TgtLayer as string ('gold'),",
+				"     TgtDir as string ('fact_customer_segmentation'),",
+				"     Source1 as string ('edw/EDW/FACT_Customer_Segment_MonthlySnapshot')",
+				"}",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($SrcLayer),",
+				"     folderPath: ($Source1)) ~> source01Silver",
+				"source01Silver select(mapColumn(",
+				"          Account_Unique_Identifier,",
+				"          Account_Class_Code,",
+				"          Account_Class_Description,",
+				"          Account_Type,",
+				"          Account_Type_Description,",
+				"          Currency_Identifier,",
+				"          Account_Class_Status_Code,",
+				"          Create_Date,",
+				"          Effective_Date,",
+				"          Deposit_Loan,",
+				"          RecordEffectiveDate",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select01Columns",
+				"select01Columns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ($TgtDir),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0222,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     saveOrder: 0) ~> snkAddaccountclass"
+			]
+		}
+	}
+}
