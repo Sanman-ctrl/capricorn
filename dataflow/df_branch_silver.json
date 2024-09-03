@@ -69,6 +69,12 @@
 				},
 				{
 					"name": "dcHandlingDates"
+				},
+				{
+					"name": "window01"
+				},
+				{
+					"name": "filter01rnk"
 				}
 			],
 			"scriptLines": [
@@ -180,7 +186,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($TgtDir)) ~> tgtBranch",
-				"selSourceFields derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+				"filter01rnk derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2))) ~> dcHandlingNullValues",
 				"dcSrcHash select(mapColumn(",
 				"          Branch_Number,",
@@ -205,6 +211,7 @@
 				"          region,",
 				"          create_dt,",
 				"          name_1,",
+				"          TSInserted,",
 				"          BusinessDate",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
@@ -242,6 +249,10 @@
 				"     negate:true,",
 				"     broadcast: 'right')~> existingRecCheck",
 				"selFinalColumnList derive(each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000')))) ~> dcHandlingDates",
+				"selSourceFields window(over(branch_no),",
+				"     desc(TSInserted, true),",
+				"     rnk = denseRank()) ~> window01",
+				"window01 filter(rnk==1) ~> filter01rnk",
 				"existingRecCheck sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
