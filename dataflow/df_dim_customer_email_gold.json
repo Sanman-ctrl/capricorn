@@ -158,6 +158,9 @@
 				},
 				{
 					"name": "dcTgtKeyGeneration"
+				},
+				{
+					"name": "join1"
 				}
 			],
 			"scriptLines": [
@@ -308,12 +311,12 @@
 				"surrogateKey derive(Customer_Email_Key = add(Key,MaxCustomerAddressKey)) ~> dcAddressKeyGeneration",
 				"dcAddressKeyGeneration select(mapColumn(",
 				"          Customer_Email_Key,",
-				"          Customer_Key,",
+				"          Customer_Key = selectaggregatejoincolumns@Customer_Key,",
 				"          Customer_Number,",
 				"          Address_Identifier,",
 				"          Address_Type_Identifier,",
 				"          Phoenix_Email_Address,",
-				"          CM_Email_Address,",
+				"          CM_Email_Address = selectaggregatejoincolumns@CM_Email_Address,",
 				"          Record_Start_Date,",
 				"          Record_End_Date,",
 				"          Record_Current_Flag,",
@@ -321,7 +324,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectingcolumns",
-				"selectaggregatejoincolumns, aggregateSurrogateKey join(1==1,",
+				"join1, aggregateSurrogateKey join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -452,6 +455,12 @@
 				"     negate:true,",
 				"     broadcast: 'auto')~> existsupdateoldrecords",
 				"filterActiveRecords derive(tgtkeychecksum = sha2(256,Customer_Key,Address_Identifier,Address_Type_Identifier,Phoenix_Email_Address,CM_Email_Address)) ~> dcTgtKeyGeneration",
+				"selectaggregatejoincolumns, select03FinalColumns join(selectaggregatejoincolumns@Customer_Key == select03FinalColumns@Customer_Key",
+				"     && selectaggregatejoincolumns@CM_Email_Address == select03FinalColumns@CM_Email_Address,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
 				"alterRowupdate sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
