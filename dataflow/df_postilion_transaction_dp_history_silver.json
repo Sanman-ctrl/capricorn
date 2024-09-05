@@ -110,9 +110,6 @@
 					"name": "fltrReference"
 				},
 				{
-					"name": "joinAdGbTc"
-				},
-				{
 					"name": "aggregateRequiredColumns"
 				},
 				{
@@ -459,16 +456,16 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
 				"filter01ForDate derive(each(match(type=='string'), $$ = trim($$))) ~> derived01Columns",
-				"joinAdGbTc select(mapColumn(",
+				"derivedColumn2 select(mapColumn(",
 				"          acct_no,",
 				"          Transaction_Unique_Identifier = ptid,",
 				"          Transaction_History_Unique_Identifier = xp_ptid,",
-				"          Transaction_Code = select01Columns@tran_code,",
+				"          Transaction_Code = tran_code,",
 				"          Reversal_Code = reversal,",
 				"          Transaction_Amount = amt,",
 				"          EffectiveDate = effective_dt,",
 				"          TSInserted,",
-				"          debit_credit",
+				"          debit_credit = select04ListColumns@debit_credit",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01MapColumns",
@@ -509,7 +506,8 @@
 				"          each(match(in(['Transaction_Amount'],name)), $$ = coalesce($$,0)),",
 				"          each(match(type=='long'), $$ = coalesce($$,-2))) ~> dcHadnlingNullvalues",
 				"derived01Columns derive(each(match(in(['acct_no','ptid','xp_ptid','reversal_ptid'],name)), $$ = toLong($$)),",
-				"          each(match(in(['Escrow_Amount','Principal_Amount'],name)), $$ = toDecimal($$))) ~> derivedColumn2",
+				"          each(match(in(['Escrow_Amount','Principal_Amount'],name)), $$ = toDecimal($$)),",
+				"          debit_credit = 1) ~> derivedColumn2",
 				"lookup02 select(mapColumn(",
 				"          acct_no,",
 				"          debit_credit,",
@@ -544,11 +542,6 @@
 				"          tran_acct_no = toLong(tran_acct_no)) ~> dcreferencenumber",
 				"select02Columns derive(lenreference = length(reference_no)) ~> dcRefernceLength",
 				"dcRefernceLength filter(lenreference < 11) ~> fltrReference",
-				"derivedColumn2, select04ListColumns join(select01Columns@tran_code == select04ListColumns@tran_code,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinAdGbTc",
 				"derivedColumnMeta aggregate(groupBy(acct_no,",
 				"          debit_credit,",
 				"          Transaction_Unique_Identifier,",
