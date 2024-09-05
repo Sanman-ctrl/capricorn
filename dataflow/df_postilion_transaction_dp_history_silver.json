@@ -92,9 +92,6 @@
 					"name": "derivedColumnCurrent"
 				},
 				{
-					"name": "lookup02"
-				},
-				{
 					"name": "dcreferencenumber"
 				},
 				{
@@ -114,6 +111,9 @@
 				},
 				{
 					"name": "select04ListColumns"
+				},
+				{
+					"name": "join1"
 				}
 			],
 			"scriptLines": [
@@ -502,7 +502,7 @@
 				"derived01Columns derive(each(match(in(['acct_no','ptid','xp_ptid','reversal_ptid'],name)), $$ = toLong($$)),",
 				"          each(match(in(['Escrow_Amount','Principal_Amount'],name)), $$ = toDecimal($$)),",
 				"          debit_credit = 1) ~> derivedColumn2",
-				"lookup02 select(mapColumn(",
+				"join1 select(mapColumn(",
 				"          acct_no,",
 				"          debit_credit,",
 				"          Transaction_Unique_Identifier,",
@@ -520,11 +520,6 @@
 				"source01Current filter(toDate(byName('RecordEffectiveDate')) >= addMonths(currentDate(),-4)) ~> filterLast4Months",
 				"filterLast4Months derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          ChangeHash = toString(byName('ChangeHash'))) ~> derivedColumnCurrent",
-				"select01MapColumns, select02MapColumns lookup(Transaction_History_Unique_Identifier == ptid",
-				"     && acct_no == tran_acct_no,",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     broadcast: 'auto')~> lookup02",
 				"fltrReference derive(reference_no = right('0000000000'+toString(reference_no),10),",
 				"          ptid = toLong(ptid),",
 				"          tran_acct_no = toLong(tran_acct_no)) ~> dcreferencenumber",
@@ -569,6 +564,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select04ListColumns",
+				"select02MapColumns, select01MapColumns join(ptid == Transaction_History_Unique_Identifier",
+				"     && tran_acct_no == acct_no,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
 				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
