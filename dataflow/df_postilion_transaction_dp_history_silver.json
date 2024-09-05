@@ -114,6 +114,9 @@
 				},
 				{
 					"name": "join1"
+				},
+				{
+					"name": "join2"
 				}
 			],
 			"scriptLines": [
@@ -450,11 +453,11 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
 				"filter01ForDate derive(each(match(type=='string'), $$ = trim($$))) ~> derived01Columns",
-				"derivedColumn2 select(mapColumn(",
+				"join2 select(mapColumn(",
 				"          acct_no,",
 				"          Transaction_Unique_Identifier = ptid,",
 				"          Transaction_History_Unique_Identifier = xp_ptid,",
-				"          Transaction_Code = tran_code,",
+				"          Transaction_Code = select01Columns@tran_code,",
 				"          Reversal_Code = reversal,",
 				"          Transaction_Amount = amt,",
 				"          EffectiveDate = effective_dt,",
@@ -500,8 +503,7 @@
 				"          each(match(in(['Transaction_Amount'],name)), $$ = coalesce($$,0)),",
 				"          each(match(type=='long'), $$ = coalesce($$,-2))) ~> dcHadnlingNullvalues",
 				"derived01Columns derive(each(match(in(['acct_no','ptid','xp_ptid','reversal_ptid'],name)), $$ = toLong($$)),",
-				"          each(match(in(['Escrow_Amount','Principal_Amount'],name)), $$ = toDecimal($$)),",
-				"          debit_credit = 1) ~> derivedColumn2",
+				"          each(match(in(['Escrow_Amount','Principal_Amount'],name)), $$ = toDecimal($$))) ~> derivedColumn2",
 				"join1 select(mapColumn(",
 				"          acct_no,",
 				"          debit_credit,",
@@ -570,6 +572,11 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join1",
+				"derivedColumn2, select04ListColumns join(select01Columns@tran_code == select04ListColumns@tran_code,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join2",
 				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
