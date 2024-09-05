@@ -110,13 +110,19 @@
 					"name": "fltrReference"
 				},
 				{
-					"name": "joinAdGbAcctType"
+					"name": "joinAdGbTc"
 				},
 				{
 					"name": "aggregateRequiredColumns"
 				},
 				{
 					"name": "selectFinalColumnList"
+				},
+				{
+					"name": "aggregate1"
+				},
+				{
+					"name": "select04ListColumns"
 				}
 			],
 			"scriptLines": [
@@ -453,15 +459,15 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
 				"filter01ForDate derive(each(match(type=='string'), $$ = trim($$))) ~> derived01Columns",
-				"joinAdGbAcctType select(mapColumn(",
+				"joinAdGbTc select(mapColumn(",
 				"          acct_no,",
-				"          Transaction_Unique_Identifier = derivedColumn2@ptid,",
+				"          Transaction_Unique_Identifier = ptid,",
 				"          Transaction_History_Unique_Identifier = xp_ptid,",
 				"          Transaction_Code = select01Columns@tran_code,",
 				"          Reversal_Code = reversal,",
 				"          Transaction_Amount = amt,",
-				"          EffectiveDate = select01Columns@effective_dt,",
-				"          TSInserted = select01Columns@TSInserted,",
+				"          EffectiveDate = effective_dt,",
+				"          TSInserted,",
 				"          debit_credit",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
@@ -538,11 +544,11 @@
 				"          tran_acct_no = toLong(tran_acct_no)) ~> dcreferencenumber",
 				"select02Columns derive(lenreference = length(reference_no)) ~> dcRefernceLength",
 				"dcRefernceLength filter(lenreference < 11) ~> fltrReference",
-				"derivedColumn2, source04 join(select01Columns@tran_code == source04@tran_code,",
+				"derivedColumn2, select04ListColumns join(select01Columns@tran_code == select04ListColumns@tran_code,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinAdGbAcctType",
+				"     broadcast: 'auto')~> joinAdGbTc",
 				"derivedColumnMeta aggregate(groupBy(acct_no,",
 				"          debit_credit,",
 				"          Transaction_Unique_Identifier,",
@@ -574,6 +580,14 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumnList",
+				"source04 aggregate(groupBy(tran_code),",
+				"     debit_credit = max(debit_credit)) ~> aggregate1",
+				"aggregate1 select(mapColumn(",
+				"          tran_code,",
+				"          debit_credit",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select04ListColumns",
 				"exists1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
