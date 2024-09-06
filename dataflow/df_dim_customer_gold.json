@@ -50,6 +50,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sinkUpdateDimCustomer"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sinktemp"
 				}
 			],
 			"transformations": [
@@ -111,9 +118,6 @@
 					"name": "selectSource02Columns"
 				},
 				{
-					"name": "filterActiveRecords"
-				},
-				{
 					"name": "filter03ForDate"
 				},
 				{
@@ -139,6 +143,9 @@
 				},
 				{
 					"name": "selectDistinctColumns"
+				},
+				{
+					"name": "filterActiveRecords"
 				}
 			],
 			"scriptLines": [
@@ -148,7 +155,7 @@
 				"     SrcDir as string ('phoenix_bwk/dbo/customer'),",
 				"     TgtDir as string ('dim_customer'),",
 				"     TgtDir2 as string ('dim_employee'),",
-				"     LoadDate as string ('2024-07-30T00:00:00'),",
+				"     LoadDate as string ('2024-07-27T00:00:00'),",
 				"     source3 as string ('everest/default/customer')",
 				"}",
 				"source(output(",
@@ -329,7 +336,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalListOfColumns",
-				"source1Current derive(tgtkeychecksum = sha2(256, Customer_Number),",
+				"filterActiveRecords derive(tgtkeychecksum = sha2(256, Customer_Number),",
 				"          tgtnonkeychecksum = sha2(256,Customer_Title_Identifier,Customer_Title,Customer_First_Name,Customer_Last_Name,Customer_Status_Description,Customer_Branch_Number,Customer_Class_Code,Customer_Class_Description,Customer_Type,Customer_Gender_Type,Birth_Date,Citizenship_Country_Code,Birth_Country_Name,Birth_City_Name,Customer_Identifier,Customer_Unique_Identifier,Tax_Identification_Number,Standard_Industrial_Classification_Code,Standard_Industrial_Classification_Description,Closing_Reason_Identifier,Opening_Reason_Identifier,Country_Code,Identity_Issue_Country_Code,Customer_Residency_Indicator,Restrict_Identifier,Marital_Status_Description,Education_Identifier,Education_Description,Employement_Identifier,Employement_Description,Employement_Type_Description,Employee_Key,Effective_Date,Closed_Date,Create_Date)) ~> targetchecksum",
 				"surrogateKey1 derive(Customer_key = keyval + coalesce(maxval,0)) ~> derivedColumnIdentityGeneration",
 				"AuditColumns, targetchecksum exists(srckeychecksum == tgtkeychecksum && srcnonchecksum==tgtnonkeychecksum,",
@@ -339,12 +346,12 @@
 				"          Record_End_Date = toDate('31:12:2999 00:00:00', 'dd:MM:yyyy HH:mm:ss'),",
 				"          Record_Current_Flag = 'Y',",
 				"          System_Created_Date = currentTimestamp()) ~> AuditColumns",
-				"filterActiveRecords, srcHashgeneration exists((srckeychecksum == tgtkeychecksum )&& (srcnonchecksum != tgtnonkeychecksum),",
+				"targetchecksum, srcHashgeneration exists((srckeychecksum == tgtkeychecksum )&& (srcnonchecksum != tgtnonkeychecksum),",
 				"     negate:false,",
 				"     broadcast: 'auto')~> targetexists",
 				"targetexists derive(Record_End_Date = subDays(toDate($LoadDate), 1),",
 				"          Record_Current_Flag = 'N') ~> existingAuditColumns",
-				"targetchecksum aggregate(maxval = max(Customer_Key)) ~> aggregateMaxEmployeeKey",
+				"source1Current aggregate(maxval = max(Customer_Key)) ~> aggregateMaxEmployeeKey",
 				"dcHandlingRecordStartDate, aggregateMaxEmployeeKey join(1==1,",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
@@ -418,7 +425,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource02Columns",
-				"targetchecksum filter(Record_Current_Flag == 'Y') ~> filterActiveRecords",
 				"source3Silver filter(RecordEffectiveDate<=toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter03ForDate",
 				"filter03ForDate aggregate(groupBy(Customer_Number),",
 				"     dummy = count()) ~> aggregateCustomerNumbers",
@@ -491,6 +497,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDistinctColumns",
+				"source1Current filter(Record_Current_Flag=='Y') ~> filterActiveRecords",
 				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -531,7 +538,27 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 1) ~> sinkUpdateDimCustomer"
+				"     saveOrder: 1) ~> sinkUpdateDimCustomer",
+				"existsNewRecords sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($TgtLayer),",
+				"     folderPath: ('Customer5sept'),",
+				"     mergeSchema: false,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sinktemp"
 			]
 		}
 	}
