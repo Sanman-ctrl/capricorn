@@ -115,9 +115,6 @@
 					"name": "filter01Date"
 				},
 				{
-					"name": "joinAggregateDistinceRecords"
-				},
-				{
 					"name": "dcRecordStartDateLogic"
 				},
 				{
@@ -137,9 +134,6 @@
 				},
 				{
 					"name": "derived01HandlingKeys"
-				},
-				{
-					"name": "aggregateDistinctRecords"
 				},
 				{
 					"name": "aggregateSurrogateKey"
@@ -386,8 +380,8 @@
 				"selectGoldColumns filter(Record_Current_Flag=='Y') ~> filterActiveRecords",
 				"dcRecordStartDateLogic select(mapColumn(",
 				"          Customer_Key,",
-				"          Customer_Number = selectRequiredColumns@Customer_Number,",
-				"          Address_Identifier = selectRequiredColumns@Address_Identifier,",
+				"          Customer_Number,",
+				"          Address_Identifier,",
 				"          Address_Type_Identifier,",
 				"          Phoenix_Email_Address,",
 				"          CM_Email_Address,",
@@ -399,13 +393,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectaggregatejoincolumns",
 				"select01columns filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')== RecordEffectiveDate) ~> filter01Date",
-				"sourceexists, aggregateDistinctRecords join(selectRequiredColumns@Customer_Number == aggregateDistinctRecords@Customer_Number",
-				"     && selectRequiredColumns@Address_Identifier == aggregateDistinctRecords@Address_Identifier,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinAggregateDistinceRecords",
-				"joinAggregateDistinceRecords derive(Record_Start_Date = iif(isNull(aggregateDistinctRecords@Customer_Number) && isNull(aggregateDistinctRecords@Address_Identifier),toDate('1900-01-01','yyyy-MM-dd'),toDate($LoadDate))) ~> dcRecordStartDateLogic",
+				"sourceexists derive(Record_Start_Date = toDate('1900-01-01','yyyy-MM-dd')) ~> dcRecordStartDateLogic",
 				"source02Silver select(mapColumn(",
 				"          CM_Email_Address,",
 				"          Customer_Number,",
@@ -431,9 +419,6 @@
 				"     broadcast: 'auto')~> joinSelect02FinalColumns",
 				"selectRequiredColumns derive(Customer_Key = coalesce(Customer_Key,-1),",
 				"          CM_Email_Address = coalesce(CM_Email_Address,'N/A')) ~> derived01HandlingKeys",
-				"scrcustomeraddress aggregate(groupBy(Customer_Number,",
-				"          Address_Identifier),",
-				"     dummy = max(Customer_Number)) ~> aggregateDistinctRecords",
 				"scrcustomeraddress aggregate(MaxCustomerAddressKey = coalesce(max(Customer_Email_Key),0)) ~> aggregateSurrogateKey",
 				"source3Silver, Target02ListColumns join(source3Silver@Customer_Number == Target02ListColumns@Customer_Number,",
 				"     joinType:'inner',",
