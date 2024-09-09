@@ -489,88 +489,6 @@
 				}
 			},
 			{
-				"name": "df_dim_customer_email_gold",
-				"type": "ExecuteDataFlow",
-				"dependsOn": [],
-				"policy": {
-					"timeout": "0.12:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"integrationRuntime": {
-						"referenceName": "ir-Auto-VNET-Mediuml002",
-						"type": "IntegrationRuntimeReference"
-					},
-					"traceLevel": "Fine"
-				}
-			},
-			{
-				"name": "pl_dim_customer_email_gold_failure",
-				"type": "ExecutePipeline",
-				"dependsOn": [
-					{
-						"activity": "df_dim_customer_email_gold",
-						"dependencyConditions": [
-							"Failed"
-						]
-					}
-				],
-				"policy": {
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "pl_SendEmail",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true,
-					"parameters": {
-						"ErrorMessage": {
-							"value": "@string(replace(replace(replace(replace(replace(activity('df_dim_customer_email_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
-							"type": "Expression"
-						},
-						"Status": {
-							"value": "Fail",
-							"type": "Expression"
-						},
-						"RunID": {
-							"value": "@pipeline().RunId",
-							"type": "Expression"
-						},
-						"PipelineName": {
-							"value": "@pipeline().Pipeline",
-							"type": "Expression"
-						},
-						"TableName": {
-							"value": "dim_customer_email",
-							"type": "Expression"
-						}
-					}
-				}
-			},
-			{
-				"name": "dim_customer_email_failed",
-				"type": "Fail",
-				"dependsOn": [
-					{
-						"activity": "df_dim_customer_email_gold",
-						"dependencyConditions": [
-							"Failed"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"message": "dim_user_defined_failed",
-					"errorCode": "99"
-				}
-			},
-			{
 				"name": "df_dim_customer_address_gold",
 				"type": "ExecuteDataFlow",
 				"dependsOn": [],
@@ -590,10 +508,19 @@
 							"SrcLayer": "'silver'",
 							"TgtLayer": "'gold'",
 							"Source1": "'phoenix_bwk/dbo/customer_address'",
-							"TgtDir": "'dim_customer_address'",
-							"TgtDir2": "'dim_customer'",
+							"TgtDir": {
+								"value": "'@{if(equals(pipeline().parameters.TargetDir, null), 'dim_customer_address', concat(pipeline().parameters.TargetDir, '/', 'dim_customer_address'))\n}'",
+								"type": "Expression"
+							},
+							"TgtDir2": {
+								"value": "'@{if(equals(pipeline().parameters.TargetDir, null), 'dim_customer', concat(pipeline().parameters.TargetDir, '/', 'dim_customer'))}'",
+								"type": "Expression"
+							},
 							"Source2": "'channel_manager/dbo/customer_address'",
-							"LoadDate": "'2024-06-26T00:00:00'"
+							"LoadDate": {
+								"value": "'@{pipeline().parameters.LoadDate}'",
+								"type": "Expression"
+							}
 						}
 					},
 					"integrationRuntime": {
