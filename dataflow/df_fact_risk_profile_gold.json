@@ -102,6 +102,9 @@
 				},
 				{
 					"name": "derived01ColumnNullHandling"
+				},
+				{
+					"name": "aggregateSum"
 				}
 			],
 			"scriptLines": [
@@ -113,8 +116,8 @@
 				"     Source1 as string ('dim_customer'),",
 				"     Source3 as string ('itc_kafka/dbo/itc_kafka'),",
 				"     LoadDate as string ('2024-06-18T00:00:00'),",
-				"     IncrementalFromDate as string,",
-				"     IncrementalToDate as string",
+				"     IncrementalFromDate as string ('2024-09-09T06:40:06.4080000'),",
+				"     IncrementalToDate as string ('2024-09-09T06:42:06.4080000')",
 				"}",
 				"source(output(",
 				"          Risk_Profile_Identifier as long,",
@@ -312,7 +315,7 @@
 				"     skipDuplicateMapOutputs: true) ~> select06Columns",
 				"source01Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted<= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01Date",
 				"source01Current aggregate(FactRiskProfileKey = coalesce(max(Fact_Risk_Profile_key),0)) ~> aggregateSurrogateKey",
-				"source03Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted<= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter03Date",
+				"source03Silver filter(Identity_Number_2=='97012600152') ~> filter03Date",
 				"select02Columns, filter03Date join(Customer_Identifier == Identity_Number_2",
 				"     && Customer_First_Name == First_Name",
 				"     && Customer_Last_Name == Middle_Name",
@@ -349,6 +352,13 @@
 				"          each(match(type=='long'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(in(['Credit_Exposure_Amount'],name)), $$ = coalesce($$,0))) ~> derived01ColumnNullHandling",
+				"filter03Date aggregate(groupBy(Consumer_Number),",
+				"     Credit_Exposure_Amount = sum(Credit_Exposure_Amount),",
+				"          First_Name = first(First_Name),",
+				"          Identity_Number_2 = first(Identity_Number_2),",
+				"          Credit_Score_Date = first(Credit_Score_Date),",
+				"          Empirica_Credit_Score = first(Empirica_Credit_Score),",
+				"          Empirica_Version = first(Empirica_Version)) ~> aggregateSum",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
