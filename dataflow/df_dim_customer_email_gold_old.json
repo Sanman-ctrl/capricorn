@@ -1,5 +1,5 @@
 {
-	"name": "df_dim_customer_email_gold",
+	"name": "df_dim_customer_email_gold_old",
 	"properties": {
 		"folder": {
 			"name": "gold_data_load_new"
@@ -19,7 +19,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "source02"
+					"name": "Target02"
 				},
 				{
 					"linkedService": {
@@ -94,10 +94,10 @@
 					"name": "joinSelect03Columns"
 				},
 				{
-					"name": "select02ListColumns"
+					"name": "Target02ListColumns"
 				},
 				{
-					"name": "source02filtOnDate"
+					"name": "Target02filtOnDate"
 				},
 				{
 					"name": "selectRequiredColumns"
@@ -113,9 +113,6 @@
 				},
 				{
 					"name": "filter01Date"
-				},
-				{
-					"name": "joinAggregateDistinceRecords"
 				},
 				{
 					"name": "dcRecordStartDateLogic"
@@ -139,9 +136,6 @@
 					"name": "derived01HandlingKeys"
 				},
 				{
-					"name": "aggregateDistinctRecords"
-				},
-				{
 					"name": "aggregateSurrogateKey"
 				},
 				{
@@ -155,6 +149,12 @@
 				},
 				{
 					"name": "dcTgtKeyGeneration"
+				},
+				{
+					"name": "filter2"
+				},
+				{
+					"name": "filter3"
 				}
 			],
 			"scriptLines": [
@@ -165,7 +165,7 @@
 				"     TgtDir as string ('dim_customer_email'),",
 				"     TgtDir2 as string ('dim_customer'),",
 				"     Source2 as string ('channel_manager/dbo/customer_address'),",
-				"     LoadDate as string ('2024-06-26T00:00:00'),",
+				"     LoadDate as string ('2024-06-18T00:00:00'),",
 				"     Source3 as string ('channel_manager/dbo/customer_email')",
 				"}",
 				"source(output(",
@@ -245,7 +245,7 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
-				"     folderPath: ($TgtDir2)) ~> source02",
+				"     folderPath: ($TgtDir2)) ~> Target02",
 				"source(output(",
 				"          Customer_Email_Key as long,",
 				"          Customer_Key as long,",
@@ -323,7 +323,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinAggregateSurrogateKey",
-				"scrcustomeraddress select(mapColumn(",
+				"filter2 select(mapColumn(",
 				"          Customer_Email_Key,",
 				"          Customer_Key,",
 				"          Customer_Number,",
@@ -352,18 +352,18 @@
 				"          Record_End_Date = toDate('2999-12-31','yyyy-MM-dd'),",
 				"          Record_Current_Flag = 'Y',",
 				"          TSInserted = currentUTC()) ~> derived01Hash",
-				"joinSelect02FinalColumns, select02ListColumns join(select01columns@Customer_Number == select02ListColumns@Customer_Number,",
+				"joinSelect02FinalColumns, Target02ListColumns join(select01columns@Customer_Number == Target02ListColumns@Customer_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinSelect03Columns",
-				"source02filtOnDate select(mapColumn(",
+				"Target02filtOnDate select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select02ListColumns",
-				"source02 filter(Record_Current_Flag == 'Y') ~> source02filtOnDate",
+				"     skipDuplicateMapOutputs: true) ~> Target02ListColumns",
+				"Target02 filter(Record_Current_Flag == 'Y') ~> Target02filtOnDate",
 				"joinSelect03Columns select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number = select01columns@Customer_Number,",
@@ -380,8 +380,8 @@
 				"selectGoldColumns filter(Record_Current_Flag=='Y') ~> filterActiveRecords",
 				"dcRecordStartDateLogic select(mapColumn(",
 				"          Customer_Key,",
-				"          Customer_Number = selectRequiredColumns@Customer_Number,",
-				"          Address_Identifier = selectRequiredColumns@Address_Identifier,",
+				"          Customer_Number,",
+				"          Address_Identifier,",
 				"          Address_Type_Identifier,",
 				"          Phoenix_Email_Address,",
 				"          CM_Email_Address,",
@@ -393,13 +393,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectaggregatejoincolumns",
 				"select01columns filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')== RecordEffectiveDate) ~> filter01Date",
-				"sourceexists, aggregateDistinctRecords join(selectRequiredColumns@Customer_Number == aggregateDistinctRecords@Customer_Number",
-				"     && selectRequiredColumns@Address_Identifier == aggregateDistinctRecords@Address_Identifier,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinAggregateDistinceRecords",
-				"joinAggregateDistinceRecords derive(Record_Start_Date = iif(isNull(aggregateDistinctRecords@Customer_Number) && isNull(aggregateDistinctRecords@Address_Identifier),toDate('1900-01-01','yyyy-MM-dd'),toDate($LoadDate))) ~> dcRecordStartDateLogic",
+				"filter3 derive(Record_Start_Date = toDate('1900-01-01','yyyy-MM-dd')) ~> dcRecordStartDateLogic",
 				"source02Silver select(mapColumn(",
 				"          CM_Email_Address,",
 				"          Customer_Number,",
@@ -419,17 +413,14 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select02FinalColumns",
 				"filter01Date, select02FinalColumns join(select01columns@Customer_Number == select02FinalColumns@Customer_Number,",
-				"     joinType:'inner',",
+				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinSelect02FinalColumns",
 				"selectRequiredColumns derive(Customer_Key = coalesce(Customer_Key,-1),",
 				"          CM_Email_Address = coalesce(CM_Email_Address,'N/A')) ~> derived01HandlingKeys",
-				"scrcustomeraddress aggregate(groupBy(Customer_Number,",
-				"          Address_Identifier),",
-				"     dummy = max(Customer_Number)) ~> aggregateDistinctRecords",
 				"scrcustomeraddress aggregate(MaxCustomerAddressKey = coalesce(max(Customer_Email_Key),0)) ~> aggregateSurrogateKey",
-				"source3Silver, select02ListColumns join(source3Silver@Customer_Number == select02ListColumns@Customer_Number,",
+				"source3Silver, Target02ListColumns join(source3Silver@Customer_Number == Target02ListColumns@Customer_Number,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -445,6 +436,8 @@
 				"     negate:true,",
 				"     broadcast: 'auto')~> existsupdateoldrecords",
 				"filterActiveRecords derive(tgtkeychecksum = sha2(256,Customer_Key,Address_Identifier,Address_Type_Identifier,Phoenix_Email_Address,CM_Email_Address)) ~> dcTgtKeyGeneration",
+				"scrcustomeraddress filter(CM_Email_Address != 'N/A') ~> filter2",
+				"sourceexists filter(CM_Email_Address != 'N/A' && Phoenix_Email_Address != 'N/A') ~> filter3",
 				"alterRowupdate sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
