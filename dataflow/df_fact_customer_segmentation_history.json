@@ -64,6 +64,12 @@
 				},
 				{
 					"name": "surrogateKey"
+				},
+				{
+					"name": "windowUniqueRecords"
+				},
+				{
+					"name": "filterUniqueRecords"
 				}
 			],
 			"scriptLines": [
@@ -398,7 +404,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select03Columns",
-				"select01Columns, select02Columns join(Customer_No == Customer_Number",
+				"filterUniqueRecords, select02Columns join(Customer_No == Customer_Number",
 				"     && Month_End_Date >= Record_Start_Date",
 				"     && Month_End_Date <= Record_End_Date,",
 				"     joinType:'left',",
@@ -426,6 +432,12 @@
 				"derived01Column keyGenerate(output(Fact_Customer_Segmentation_Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey",
+				"select01Columns window(over(Month_End_Date,",
+				"          Customer_No,",
+				"          Customer_Derived_Segment),",
+				"     desc(Month_End_Date, true),",
+				"     rnk = rowNumber()) ~> windowUniqueRecords",
+				"windowUniqueRecords filter(rnk==1) ~> filterUniqueRecords",
 				"select01FinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
