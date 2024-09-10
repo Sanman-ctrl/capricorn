@@ -55,6 +55,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "source06Gold"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "source07gold"
 				}
 			],
 			"sinks": [
@@ -101,9 +108,6 @@
 					"name": "dcTransactioKeyGeneration"
 				},
 				{
-					"name": "filter01OnDate"
-				},
-				{
 					"name": "select02Attributes"
 				},
 				{
@@ -131,22 +135,10 @@
 					"name": "lookup7"
 				},
 				{
-					"name": "window02"
-				},
-				{
 					"name": "filterrnk02"
 				},
 				{
 					"name": "joinSource02AttributesSender"
-				},
-				{
-					"name": "joinSource02AttributesReceiver"
-				},
-				{
-					"name": "filterDB0"
-				},
-				{
-					"name": "filterDB1"
 				},
 				{
 					"name": "SenderReceiverData"
@@ -155,13 +147,22 @@
 					"name": "selectSenderAttributes"
 				},
 				{
-					"name": "selectReceiverAttributes"
-				},
-				{
 					"name": "aggregate1"
 				},
 				{
 					"name": "select1"
+				},
+				{
+					"name": "filter1"
+				},
+				{
+					"name": "select07TranType"
+				},
+				{
+					"name": "window1"
+				},
+				{
+					"name": "fltrxp"
 				}
 			],
 			"scriptLines": [
@@ -382,6 +383,26 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($Source6)) ~> source06Gold",
+				"source(output(",
+				"          Transaction_Type_Key as long,",
+				"          Record_End_Date as date,",
+				"          Record_Current_Flag as string,",
+				"          Transaction_Type as integer,",
+				"          Transaction_Type_Description as string,",
+				"          Transaction_Teller_Indicator as string,",
+				"          Debit_Credit_Indicator as integer,",
+				"          Effective_Date as timestamp,",
+				"          Create_Date as timestamp,",
+				"          Transaction_Charge as string,",
+				"          Record_Start_Date as date,",
+				"          System_Created_Date as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: ($TargetLayer),",
+				"     folderPath: ($Source7)) ~> source07gold",
 				"source03Gold select(mapColumn(",
 				"          Account_Key,",
 				"          Account_Number,",
@@ -460,7 +481,6 @@
 				"     broadcast: 'auto')~> maxsurrogatejoin",
 				"maxsurrogatejoin derive(Fact_Transaction_Post_Internal_Key = add(Key,dummy),",
 				"          TSInserted = currentUTC()) ~> dcTransactioKeyGeneration",
-				"source01Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01OnDate",
 				"lookup7 select(mapColumn(",
 				"          Post_Transaction_Identifier,",
 				"          Rsp_Code_Rsp,",
@@ -499,7 +519,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource06Attributes",
-				"filter01OnDate, selectSource03Attributes lookup(acct_no == Account_Number",
+				"source01Silver, selectSource03Attributes lookup(acct_no == Account_Number",
 				"     && RecordEffectiveDate >= Record_Start_Date",
 				"     && RecordEffectiveDate <= Record_End_Date,",
 				"     multiple: false,",
@@ -563,48 +583,14 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'auto')~> lookup7",
-				"source02Gold window(over(Post_Transaction_Identifier,",
-				"          Rsp_Code_Rsp,",
-				"          Transaction_Date,",
-				"          Transaction_Origin_Indicator,",
-				"          Post_Customer_Number,",
-				"          Receiver_Account_Number,",
-				"          Message_Type_Code,",
-				"          Card_Status_Indicator,",
-				"          Sink_Node_Name,",
-				"          Source_Node_name,",
-				"          Retrieval_Reference_Number,",
-				"          Settle_Amount,",
-				"          Card_Acceptor_Loacation_Description,",
-				"          Transaction_Type_Code,",
-				"          Structured_Data_Request,",
-				"          Bin_Reference_Number,",
-				"          Settle_Impact_Amount,",
-				"          Merchant_Type_Code,",
-				"          Transaction_Number,",
-				"          Card_Product_Description,",
-				"          Transaction_Currency_Code,",
-				"          Pos_Entry_Code,",
-				"          Request_Transaction_Amount,",
-				"          Transaction_Type_Description),",
-				"     desc(TSInserted, true),",
-				"     rnk = rowNumber()) ~> window02",
-				"window02 filter(rnk==1) ~> filterrnk02",
-				"select02Attributes, filterDB1 join(Transaction_Number == Reference_Number",
+				"source02Gold filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filterrnk02",
+				"select02Attributes, fltrxp join(Transaction_Number == Reference_Number",
 				"     && Sender_Account_Number == acct_no,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinSource02AttributesSender",
-				"select02Attributes, filterDB0 join(Receiver_Account_Number == acct_no",
-				"     && Transaction_Number == Reference_Number,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinSource02AttributesReceiver",
-				"lookup03 filter(debit_credit ==0) ~> filterDB0",
-				"lookup03 filter(debit_credit ==1) ~> filterDB1",
-				"selectSenderAttributes, selectReceiverAttributes union(byName: true)~> SenderReceiverData",
+				"selectSenderAttributes, select02Attributes union(byName: true)~> SenderReceiverData",
 				"joinSource02AttributesSender select(mapColumn(",
 				"          Post_Transaction_Identifier,",
 				"          Rsp_Code_Rsp,",
@@ -656,57 +642,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSenderAttributes",
-				"joinSource02AttributesReceiver select(mapColumn(",
-				"          Post_Transaction_Identifier,",
-				"          Rsp_Code_Rsp,",
-				"          Transaction_Date,",
-				"          Transaction_Origin_Indicator,",
-				"          Post_Customer_Number,",
-				"          Sender_Account_Number,",
-				"          Receiver_Account_Number,",
-				"          Message_Type_Code,",
-				"          Card_Status_Indicator,",
-				"          Sink_Node_Name,",
-				"          Source_Node_name,",
-				"          Retrieval_Reference_Number,",
-				"          Settle_Amount,",
-				"          Card_Acceptor_Loacation_Description,",
-				"          Transaction_Type_Code,",
-				"          Structured_Data_Request,",
-				"          Bin_Reference_Number,",
-				"          Settle_Impact_Amount,",
-				"          Merchant_Type_Code,",
-				"          Transaction_Number,",
-				"          Card_Product_Description,",
-				"          Transaction_Currency_Code,",
-				"          Pos_Entry_Code,",
-				"          Request_Transaction_Amount,",
-				"          Transaction_Type_Description,",
-				"          Terminal_Activity_Name,",
-				"          RecordEffectiveDate = select02Attributes@RecordEffectiveDate,",
-				"          acct_no,",
-				"          debit_credit,",
-				"          Transaction_Unique_Identifier,",
-				"          Transaction_History_Unique_Identifier,",
-				"          Transaction_Code,",
-				"          Reversal_Code,",
-				"          Transaction_Amount,",
-				"          Service_Identifier,",
-				"          Reference_Number,",
-				"          TSInserted,",
-				"          ChangeHash,",
-				"          TablePrimaryKey,",
-				"          RecordEffectiveDate = source01Silver@RecordEffectiveDate,",
-				"          Account_Key,",
-				"          Account_Number,",
-				"          Customer_Number,",
-				"          Branch_Number,",
-				"          Currency_Key,",
-				"          Record_Start_Date,",
-				"          Record_End_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectReceiverAttributes",
 				"selectListofColumns aggregate(groupBy(Post_Transaction_Identifier,",
 				"          Sender_Account_key,",
 				"          Response_Key,",
@@ -770,6 +705,17 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
+				"source07gold filter(Record_Current_Flag =='Y') ~> filter1",
+				"filter1 select(mapColumn(",
+				"          Transaction_Type,",
+				"          Debit_Credit_Indicator",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select07TranType",
+				"lookup03 window(over(Reference_Number),",
+				"     asc(Transaction_Unique_Identifier, true),",
+				"     rn = rowNumber()) ~> window1",
+				"window1 filter(rn==1) ~> fltrxp",
 				"selectFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
