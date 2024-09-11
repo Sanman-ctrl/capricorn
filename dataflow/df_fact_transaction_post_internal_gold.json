@@ -107,15 +107,6 @@
 					"name": "selectSource06Attributes"
 				},
 				{
-					"name": "lookup03"
-				},
-				{
-					"name": "lookup05"
-				},
-				{
-					"name": "lookup06"
-				},
-				{
 					"name": "derivedColumnKeys"
 				},
 				{
@@ -123,9 +114,6 @@
 				},
 				{
 					"name": "selectFinalListColumns"
-				},
-				{
-					"name": "lookup7"
 				},
 				{
 					"name": "filterrnk02"
@@ -143,13 +131,22 @@
 					"name": "select1"
 				},
 				{
-					"name": "window1"
+					"name": "windowReference"
 				},
 				{
 					"name": "fltrxp"
 				},
 				{
-					"name": "filter1"
+					"name": "joindimaccnt"
+				},
+				{
+					"name": "joinATM"
+				},
+				{
+					"name": "joinDimResponse"
+				},
+				{
+					"name": "joinDimDate"
 				}
 			],
 			"scriptLines": [
@@ -387,9 +384,11 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource04Attributes",
-				"filter1 select(mapColumn(",
+				"source05Gold select(mapColumn(",
 				"          Response_Key,",
-				"          Response_Code",
+				"          Response_Code,",
+				"          Record_Start_Date,",
+				"          Record_End_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource05Attributes",
@@ -446,7 +445,7 @@
 				"     broadcast: 'auto')~> maxsurrogatejoin",
 				"maxsurrogatejoin derive(Fact_Transaction_Post_Internal_Key = add(Key,dummy),",
 				"          TSInserted = currentUTC()) ~> dcTransactioKeyGeneration",
-				"lookup7 select(mapColumn(",
+				"joinATM select(mapColumn(",
 				"          Post_Transaction_Identifier,",
 				"          Rsp_Code_Rsp,",
 				"          Transaction_Date,",
@@ -484,24 +483,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource06Attributes",
-				"source01Silver, selectSource03Attributes lookup(acct_no == Account_Number",
-				"     && RecordEffectiveDate >= Record_Start_Date",
-				"     && RecordEffectiveDate <= Record_End_Date,",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     partitionBy('hash', 200,",
-				"          Transaction_Code",
-				"     ),",
-				"     broadcast: 'right')~> lookup03",
-				"selectSenderAttributes, selectSource05Attributes lookup(Rsp_Code_Rsp == Response_Code,",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     broadcast: 'right')~> lookup05",
-				"lookup05, selectSource06Attributes lookup(toDate(Transaction_Date) == Date_Id,",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     broadcast: 'auto')~> lookup06",
-				"lookup06 derive(each(match(in(['Account_Key','Response_Key','Date_Key'],name)), $$ = coalesce($$,-1))) ~> derivedColumnKeys",
+				"joinDimDate derive(each(match(in(['Account_Key','Response_Key','Date_Key'],name)), $$ = coalesce($$,-1))) ~> derivedColumnKeys",
 				"derivedColumnKeys derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
@@ -542,10 +524,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalListColumns",
-				"filterrnk02, selectSource04Attributes lookup(source02Gold@Retrieval_Reference_Number == selectSource04Attributes@Retrieval_Reference_Number,",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     broadcast: 'auto')~> lookup7",
 				"source02Gold filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filterrnk02",
 				"select02Attributes, fltrxp join(Transaction_Number == Reference_Number",
 				"     && Sender_Account_Number == acct_no,",
@@ -667,11 +645,34 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
-				"lookup03 window(over(Reference_Number),",
+				"joindimaccnt window(over(Reference_Number),",
 				"     asc(Transaction_Unique_Identifier, true),",
-				"     rn = rowNumber()) ~> window1",
-				"window1 filter(rn==1) ~> fltrxp",
-				"source05Gold filter(Record_Current_Flag == 'Y') ~> filter1",
+				"     rn = rowNumber()) ~> windowReference",
+				"windowReference filter(rn==1) ~> fltrxp",
+				"source01Silver, selectSource03Attributes join(acct_no == selectSource03Attributes@Account_Number",
+				"     && RecordEffectiveDate >= selectSource03Attributes@Record_Start_Date",
+				"     && RecordEffectiveDate <= selectSource03Attributes@Record_End_Date,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joindimaccnt",
+				"filterrnk02, selectSource04Attributes join(source02Gold@Retrieval_Reference_Number == selectSource04Attributes@Retrieval_Reference_Number,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinATM",
+				"selectSenderAttributes, selectSource05Attributes join(Rsp_Code_Rsp == Response_Code",
+				"     && RecordEffectiveDate >= selectSource05Attributes@Record_Start_Date",
+				"     && RecordEffectiveDate <= selectSource05Attributes@Record_End_Date,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinDimResponse",
+				"joinDimResponse, selectSource06Attributes join(toDate(Transaction_Date) == Date_Id,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinDimDate",
 				"selectFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
