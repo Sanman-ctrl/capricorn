@@ -105,6 +105,12 @@
 				},
 				{
 					"name": "aggregateSum"
+				},
+				{
+					"name": "windowUniqueRecords"
+				},
+				{
+					"name": "filterLatest"
 				}
 			],
 			"scriptLines": [
@@ -353,7 +359,7 @@
 				"          each(match(type=='long'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(in(['Credit_Exposure_Amount'],name)), $$ = coalesce($$,0))) ~> derived01ColumnNullHandling",
-				"filter03Date aggregate(groupBy(Consumer_Number),",
+				"filterLatest aggregate(groupBy(Consumer_Number),",
 				"     Credit_Exposure_Amount = sum(Credit_Exposure_Amount),",
 				"          First_Name = first(First_Name),",
 				"          Consumer_Title = first(Consumer_Title),",
@@ -361,6 +367,10 @@
 				"          Credit_Score_Date = first(Credit_Score_Date),",
 				"          Empirica_Credit_Score = first(Empirica_Credit_Score),",
 				"          Empirica_Version = first(Empirica_Version)) ~> aggregateSum",
+				"filter03Date window(over(Consumer_Number),",
+				"     desc(Credit_Score_Date, true),",
+				"     rnk = denseRank()) ~> windowUniqueRecords",
+				"windowUniqueRecords filter(rnk==1) ~> filterLatest",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
