@@ -63,7 +63,7 @@
 					"name": "exists"
 				},
 				{
-					"name": "split1"
+					"name": "splitTableName"
 				},
 				{
 					"name": "derived02Column"
@@ -93,9 +93,6 @@
 					"name": "union02"
 				},
 				{
-					"name": "filter1"
-				},
-				{
 					"name": "window01Unique"
 				},
 				{
@@ -103,6 +100,9 @@
 				},
 				{
 					"name": "selectFinalColumns"
+				},
+				{
+					"name": "dcDPACCTANALBASE"
 				}
 			],
 			"scriptLines": [
@@ -170,7 +170,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> source01Current",
-				"filter1 select(mapColumn(",
+				"source01Bronze select(mapColumn(",
 				"          acct_no,",
 				"          column_name,",
 				"          table_name,",
@@ -231,12 +231,13 @@
 				"select02Columns split(Table_Name!='DP_ACCT' && Table_Name!='LN_ACCT',",
 				"     Table_Name=='DP_ACCT',",
 				"     Table_Name=='LN_ACCT',",
-				"     disjoint: false) ~> split1@(RMACCT, DPACCT, LNACCT)",
-				"split1@DPACCT derive(dp_acctno = iif(Account_Number==0 || isNull(Account_Number), toLong(regexReplace(trim(Description),'[^0-9]','')), Account_Number),",
+				"     Table_Name=='DP_ACCT_ANAL_BASE',",
+				"     disjoint: false) ~> splitTableName@(RMACCT, DPACCT, LNACCT, DPACCTANALBASE)",
+				"splitTableName@DPACCT derive(dp_acctno = toLong(regexReplace(trim(Description),'[^0-9]','')),",
 				"          Customer_Number = -2) ~> derived02Column",
-				"split1@LNACCT derive(ln_acctno = iif(Account_Number==0 || isNull(Account_Number), toLong(regexReplace(trim(Description),'[^0-9]','')), Account_Number),",
+				"splitTableName@LNACCT derive(ln_acctno = iif(Account_Number==0 || isNull(Account_Number), toLong(regexReplace(trim(Description),'[^0-9]','')), Account_Number),",
 				"          Customer_Number = -2) ~> derived03Column",
-				"split1@RMACCT derive(Customer_number1 = toLong(regexReplace(trim(Description),'[^0-9]',''))) ~> derived04Column",
+				"splitTableName@RMACCT derive(Customer_number1 = toLong(regexReplace(trim(Description),'[^0-9]',''))) ~> derived04Column",
 				"derived04Column derive(Customer_Number = Customer_number1,",
 				"          rm_acctno = -2) ~> derived05Customer",
 				"derived05Customer select(mapColumn(",
@@ -281,7 +282,6 @@
 				"     skipDuplicateMapOutputs: true) ~> selectLNColumns",
 				"selectRMColumns, selectDPColumns union(byName: true)~> union01",
 				"union01, selectLNColumns union(byName: true)~> union02",
-				"source01Bronze filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter1",
 				"derivedColumnMeta window(over(casingHash),",
 				"     desc(table_ptid, true),",
 				"     rnk = rowNumber()) ~> window01Unique",
@@ -302,6 +302,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"splitTableName@DPACCTANALBASE derive(Account_Number11 = toLong(regexReplace(trim(Description),'[^0-9]',''))) ~> dcDPACCTANALBASE",
 				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
