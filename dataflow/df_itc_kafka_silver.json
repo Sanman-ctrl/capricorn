@@ -67,6 +67,12 @@
 				},
 				{
 					"name": "filter01ForDate"
+				},
+				{
+					"name": "windowUniqueRecords"
+				},
+				{
+					"name": "filterUniqueRecords"
 				}
 			],
 			"scriptLines": [
@@ -172,7 +178,7 @@
 				"          each(match(type=='long'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2))) ~> dcHadnlingNullvalues",
-				"window01SCD select(mapColumn(",
+				"filterUniqueRecords select(mapColumn(",
 				"          First_Name,",
 				"          Middle_Name,",
 				"          Consumer_Title,",
@@ -218,6 +224,26 @@
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists",
 				"source01Bronze filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01ForDate",
+				"window01SCD window(over(First_Name,",
+				"          Middle_Name,",
+				"          Consumer_Title,",
+				"          Consumer_Number,",
+				"          Birth_Date,",
+				"          Identity_Number_1,",
+				"          Identity_Number_2,",
+				"          Cell_Number,",
+				"          Telephone_Number,",
+				"          Email,",
+				"          Empirica_Credit_Score,",
+				"          Empirica_Version,",
+				"          Industry,",
+				"          SupplierName,",
+				"          Lastupdatedate,",
+				"          Credit_Exposure_Amount,",
+				"          Credit_Score_Date),",
+				"     desc(Credit_Score_Date, true),",
+				"     rnk = rowNumber()) ~> windowUniqueRecords",
+				"windowUniqueRecords filter(rnk==1) ~> filterUniqueRecords",
 				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
