@@ -63,13 +63,10 @@
 					"name": "exists"
 				},
 				{
-					"name": "split1"
+					"name": "splitTableName"
 				},
 				{
-					"name": "derived02Column"
-				},
-				{
-					"name": "derived03Column"
+					"name": "dcDPACCTColumns"
 				},
 				{
 					"name": "derived04Column"
@@ -84,16 +81,7 @@
 					"name": "selectDPColumns"
 				},
 				{
-					"name": "selectLNColumns"
-				},
-				{
 					"name": "union01"
-				},
-				{
-					"name": "union02"
-				},
-				{
-					"name": "filter1"
 				},
 				{
 					"name": "window01Unique"
@@ -103,6 +91,18 @@
 				},
 				{
 					"name": "selectFinalColumns"
+				},
+				{
+					"name": "dcDPACCTCREDITCAR"
+				},
+				{
+					"name": "dcGBMEMO"
+				},
+				{
+					"name": "selectGBMEMOColumns"
+				},
+				{
+					"name": "dcDPUSERDEFINED"
 				}
 			],
 			"scriptLines": [
@@ -110,9 +110,9 @@
 				"     SrcLayer as string ('bronze'),",
 				"     TgtLayer as string ('silver'),",
 				"     Source1 as string ('phoenix_bwk/dbo/gb_audit'),",
-				"     Target as string ('phoenix_bwk/dbo/customer_audit_test'),",
+				"     Target as string ('phoenix_bwk/dbo/customer_audit'),",
 				"     SourceEntityPrimaryKey as string ('Account_Number,Column_Name'),",
-				"     IncrementalFromDate as string ('2024-06-01T00:00:00'),",
+				"     IncrementalFromDate as string ('2024-06-24T00:00:00'),",
 				"     IncrementalToDate as string ('2024-06-25T00:00:00')",
 				"}",
 				"source(output(",
@@ -170,7 +170,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> source01Current",
-				"filter1 select(mapColumn(",
+				"source01Bronze select(mapColumn(",
 				"          acct_no,",
 				"          column_name,",
 				"          table_name,",
@@ -190,7 +190,7 @@
 				"          ChangeHash = sha2(256,Account_Number,Column_Name,Table_Name,Previous_Value,Current_Value,Employee_Identifier,Effective_date,Create_Date,Customer_Number),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
 				"          casingHash = sha2(256,Account_Number,lower(Column_Name),lower(Table_Name),lower(Previous_Value),lower(Current_Value),Employee_Identifier,Effective_date,Create_Date,Customer_Number)) ~> derivedColumnMeta",
-				"union02 derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+				"union01 derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='long'), $$ = coalesce($$,-2))) ~> dcHadnlingNullvalues",
@@ -198,13 +198,12 @@
 				"          Account_Number = acct_no,",
 				"          Column_Name = column_name,",
 				"          Table_Name = table_name,",
+				"          Audit_Description = description,",
 				"          Previous_Value = prev_value,",
 				"          Current_Value = new_value,",
 				"          Employee_Identifier = empl_id,",
 				"          Effective_date = effective_dt,",
-				"          Create_Date = create_dt,",
-				"          Description = description,",
-				"          table_ptid",
+				"          Create_Date = create_dt",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select02Columns",
@@ -228,15 +227,15 @@
 				"     && selectFinalColumns@ChangeHash == selectColumns@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists",
-				"select02Columns split(Table_Name!='DP_ACCT' && Table_Name!='LN_ACCT',",
-				"     Table_Name=='DP_ACCT',",
-				"     Table_Name=='LN_ACCT',",
-				"     disjoint: false) ~> split1@(RMACCT, DPACCT, LNACCT)",
-				"split1@DPACCT derive(dp_acctno = iif(Account_Number==0 || isNull(Account_Number), toLong(regexReplace(trim(Description),'[^0-9]','')), Account_Number),",
-				"          Customer_Number = -2) ~> derived02Column",
-				"split1@LNACCT derive(ln_acctno = iif(Account_Number==0 || isNull(Account_Number), toLong(regexReplace(trim(Description),'[^0-9]','')), Account_Number),",
-				"          Customer_Number = -2) ~> derived03Column",
-				"split1@RMACCT derive(Customer_number1 = toLong(regexReplace(trim(Description),'[^0-9]',''))) ~> derived04Column",
+				"select02Columns split(Table_Name!='DP_ACCT' && Table_Name!='DP_ACCT_ANAL_BASE' && Table_Name!='DP_ACCT_INT_OPT' && Table_Name!='DP_ACCT_NOTICE' && Table_Name!='DP_DISPLAY' && Table_Name!='GB_ACCT_CC' && Table_Name!='GB_HOLD_STOP' && Table_Name!='GB_MAP_ACCT_REL' && Table_Name!='CC_PENDING' && Table_Name!='CMT_ACCT_REL_MAP'&& Table_Name!='dp_acct_index_ti'&& Table_Name!='DP_ACCT_SV_POCKET'&& Table_Name!='DP_COLLATERAL'&& Table_Name!='DP_HISTORY'&& Table_Name!='DP_MAT_INSTRUCT'&& Table_Name!='GB_ACCT_REL_NOTICE'&& Table_Name!='GB_AUTO_TFR'&& Table_Name!='GB_BAL_COMP'&& Table_Name!='GB_COMB_STMT_ACCT'&& Table_Name!='GB_HOLD_STOP' && Table_Name!='GB_ACCT_REL_NOTICE' && Table_Name!='DP_ACCT_CREDIT_CAR'&& Table_Name!='GB_MEMO'&& Table_Name!='DP_USER_DEFINED',",
+				"     Table_Name=='DP_ACCT' || Table_Name=='DP_ACCT_ANAL_BASE' || Table_Name=='DP_ACCT_INT_OPT' || Table_Name=='DP_ACCT_NOTICE' || Table_Name=='DP_DISPLAY' || Table_Name=='GB_ACCT_CC' || Table_Name=='GB_HOLD_STOP' || Table_Name=='GB_MAP_ACCT_REL' || Table_Name=='CC_PENDING' || Table_Name=='CMT_ACCT_REL_MAP'|| Table_Name=='dp_acct_index_ti'|| Table_Name=='DP_ACCT_SV_POCKET'|| Table_Name=='DP_COLLATERAL'|| Table_Name=='DP_HISTORY'|| Table_Name=='DP_MAT_INSTRUCT'|| Table_Name=='GB_ACCT_REL_NOTICE'|| Table_Name=='GB_AUTO_TFR'|| Table_Name=='GB_BAL_COMP'|| Table_Name=='GB_COMB_STMT_ACCT'|| Table_Name=='GB_HOLD_STOP' || Table_Name=='GB_ACCT_REL_NOTICE',",
+				"     Table_Name=='DP_ACCT_CREDIT_CAR',",
+				"     Table_Name=='GB_MEMO',",
+				"     Table_Name=='DP_USER_DEFINED',",
+				"     disjoint: false) ~> splitTableName@(TableName, DPACCT, DPACCTCREDITCAR, GBMEMO, DPUSERDEFINED)",
+				"splitTableName@DPACCT derive(dp_acctno = toLong(split(trim(split(Audit_Description, '-')[2]), ' ')[1]),",
+				"          Customer_Number = -2) ~> dcDPACCTColumns",
+				"splitTableName@TableName derive(Customer_number1 = toLong(regexReplace(trim(Audit_Description),'[^0-9]',''))) ~> derived04Column",
 				"derived04Column derive(Customer_Number = Customer_number1,",
 				"          rm_acctno = -2) ~> derived05Customer",
 				"derived05Customer select(mapColumn(",
@@ -248,15 +247,15 @@
 				"          Employee_Identifier,",
 				"          Effective_date,",
 				"          Create_Date,",
-				"          Customer_Number,",
-				"          table_ptid",
+				"          Customer_Number",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectRMColumns",
-				"derived02Column select(mapColumn(",
+				"dcDPACCTColumns select(mapColumn(",
 				"          Account_Number = dp_acctno,",
 				"          Column_Name,",
 				"          Table_Name,",
+				"          Audit_Description,",
 				"          Previous_Value,",
 				"          Current_Value,",
 				"          Employee_Identifier,",
@@ -266,24 +265,9 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDPColumns",
-				"derived03Column select(mapColumn(",
-				"          Account_Number = ln_acctno,",
-				"          Column_Name,",
-				"          Table_Name,",
-				"          Previous_Value,",
-				"          Current_Value,",
-				"          Employee_Identifier,",
-				"          Effective_date,",
-				"          Create_Date,",
-				"          Customer_Number",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectLNColumns",
 				"selectRMColumns, selectDPColumns union(byName: true)~> union01",
-				"union01, selectLNColumns union(byName: true)~> union02",
-				"source01Bronze filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter1",
 				"derivedColumnMeta window(over(casingHash),",
-				"     desc(table_ptid, true),",
+				"     desc(Account_Number, true),",
 				"     rnk = rowNumber()) ~> window01Unique",
 				"window01Unique filter(rnk==1) ~> filter01Unique",
 				"filter01Unique select(mapColumn(",
@@ -302,6 +286,24 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"splitTableName@DPACCTCREDITCAR derive(DP_ACCT_CREDIT_CAR = split(Audit_Description, '-')[3]) ~> dcDPACCTCREDITCAR",
+				"splitTableName@GBMEMO derive(GB_MEMO = toLong(split(trim(split(Audit_Description, '--')[2]), ' ')[1]),",
+				"          Customer_Number = -2) ~> dcGBMEMO",
+				"dcGBMEMO select(mapColumn(",
+				"          Account_Number = GB_MEMO,",
+				"          Column_Name,",
+				"          Table_Name,",
+				"          Audit_Description,",
+				"          Previous_Value,",
+				"          Current_Value,",
+				"          Employee_Identifier,",
+				"          Effective_date,",
+				"          Create_Date,",
+				"          Customer_Number",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectGBMEMOColumns",
+				"splitTableName@DPUSERDEFINED derive(DP_USER_DEFINED = toLong(split(trim(split(Audit_Description, ' ')[2]), ' ')[1])) ~> dcDPUSERDEFINED",
 				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
