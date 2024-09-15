@@ -114,6 +114,15 @@
 				},
 				{
 					"name": "dcHandlingNullKeys"
+				},
+				{
+					"name": "join04"
+				},
+				{
+					"name": "join05"
+				},
+				{
+					"name": "union2"
 				}
 			],
 			"scriptLines": [
@@ -268,6 +277,7 @@
 				"          Customer_Identifier,",
 				"          Customer_First_Name,",
 				"          Customer_Last_Name,",
+				"          Birth_Date,",
 				"          Record_Start_Date,",
 				"          Record_End_Date",
 				"     ),",
@@ -279,6 +289,7 @@
 				"     negate:true,",
 				"     broadcast: 'auto')~> existstgt",
 				"aggregateSum, select02Columns join(Identity_Number_2 == Customer_Identifier",
+				"     && upper(Consumer_Title) == upper(Customer_Last_Name)",
 				"     && toDate(Credit_Score_Date) >= Record_Start_Date",
 				"     && toDate(Credit_Score_Date) <= Record_End_Date,",
 				"     joinType:'left',",
@@ -346,7 +357,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select04Columns",
-				"join01 select(mapColumn(",
+				"union2 select(mapColumn(",
 				"          Customer_Key,",
 				"          Empirica_Credit_Score,",
 				"          Credit_Exposure_Amount,",
@@ -368,12 +379,30 @@
 				"          Identity_Number_2 = first(Identity_Number_2),",
 				"          Credit_Score_Date = first(Credit_Score_Date),",
 				"          Empirica_Credit_Score = first(Empirica_Credit_Score),",
-				"          Empirica_Version = first(Empirica_Version)) ~> aggregateSum",
+				"          Empirica_Version = first(Empirica_Version),",
+				"          Birth_Date = first(Birth_Date)) ~> aggregateSum",
 				"filter03Date window(over(Consumer_Number),",
 				"     desc(Credit_Score_Date, true),",
 				"     rnk = denseRank()) ~> windowUniqueRecords",
 				"windowUniqueRecords filter(rnk==1) ~> filterLatest",
 				"union01 derive(Customer_Key = coalesce(Customer_Key,-1)) ~> dcHandlingNullKeys",
+				"aggregateSum, select02Columns join(Identity_Number_2 == Customer_Identifier",
+				"     && upper(First_Name) == upper(Customer_First_Name)",
+				"     && toDate(Credit_Score_Date) >= Record_Start_Date",
+				"     && toDate(Credit_Score_Date) <= Record_End_Date,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> join04",
+				"aggregateSum, select02Columns join(Identity_Number_2 == Customer_Identifier",
+				"     && aggregateSum@Birth_Date == select02Columns@Birth_Date",
+				"     && toDate(Credit_Score_Date) >= Record_Start_Date",
+				"     && toDate(Credit_Score_Date) <= Record_End_Date,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join05",
+				"join01, join04 union(byName: true)~> union2",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
