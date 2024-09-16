@@ -66,6 +66,21 @@
 				},
 				{
 					"name": "selectClassLevelColumns"
+				},
+				{
+					"name": "filter4OnDate"
+				},
+				{
+					"name": "filter2OnDate"
+				},
+				{
+					"name": "join2"
+				},
+				{
+					"name": "window1"
+				},
+				{
+					"name": "filterTopTransaction"
 				}
 			],
 			"scriptLines": [
@@ -191,7 +206,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectRequiredColumns",
-				"sourcedimaccount select(mapColumn(",
+				"filterTopTransaction select(mapColumn(",
 				"          Account_Key,",
 				"          Account_Number,",
 				"          Customer_Key",
@@ -214,7 +229,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectOutputColumns",
-				"source4, source3 join(source4@Account_Class_Code == source3@Account_Class_Code",
+				"filter4OnDate, source3 join(source4@Account_Class_Code == source3@Account_Class_Code",
 				"     && source4@Account_Unique_Identifier == source3@Account_Unique_Identifier,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
@@ -232,6 +247,19 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectClassLevelColumns",
+				"source4 filter(Record_Start_Date<=toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') <= Record_End_Date) ~> filter4OnDate",
+				"sourcedimaccount filter(Record_Start_Date<=toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') <= Record_End_Date) ~> filter2OnDate",
+				"filter2OnDate, selectClassLevelColumns join(sourcedimaccount@Account_Class_Code == selectClassLevelColumns@Account_Class_Code",
+				"     && sourcedimaccount@Deposit_Loan == selectClassLevelColumns@Deposit_Loan",
+				"     && sourcedimaccount@Account_Type == selectClassLevelColumns@Account_Type,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join2",
+				"join2 window(over(Customer_Number),",
+				"     desc(class_level, true),",
+				"     rn = rowNumber()) ~> window1",
+				"window1 filter(rn == 1) ~> filterTopTransaction",
 				"selectOutputColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
