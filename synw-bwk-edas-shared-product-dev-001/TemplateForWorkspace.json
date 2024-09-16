@@ -41,6 +41,32 @@
 			"metadata": "Secure string for 'connectionString' of 'synw-bwk-edas-shared-product-dev-001-WorkspaceDefaultSqlServer'",
 			"defaultValue": "Integrated Security=False;Encrypt=True;Connection Timeout=30;Data Source=tcp:synw-bwk-edas-shared-product-dev-001.sql.azuresynapse.net,1433;Initial Catalog=@{linkedService().DBName}"
 		},
+		"ls_adls_bwk_dlake_encur_properties_typeProperties_url": {
+			"type": "string",
+			"defaultValue": "https://dlsbwkdlakeencurdev001.dfs.core.windows.net/"
+		},
+		"ir-Auto-VNET-Large004_properties_typeProperties_computeProperties": {
+			"type": "object",
+			"defaultValue": {
+				"location": "AutoResolve",
+				"dataFlowProperties": {
+					"computeType": "General",
+					"coreCount": 32,
+					"timeToLive": 10,
+					"cleanup": false,
+					"customProperties": []
+				},
+				"pipelineExternalComputeScaleProperties": {
+					"timeToLive": 30,
+					"numberOfPipelineNodes": 1,
+					"numberOfExternalNodes": 1
+				}
+			}
+		},
+		"ls_adls_bwk_dlake_raw_properties_typeProperties_url": {
+			"type": "string",
+			"defaultValue": "https://dlsbwkdlakerawdev001.dfs.core.windows.net/"
+		},
 		"pl_SendEmail_properties_0_typeProperties": {
 			"type": "object",
 			"defaultValue": {}
@@ -48,14 +74,6 @@
 		"ls_AzureKeyVault_bwk_edas_properties_typeProperties_baseUrl": {
 			"type": "secureString",
 			"metadata": "Secure string for 'baseUrl' of 'ls_AzureKeyVault_bwk_edas'"
-		},
-		"ls_adls_bwk_dlake_encur_properties_typeProperties_url": {
-			"type": "string",
-			"defaultValue": "https://dlsbwkdlakeencurdev001.dfs.core.windows.net/"
-		},
-		"ls_adls_bwk_dlake_raw_properties_typeProperties_url": {
-			"type": "string",
-			"defaultValue": "https://dlsbwkdlakerawdev001.dfs.core.windows.net/"
 		},
 		"synw-bwk-edas-shared-product-dev-001-WorkspaceDefaultStorage_properties_typeProperties_url": {
 			"type": "string",
@@ -91,24 +109,6 @@
 					"timeToLive": 60,
 					"numberOfPipelineNodes": 4,
 					"numberOfExternalNodes": 4
-				}
-			}
-		},
-		"ir-Auto-VNET-Large004_properties_typeProperties_computeProperties": {
-			"type": "object",
-			"defaultValue": {
-				"location": "AutoResolve",
-				"dataFlowProperties": {
-					"computeType": "General",
-					"coreCount": 32,
-					"timeToLive": 10,
-					"cleanup": false,
-					"customProperties": []
-				},
-				"pipelineExternalComputeScaleProperties": {
-					"timeToLive": 30,
-					"numberOfPipelineNodes": 1,
-					"numberOfExternalNodes": 1
 				}
 			}
 		},
@@ -331,6 +331,72 @@
 		"workspaceId": "[concat('Microsoft.Synapse/workspaces/', parameters('workspaceName'))]"
 	},
 	"resources": [
+		{
+			"name": "[concat(parameters('workspaceName'), '/ls_adls_bwk_dlake_encur')]",
+			"type": "Microsoft.Synapse/workspaces/linkedServices",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Bank Windhoek Enriched/Curated Data Lake",
+				"annotations": [],
+				"type": "AzureBlobFS",
+				"typeProperties": {
+					"url": "[parameters('ls_adls_bwk_dlake_encur_properties_typeProperties_url')]"
+				},
+				"connectVia": {
+					"referenceName": "ir-Auto-VNET-Large004",
+					"type": "IntegrationRuntimeReference"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large004')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/ir-Auto-VNET-Large004')]",
+			"type": "Microsoft.Synapse/workspaces/integrationRuntimes",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"type": "Managed",
+				"description": "Azure Runtime - Region Auto -VNET  Large Compute",
+				"typeProperties": {
+					"computeProperties": "[parameters('ir-Auto-VNET-Large004_properties_typeProperties_computeProperties')]"
+				},
+				"managedVirtualNetwork": {
+					"type": "ManagedVirtualNetworkReference",
+					"referenceName": "default"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/managedVirtualNetworks/default')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/default')]",
+			"type": "Microsoft.Synapse/workspaces/managedVirtualNetworks",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/ls_adls_bwk_dlake_raw')]",
+			"type": "Microsoft.Synapse/workspaces/linkedServices",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Bank Windhoek RAW Data Lake",
+				"annotations": [],
+				"type": "AzureBlobFS",
+				"typeProperties": {
+					"url": "[parameters('ls_adls_bwk_dlake_raw_properties_typeProperties_url')]"
+				},
+				"connectVia": {
+					"referenceName": "ir-Auto-VNET-Large004",
+					"type": "IntegrationRuntimeReference"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large004')]"
+			]
+		},
 		{
 			"name": "[concat(parameters('workspaceName'), '/01_pl_Everest_transaction_Bronze_To_Silver')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
@@ -4882,7 +4948,7 @@
 							},
 							"staging": {},
 							"integrationRuntime": {
-								"referenceName": "ir-Auto-VNET-Large002",
+								"referenceName": "ir-Auto-VNET-Mediuml002",
 								"type": "IntegrationRuntimeReference"
 							},
 							"traceLevel": "Fine"
@@ -4959,7 +5025,7 @@
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_fact_transaction_gold')]",
-				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]",
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Mediuml002')]",
 				"[concat(variables('workspaceId'), '/pipelines/pl_SendEmail')]"
 			]
 		},
@@ -52305,9 +52371,8 @@
 			"properties": {
 				"activities": [
 					{
-						"name": "Table_Data_Cleanup",
-						"description": "delete data from table",
-						"type": "SynapseNotebook",
+						"name": "StorageAccountLookup",
+						"type": "Lookup",
 						"dependsOn": [],
 						"policy": {
 							"timeout": "0.12:00:00",
@@ -52318,39 +52383,127 @@
 						},
 						"userProperties": [],
 						"typeProperties": {
-							"notebook": {
-								"referenceName": "Table_Data_CleanUp",
-								"type": "NotebookReference"
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": "select SourceSystemServerName from dbo.SourceSystem\nwhere SourceSystemName='storageaccount'",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
 							},
-							"parameters": {
-								"ContainerName": {
-									"value": {
-										"value": "@pipeline().parameters.ContainerName",
-										"type": "Expression"
-									},
-									"type": "string"
-								},
-								"StorageAccountName": {
-									"value": {
-										"value": "@pipeline().parameters.StorageAccountName",
-										"type": "Expression"
-									},
-									"type": "string"
-								},
-								"TableName": {
-									"value": {
-										"value": "@pipeline().parameters.TableName",
-										"type": "Expression"
-									},
-									"type": "string"
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "tablelookup",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "StorageAccountLookup",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": "select  ContainerName,StorageAccountName, TableName from  tablecleanup\nwhere  DeleteFlag = 1",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
 								}
 							},
-							"snapshot": true,
-							"executorSize": null,
-							"conf": {
-								"spark.dynamicAllocation.enabled": true
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEach1",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "tablelookup",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('tablelookup').output.value",
+								"type": "Expression"
 							},
-							"driverSize": null
+							"activities": [
+								{
+									"name": "Notebook1",
+									"type": "SynapseNotebook",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"notebook": {
+											"referenceName": "Table_Data_CleanUp",
+											"type": "NotebookReference"
+										},
+										"parameters": {
+											"ContainerName": {
+												"value": {
+													"value": "@{item().ContainerName}",
+													"type": "Expression"
+												},
+												"type": "string"
+											},
+											"StorageAccountName": {
+												"value": {
+													"value": "@{item().StorageAccountName}",
+													"type": "Expression"
+												},
+												"type": "string"
+											},
+											"TableName": {
+												"value": {
+													"value": "@{item().TableName}",
+													"type": "Expression"
+												},
+												"type": "string"
+											}
+										},
+										"snapshot": true,
+										"conf": {
+											"spark.dynamicAllocation.enabled": null,
+											"spark.dynamicAllocation.minExecutors": null,
+											"spark.dynamicAllocation.maxExecutors": null
+										},
+										"numExecutors": null
+									}
+								}
+							]
 						}
 					}
 				],
@@ -52377,6 +52530,7 @@
 				"annotations": []
 			},
 			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
 				"[concat(variables('workspaceId'), '/notebooks/Table_Data_CleanUp')]"
 			]
 		},
@@ -53543,46 +53697,6 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('workspaceName'), '/ls_adls_bwk_dlake_encur')]",
-			"type": "Microsoft.Synapse/workspaces/linkedServices",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {
-				"description": "Bank Windhoek Enriched/Curated Data Lake",
-				"annotations": [],
-				"type": "AzureBlobFS",
-				"typeProperties": {
-					"url": "[parameters('ls_adls_bwk_dlake_encur_properties_typeProperties_url')]"
-				},
-				"connectVia": {
-					"referenceName": "ir-Auto-VNET-Large004",
-					"type": "IntegrationRuntimeReference"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large004')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('workspaceName'), '/ls_adls_bwk_dlake_raw')]",
-			"type": "Microsoft.Synapse/workspaces/linkedServices",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {
-				"description": "Bank Windhoek RAW Data Lake",
-				"annotations": [],
-				"type": "AzureBlobFS",
-				"typeProperties": {
-					"url": "[parameters('ls_adls_bwk_dlake_raw_properties_typeProperties_url')]"
-				},
-				"connectVia": {
-					"referenceName": "ir-Auto-VNET-Large004",
-					"type": "IntegrationRuntimeReference"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large004')]"
-			]
-		},
-		{
 			"name": "[concat(parameters('workspaceName'), '/ls_serverless_sql_pool_bwk_edas_shared_product')]",
 			"type": "Microsoft.Synapse/workspaces/linkedServices",
 			"apiVersion": "2019-06-01-preview",
@@ -53813,25 +53927,6 @@
 				"description": "Azure Runtime - Region Auto - Large Compute",
 				"typeProperties": {
 					"computeProperties": "[parameters('ir-Auto-VNET-Large002_properties_typeProperties_computeProperties')]"
-				},
-				"managedVirtualNetwork": {
-					"type": "ManagedVirtualNetworkReference",
-					"referenceName": "default"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('workspaceId'), '/managedVirtualNetworks/default')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('workspaceName'), '/ir-Auto-VNET-Large004')]",
-			"type": "Microsoft.Synapse/workspaces/integrationRuntimes",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {
-				"type": "Managed",
-				"description": "Azure Runtime - Region Auto -VNET  Large Compute",
-				"typeProperties": {
-					"computeProperties": "[parameters('ir-Auto-VNET-Large004_properties_typeProperties_computeProperties')]"
 				},
 				"managedVirtualNetwork": {
 					"type": "ManagedVirtualNetworkReference",
@@ -71050,6 +71145,12 @@
 						},
 						{
 							"name": "dcDPUSERDEFINED"
+						},
+						{
+							"name": "dcGBCOMBSTMT"
+						},
+						{
+							"name": "selectGBCOMBSTMT"
 						}
 					],
 					"scriptLines": [
@@ -71174,12 +71275,13 @@
 						"     && selectFinalColumns@ChangeHash == selectColumns@ChangeHash,",
 						"     negate:true,",
 						"     broadcast: 'auto')~> exists",
-						"select02Columns split(Table_Name!='DP_ACCT' && Table_Name!='DP_ACCT_ANAL_BASE' && Table_Name!='DP_ACCT_INT_OPT' && Table_Name!='DP_ACCT_NOTICE' && Table_Name!='DP_DISPLAY' && Table_Name!='GB_ACCT_CC' && Table_Name!='GB_HOLD_STOP' && Table_Name!='GB_MAP_ACCT_REL' && Table_Name!='CC_PENDING' && Table_Name!='CMT_ACCT_REL_MAP'&& Table_Name!='dp_acct_index_ti'&& Table_Name!='DP_ACCT_SV_POCKET'&& Table_Name!='DP_COLLATERAL'&& Table_Name!='DP_HISTORY'&& Table_Name!='DP_MAT_INSTRUCT'&& Table_Name!='GB_ACCT_REL_NOTICE'&& Table_Name!='GB_AUTO_TFR'&& Table_Name!='GB_BAL_COMP'&& Table_Name!='GB_COMB_STMT_ACCT'&& Table_Name!='GB_HOLD_STOP' && Table_Name!='GB_ACCT_REL_NOTICE' && Table_Name!='DP_ACCT_CREDIT_CAR'&& Table_Name!='GB_MEMO'&& Table_Name!='DP_USER_DEFINED',",
+						"select02Columns split(Table_Name!='DP_ACCT' && Table_Name!='DP_ACCT_ANAL_BASE' && Table_Name!='DP_ACCT_INT_OPT' && Table_Name!='DP_ACCT_NOTICE' && Table_Name!='DP_DISPLAY' && Table_Name!='GB_ACCT_CC' && Table_Name!='GB_HOLD_STOP' && Table_Name!='GB_MAP_ACCT_REL' && Table_Name!='CC_PENDING' && Table_Name!='CMT_ACCT_REL_MAP'&& Table_Name!='dp_acct_index_ti'&& Table_Name!='DP_ACCT_SV_POCKET'&& Table_Name!='DP_COLLATERAL'&& Table_Name!='DP_HISTORY'&& Table_Name!='DP_MAT_INSTRUCT'&& Table_Name!='GB_ACCT_REL_NOTICE'&& Table_Name!='GB_AUTO_TFR'&& Table_Name!='GB_BAL_COMP'&& Table_Name!='GB_COMB_STMT_ACCT'&& Table_Name!='GB_HOLD_STOP' && Table_Name!='GB_ACCT_REL_NOTICE' && Table_Name!='LN_ACCT_INT_ADDL' && Table_Name!='LN_AMORT_HISTORY' && Table_Name!='LN_BILL' && Table_Name!='LN_COLLATERAL' && Table_Name!='LN_DISPLAY' && Table_Name!='LN_ESCROW'&& Table_Name!='LN_ESCROW_AGENT' && Table_Name!='LN_HISTORY' && Table_Name!='LN_PASS_THRU' && Table_Name!='LN_USER_DEFINED'&& Table_Name!='LN_WORKSHEET'&& Table_Name!='DP_ACCT_CREDIT_CAR'&& Table_Name!='GB_MEMO'&& Table_Name!='DP_USER_DEFINED'&& Table_Name!='GB_COMB_STMT',",
 						"     Table_Name=='DP_ACCT' || Table_Name=='DP_ACCT_ANAL_BASE' || Table_Name=='DP_ACCT_INT_OPT' || Table_Name=='DP_ACCT_NOTICE' || Table_Name=='DP_DISPLAY' || Table_Name=='GB_ACCT_CC' || Table_Name=='GB_HOLD_STOP' || Table_Name=='GB_MAP_ACCT_REL' || Table_Name=='CC_PENDING' || Table_Name=='CMT_ACCT_REL_MAP'|| Table_Name=='dp_acct_index_ti'|| Table_Name=='DP_ACCT_SV_POCKET'|| Table_Name=='DP_COLLATERAL'|| Table_Name=='DP_HISTORY'|| Table_Name=='DP_MAT_INSTRUCT'|| Table_Name=='GB_ACCT_REL_NOTICE'|| Table_Name=='GB_AUTO_TFR'|| Table_Name=='GB_BAL_COMP'|| Table_Name=='GB_COMB_STMT_ACCT'|| Table_Name=='GB_HOLD_STOP' || Table_Name=='GB_ACCT_REL_NOTICE',",
 						"     Table_Name=='DP_ACCT_CREDIT_CAR',",
 						"     Table_Name=='GB_MEMO',",
 						"     Table_Name=='DP_USER_DEFINED',",
-						"     disjoint: false) ~> splitTableName@(TableName, DPACCT, DPACCTCREDITCAR, GBMEMO, DPUSERDEFINED)",
+						"     Table_Name=='GB_COMB_STMT',",
+						"     disjoint: false) ~> splitTableName@(TableName, DPACCT, DPACCTCREDITCAR, GBMEMO, DPUSERDEFINED, GBCOMBSTMT)",
 						"splitTableName@DPACCT derive(dp_acctno = toLong(split(trim(split(Audit_Description, '-')[2]), ' ')[1]),",
 						"          Customer_Number = -2) ~> dcDPACCTColumns",
 						"splitTableName@TableName derive(Customer_number1 = toLong(regexReplace(trim(Audit_Description),'[^0-9]',''))) ~> derived04Column",
@@ -71251,6 +71353,21 @@
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectGBMEMOColumns",
 						"splitTableName@DPUSERDEFINED derive(DP_USER_DEFINED = toLong(split(trim(split(Audit_Description, ' ')[2]), ' ')[1])) ~> dcDPUSERDEFINED",
+						"splitTableName@GBCOMBSTMT derive(GB_COMB_STMT = toLong(trim(split(Audit_Description,':')[3]))) ~> dcGBCOMBSTMT",
+						"dcGBCOMBSTMT select(mapColumn(",
+						"          Account_Number,",
+						"          Column_Name,",
+						"          Table_Name,",
+						"          Audit_Description,",
+						"          Previous_Value,",
+						"          Current_Value,",
+						"          Employee_Identifier,",
+						"          Effective_date,",
+						"          Create_Date,",
+						"          Customer_Number = GB_COMB_STMT",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectGBCOMBSTMT",
 						"exists sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -110227,9 +110344,6 @@
 							"name": "select05Columns"
 						},
 						{
-							"name": "union01"
-						},
-						{
 							"name": "derived01ColumnNullHandling"
 						},
 						{
@@ -110242,7 +110356,16 @@
 							"name": "filterLatest"
 						},
 						{
-							"name": "dcHandlingKeys"
+							"name": "dcHandlingNullKeys"
+						},
+						{
+							"name": "filterFinalUnique"
+						},
+						{
+							"name": "derived03Records"
+						},
+						{
+							"name": "union1"
 						}
 					],
 					"scriptLines": [
@@ -110397,13 +110520,14 @@
 						"          Customer_Identifier,",
 						"          Customer_First_Name,",
 						"          Customer_Last_Name,",
+						"          Birth_Date,",
 						"          Record_Start_Date,",
 						"          Record_End_Date",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select02Columns",
 						"source01Current derive(tgtchecksum = sha2(256,Customer_Key,Risk_Profile_Identifier,Empirica_Credit_Score,Capricorn_Credit_Score,Credit_Exposure_Amount,Fiscal_Year,Fiscal_Quarter,Credit_Score_Date)) ~> derived02Hash",
-						"dcHandlingKeys derive(srcchecksum = sha2(256,Customer_Key,Risk_Profile_Identifier,Empirica_Credit_Score,Capricorn_Credit_Score,Credit_Exposure_Amount,Fiscal_Year,Fiscal_Quarter,Credit_Score_Date,Empirica_Version)) ~> derived01Hash",
+						"derived01ColumnNullHandling derive(srcchecksum = sha2(256,Customer_Key,Risk_Profile_Identifier,Empirica_Credit_Score,Capricorn_Credit_Score,Credit_Exposure_Amount,Fiscal_Year,Fiscal_Quarter,Credit_Score_Date,Empirica_Version)) ~> derived01Hash",
 						"derived01Hash, derived02Hash exists(srcchecksum==tgtchecksum,",
 						"     negate:true,",
 						"     broadcast: 'auto')~> existstgt",
@@ -110455,7 +110579,7 @@
 						"     skipDuplicateMapOutputs: true) ~> select06Columns",
 						"source01Silver filter(TSInserted > toTimestamp($IncrementalIfrisFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted<= toTimestamp($IncrementalIfrisToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01Date",
 						"source01Current aggregate(FactRiskProfileKey = coalesce(max(Fact_Risk_Profile_key),0)) ~> aggregateSurrogateKey",
-						"source03Silver filter(TSInserted > toTimestamp($IncrementalItcFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted<= toTimestamp($IncrementalItcToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter03Date",
+						"source03Silver filter(TSInserted > toTimestamp($IncrementalItcFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalItcToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter03Date",
 						"select01Columns, select02Columns join(select01Columns@Customer_Number == select02Columns@Customer_Number",
 						"     && toDate(Credit_Score_Date) >= Record_Start_Date",
 						"     && toDate(Credit_Score_Date) <= Record_End_Date,",
@@ -110470,11 +110594,12 @@
 						"          Credit_Exposure_Amount,",
 						"          Fiscal_Year,",
 						"          Fiscal_Quarter,",
-						"          Credit_Score_Date",
+						"          Credit_Score_Date,",
+						"          Customer_Key",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select04Columns",
-						"join01 select(mapColumn(",
+						"filterFinalUnique select(mapColumn(",
 						"          Customer_Key,",
 						"          Empirica_Credit_Score,",
 						"          Credit_Exposure_Amount,",
@@ -110483,8 +110608,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select05Columns",
-						"select05Columns, select04Columns union(byName: true)~> union01",
-						"union01 derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+						"dcHandlingNullKeys derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 						"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 						"          each(match(type=='long'), $$ = coalesce($$,-2)),",
 						"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
@@ -110496,12 +110620,16 @@
 						"          Identity_Number_2 = first(Identity_Number_2),",
 						"          Credit_Score_Date = first(Credit_Score_Date),",
 						"          Empirica_Credit_Score = first(Empirica_Credit_Score),",
-						"          Empirica_Version = first(Empirica_Version)) ~> aggregateSum",
+						"          Empirica_Version = first(Empirica_Version),",
+						"          Birth_Date = first(Birth_Date)) ~> aggregateSum",
 						"filter03Date window(over(Consumer_Number),",
 						"     desc(Credit_Score_Date, true),",
 						"     rnk = denseRank()) ~> windowUniqueRecords",
 						"windowUniqueRecords filter(rnk==1) ~> filterLatest",
-						"derived01ColumnNullHandling derive(Customer_Key = coalesce(Customer_Key,-1)) ~> dcHandlingKeys",
+						"union1 derive(Customer_Key = coalesce(Customer_Key,-1)) ~> dcHandlingNullKeys",
+						"derived03Records filter(isValidRecord==1) ~> filterFinalUnique",
+						"join01 derive(isValidRecord = iif((!isNull(Customer_Key) && (upper(First_Name)==upper(Customer_First_Name) || upper(Consumer_Title)==upper(Customer_Last_Name) || aggregateSum@Birth_Date==toDate(select02Columns@Birth_Date))) || isNull(Customer_Key),1,0)) ~> derived03Records",
+						"select05Columns, select04Columns union(byName: true)~> union1",
 						"selectFinalColumns sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -140854,13 +140982,6 @@
 				"type": "ManagedIdentity",
 				"typeProperties": {}
 			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('workspaceName'), '/default')]",
-			"type": "Microsoft.Synapse/workspaces/managedVirtualNetworks",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {},
 			"dependsOn": []
 		},
 		{
