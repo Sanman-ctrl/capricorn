@@ -1,0 +1,129 @@
+{
+	"name": "pl_Fact_Transaction_Gold_history_Ptid",
+	"properties": {
+		"activities": [
+			{
+				"name": "LookupWaterMarkActivity",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\n      ,\"IncrementalToValue\"\n      ,\"PrimaryKeyFrom\"\n      ,\"PrimaryKeyTo\"\nFROM \"dbo\".\"Load_Gold_Entity\"\nWHERE \"EntityName\" = '@{pipeline().parameters.EntityName}'",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					}
+				}
+			},
+			{
+				"name": "pl_fact_transaction_gold_send_mail",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "df_fact_transaction_gold",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_SendEmail",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"ErrorMessage": {
+							"value": "@string(replace(replace(replace(replace(replace(activity('df_fact_transaction_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+							"type": "Expression"
+						},
+						"Status": {
+							"value": "Fail",
+							"type": "Expression"
+						},
+						"RunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"TableName": {
+							"value": "fact_transaction",
+							"type": "Expression"
+						}
+					}
+				}
+			},
+			{
+				"name": "df_fact_transaction_gold",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [
+					{
+						"activity": "LookupWaterMarkActivity",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"compute": {
+						"coreCount": 8,
+						"computeType": "General"
+					},
+					"traceLevel": "Fine"
+				}
+			}
+		],
+		"parameters": {
+			"SourceSchemaName": {
+				"type": "string",
+				"defaultValue": "dbo"
+			},
+			"SourceTableName": {
+				"type": "string",
+				"defaultValue": "transaction"
+			},
+			"EntityName": {
+				"type": "string",
+				"defaultValue": "FactTransaction"
+			}
+		},
+		"folder": {
+			"name": "silver_to_gold_new/transaction_history"
+		},
+		"annotations": []
+	}
+}
