@@ -41,7 +41,32 @@
 				}
 			],
 			"sinks": [],
-			"transformations": [],
+			"transformations": [
+				{
+					"name": "join1"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "join2"
+				},
+				{
+					"name": "select2"
+				},
+				{
+					"name": "join3"
+				},
+				{
+					"name": "select3"
+				},
+				{
+					"name": "join4"
+				},
+				{
+					"name": "select4"
+				}
+			],
 			"scriptLines": [
 				"parameters{",
 				"     source01 as string ('BRE/Commission_Income'),",
@@ -134,7 +159,87 @@
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
 				"     fileSystem: ($srcLayer),",
-				"     folderPath: ($source05)) ~> sourceMerchantAcquiringServices"
+				"     folderPath: ($source05)) ~> sourceMerchantAcquiringServices",
+				"sourceCommissionIncome, sourceFactContributionPart1Dynamic join(sourceCommissionIncome@Account_Number == sourceFactContributionPart1Dynamic@Account_Number",
+				"     && sourceCommissionIncome@Month_END_Date == sourceFactContributionPart1Dynamic@Month_End_Date,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"join1 select(mapColumn(",
+				"          Account_Number = sourceCommissionIncome@Account_Number,",
+				"          Commission_Income,",
+				"          Benefit_Of_Funds,",
+				"          Interest_Paid_NAD,",
+				"          Inetrest_Earned_NAD,",
+				"          Cost_Of_Funds,",
+				"          Month_End_Date = sourceFactContributionPart1Dynamic@Month_End_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"sourceFactphoenixchargesamount, select1 join(sourceFactphoenixchargesamount@Account_Number == select1@Account_Number",
+				"     && Effective_Date_MonthEnd == Month_End_Date,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join2",
+				"join2 select(mapColumn(",
+				"          Phoenix_Charges_Amount,",
+				"          Account_Key,",
+				"          Account_Number = select1@Account_Number,",
+				"          Commission_Income,",
+				"          Benefit_Of_Funds,",
+				"          Interest_Paid_NAD,",
+				"          Inetrest_Earned_NAD,",
+				"          Cost_Of_Funds,",
+				"          Month_End_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select2",
+				"sourcePostInternalCardInterchange, select2 join(Account_No == Account_Number",
+				"     && Effective_Date_MonthEnd == Month_End_Date,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join3",
+				"join3 select(mapColumn(",
+				"          Card_Interchange_Income,",
+				"          Card_Interchange_Expense,",
+				"          Phoenix_Charges_Amount,",
+				"          Account_Key,",
+				"          Account_Number,",
+				"          Commission_Income,",
+				"          Benefit_Of_Funds,",
+				"          Interest_Paid_NAD,",
+				"          Inetrest_Earned_NAD,",
+				"          Cost_Of_Funds,",
+				"          Month_End_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select3",
+				"sourceMerchantAcquiringServices, select3 join(sourceMerchantAcquiringServices@Account_Number == select3@Account_Number",
+				"     && sourceMerchantAcquiringServices@Month_End_Date == select3@Month_End_Date,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join4",
+				"join4 select(mapColumn(",
+				"          Customer_Key,",
+				"          Account_Key = select3@Account_Key,",
+				"          Month_End_Date = select3@Month_End_Date,",
+				"          Benefit_Fund_Amount = Benefit_Of_Funds,",
+				"          Interest_Paid_Amount = Interest_Paid_NAD,",
+				"          Interest_Earned_Amount = Inetrest_Earned_NAD,",
+				"          Cost_Fund_Amount = Cost_Of_Funds,",
+				"          Commission_Income_Amount = Commission_Income,",
+				"          Phoenix_Charge_Amount = Phoenix_Charges_Amount,",
+				"          Card_Interchange_Income_Amount = Card_Interchange_Income,",
+				"          Card_Interchange_Expense_Amount = Card_Interchange_Expense,",
+				"          Merchant_Acquiring_Service_Amount = Acquiring_Contribution_Amount,",
+				"          Merchant_Acquiring_Service_Expense_Amount = Acquiring_Interchange_Expense_Amount",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select4"
 			]
 		}
 	}
