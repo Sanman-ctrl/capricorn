@@ -89,10 +89,13 @@
 					"name": "filterSource04OnDate"
 				},
 				{
-					"name": "filter2"
+					"name": "filteronDate"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "dcNumberofdays"
+				},
+				{
+					"name": "aggregate1"
 				}
 			],
 			"scriptLines": [
@@ -283,8 +286,10 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalListOfColumns",
 				"source04 filter(Month_End_Date == toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filterSource04OnDate",
-				"source01 filter((Account_Status_Description == 'Active'  || Account_Status_Description == 'Dormant') && (Record_Start_Date <= toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') &&  addMonths(addDays(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1) <=   Record_End_Date  )) ~> filter2",
-				"filter2 derive(number_of_days = iif( Record_Start_Date <= addMonths(addDays(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1) , addMonths(addDays(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1) , Record_Start_Date)) ~> derivedColumn1",
+				"source01 filter((Account_Status_Description == 'Active'  || Account_Status_Description == 'Dormant') && (Record_Start_Date <= toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') &&  addMonths(addDays(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1) <=   Record_End_Date  )) ~> filteronDate",
+				"filteronDate derive(number_of_days_each_record = (dayOfMonth(iif(Record_End_Date >= toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), Record_End_Date ))  - dayOfMonth(iif( Record_Start_Date <= addMonths(addDays(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1) , addMonths(addDays(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1) , Record_Start_Date)) ) +1 + iif(Record_End_Date >= toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),0,1)) ~> dcNumberofdays",
+				"dcNumberofdays aggregate(groupBy(Account_Number),",
+				"     number_of_days = sum(number_of_days_each_record)) ~> aggregate1",
 				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
