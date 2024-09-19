@@ -53,7 +53,7 @@
 				"typeProperties": {
 					"source": {
 						"type": "AzureSqlSource",
-						"sqlReaderQuery": "select  TargetLayer,DMLStatement,IsExecuted from  DMLStatements  where IsExecuted= 0 ",
+						"sqlReaderQuery": "select  Id,TargetLayer,DMLStatement,IsExecuted from  DMLStatements  where IsExecuted= 0 ",
 						"queryTimeout": "02:00:00",
 						"partitionOption": "None"
 					},
@@ -87,7 +87,7 @@
 					},
 					"activities": [
 						{
-							"name": "Notebook1",
+							"name": "ExecDML",
 							"type": "SynapseNotebook",
 							"dependsOn": [],
 							"policy": {
@@ -119,6 +119,83 @@
 									"spark.dynamicAllocation.maxExecutors": null
 								},
 								"numExecutors": null
+							}
+						},
+						{
+							"name": "SuccessFlag",
+							"type": "Script",
+							"dependsOn": [
+								{
+									"activity": "ExecDML",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"linkedServiceName": {
+								"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+								"type": "LinkedServiceReference",
+								"parameters": {
+									"DBName": "AdfMetastoreDb",
+									"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+								}
+							},
+							"typeProperties": {
+								"scripts": [
+									{
+										"type": "Query",
+										"text": "UPDATE  DMLStatements\nSET IsExecuted = 1 \nWHERE  Id = @{item().Id};"
+									}
+								],
+								"scriptBlockExecutionTimeout": "02:00:00"
+							}
+						},
+						{
+							"name": "FailFlag",
+							"type": "Script",
+							"dependsOn": [
+								{
+									"activity": "ExecDML",
+									"dependencyConditions": [
+										"Failed"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"linkedServiceName": {
+								"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+								"type": "LinkedServiceReference",
+								"parameters": {
+									"DBName": "AdfMetastoreDb",
+									"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+								}
+							},
+							"typeProperties": {
+								"scripts": [
+									{
+										"type": "Query",
+										"text": {
+											"value": "UPDATE  DMLStatements\nSET IsExecuted = 99 \nWHERE  Id = @{item().Id};",
+											"type": "Expression"
+										}
+									}
+								],
+								"scriptBlockExecutionTimeout": "02:00:00"
 							}
 						}
 					]
