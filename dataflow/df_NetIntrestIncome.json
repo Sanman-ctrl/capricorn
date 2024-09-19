@@ -99,6 +99,9 @@
 				},
 				{
 					"name": "joinAcctActiveDays"
+				},
+				{
+					"name": "aggregate1"
 				}
 			],
 			"scriptLines": [
@@ -132,11 +135,11 @@
 				"          Risk_Reason_Description as string,",
 				"          Currency_Key as long,",
 				"          Overdraft_Payment_Code as string,",
-				"          Overlimit_Over_Day_Number as integer,",
 				"          Overdraft_Limit_Amount as decimal(21,6),",
 				"          Deposit_Loan as string,",
 				"          Employee_Key as long,",
-				"          Overdraft_Limit_Date as timestamp,",
+				"          Overdraft_Limit_Date as date,",
+				"          Closed_Date as timestamp,",
 				"          Effective_Date as timestamp,",
 				"          Create_Date as timestamp,",
 				"          Record_Start_Date as date,",
@@ -289,8 +292,11 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalListOfColumns",
 				"source04 filter(Month_End_Date == toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filterSource04OnDate",
-				"source01 filter((Account_Status_Description == 'Active'  || Account_Status_Description == 'Dormant') && (Record_Start_Date <= toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') &&  addMonths(addDays(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1) <=   Record_End_Date  )) ~> filteronDate",
-				"filteronDate derive(number_of_days_each_record = (dayOfMonth(iif(Record_End_Date >= toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), Record_End_Date ))  - dayOfMonth(iif( Record_Start_Date <= addMonths(addDays(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1) , addMonths(addDays(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1) , Record_Start_Date)) ) +1 + iif(Record_End_Date >= toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),0,1)) ~> dcNumberofdays",
+				"source01 filter((Record_Start_Date <= toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') &&  addMonths(addDays(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1) <=   Record_End_Date  )) ~> filteronDate",
+				"aggregate1 derive(Open_Date = iif(Effective_Date > Create_Date, Create_Date,Effective_Date),",
+				"          Closed_Date_new = iif( Closed_Date == toTimestamp('1900-01-01T00:00:00','yyyy-MM-dd\\'T\\'HH:mm:ss'), toTimestamp('2999-12-31T00:00:00','yyyy-MM-dd\\'T\\'HH:mm:ss'),Closed_Date)\r",
+				"\r",
+				") ~> dcNumberofdays",
 				"dcNumberofdays aggregate(groupBy(Account_Number),",
 				"     number_of_days = sum(number_of_days_each_record)) ~> aggAcctActiveDays",
 				"joinSource02, aggAcctActiveDays join(select01RequiredColumns@Account_Number == aggAcctActiveDays@Account_Number,",
@@ -298,6 +304,10 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinAcctActiveDays",
+				"filteronDate aggregate(groupBy(Account_Number),",
+				"     Effective_Date = min(Effective_Date),",
+				"          Create_Date = min(Create_Date),",
+				"          Closed_Date = max(Closed_Date)) ~> aggregate1",
 				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
