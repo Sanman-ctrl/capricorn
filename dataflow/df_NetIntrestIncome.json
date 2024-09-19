@@ -92,19 +92,22 @@
 					"name": "filteronDate"
 				},
 				{
-					"name": "dcNumberofdays"
+					"name": "dcOpenDateClosedDate"
 				},
 				{
 					"name": "joinAcctActiveDays"
 				},
 				{
-					"name": "aggregate1"
+					"name": "aggAccountWise"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "dcDerivedColumns"
 				},
 				{
-					"name": "derivedColumn2"
+					"name": "dcNumberOfDays"
+				},
+				{
+					"name": "selectAccountNumberOfActiveDays"
 				}
 			],
 			"scriptLines": [
@@ -296,11 +299,11 @@
 				"     skipDuplicateMapOutputs: true) ~> selectFinalListOfColumns",
 				"source04 filter(Month_End_Date == toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filterSource04OnDate",
 				"source01 filter((Record_Start_Date <= toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') &&  addMonths(addDays(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1) <=   Record_End_Date  )) ~> filteronDate",
-				"aggregate1 derive(Open_Date = iif(Effective_Date > Create_Date, Create_Date,Effective_Date),",
+				"aggAccountWise derive(Open_Date = iif(Effective_Date > Create_Date, Create_Date,Effective_Date),",
 				"          Closed_Date_new = iif( Closed_Date == toTimestamp('1900-01-01T00:00:00','yyyy-MM-dd\\'T\\'HH:mm:ss'), toTimestamp('2999-12-31T00:00:00','yyyy-MM-dd\\'T\\'HH:mm:ss'),Closed_Date)\r",
 				"\r",
-				") ~> dcNumberofdays",
-				"joinSource02, dcNumberofdays join(select01RequiredColumns@Account_Number == aggAcctActiveDays@Account_Number,",
+				") ~> dcOpenDateClosedDate",
+				"joinSource02, dcOpenDateClosedDate join(select01RequiredColumns@Account_Number == aggAcctActiveDays@Account_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -308,12 +311,18 @@
 				"filteronDate aggregate(groupBy(Account_Number),",
 				"     Effective_Date = min(Effective_Date),",
 				"          Create_Date = min(Create_Date),",
-				"          Closed_Date = max(Closed_Date)) ~> aggregate1",
-				"dcNumberofdays derive(Open_Date = iif(Open_Date<=addMonths(addDays(toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1), addMonths(addDays(toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1), Open_Date )\r",
+				"          Closed_Date = max(Closed_Date)) ~> aggAccountWise",
+				"dcOpenDateClosedDate derive(Open_Date = iif(Open_Date<=addMonths(addDays(toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1), addMonths(addDays(toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1), Open_Date )\r",
 				" \r",
 				",",
-				"          Closed_Date_new = iif(Closed_Date_new>=toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), Closed_Date_new )) ~> derivedColumn1",
-				"derivedColumn1 derive(number_of_days = (dayOfMonth(Closed_Date_new) - dayOfMonth(Open_Date))+1) ~> derivedColumn2",
+				"          Closed_Date_new = iif(Closed_Date_new>=toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), Closed_Date_new )) ~> dcDerivedColumns",
+				"dcDerivedColumns derive(number_of_days = (dayOfMonth(Closed_Date_new) - dayOfMonth(Open_Date))+1) ~> dcNumberOfDays",
+				"dcNumberOfDays select(mapColumn(",
+				"          Account_Number,",
+				"          number_of_days",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectAccountNumberOfActiveDays",
 				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
