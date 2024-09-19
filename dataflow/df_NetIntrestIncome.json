@@ -59,9 +59,6 @@
 					"name": "select04RequiredColumns"
 				},
 				{
-					"name": "filterSoource01ActiveRecords"
-				},
-				{
 					"name": "filterSource03"
 				},
 				{
@@ -108,6 +105,15 @@
 				},
 				{
 					"name": "selectAccountNumberOfActiveDays"
+				},
+				{
+					"name": "filterAcctOnDate"
+				},
+				{
+					"name": "window1"
+				},
+				{
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
@@ -117,7 +123,7 @@
 				"     source02 as string ('dim_balance_sheet'),",
 				"     source03 as string ('dim_product'),",
 				"     source04 as string ('fact_account_balance_monthly'),",
-				"     LoadDate as string ('2024-02-29T00:00:00'),",
+				"     LoadDate as string ('2024-07-31T00:00:00'),",
 				"     target as string ('Fact_Contribution_Part1_Dynamic'),",
 				"     Benfit_Of_Funds_par as string ('case( (Deposit_Loan == \\'DP\\' && Average_Balance_Amount > 0) || ( Deposit_Loan  == \\'LN\\' && Average_Balance_Amount < 0), (Average_Balance_Amount * Fund_Transfer_Pricing_Rate / 365)* number_of_days,toDecimal(0.0))'),",
 				"     Cost_Of_Funds_parameter as string ('case( (Deposit_Loan == \\'DP\\' && Average_Balance_Amount < 0) || (Deposit_Loan == \\'LN\\' && Average_Balance_Amount > 0), (Average_Balance_Amount * Fund_Transfer_Pricing_Rate / 365)* number_of_days,toDecimal(0.0))'),",
@@ -209,7 +215,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($srcLayer),",
 				"     folderPath: ($source04)) ~> source04",
-				"source01 select(mapColumn(",
+				"filter1 select(mapColumn(",
 				"          Account_Key,",
 				"          Account_Number,",
 				"          Account_Status_Description,",
@@ -249,14 +255,13 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select04RequiredColumns",
-				"select01RequiredColumns filter(Record_Current_Flag == 'Y') ~> filterSoource01ActiveRecords",
 				"select03RequiredColumns filter(Cost_Benefit_Fund_Indicator == 1) ~> filterSource03",
 				"dcSource01Columns, select04RequiredColumns join(select01RequiredColumns@Account_Key == select04RequiredColumns@Account_Key,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinSource04",
-				"filterSoource01ActiveRecords derive(Account_Product_Number = Deposit_Loan + Account_Type + toString(Account_Class_Code),",
+				"select01RequiredColumns derive(Account_Product_Number = Deposit_Loan + Account_Type + toString(Account_Class_Code),",
 				"          Account_Balance_Sheet_Description = iif(Deposit_Loan == 'DP', 'Liabilities','Assets')) ~> dcSource01Columns",
 				"joinSource04, filterSource03 join(Account_Product_Number == Product_Number,",
 				"     joinType:'left',",
@@ -300,9 +305,7 @@
 				"source04 filter(Month_End_Date == toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filterSource04OnDate",
 				"source01 filter((Record_Start_Date <= toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') &&  addMonths(addDays(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1) <=   Record_End_Date  )) ~> filteronDate",
 				"aggAccountWise derive(Open_Date = iif(Effective_Date > Create_Date, Create_Date,Effective_Date),",
-				"          Closed_Date_new = iif( Closed_Date == toTimestamp('1900-01-01T00:00:00','yyyy-MM-dd\\'T\\'HH:mm:ss'), toTimestamp('2999-12-31T00:00:00','yyyy-MM-dd\\'T\\'HH:mm:ss'),Closed_Date)\r",
-				"\r",
-				") ~> dcOpenDateClosedDate",
+				"          Closed_Date_new = iif( Closed_Date == toTimestamp('1900-01-01T00:00:00','yyyy-MM-dd\\'T\\'HH:mm:ss'), toTimestamp('2999-12-31T00:00:00','yyyy-MM-dd\\'T\\'HH:mm:ss'),Closed_Date)) ~> dcOpenDateClosedDate",
 				"joinSource02, dcOpenDateClosedDate join(select01RequiredColumns@Account_Number == aggAcctActiveDays@Account_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
@@ -312,17 +315,20 @@
 				"     Effective_Date = min(Effective_Date),",
 				"          Create_Date = min(Create_Date),",
 				"          Closed_Date = max(Closed_Date)) ~> aggAccountWise",
-				"dcOpenDateClosedDate derive(Open_Date = iif(Open_Date<=addMonths(addDays(toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1), addMonths(addDays(toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1), Open_Date )\r",
-				" \r",
-				",",
+				"dcOpenDateClosedDate derive(Open_Date = iif(Open_Date<=addMonths(addDays(toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1), addMonths(addDays(toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1), Open_Date ),",
 				"          Closed_Date_new = iif(Closed_Date_new>=toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), Closed_Date_new )) ~> dcDerivedColumns",
-				"dcDerivedColumns derive(number_of_days = (dayOfMonth(Closed_Date_new) - dayOfMonth(Open_Date))+1) ~> dcNumberOfDays",
+				"dcDerivedColumns derive(number_of_days = iif(Closed_Date_new>Open_Date,(dayOfMonth(Closed_Date_new) - dayOfMonth(Open_Date))+1,  0)) ~> dcNumberOfDays",
 				"dcNumberOfDays select(mapColumn(",
 				"          Account_Number,",
 				"          number_of_days",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectAccountNumberOfActiveDays",
+				"source01 filter((Record_Start_Date <= toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') &&  addMonths(addDays(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1) <=   Record_End_Date  )) ~> filterAcctOnDate",
+				"filterAcctOnDate window(over(Account_Number),",
+				"     desc(Account_Key, true),",
+				"     rn = rowNumber()) ~> window1",
+				"window1 filter(rn == 1) ~> filter1",
 				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
