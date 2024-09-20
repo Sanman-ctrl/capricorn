@@ -62,176 +62,219 @@
 					"isSequential": true,
 					"activities": [
 						{
-							"name": "df_metastorm_customernonpersonal",
-							"type": "ExecuteDataFlow",
+							"name": "If Condition1",
+							"type": "IfCondition",
 							"dependsOn": [],
-							"policy": {
-								"timeout": "0.12:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
 							"userProperties": [],
 							"typeProperties": {
-								"dataflow": {
-									"referenceName": "df_metastorm_customernonpersonal",
-									"type": "DataFlowReference",
-									"parameters": {
-										"LoadDate": {
-											"value": "'@{item().TheDay}'",
-											"type": "Expression"
+								"expression": {
+									"value": "@variables('DataFlowFailed')",
+									"type": "Expression"
+								},
+								"ifFalseActivities": [
+									{
+										"name": "df_metastorm_customernonpersonal",
+										"type": "ExecuteDataFlow",
+										"dependsOn": [],
+										"policy": {
+											"timeout": "0.12:00:00",
+											"retry": 0,
+											"retryIntervalInSeconds": 30,
+											"secureOutput": false,
+											"secureInput": false
 										},
-										"SrcLayer": "'bronze'",
-										"TgtLayer": "'silver'",
-										"Source1": "'metastorm/dbo/CCMS2_SLN_CustomerNonPersonal'",
-										"Target": "'metastorm/dbo/customernonpersonal'",
-										"SourceEntityPrimaryKey": "'Customer_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Code,NonPersonal_Mobile_Phone_Number'"
-									}
-								},
-								"compute": {
-									"coreCount": 32,
-									"computeType": "MemoryOptimized"
-								},
-								"traceLevel": "None",
-								"cacheSinks": {
-									"firstRowOnly": true
-								}
-							}
-						},
-						{
-							"name": "df_metastorm_customerpersonal",
-							"type": "ExecuteDataFlow",
-							"dependsOn": [
-								{
-									"activity": "df_metastorm_customernonpersonal",
-									"dependencyConditions": [
-										"Succeeded"
-									]
-								}
-							],
-							"policy": {
-								"timeout": "0.12:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"dataflow": {
-									"referenceName": "df_metastorm_customerpersonal",
-									"type": "DataFlowReference",
-									"parameters": {
-										"LoadDate": {
-											"value": "'@{item().TheDay}'",
-											"type": "Expression"
+										"userProperties": [],
+										"typeProperties": {
+											"dataflow": {
+												"referenceName": "df_metastorm_customernonpersonal",
+												"type": "DataFlowReference",
+												"parameters": {
+													"LoadDate": {
+														"value": "'@{item().TheDay}'",
+														"type": "Expression"
+													},
+													"SrcLayer": "'bronze'",
+													"TgtLayer": "'silver'",
+													"Source1": "'metastorm/dbo/CCMS2_SLN_CustomerNonPersonal'",
+													"Target": "'metastorm/dbo/customernonpersonal'",
+													"SourceEntityPrimaryKey": "'Customer_Number,Business_Phone_Number,NonPersonal_Mobile_Phone_Code,NonPersonal_Mobile_Phone_Number'"
+												}
+											},
+											"integrationRuntime": {
+												"referenceName": "ir-Auto-VNET-Mediuml002",
+												"type": "IntegrationRuntimeReference"
+											},
+											"traceLevel": "Fine"
+										}
+									},
+									{
+										"name": "df_metastorm_customerpersonal",
+										"type": "ExecuteDataFlow",
+										"dependsOn": [],
+										"policy": {
+											"timeout": "0.12:00:00",
+											"retry": 0,
+											"retryIntervalInSeconds": 30,
+											"secureOutput": false,
+											"secureInput": false
 										},
-										"SrcLayer": "'bronze'",
-										"TgtLayer": "'silver'",
-										"Source1": "'metastorm/dbo/CCMS2_SLN_CustomerPersonal'",
-										"Target": "'metastorm/dbo/metastorm_customerpersonal'",
-										"SourceEntityPrimaryKey": "'Customer_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Code,Personal_Mobile_Phone_Number'"
+										"userProperties": [],
+										"typeProperties": {
+											"dataflow": {
+												"referenceName": "df_metastorm_customerpersonal",
+												"type": "DataFlowReference",
+												"parameters": {
+													"LoadDate": {
+														"value": "'@{item().TheDay}'",
+														"type": "Expression"
+													},
+													"SrcLayer": "'bronze'",
+													"TgtLayer": "'silver'",
+													"Source1": "'metastorm/dbo/CCMS2_SLN_CustomerPersonal'",
+													"Target": "'metastorm/dbo/metastorm_customerpersonal'",
+													"SourceEntityPrimaryKey": "'Customer_Number,Home_Contact_Number,Work_Contact_Number,Personal_Mobile_Phone_Code,Personal_Mobile_Phone_Number'"
+												}
+											},
+											"integrationRuntime": {
+												"referenceName": "ir-Auto-VNET-Mediuml002",
+												"type": "IntegrationRuntimeReference"
+											},
+											"traceLevel": "Fine"
+										}
+									},
+									{
+										"name": "pl_customernonpersonal_load_failure_send_mail",
+										"type": "ExecutePipeline",
+										"dependsOn": [
+											{
+												"activity": "df_metastorm_customernonpersonal",
+												"dependencyConditions": [
+													"Failed"
+												]
+											}
+										],
+										"policy": {
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"pipeline": {
+												"referenceName": "pl_SendEmail",
+												"type": "PipelineReference"
+											},
+											"waitOnCompletion": true,
+											"parameters": {
+												"ErrorMessage": {
+													"value": "@string(replace(replace(replace(replace(replace(activity('df_metastorm_customernonpersonal').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+													"type": "Expression"
+												},
+												"Status": {
+													"value": "Fail",
+													"type": "Expression"
+												},
+												"RunID": {
+													"value": "@pipeline().RunId",
+													"type": "Expression"
+												},
+												"PipelineName": {
+													"value": "@pipeline().Pipeline",
+													"type": "Expression"
+												},
+												"TableName": {
+													"value": "metastorm_customernonpersonal",
+													"type": "Expression"
+												}
+											}
+										}
+									},
+									{
+										"name": "pl_pl_customerpersonal_load_failure_send_mail",
+										"type": "ExecutePipeline",
+										"dependsOn": [
+											{
+												"activity": "df_metastorm_customerpersonal",
+												"dependencyConditions": [
+													"Failed"
+												]
+											}
+										],
+										"policy": {
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"pipeline": {
+												"referenceName": "pl_SendEmail",
+												"type": "PipelineReference"
+											},
+											"waitOnCompletion": true,
+											"parameters": {
+												"ErrorMessage": {
+													"value": "@string(replace(replace(replace(replace(replace(activity('df_metastorm_customerpersonal').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+													"type": "Expression"
+												},
+												"Status": {
+													"value": "Fail",
+													"type": "Expression"
+												},
+												"RunID": {
+													"value": "@pipeline().RunId",
+													"type": "Expression"
+												},
+												"PipelineName": {
+													"value": "@pipeline().Pipeline",
+													"type": "Expression"
+												},
+												"TableName": {
+													"value": "metastorm_customerpersonal",
+													"type": "Expression"
+												}
+											}
+										}
+									},
+									{
+										"name": "Set variable1",
+										"type": "SetVariable",
+										"dependsOn": [
+											{
+												"activity": "pl_customernonpersonal_load_failure_send_mail",
+												"dependencyConditions": [
+													"Succeeded"
+												]
+											}
+										],
+										"policy": {
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"variableName": "DataFlowFailed",
+											"value": true
+										}
+									},
+									{
+										"name": "Set variable2",
+										"type": "SetVariable",
+										"dependsOn": [
+											{
+												"activity": "pl_pl_customerpersonal_load_failure_send_mail",
+												"dependencyConditions": [
+													"Succeeded"
+												]
+											}
+										],
+										"policy": {
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"variableName": "DataFlowFailed",
+											"value": true
+										}
 									}
-								},
-								"compute": {
-									"coreCount": 32,
-									"computeType": "MemoryOptimized"
-								},
-								"traceLevel": "None",
-								"cacheSinks": {
-									"firstRowOnly": true
-								}
-							}
-						},
-						{
-							"name": "pl_customernonpersonal_load_failure_send_mail",
-							"type": "ExecutePipeline",
-							"dependsOn": [
-								{
-									"activity": "df_metastorm_customernonpersonal",
-									"dependencyConditions": [
-										"Failed"
-									]
-								}
-							],
-							"policy": {
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"pipeline": {
-									"referenceName": "pl_SendEmail",
-									"type": "PipelineReference"
-								},
-								"waitOnCompletion": true,
-								"parameters": {
-									"ErrorMessage": {
-										"value": "@string(replace(replace(replace(replace(replace(activity('df_metastorm_customernonpersonal').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
-										"type": "Expression"
-									},
-									"Status": {
-										"value": "Fail",
-										"type": "Expression"
-									},
-									"RunID": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"PipelineName": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"TableName": {
-										"value": "metastorm_customernonpersonal",
-										"type": "Expression"
-									}
-								}
-							}
-						},
-						{
-							"name": "pl_pl_customerpersonal_load_failure_send_mail",
-							"type": "ExecutePipeline",
-							"dependsOn": [
-								{
-									"activity": "df_metastorm_customerpersonal",
-									"dependencyConditions": [
-										"Failed"
-									]
-								}
-							],
-							"policy": {
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"pipeline": {
-									"referenceName": "pl_SendEmail",
-									"type": "PipelineReference"
-								},
-								"waitOnCompletion": true,
-								"parameters": {
-									"ErrorMessage": {
-										"value": "@string(replace(replace(replace(replace(replace(activity('df_metastorm_customerpersonal').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
-										"type": "Expression"
-									},
-									"Status": {
-										"value": "Fail",
-										"type": "Expression"
-									},
-									"RunID": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"PipelineName": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"TableName": {
-										"value": "metastorm_customerpersonal",
-										"type": "Expression"
-									}
-								}
+								]
 							}
 						}
 					]
@@ -280,6 +323,10 @@
 		"variables": {
 			"LoadEndDate": {
 				"type": "String"
+			},
+			"DataFlowFailed": {
+				"type": "Boolean",
+				"defaultValue": false
 			}
 		},
 		"folder": {

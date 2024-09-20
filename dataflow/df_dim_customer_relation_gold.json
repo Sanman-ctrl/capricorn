@@ -116,7 +116,7 @@
 					"name": "maxvalue"
 				},
 				{
-					"name": "filter01CurrentActive"
+					"name": "filterActiveRecords"
 				}
 			],
 			"scriptLines": [
@@ -222,7 +222,8 @@
 				"          Customer_Key,",
 				"          Customer_Number,",
 				"          Record_Start_Date,",
-				"          Record_End_Date",
+				"          Record_End_Date,",
+				"          Record_Current_Flag",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selcustomer",
@@ -232,7 +233,7 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> src02join",
 				"selectListOfColumns derive(srckeychecksum = sha2(256,Customer_Number,Relation_Customer_Number),",
-				"          srcnonkeychecksum = sha2(256, Relation_Customer_Status_Description,Relationship_Identifier,Customer_Relationship,Effective_Date,Create_Date)) ~> srchash",
+				"          srcnonkeychecksum = sha2(256, Relation_Customer_Status_Description,Relationship_Identifier,Customer_Relationship,Effective_Date,Create_Date,Customer_Key)) ~> srchash",
 				"joinmaxvalue keyGenerate(output(key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
@@ -242,8 +243,8 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinmaxvalue",
 				"surrogateKey1 derive(Customer_Relation_Key = add(key,dummy)) ~> dcSurrogatedkeyGeneration",
-				"Source01Current derive(tgtkeychecksum = sha2(256,Customer_Number,Relation_Customer_Number),",
-				"          tgtnonkeychecksum = sha2(256, Relation_Customer_Status_Description,Relationship_Identifier,Customer_Relationship,Effective_Date,Create_Date)) ~> tgthash",
+				"filterActiveRecords derive(tgtkeychecksum = sha2(256,Customer_Number,Relation_Customer_Number),",
+				"          tgtnonkeychecksum = sha2(256, Relation_Customer_Status_Description,Relationship_Identifier,Customer_Relationship,Effective_Date,Create_Date,Customer_Key)) ~> tgthash",
 				"srchash, tgthash exists(srckeychecksum == tgtkeychecksum && srcnonkeychecksum==tgtnonkeychecksum,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> srcexists",
@@ -256,8 +257,8 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectoutputcol",
-				"selcustomer filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), Record_Start_Date,Record_End_Date)) ~> filter02SourceDate",
-				"filter01CurrentActive, srchash exists(srckeychecksum==tgtkeychecksum &&  tgtnonkeychecksum != srcnonkeychecksum,",
+				"selcustomer filter(Record_Current_Flag == 'Y') ~> filter02SourceDate",
+				"tgthash, srchash exists(srckeychecksum==tgtkeychecksum &&  tgtnonkeychecksum != srcnonkeychecksum,",
 				"     negate:false,",
 				"     broadcast: 'auto')~> existsUpdateRecords",
 				"selectoutputcol alterRow(updateIf(true())) ~> alterRow1",
@@ -308,7 +309,8 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinCustomerRelation",
-				"joinCustomerRelation derive(Record_Start_Date = iif(isNull(selectdistinctCustomerRelation@Customer_Number),toDate(Create_Date),toDate($LoadDate))) ~> dcRecordStartDate",
+				"joinCustomerRelation derive(Record_Start_Date = iif(isNull(selectdistinctCustomerRelation@Customer_Number),toDate(Create_Date),toDate($LoadDate)),",
+				"          Customer_Key = coalesce(Customer_Key,-1)) ~> dcRecordStartDate",
 				"src02join select(mapColumn(",
 				"          Customer_Key,",
 				"          Customer_Number = Source01Silver@Customer_Number,",
@@ -325,7 +327,7 @@
 				"          Customer_Number),",
 				"     dummy = max(Customer_Key)) ~> selectdistinctCustomerRelation",
 				"Source01Current aggregate(dummy = coalesce(max(Customer_Relation_Key),0)) ~> maxvalue",
-				"tgthash filter(Record_Current_Flag=='Y') ~> filter01CurrentActive",
+				"Source01Current filter(Record_Current_Flag=='Y') ~> filterActiveRecords",
 				"alterRow1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",

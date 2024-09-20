@@ -42,18 +42,6 @@
 					"name": "derivedColumnMeta"
 				},
 				{
-					"name": "select1"
-				},
-				{
-					"name": "aggregateLastCurrentRecord"
-				},
-				{
-					"name": "joinLast"
-				},
-				{
-					"name": "exists1"
-				},
-				{
 					"name": "dcHadnlingNullvalues"
 				},
 				{
@@ -63,7 +51,25 @@
 					"name": "derivedColumn2"
 				},
 				{
-					"name": "filter01date"
+					"name": "filter01"
+				},
+				{
+					"name": "existsCurrent"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "aggregate1"
+				},
+				{
+					"name": "join1"
+				},
+				{
+					"name": "window01"
+				},
+				{
+					"name": "filterrnk01"
 				}
 			],
 			"scriptLines": [
@@ -73,7 +79,9 @@
 				"     TgtLayer as string ('silver'),",
 				"     Source1 as string ('phoenix_bwk/dbo/xp_tran_log'),",
 				"     Target as string ('phoenix_bwk/dbo/Transaction_xp'),",
-				"     SourceEntityPrimaryKey as string ('Transaction_Unique_Identifier')",
+				"     SourceEntityPrimaryKey as string ('Transaction_Unique_Identifier'),",
+				"     IncrementalFromDate as string ('2024-06-15T07:00:30.5610000'),",
+				"     IncrementalToDate as string ('2024-08-14T09:32:35.7620000')",
 				"}",
 				"source(output(",
 				"          service_id as integer,",
@@ -263,7 +271,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> source01Current",
-				"source01Bronze select(mapColumn(",
+				"filter01 select(mapColumn(",
 				"          ptid,",
 				"          tran_rim_no,",
 				"          orig_branch_no,",
@@ -284,41 +292,22 @@
 				"          effective_dt,",
 				"          posting_dt_tm,",
 				"          create_dt_tm,",
-				"          BusinessDate",
+				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
-				"select01Columns derive(each(match(type=='string'), $$ = trim($$)),",
+				"filterrnk01 derive(each(match(type=='string'), $$ = trim($$)),",
 				"          each(match(in(['TSInserted'],name)), $$ = toDate(toString($$)))) ~> derived01Columns",
 				"dcHadnlingNullvalues derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
-				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
-				"source01Current select(mapColumn(",
-				"          TablePrimaryKey,",
-				"          ChangeHash,",
-				"          Effective_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"source01Current aggregate(groupBy(TablePrimaryKey),",
-				"     Effective_Date = max(toTimestamp(byName('Effective_Date')))) ~> aggregateLastCurrentRecord",
-				"select1, aggregateLastCurrentRecord join(select1@TablePrimaryKey == aggregateLastCurrentRecord@TablePrimaryKey",
-				"     && select1@Effective_Date == aggregateLastCurrentRecord@Effective_Date,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinLast",
-				"derivedColumnMeta, joinLast exists(derivedColumnMeta@TablePrimaryKey == select1@TablePrimaryKey",
-				"     && derivedColumnMeta@ChangeHash == select1@ChangeHash,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> exists1",
+				"          RecordEffectiveDate = toDate(Effective_Date)) ~> derivedColumnMeta",
 				"selectFinalColumns derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(in(['Transaction_Amount','Transaction_Local_Equivalent_Amount'],name)), $$ = coalesce($$,0)),",
 				"          each(match(type=='long'), $$ = coalesce($$,-2))) ~> dcHadnlingNullvalues",
-				"filter01date select(mapColumn(",
+				"derivedColumn2 select(mapColumn(",
 				"          Transaction_Unique_Identifier = ptid,",
 				"          Tran_Rim_No = tran_rim_no,",
 				"          Orig_Branch_No = orig_branch_no,",
@@ -343,8 +332,50 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
 				"derived01Columns derive(each(match(in(['ptid','history_ptid'],name)), $$ = toLong($$))) ~> derivedColumn2",
-				"derivedColumn2 filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')==BusinessDate) ~> filter01date",
-				"exists1 sink(allowSchemaDrift: true,",
+				"source01Bronze filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01",
+				"derivedColumnMeta, join1 exists(derivedColumnMeta@TablePrimaryKey ==   select1@TablePrimaryKey",
+				"     && derivedColumnMeta@ChangeHash == select1@ChangeHash,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> existsCurrent",
+				"source01Current select(mapColumn(",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"source01Current aggregate(groupBy(TablePrimaryKey),",
+				"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregate1",
+				"select1, aggregate1 join(select1@TSInserted == aggregate1@TSInserted",
+				"     && select1@TablePrimaryKey == aggregate1@TablePrimaryKey,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"select01Columns window(over(ptid,",
+				"          tran_rim_no,",
+				"          orig_branch_no,",
+				"          tran_crncy_id,",
+				"          history_ptid,",
+				"          service_id,",
+				"          service_type,",
+				"          xapi_tc,",
+				"          description,",
+				"          tran_acct_no,",
+				"          reference_no,",
+				"          orig_reference_no,",
+				"          reversal,",
+				"          tran_status,",
+				"          posting_method,",
+				"          tran_amt,",
+				"          local_equiv,",
+				"          effective_dt,",
+				"          posting_dt_tm,",
+				"          create_dt_tm),",
+				"     desc(TSInserted, true),",
+				"     rnk = denseRank()) ~> window01",
+				"window01 filter(rnk==1) ~> filterrnk01",
+				"existsCurrent sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",

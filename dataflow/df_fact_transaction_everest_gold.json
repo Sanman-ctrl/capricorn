@@ -47,13 +47,7 @@
 			],
 			"transformations": [
 				{
-					"name": "filter02OnDate"
-				},
-				{
 					"name": "selectSource02Attributes"
-				},
-				{
-					"name": "joinSource02"
 				},
 				{
 					"name": "selectListofColumns"
@@ -86,16 +80,19 @@
 					"name": "filter01OnDate"
 				},
 				{
-					"name": "joinSource03"
-				},
-				{
 					"name": "select03Attributes"
 				},
 				{
-					"name": "dcHandlingNullvalues"
+					"name": "lookup02"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "lookup03"
+				},
+				{
+					"name": "dcKeys"
+				},
+				{
+					"name": "dcHandlingNulls"
 				}
 			],
 			"scriptLines": [
@@ -106,14 +103,16 @@
 				"     TargetLayer as string ('gold'),",
 				"     TargetDir as string ('fact_transaction_everest'),",
 				"     LoadDate as string ('2024-06-22T00:00:00.000'),",
-				"     Source3 as string ('dim_date')",
+				"     Source3 as string ('dim_date'),",
+				"     IncrementalFromDate as string ('2024-08-29T08:00:47.7430000'),",
+				"     IncrementalToDate as string ('2024-08-29T08:02:47.7430000')",
 				"}",
 				"source(output(",
 				"          Transaction_Identifier as string,",
 				"          From_Acctno as long,",
 				"          Transaction_Type as integer,",
 				"          Transaction_Type_Description as string,",
-				"          Receiver_Account_Number as string,",
+				"          Receiver_Account_Number as long,",
 				"          Receiver_Branch_Number as string,",
 				"          Transaction_Amount as decimal(12,2),",
 				"          Transaction_Charge as decimal(12,2),",
@@ -171,7 +170,7 @@
 				"          Effective_Date_Key as integer,",
 				"          Transaction_Type as integer,",
 				"          Transaction_Type_Description as string,",
-				"          Receiver_Account_Number as string,",
+				"          Receiver_Account_Number as long,",
 				"          Receiver_Branch_Number as string,",
 				"          Transaction_Amount as decimal(12,2),",
 				"          Transaction_Charge as decimal(12,2),",
@@ -227,19 +226,15 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($Source3)) ~> source03Gold",
-				"source02Gold filter(between(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),Record_Start_Date,Record_End_Date)) ~> filter02OnDate",
-				"filter02OnDate select(mapColumn(",
+				"source02Gold select(mapColumn(",
 				"          Account_Key,",
 				"          Account_Number,",
-				"          Customer_Number",
+				"          Customer_Number,",
+				"          Record_Start_Date,",
+				"          Record_End_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource02Attributes",
-				"filter01OnDate, selectSource02Attributes join(From_Acctno == Account_Number,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinSource02",
 				"newrecords select(mapColumn(",
 				"          Transaction_Identifier,",
 				"          Sender_Account_Key = Account_Key,",
@@ -256,7 +251,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectListofColumns",
-				"joinSource03 derive(srchashkey = sha2(256,Transaction_Identifier)) ~> sourcehash",
+				"dcHandlingNulls derive(srchashkey = sha2(256,Transaction_Identifier)) ~> sourcehash",
 				"source01Current derive(tgthashkey = sha2(256,Transaction_Identifier)) ~> targethash",
 				"sourcehash, targethash exists(srchashkey == tgthashkey,",
 				"     negate:true,",
@@ -264,7 +259,7 @@
 				"selectListofColumns keyGenerate(output(Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
-				"dcHandlingNullvalues select(mapColumn(",
+				"dcTransactioKeyGeneration select(mapColumn(",
 				"          Fact_Transaction_Everest_Key,",
 				"          Transaction_Identifier,",
 				"          Sender_Account_Key,",
@@ -290,12 +285,7 @@
 				"     broadcast: 'auto')~> maxsurrogatejoin",
 				"maxsurrogatejoin derive(Fact_Transaction_Everest_Key = add(Key,dummy),",
 				"          TSInserted = currentUTC()) ~> dcTransactioKeyGeneration",
-				"source01Silver filter(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') == RecordEffectiveDate) ~> filter01OnDate",
-				"joinSource02, select03Attributes join(toDate(Transaction_Date) == Date_Name,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinSource03",
+				"source01Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01OnDate",
 				"source03Gold select(mapColumn(",
 				"          Date_Key,",
 				"          Date_Id,",
@@ -303,12 +293,22 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select03Attributes",
-				"derivedColumn1 derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
+				"filter01OnDate, selectSource02Attributes lookup(From_Acctno == Account_Number",
+				"     && RecordEffectiveDate >= Record_Start_Date",
+				"     && RecordEffectiveDate <= Record_End_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'right')~> lookup02",
+				"lookup02, select03Attributes lookup(toDate(Transaction_Date) == Date_Name,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> lookup03",
+				"lookup03 derive(each(match(in(['Account_Key','Date_Key','dummy'],name)), $$ = coalesce($$,-1))) ~> dcKeys",
+				"dcKeys derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='long'), $$ = coalesce($$,-2)),",
-				"          each(match(in(['Transaction_Amount','Transaction_Charge'],name)), $$ = coalesce($$,0))) ~> dcHandlingNullvalues",
-				"dcTransactioKeyGeneration derive(each(match(in(['Sender_Account_key','Effective_Date_Key','dummy'],name)), $$ = coalesce($$,-1))) ~> derivedColumn1",
+				"          each(match(in(['Transaction_Amount','Transaction_Charge'],name)), $$ = coalesce($$,0))) ~> dcHandlingNulls",
 				"selectFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",

@@ -62,358 +62,226 @@
 					"isSequential": true,
 					"activities": [
 						{
-							"name": "df_everest_customer_silver",
-							"type": "ExecuteDataFlow",
+							"name": "If Condition1",
+							"type": "IfCondition",
 							"dependsOn": [],
-							"policy": {
-								"timeout": "0.12:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
 							"userProperties": [],
 							"typeProperties": {
-								"dataflow": {
-									"referenceName": "df_everest_customer_silver",
-									"type": "DataFlowReference",
-									"parameters": {
-										"LoadDate": {
-											"value": "'@{item().TheDay}'",
-											"type": "Expression"
+								"expression": {
+									"value": "@variables('DataFlowFailed')",
+									"type": "Expression"
+								},
+								"ifFalseActivities": [
+									{
+										"name": "df_everest_customer_silver",
+										"type": "ExecuteDataFlow",
+										"dependsOn": [
+											{
+												"activity": "df_everest_customer_contact",
+												"dependencyConditions": [
+													"Succeeded"
+												]
+											}
+										],
+										"policy": {
+											"timeout": "0.12:00:00",
+											"retry": 0,
+											"retryIntervalInSeconds": 30,
+											"secureOutput": false,
+											"secureInput": false
 										},
-										"SrcLayer": "'bronze'",
-										"TgtLayer": "'silver'",
-										"Source1": "'everest/default/customer'",
-										"Target": "'everest/default/customer'",
-										"SourceEntityPrimaryKey": "'Customer_Number'"
-									}
-								},
-								"compute": {
-									"coreCount": 32,
-									"computeType": "MemoryOptimized"
-								},
-								"traceLevel": "None",
-								"cacheSinks": {
-									"firstRowOnly": true
-								}
-							}
-						},
-						{
-							"name": "df_everest_customer_contact",
-							"type": "ExecuteDataFlow",
-							"dependsOn": [
-								{
-									"activity": "df_everest_customer_silver",
-									"dependencyConditions": [
-										"Succeeded"
-									]
-								}
-							],
-							"policy": {
-								"timeout": "0.12:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"dataflow": {
-									"referenceName": "df_everest_customer_contact_silver",
-									"type": "DataFlowReference",
-									"parameters": {
-										"LoadDate": {
-											"value": "'@{item().TheDay}'",
-											"type": "Expression"
+										"userProperties": [],
+										"typeProperties": {
+											"dataflow": {
+												"referenceName": "df_everest_customer_silver",
+												"type": "DataFlowReference",
+												"parameters": {
+													"LoadDate": {
+														"value": "'@{item().TheDay}'",
+														"type": "Expression"
+													},
+													"SrcLayer": "'bronze'",
+													"TgtLayer": "'silver'",
+													"Source1": "'everest/default/customer'",
+													"Target": "'everest/default/customer'",
+													"SourceEntityPrimaryKey": "'Customer_Number'"
+												}
+											},
+											"integrationRuntime": {
+												"referenceName": "ir-Auto-VNET-Mediuml002",
+												"type": "IntegrationRuntimeReference"
+											},
+											"traceLevel": "Fine"
+										}
+									},
+									{
+										"name": "df_everest_customer_contact",
+										"type": "ExecuteDataFlow",
+										"dependsOn": [],
+										"policy": {
+											"timeout": "0.12:00:00",
+											"retry": 0,
+											"retryIntervalInSeconds": 30,
+											"secureOutput": false,
+											"secureInput": false
 										},
-										"SrcLayer": "'bronze'",
-										"TgtLayer": "'silver'",
-										"Source1": "'everest/default/customer_new'",
-										"Target": "'everest/default/customer_contact'",
-										"SourceEntityPrimaryKey": "'Customer_Number'"
-									}
-								},
-								"compute": {
-									"coreCount": 32,
-									"computeType": "MemoryOptimized"
-								},
-								"traceLevel": "None",
-								"cacheSinks": {
-									"firstRowOnly": true
-								}
-							}
-						},
-						{
-							"name": "pl_everest_customer_load_failure_send_mail",
-							"type": "ExecutePipeline",
-							"dependsOn": [
-								{
-									"activity": "df_everest_customer_silver",
-									"dependencyConditions": [
-										"Failed"
-									]
-								}
-							],
-							"policy": {
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"pipeline": {
-									"referenceName": "pl_SendEmail",
-									"type": "PipelineReference"
-								},
-								"waitOnCompletion": true,
-								"parameters": {
-									"ErrorMessage": {
-										"value": "@string(replace(replace(replace(replace(replace(activity('df_everest_customer_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
-										"type": "Expression"
+										"userProperties": [],
+										"typeProperties": {
+											"dataflow": {
+												"referenceName": "df_everest_customer_contact_silver",
+												"type": "DataFlowReference",
+												"parameters": {
+													"LoadDate": {
+														"value": "'@{item().TheDay}'",
+														"type": "Expression"
+													},
+													"SrcLayer": "'bronze'",
+													"TgtLayer": "'silver'",
+													"Source1": "'everest/default/customer_new'",
+													"Target": "'everest/default/customer_contact'",
+													"SourceEntityPrimaryKey": "'Customer_Number'"
+												}
+											},
+											"integrationRuntime": {
+												"referenceName": "ir-Auto-VNET-Mediuml002",
+												"type": "IntegrationRuntimeReference"
+											},
+											"traceLevel": "Fine"
+										}
 									},
-									"Status": {
-										"value": "Fail",
-										"type": "Expression"
-									},
-									"RunID": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"PipelineName": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"TableName": {
-										"value": "everest_customer",
-										"type": "Expression"
-									}
-								}
-							}
-						},
-						{
-							"name": "pl_everest_customer_contact_failure_send_mail_copy1",
-							"type": "ExecutePipeline",
-							"dependsOn": [
-								{
-									"activity": "df_everest_customer_contact",
-									"dependencyConditions": [
-										"Failed"
-									]
-								}
-							],
-							"policy": {
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"pipeline": {
-									"referenceName": "pl_SendEmail",
-									"type": "PipelineReference"
-								},
-								"waitOnCompletion": true,
-								"parameters": {
-									"ErrorMessage": {
-										"value": "@string(replace(replace(replace(replace(replace(activity('df_everest_customer_contact').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
-										"type": "Expression"
-									},
-									"Status": {
-										"value": "Fail",
-										"type": "Expression"
-									},
-									"RunID": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"PipelineName": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"TableName": {
-										"value": "everest_customer_contact",
-										"type": "Expression"
-									}
-								}
-							}
-						},
-						{
-							"name": "df_transaction_everest_silver",
-							"type": "ExecuteDataFlow",
-							"dependsOn": [
-								{
-									"activity": "df_everest_customer_contact",
-									"dependencyConditions": [
-										"Succeeded"
-									]
-								}
-							],
-							"policy": {
-								"timeout": "0.12:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"dataflow": {
-									"referenceName": "df_transaction_everest_silver",
-									"type": "DataFlowReference",
-									"parameters": {
-										"LoadDate": {
-											"value": "'@{item().TheDay}'",
-											"type": "Expression"
+									{
+										"name": "pl_everest_customer_load_failure_send_mail",
+										"type": "ExecutePipeline",
+										"dependsOn": [
+											{
+												"activity": "df_everest_customer_silver",
+												"dependencyConditions": [
+													"Failed"
+												]
+											}
+										],
+										"policy": {
+											"secureInput": false
 										},
-										"SrcLayer": "'bronze'",
-										"TgtLayer": "'silver'",
-										"Source1": "'everest/default/everesttransactions'",
-										"Source2": "'everest/default/Tran_Type'",
-										"Target": "'everest/default/transaction_everest'",
-										"SourceEntityPrimaryKey": "'Transaction_Identifier'"
-									}
-								},
-								"integrationRuntime": {
-									"referenceName": "ir-Auto-VNET-Mediuml001",
-									"type": "IntegrationRuntimeReference"
-								},
-								"traceLevel": "None",
-								"cacheSinks": {
-									"firstRowOnly": true
-								}
-							}
-						},
-						{
-							"name": "pl_transaction_everest_load_failure_send_mail",
-							"type": "ExecutePipeline",
-							"dependsOn": [
-								{
-									"activity": "df_transaction_everest_silver",
-									"dependencyConditions": [
-										"Failed"
-									]
-								}
-							],
-							"policy": {
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"pipeline": {
-									"referenceName": "pl_SendEmail",
-									"type": "PipelineReference"
-								},
-								"waitOnCompletion": true,
-								"parameters": {
-									"ErrorMessage": {
-										"value": "@string(replace(replace(replace(replace(replace(activity('df_transaction_everest_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
-										"type": "Expression"
+										"userProperties": [],
+										"typeProperties": {
+											"pipeline": {
+												"referenceName": "pl_SendEmail",
+												"type": "PipelineReference"
+											},
+											"waitOnCompletion": true,
+											"parameters": {
+												"ErrorMessage": {
+													"value": "@string(replace(replace(replace(replace(replace(activity('df_everest_customer_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+													"type": "Expression"
+												},
+												"Status": {
+													"value": "Fail",
+													"type": "Expression"
+												},
+												"RunID": {
+													"value": "@pipeline().RunId",
+													"type": "Expression"
+												},
+												"PipelineName": {
+													"value": "@pipeline().Pipeline",
+													"type": "Expression"
+												},
+												"TableName": {
+													"value": "everest_customer",
+													"type": "Expression"
+												}
+											}
+										}
 									},
-									"Status": {
-										"value": "Fail",
-										"type": "Expression"
-									},
-									"RunID": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"PipelineName": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"TableName": {
-										"value": "transaction_everest",
-										"type": "Expression"
-									}
-								}
-							}
-						},
-						{
-							"name": "df_everest_transaction_silver",
-							"type": "ExecuteDataFlow",
-							"dependsOn": [
-								{
-									"activity": "df_transaction_everest_silver",
-									"dependencyConditions": [
-										"Succeeded"
-									]
-								}
-							],
-							"policy": {
-								"timeout": "0.12:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"dataflow": {
-									"referenceName": "df_everest_transaction_silver",
-									"type": "DataFlowReference",
-									"parameters": {
-										"LoadDate": {
-											"value": "'@{item().TheDay}'",
-											"type": "Expression"
+									{
+										"name": "pl_everest_customer_contact_failure_send_mail_copy1",
+										"type": "ExecutePipeline",
+										"dependsOn": [
+											{
+												"activity": "df_everest_customer_contact",
+												"dependencyConditions": [
+													"Failed"
+												]
+											}
+										],
+										"policy": {
+											"secureInput": false
 										},
-										"SrcLayer": "'bronze'",
-										"TgtLayer": "'silver'",
-										"Source1": "'everest/default/everesttransactions'",
-										"Source2": "'everest/default/Tran_Type'",
-										"Target": "'everest/default/everest_transaction'",
-										"SourceEntityPrimaryKey": "'EV_Transaction_Identifier'"
+										"userProperties": [],
+										"typeProperties": {
+											"pipeline": {
+												"referenceName": "pl_SendEmail",
+												"type": "PipelineReference"
+											},
+											"waitOnCompletion": true,
+											"parameters": {
+												"ErrorMessage": {
+													"value": "@string(replace(replace(replace(replace(replace(activity('df_everest_customer_contact').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+													"type": "Expression"
+												},
+												"Status": {
+													"value": "Fail",
+													"type": "Expression"
+												},
+												"RunID": {
+													"value": "@pipeline().RunId",
+													"type": "Expression"
+												},
+												"PipelineName": {
+													"value": "@pipeline().Pipeline",
+													"type": "Expression"
+												},
+												"TableName": {
+													"value": "everest_customer_contact",
+													"type": "Expression"
+												}
+											}
+										}
+									},
+									{
+										"name": "Set variable1",
+										"type": "SetVariable",
+										"dependsOn": [
+											{
+												"activity": "pl_everest_customer_load_failure_send_mail",
+												"dependencyConditions": [
+													"Succeeded"
+												]
+											}
+										],
+										"policy": {
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"variableName": "DataFlowFailed",
+											"value": true
+										}
+									},
+									{
+										"name": "Set variable2",
+										"type": "SetVariable",
+										"dependsOn": [
+											{
+												"activity": "pl_everest_customer_contact_failure_send_mail_copy1",
+												"dependencyConditions": [
+													"Succeeded"
+												]
+											}
+										],
+										"policy": {
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"variableName": "DataFlowFailed",
+											"value": true
+										}
 									}
-								},
-								"compute": {
-									"coreCount": 32,
-									"computeType": "MemoryOptimized"
-								},
-								"traceLevel": "None",
-								"cacheSinks": {
-									"firstRowOnly": true
-								}
-							}
-						},
-						{
-							"name": "pl_everest_transaction_load_failure_send_mail",
-							"type": "ExecutePipeline",
-							"dependsOn": [
-								{
-									"activity": "df_everest_transaction_silver",
-									"dependencyConditions": [
-										"Failed"
-									]
-								}
-							],
-							"policy": {
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"pipeline": {
-									"referenceName": "pl_SendEmail",
-									"type": "PipelineReference"
-								},
-								"waitOnCompletion": true,
-								"parameters": {
-									"ErrorMessage": {
-										"value": "@string(replace(replace(replace(replace(replace(activity('df_everest_transaction_silver').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
-										"type": "Expression"
-									},
-									"Status": {
-										"value": "Fail",
-										"type": "Expression"
-									},
-									"RunID": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"PipelineName": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"TableName": {
-										"value": "everest_transaction",
-										"type": "Expression"
-									}
-								}
+								]
 							}
 						}
 					]
@@ -462,6 +330,10 @@
 		"variables": {
 			"LoadEndDate": {
 				"type": "String"
+			},
+			"DataFlowFailed": {
+				"type": "Boolean",
+				"defaultValue": false
 			}
 		},
 		"folder": {
