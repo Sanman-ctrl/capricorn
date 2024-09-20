@@ -28,7 +28,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "sinkPhoenixAudit"
 				}
 			],
 			"transformations": [
@@ -117,12 +117,6 @@
 					"name": "selectUSERDEFINEDColumns"
 				},
 				{
-					"name": "filter1"
-				},
-				{
-					"name": "filter2"
-				},
-				{
 					"name": "dcLNACCT"
 				},
 				{
@@ -132,16 +126,55 @@
 					"name": "dcDPACCTLOC"
 				},
 				{
-					"name": "filter3"
+					"name": "seletDPACCTLOC"
+				},
+				{
+					"name": "dLNPMTSCHEDULE"
+				},
+				{
+					"name": "selectLNPMTSCHEDULE"
+				},
+				{
+					"name": "union2"
+				},
+				{
+					"name": "union3"
+				},
+				{
+					"name": "union4"
+				},
+				{
+					"name": "union5"
+				},
+				{
+					"name": "union7"
+				},
+				{
+					"name": "union8"
+				},
+				{
+					"name": "union9"
 				},
 				{
 					"name": "dcGBACCTCC"
 				},
 				{
-					"name": "filter4"
+					"name": "selectGBACCTCCColumns"
 				},
 				{
-					"name": "filter6"
+					"name": "union6"
+				},
+				{
+					"name": "dcGBCOMBSTMT"
+				},
+				{
+					"name": "selectGBCOMBSTMTColumns"
+				},
+				{
+					"name": "union10"
+				},
+				{
+					"name": "filter01"
 				}
 			],
 			"scriptLines": [
@@ -152,7 +185,7 @@
 				"     Target as string ('phoenix_bwk/dbo/customer_audit'),",
 				"     SourceEntityPrimaryKey as string ('Account_Number,Column_Name'),",
 				"     IncrementalFromDate as string ('2024-06-24T00:00:00'),",
-				"     IncrementalToDate as string ('2024-06-25T00:00:00')",
+				"     IncrementalToDate as string ('2024-09-01T00:00:00')",
 				"}",
 				"source(output(",
 				"          screen_id as integer,",
@@ -209,7 +242,7 @@
 				"     format: 'delta',",
 				"     fileSystem: ($TgtLayer),",
 				"     folderPath: ($Target)) ~> source01Current",
-				"source01Bronze select(mapColumn(",
+				"filter01 select(mapColumn(",
 				"          acct_no,",
 				"          column_name,",
 				"          table_name,",
@@ -229,7 +262,7 @@
 				"          ChangeHash = sha2(256,Account_Number,Column_Name,Table_Name,Previous_Value,Current_Value,Employee_Identifier,Effective_date,Create_Date,Customer_Number),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($SourceEntityPrimaryKey,',')))),",
 				"          casingHash = sha2(256,Account_Number,lower(Column_Name),lower(Table_Name),lower(Previous_Value),lower(Current_Value),Employee_Identifier,Effective_date,Create_Date,Customer_Number)) ~> derivedColumnMeta",
-				"union01 derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+				"union10 derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='long'), $$ = coalesce($$,-2))) ~> dcHadnlingNullvalues",
@@ -266,17 +299,18 @@
 				"     && selectFinalColumns@ChangeHash == selectColumns@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists",
-				"select02Columns split(Table_Name!='DP_ACCT' && Table_Name!='DP_ACCT_ANAL_BASE' && Table_Name!='DP_ACCT_INT_OPT' && Table_Name!='DP_ACCT_NOTICE' && Table_Name!='DP_DISPLAY' && Table_Name!='GB_ACCT_CC' && Table_Name!='GB_HOLD_STOP' && Table_Name!='GB_MAP_ACCT_REL' && Table_Name!='CC_PENDING' && Table_Name!='CMT_ACCT_REL_MAP'&& Table_Name!='dp_acct_index_ti'&& Table_Name!='DP_ACCT_SV_POCKET'&& Table_Name!='DP_COLLATERAL'&& Table_Name!='DP_HISTORY'&& Table_Name!='DP_MAT_INSTRUCT'&& Table_Name!='GB_ACCT_REL_NOTICE'&& Table_Name!='GB_AUTO_TFR'&& Table_Name!='GB_BAL_COMP'&& Table_Name!='GB_COMB_STMT_ACCT'&& Table_Name!='GB_HOLD_STOP' && Table_Name!='GB_ACCT_REL_NOTICE' && Table_Name!='LN_ACCT_INT_ADDL' && Table_Name!='LN_AMORT_HISTORY' && Table_Name!='LN_BILL' && Table_Name!='LN_COLLATERAL' && Table_Name!='LN_DISPLAY' && Table_Name!='LN_ESCROW'&& Table_Name!='LN_ESCROW_AGENT' && Table_Name!='LN_HISTORY' && Table_Name!='LN_PASS_THRU' && Table_Name!='LN_ACCT_INT_OPT' && Table_Name!='GB_SERVICES' && Table_Name!='OV_DP_CHK_ORDER' && Table_Name!='LN_USER_DEFINED'&& Table_Name!='LN_WORKSHEET'&& Table_Name!='DP_ACCT_CREDIT_CAR' && Table_Name!='DP_ACCT_LOC' && Table_Name!='GB_MEMO'&& Table_Name!='DP_USER_DEFINED' && Table_Name!='LN_PMT_SCHEDULE'&& Table_Name!= 'GB_ACCT_CC' && Table_Name!='LN_ACCT' && Table_Name!='GB_COMB_STMT' && Table_Name!='RM_ADDRESS' && Table_Name!='RM_PERSONAL_INFO' && Table_Name!='RM_ACCT' && Table_Name!='GB_COMB_STMT_ADDR' && Table_Name!='RM_REL',",
+				"select02Columns split(Table_Name!='DP_ACCT' && Table_Name!='DP_ACCT_ANAL_BASE' && Table_Name!='DP_ACCT_INT_OPT' && Table_Name!='DP_ACCT_NOTICE' && Table_Name!='DP_DISPLAY' && Table_Name!='GB_ACCT_CC' && Table_Name!='GB_HOLD_STOP' && Table_Name!='GB_MAP_ACCT_REL' && Table_Name!='CC_PENDING' && Table_Name!='CMT_ACCT_REL_MAP'&& Table_Name!='dp_acct_index_ti'&& Table_Name!='DP_ACCT_SV_POCKET'&& Table_Name!='DP_COLLATERAL'&& Table_Name!='DP_HISTORY'&& Table_Name!='DP_MAT_INSTRUCT'&& Table_Name!='GB_ACCT_REL_NOTICE'&& Table_Name!='GB_AUTO_TFR'&& Table_Name!='GB_BAL_COMP'&& Table_Name!='GB_COMB_STMT_ACCT'&& Table_Name!='GB_HOLD_STOP' && Table_Name!='GB_ACCT_REL_NOTICE' && Table_Name!='LN_ACCT_INT_ADDL' && Table_Name!='LN_AMORT_HISTORY' && Table_Name!='LN_BILL' && Table_Name!='LN_COLLATERAL' && Table_Name!='LN_DISPLAY' && Table_Name!='LN_ESCROW'&& Table_Name!='LN_ESCROW_AGENT' && Table_Name!='LN_HISTORY' && Table_Name!='LN_PASS_THRU' && Table_Name!='LN_ACCT_INT_OPT' && Table_Name!='GB_SERVICES' && Table_Name!='OV_DP_CHK_ORDER' && Table_Name!='LN_USER_DEFINED'&& Table_Name!='LN_WORKSHEET'&& Table_Name!='DP_ACCT_CREDIT_CAR' && Table_Name!='DP_ACCT_LOC' && Table_Name!='GB_MEMO'&& Table_Name!='DP_USER_DEFINED' && Table_Name!='LN_PMT_SCHEDULE' && Table_Name!='LN_ACCT' && Table_Name!='GB_COMB_STMT' && Table_Name!='RM_ADDRESS' && Table_Name!='RM_PERSONAL_INFO' && Table_Name!='RM_ACCT' && Table_Name!='GB_COMB_STMT_ADDR' && Table_Name!='RM_REL' && Table_Name!='GB_ACCT_CC',",
 				"     Table_Name=='DP_ACCT' || Table_Name=='DP_ACCT_ANAL_BASE' || Table_Name=='DP_ACCT_INT_OPT' || Table_Name=='DP_ACCT_NOTICE' || Table_Name=='DP_DISPLAY' || Table_Name=='GB_ACCT_CC' || Table_Name=='GB_HOLD_STOP' || Table_Name=='GB_MAP_ACCT_REL' || Table_Name=='CC_PENDING' || Table_Name=='dp_acct_index_ti'|| Table_Name=='DP_ACCT_SV_POCKET'|| Table_Name=='DP_COLLATERAL'|| Table_Name=='DP_HISTORY'|| Table_Name=='DP_MAT_INSTRUCT'|| Table_Name=='GB_ACCT_REL_NOTICE'|| Table_Name=='GB_AUTO_TFR'|| Table_Name=='GB_BAL_COMP'|| Table_Name=='GB_COMB_STMT_ACCT'|| Table_Name=='GB_HOLD_STOP' || Table_Name=='GB_ACCT_REL_NOTICE' || Table_Name=='LN_ACCT_INT_ADDL' || Table_Name=='LN_AMORT_HISTORY' || Table_Name=='LN_BILL' || Table_Name=='LN_COLLATERAL' || Table_Name=='LN_DISPLAY' || Table_Name=='LN_ESCROW'|| Table_Name=='LN_ESCROW_AGENT' || Table_Name=='LN_HISTORY' || Table_Name=='LN_PASS_THRU' || Table_Name=='LN_USER_DEFINED'|| Table_Name=='LN_WORKSHEET'|| Table_Name=='LN_ACCT_INT_OPT' || Table_Name=='GB_SERVICES' || Table_Name=='OV_DP_CHK_ORDER',",
 				"     Table_Name=='DP_ACCT_CREDIT_CAR' || Table_Name=='CMT_ACCT_REL_MAP',",
 				"     Table_Name=='DP_ACCT_LOC',",
 				"     Table_Name=='GB_MEMO',",
 				"     Table_Name=='LN_ACCT',",
-				"     Table_Name=='GB_ACCT_CC',",
 				"     Table_Name=='LN_PMT_SCHEDULE',",
 				"     Table_Name=='DP_USER_DEFINED',",
-				"     Table_Name=='RM_ADDRESS' || Table_Name=='RM_PERSONAL_INFO' || Table_Name=='GB_COMB_STMT' || Table_Name=='RM_ACCT' || Table_Name=='GB_COMB_STMT_ADDR'|| Table_Name== 'RM_REL',",
-				"     disjoint: false) ~> splitTableName@(TableName, DPACCT, DPACCTCREDITCAR, DPACCTLOC, GBMEMO, LNACCT, GBACCTCC, LNPMTSCHEDULE, DPUSERDEFINED, RMADDRESS)",
+				"     Table_Name=='RM_ADDRESS' || Table_Name=='RM_PERSONAL_INFO'  || Table_Name=='RM_ACCT' || Table_Name=='GB_COMB_STMT_ADDR'|| Table_Name== 'RM_REL',",
+				"     Table_Name=='GB_COMB_STMT',",
+				"     Table_Name=='GB_ACCT_CC',",
+				"     disjoint: false) ~> splitTableName@(TableName, DPACCT, DPACCTCREDITCAR, DPACCTLOC, GBMEMO, LNACCT, LNPMTSCHEDULE, DPUSERDEFINED, RMADDRESS, GBCOMBSTMT, GBACCT)",
 				"splitTableName@DPACCT derive(dp_acctno = toLong(regexExtract(split(Audit_Description, '-')[2], '(\\\\d+)', 1)),",
 				"          Customer_Number = -2) ~> dcDPACCTColumns",
 				"splitTableName@TableName derive(Customer_number1 = toLong(regexReplace(trim(Audit_Description),'[^0-9]',''))) ~> derived04Column",
@@ -316,6 +350,8 @@
 				"window01Unique filter(rnk==1) ~> filter01Unique",
 				"filter01Unique select(mapColumn(",
 				"          Account_Number,",
+				"          Customer_Number,",
+				"          Audit_Description,",
 				"          Column_Name,",
 				"          Table_Name,",
 				"          Previous_Value,",
@@ -323,7 +359,6 @@
 				"          Employee_Identifier,",
 				"          Effective_date,",
 				"          Create_Date,",
-				"          Customer_Number,",
 				"          TSInserted,",
 				"          ChangeHash,",
 				"          TablePrimaryKey",
@@ -331,7 +366,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
 				"splitTableName@DPACCTCREDITCAR derive(DP_ACCT_CREDIT_CAR = toLong(regexExtract(split(Audit_Description, '-')[3], '(\\\\d+)', 1)),",
-				"          Account_Number = -2) ~> dcDPACCTCREDITCAR",
+				"          Customer_Number = -2) ~> dcDPACCTCREDITCAR",
 				"splitTableName@GBMEMO derive(GB_MEMO = toLong(regexExtract(iif(length(split(Audit_Description, '--')[2]) > 1,split(split(Audit_Description, '--')[2], ';')[1],split(split(Audit_Description, '-')[2], ';')[1]),'\\\\d+',0)),",
 				"          Customer_Number = -2) ~> dcGBMEMO",
 				"dcGBMEMO select(mapColumn(",
@@ -392,8 +427,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectUSERDEFINEDColumns",
-				"splitTableName@LNPMTSCHEDULE filter(Employee_Identifier==2789) ~> filter1",
-				"filter1 filter(Column_Name=='STATUS') ~> filter2",
 				"splitTableName@LNACCT derive(LN_ACCT = toLong(regexExtract(iif(length(split(Audit_Description, '-')[1]) > 1,split(split(Audit_Description, '-1')[1], ';')[1],split(split(Audit_Description, '-')[2], ';')[1]),'\\\\d+',0)),",
 				"          Customer_Number = -2) ~> dcLNACCT",
 				"dcLNACCT select(mapColumn(",
@@ -410,12 +443,80 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectLNACCTColumns",
-				"filter3 derive(DP_ACCT_LOC = toLong(regexExtract(split(Audit_Description, '-')[4], '(\\\\d+)', 1)),",
+				"splitTableName@DPACCTLOC derive(DP_ACCT_LOC = toLong(iif(length(regexExtract(Audit_Description,`-\\s*(\\d+)`,1))>0,regexExtract(Audit_Description,`-\\s*(\\d+)`,1),regexExtract(Audit_Description,`(?:.*?-)\\s*){3}\\s*(\\d+)`,1))),",
 				"          Customer_Number = -2) ~> dcDPACCTLOC",
-				"splitTableName@DPACCTLOC filter(Employee_Identifier==3646) ~> filter3",
-				"filter6 derive(GB_ACCT_CC = toLong(replace(regexExtract(Audit_Description, '(?:-\\\\s*)(\\\\d+)|(?:\\\\s+)(\\\\d+)', 0),'- ',''))) ~> dcGBACCTCC",
-				"splitTableName@GBACCTCC filter(Table_Name=='GB_ACCT_CC') ~> filter4",
-				"filter4 filter(Employee_Identifier==5985) ~> filter6",
+				"dcDPACCTLOC select(mapColumn(",
+				"          Account_Number = DP_ACCT_LOC,",
+				"          Column_Name,",
+				"          Table_Name,",
+				"          Audit_Description,",
+				"          Previous_Value,",
+				"          Current_Value,",
+				"          Employee_Identifier,",
+				"          Effective_date,",
+				"          Create_Date,",
+				"          Customer_Number",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> seletDPACCTLOC",
+				"splitTableName@LNPMTSCHEDULE derive(LN_PMT_SCHEDULE = toLong(iif(length(regexExtract(Audit_Description,`-\\s(\\d+)`,1))>0,regexExtract(Audit_Description,`-\\s(\\d+)`,1),regexExtract(Audit_Description,`(\\d+)\\s*-`,1))),",
+				"          Customer_Number = -2) ~> dLNPMTSCHEDULE",
+				"dLNPMTSCHEDULE select(mapColumn(",
+				"          Account_Number = LN_PMT_SCHEDULE,",
+				"          Column_Name,",
+				"          Table_Name,",
+				"          Audit_Description,",
+				"          Previous_Value,",
+				"          Current_Value,",
+				"          Employee_Identifier,",
+				"          Effective_date,",
+				"          Create_Date,",
+				"          Customer_Number",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectLNPMTSCHEDULE",
+				"union01, selectDPACCTCREDITCAR union(byName: true)~> union2",
+				"union2, seletDPACCTLOC union(byName: true)~> union3",
+				"union3, selectGBMEMOColumns union(byName: true)~> union4",
+				"union4, selectLNACCTColumns union(byName: true)~> union5",
+				"union6, selectLNPMTSCHEDULE union(byName: true)~> union7",
+				"union7, selectUSERDEFINEDColumns union(byName: true)~> union8",
+				"union8, selectRMADDRESSColumns union(byName: true)~> union9",
+				"splitTableName@GBACCT derive(GB_ACCT_CC = toLong(iif(length(regexExtract(Audit_Description,`-\\s*(\\d+)`,1))>0,regexExtract(Audit_Description,`-\\s*(\\d+)`,1),regexExtract(Audit_Description,`(?:.*?;.*?;)(\\d+)`,1))),",
+				"          Customer_Number = -1) ~> dcGBACCTCC",
+				"dcGBACCTCC select(mapColumn(",
+				"          Account_Number,",
+				"          Column_Name,",
+				"          Table_Name,",
+				"          Audit_Description,",
+				"          Previous_Value,",
+				"          Current_Value,",
+				"          Employee_Identifier,",
+				"          Effective_date,",
+				"          Create_Date,",
+				"          GB_ACCT_CC,",
+				"          Customer_Number",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectGBACCTCCColumns",
+				"union5, selectGBACCTCCColumns union(byName: true)~> union6",
+				"splitTableName@GBCOMBSTMT derive(GB_COMB_STMT = toLong(regexExtract(Audit_Description, 'Rim no:\\\\s*(\\\\d+)', 1))) ~> dcGBCOMBSTMT",
+				"dcGBCOMBSTMT select(mapColumn(",
+				"          Account_Number,",
+				"          Column_Name,",
+				"          Table_Name,",
+				"          Audit_Description,",
+				"          Previous_Value,",
+				"          Current_Value,",
+				"          Employee_Identifier,",
+				"          Effective_date,",
+				"          Create_Date,",
+				"          Customer_Number = GB_COMB_STMT",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectGBCOMBSTMTColumns",
+				"union9, selectGBCOMBSTMTColumns union(byName: true)~> union10",
+				"source01Bronze filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01",
 				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -433,7 +534,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"     skipDuplicateMapOutputs: true) ~> sinkPhoenixAudit"
 			]
 		}
 	}
