@@ -112,6 +112,9 @@
 				},
 				{
 					"name": "filter01Date"
+				},
+				{
+					"name": "derivedColumn1"
 				}
 			],
 			"scriptLines": [
@@ -385,7 +388,7 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinmax",
 				"select06Columns derive(Account_Key = iifNull(Account_Key, -1),",
-				"          Customer_Key = iif(Customer_Key == -1 || Customer_Key == -2, Account_Customer_Key, Customer_Key ),",
+				"          Customer_Key = iifNull(Customer_Key, -1),",
 				"          Effective_Date_Key = coalesce(Effective_Date_Key,-1)) ~> derived01ColumnHandlingkeys",
 				"source01Current aggregate(FactPhoenixAuditKey = coalesce(max(Fact_Phoenix_Audit_Key),0)) ~> aggregateSurrogateKey",
 				"source04Gold select(mapColumn(",
@@ -415,11 +418,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select06Columns",
-				"derived01ColumnHandlingkeys derive(each(match(type=='string'), $$ = coalesce($$,'N/A')),",
+				"derivedColumn1 derive(each(match(type=='string'), $$ = coalesce($$,'N/A')),",
 				"          each(match(type=='long'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000')))) ~> derived01HandlingNulls",
 				"source01Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <=  toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01Date",
+				"derived01ColumnHandlingkeys derive(Customer_Key = iif(Customer_Key == -1 || Customer_Key == -2, Account_Customer_Key, Customer_Key )) ~> derivedColumn1",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
