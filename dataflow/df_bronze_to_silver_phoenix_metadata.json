@@ -57,9 +57,6 @@
 					"name": "select01Columns"
 				},
 				{
-					"name": "derivedColumnMeta"
-				},
-				{
 					"name": "select02Columns"
 				},
 				{
@@ -78,16 +75,7 @@
 					"name": "select04Columns"
 				},
 				{
-					"name": "joinTo04"
-				},
-				{
-					"name": "derivedColumnNULLS"
-				},
-				{
 					"name": "select05Columns"
-				},
-				{
-					"name": "joinTo05"
 				},
 				{
 					"name": "windowLastRecord"
@@ -105,13 +93,13 @@
 					"name": "joinIndexesToIindexesColumns"
 				},
 				{
-					"name": "join2"
+					"name": "joinIndexColumnsToColumns"
 				},
 				{
 					"name": "select1"
 				},
 				{
-					"name": "select2"
+					"name": "selectIndexes"
 				}
 			],
 			"scriptLines": [
@@ -292,10 +280,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
-				"derivedColumnNULLS derive(TSInserted = currentUTC(),",
-				"          ChangeHash = sha2(256, toString(columns())),",
-				"          TablePrimaryKey = toString(Account_Number),",
-				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
 				"source02Bronze select(mapColumn(",
 				"          schema_id,",
 				"          SchemaName = name",
@@ -307,20 +291,11 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinTo02",
-				"joinTo05 select(mapColumn(",
+				"joinTo03 select(mapColumn(",
 				"          SchemaName,",
 				"          TableName,",
-				"          schema_id = select01Columns@schema_id,",
-				"          schema_id = select02Columns@schema_id,",
-				"          Account_Type = acct_type,",
-				"          Account_Class_Code = class_code,",
-				"          Account_Class_Description = description,",
-				"          Account_Number = select04MapColumns@Account_Number,",
-				"          Risk_Reason_Description,",
-				"          Risk_Reason_Code,",
-				"          Account_Number,",
-				"          Overdraft_Limit_Amount,",
-				"          Overdraft_Limit_Date",
+				"          ColumnName,",
+				"          KeyOrderNr",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
@@ -331,9 +306,8 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select03Columns",
-				"joinTo02, select03Columns join(select01MapColumns@Account_Class_Code == select03MapColumns@Account_Class_Code",
-				"     && select01MapColumns@Account_Type == select03MapColumns@Account_Type,",
-				"     joinType:'left',",
+				"joinTo02, selectIndexes join(object_id_tables == object_id_indexes,",
+				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinTo03",
@@ -346,15 +320,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select04Columns",
-				"joinTo03, select04Columns join(select01MapColumns@Account_Number == select04MapColumns@Account_Number,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinTo04",
-				"selectFinalColumns derive(each(match(type=='string'), $$ = coalesce($$,'N/A')),",
-				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
-				"          each(match(type=='decimal(21, 6)'), $$ = coalesce($$,toDecimal(0))),",
-				"          each(match(type=='date'), $$ = coalesce($$,toDate('1900-01-01')))) ~> derivedColumnNULLS",
 				"source05Bronze select(mapColumn(",
 				"          columns_object_id = object_id,",
 				"          column_id,",
@@ -362,11 +327,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select05Columns",
-				"joinTo04, select05Columns join(select01MapColumns@Account_Number == select05MapColumns@Account_Number,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinTo05",
 				" window(over(TablePrimaryKey),",
 				"     desc(RecordEffectiveDate, true),",
 				"     Rank = rank()) ~> windowLastRecord",
@@ -384,7 +344,7 @@
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join2",
+				"     broadcast: 'auto')~> joinIndexColumnsToColumns",
 				"joinIndexesToIindexesColumns select(mapColumn(",
 				"          object_id_indexes,",
 				"          index_id = select03Columns@index_id,",
@@ -397,19 +357,15 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
-				"join2 select(mapColumn(",
-				"          indexes_object_id = object_id,",
+				"joinIndexColumnsToColumns select(mapColumn(",
+				"          object_id_indexes,",
 				"          IndexName,",
-				"          index_column_id,",
-				"          column_id = select1@column_id,",
-				"          KeyOrderNr,",
-				"          columns_object_id,",
-				"          column_id = select05Columns@column_id,",
-				"          ColumnName",
+				"          ColumnName,",
+				"          KeyOrderNr",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select2",
-				"derivedColumnMeta sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectIndexes",
+				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
