@@ -115,6 +115,9 @@
 				},
 				{
 					"name": "derivedColumn2"
+				},
+				{
+					"name": "derivedColumn3"
 				}
 			],
 			"scriptLines": [
@@ -313,6 +316,7 @@
 				"          Account_Key,",
 				"          Account_Number,",
 				"          Customer_Key,",
+				"          Customer_Number,",
 				"          Record_Start_Date,",
 				"          Record_End_Date",
 				"     ),",
@@ -334,9 +338,10 @@
 				"          Employee_Identifier,",
 				"          Effective_Date = Effective_date,",
 				"          Create_Date,",
-				"          Customer_Number,",
+				"          Customer_Number = select01Columns@Customer_Number,",
 				"          Audit_Description,",
-				"          Account_Customer_Key = Customer_Key",
+				"          Account_Customer_Key = Customer_Key,",
+				"          Account_Customer_Number = select02Columns@Customer_Number",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select05Columns",
@@ -353,7 +358,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select03Columns",
-				"select05Columns, select03Columns join(select05Columns@Customer_Number == select03Columns@Customer_Number",
+				"derivedColumn3, select03Columns join(customer_number_join == select03Columns@Customer_Number",
 				"     && toDate(Effective_Date) >= Record_Start_Date",
 				"     && toDate(Effective_Date) <= Record_End_Date,",
 				"     joinType:'left',",
@@ -424,6 +429,7 @@
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000')))) ~> derived01HandlingNulls",
 				"source01Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <=  toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01Date",
 				"derived01HandlingNulls derive(Customer_Key = iif(Customer_Key == -1 || Customer_Key == -2, Account_Customer_Key, Customer_Key )) ~> derivedColumn2",
+				"select05Columns derive(customer_number_join = iif(Customer_Number == -2, Account_Customer_Number, Customer_Number)) ~> derivedColumn3",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
