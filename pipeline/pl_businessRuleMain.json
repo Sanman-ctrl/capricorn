@@ -3,8 +3,10 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "GetMasterData",
+				"name": "GetMasterData_Comission_Income",
 				"type": "Script",
+				"state": "Inactive",
+				"onInactiveMarkAs": "Succeeded",
 				"dependsOn": [
 					{
 						"activity": "df_Business_Parameter_File_Uploading",
@@ -51,9 +53,11 @@
 			{
 				"name": "ForEachRows",
 				"type": "ForEach",
+				"state": "Inactive",
+				"onInactiveMarkAs": "Succeeded",
 				"dependsOn": [
 					{
-						"activity": "GetMasterData",
+						"activity": "GetMasterData_Comission_Income",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -62,7 +66,7 @@
 				"userProperties": [],
 				"typeProperties": {
 					"items": {
-						"value": "@activity('GetMasterData').output.resultSets[0].rows",
+						"value": "@activity('GetMasterData_Comission_Income').output.resultSets[0].rows",
 						"type": "Expression"
 					},
 					"isSequential": true,
@@ -355,7 +359,7 @@
 				"onInactiveMarkAs": "Succeeded",
 				"dependsOn": [
 					{
-						"activity": "DataflowFACT_Montly_Contribution",
+						"activity": "ForEachRows_copy1",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -568,6 +572,224 @@
 						"type": "IntegrationRuntimeReference"
 					},
 					"traceLevel": "Fine"
+				}
+			},
+			{
+				"name": "GetMasterData_Customer_Segmentation",
+				"type": "Script",
+				"state": "Inactive",
+				"onInactiveMarkAs": "Succeeded",
+				"dependsOn": [
+					{
+						"activity": "DataflowFACT_Montly_Contribution",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"linkedServiceName": {
+					"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+					"type": "LinkedServiceReference",
+					"parameters": {
+						"DBName": {
+							"value": "@pipeline().parameters.DBName",
+							"type": "Expression"
+						},
+						"ServerName": {
+							"value": "@pipeline().parameters.ServerName",
+							"type": "Expression"
+						}
+					}
+				},
+				"typeProperties": {
+					"scripts": [
+						{
+							"type": "Query",
+							"text": {
+								"value": "select Parameter_Name,Value from dbo.BR_Parameters where cast(@{pipeline().parameters.ruledate} as datetime) between Effective_date and End_date and Parameter_Name in ('VAT_rate','Loan_trancode_excl_*_max','Loan_trancode_excl_*_min','Loan_trancode_excl_*','Loan_trancode_incl_debt_credit','Loan_trancode_incl_prin_amount') order by Parameter_Name",
+								"type": "Expression"
+							}
+						}
+					],
+					"scriptBlockExecutionTimeout": "02:00:00"
+				}
+			},
+			{
+				"name": "ForEachRows_copy1",
+				"type": "ForEach",
+				"state": "Inactive",
+				"onInactiveMarkAs": "Succeeded",
+				"dependsOn": [
+					{
+						"activity": "GetMasterData_Customer_Segmentation",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('GetMasterData').output.resultSets[0].rows",
+						"type": "Expression"
+					},
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "SwitchBetweenParameterName_copy1",
+							"type": "Switch",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"on": {
+									"value": "@replace(item().Parameter_Name,'*','')",
+									"type": "Expression"
+								},
+								"cases": [
+									{
+										"value": "VAT_rate",
+										"activities": [
+											{
+												"name": "Set variableVAT_rate_copy1",
+												"type": "SetVariable",
+												"dependsOn": [],
+												"policy": {
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"variableName": "VAT_rate",
+													"value": {
+														"value": "@item().Value",
+														"type": "Expression"
+													}
+												}
+											}
+										]
+									},
+									{
+										"value": "Loan_trancode_excl__max",
+										"activities": [
+											{
+												"name": "Set variableLoan_trancode_excl__max_copy1",
+												"type": "SetVariable",
+												"dependsOn": [],
+												"policy": {
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"variableName": "Loan_trancode_excl__max",
+													"value": {
+														"value": "@item().Value",
+														"type": "Expression"
+													}
+												}
+											}
+										]
+									},
+									{
+										"value": "Loan_trancode_excl__min",
+										"activities": [
+											{
+												"name": "Set variableLoan_trancode_excl__min_copy1",
+												"type": "SetVariable",
+												"dependsOn": [],
+												"policy": {
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"variableName": "Loan_trancode_excl__min",
+													"value": {
+														"value": "@item().Value",
+														"type": "Expression"
+													}
+												}
+											}
+										]
+									},
+									{
+										"value": "Loan_trancode_excl_",
+										"activities": [
+											{
+												"name": "Set variableLoan_trancode_excl__copy1",
+												"type": "SetVariable",
+												"dependsOn": [],
+												"policy": {
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"variableName": "Loan_trancode_excl_",
+													"value": {
+														"value": "@item().Value",
+														"type": "Expression"
+													}
+												}
+											}
+										]
+									},
+									{
+										"value": "Loan_trancode_incl_debt_credit",
+										"activities": [
+											{
+												"name": "Set variableLoan_trancode_incl_debt_credit_copy1",
+												"type": "SetVariable",
+												"dependsOn": [],
+												"policy": {
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"variableName": "Loan_trancode_incl_debt_credit",
+													"value": {
+														"value": "@item().Value",
+														"type": "Expression"
+													}
+												}
+											}
+										]
+									},
+									{
+										"value": "Loan_trancode_incl_prin_amount",
+										"activities": [
+											{
+												"name": "Set variableLoan_trancode_incl_prin_amount_copy1",
+												"type": "SetVariable",
+												"dependsOn": [],
+												"policy": {
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"variableName": "Loan_trancode_incl_prin_amount",
+													"value": {
+														"value": "@item().Value",
+														"type": "Expression"
+													}
+												}
+											}
+										]
+									}
+								]
+							}
+						}
+					]
 				}
 			}
 		],
