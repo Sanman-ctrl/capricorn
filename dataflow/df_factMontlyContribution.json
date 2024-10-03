@@ -69,16 +69,16 @@
 					"name": "selectCommPhenixInterchangeIncome"
 				},
 				{
-					"name": "join4"
+					"name": "joinWithMerchant"
 				},
 				{
-					"name": "select4"
+					"name": "selectOutPutColumns"
 				},
 				{
 					"name": "derivedColumn1"
 				},
 				{
-					"name": "surrogateKey1"
+					"name": "surrogateKeyFactMonthlyContribution"
 				},
 				{
 					"name": "filterOnLoadDateCommission"
@@ -251,37 +251,35 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectCommPhenixInterchangeIncome",
-				"selectCommPhenixInterchangeIncome, sourceMerchantAcquiringServices join(selectCommPhenixInterchangeIncome@Account_Number == sourceMerchantAcquiringServices@Account_Number",
-				"     && selectCommPhenixInterchangeIncome@Month_End_Date == sourceMerchantAcquiringServices@Month_End_Date,",
+				"selectCommPhenixInterchangeIncome, selectMerchant join(selectCommPhenixInterchangeIncome@Account_Number == selectMerchant@Account_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join4",
-				"join4 select(mapColumn(",
+				"     broadcast: 'auto')~> joinWithMerchant",
+				"joinWithMerchant select(mapColumn(",
 				"          Account_Number = selectCommPhenixInterchangeIncome@Account_Number,",
-				"          Commission_Income_Amount = Commission_Income,",
-				"          Benefit_Fund_Amount = Benefit_Of_Funds,",
-				"          Interest_Paid_Amount = Interest_Paid_NAD,",
-				"          Interest_Earned_Amount = Inetrest_Earned_NAD,",
-				"          Cost_Fund_Amount = Cost_Of_Funds,",
-				"          Month_End_Date = selectCommPhenixInterchangeIncome@Month_End_Date,",
-				"          Phoenix_Charge_Amount = Phoenix_Charges_Amount,",
-				"          Account_Key = selectCommPhenixInterchangeIncome@Account_Key,",
-				"          Card_Interchange_Income_Amount = Card_Interchange_Income,",
-				"          Card_Interchange_Expense_Amount = Card_Interchange_Expense,",
+				"          Month_End_Date,",
+				"          Commission_Income_Amount,",
+				"          Phoenix_Charge_Amount,",
+				"          Account_Key,",
+				"          Card_Interchange_Income_Amount,",
+				"          Card_Interchange_Expense_Amount,",
+				"          Benefit_Fund_Amount,",
+				"          Interest_Paid_Amount,",
+				"          Interest_Earned_Amount,",
+				"          Cost_Fund_Amount,",
 				"          Customer_Key,",
-				"          Customer_Number,",
-				"          Merchant_Acquiring_Service_Amount = Acquiring_Contribution_Amount,",
-				"          Merchant_Acquiring_Service_Expense_Amount = Acquiring_Interchange_Expense_Amount",
+				"          Merchant_Acquiring_Service_Amount,",
+				"          Merchant_Acquiring_Service_Expense_Amount",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select4",
-				"select4 derive(TSInserted = currentTimestamp(),",
+				"     skipDuplicateMapOutputs: true) ~> selectOutPutColumns",
+				"selectOutPutColumns derive(TSInserted = currentTimestamp(),",
 				"          Net_Interest_Income_Amount = Benefit_Fund_Amount + Interest_Paid_Amount + Interest_Earned_Amount + Cost_Fund_Amount,",
 				"          Non_Interest_Income_Amount = Commission_Income_Amount + Phoenix_Charge_Amount + Card_Interchange_Income_Amount + Card_Interchange_Expense_Amount + Merchant_Acquiring_Service_Amount + Merchant_Acquiring_Service_Expense_Amount) ~> derivedColumn1",
 				"derivedColumn1 keyGenerate(output(Fact_Monthly_Contribution_Key as long),",
 				"     startAt: 1L,",
-				"     stepValue: 1L) ~> surrogateKey1",
+				"     stepValue: 1L) ~> surrogateKeyFactMonthlyContribution",
 				"sourceCommissionIncome filter(lastDayOfMonth(Month_END_Date) == lastDayOfMonth(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'))) ~> filterOnLoadDateCommission",
 				"sourceFactphoenixchargesamount filter(lastDayOfMonth(Effective_Date_MonthEnd) == lastDayOfMonth(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'))) ~> filterOnLoadDatePhenix",
 				"filterOnLoadDatePhenix select(mapColumn(",
@@ -318,7 +316,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectMerchant",
-				"surrogateKey1 sink(allowSchemaDrift: true,",
+				"surrogateKeyFactMonthlyContribution sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
