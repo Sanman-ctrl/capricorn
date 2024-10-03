@@ -51,10 +51,10 @@
 			],
 			"transformations": [
 				{
-					"name": "join1"
+					"name": "joinWithPhenix"
 				},
 				{
-					"name": "select1"
+					"name": "selectCommissionPhenix"
 				},
 				{
 					"name": "join2"
@@ -82,6 +82,12 @@
 				},
 				{
 					"name": "filterOnLoadDateCommission"
+				},
+				{
+					"name": "filterOnLoadDatePhenix"
+				},
+				{
+					"name": "selectPhenix"
 				}
 			],
 			"scriptLines": [
@@ -177,39 +183,36 @@
 				"     compressionLevel: 'Fastest',",
 				"     fileSystem: ($srcLayer),",
 				"     folderPath: ($source05)) ~> sourceMerchantAcquiringServices",
-				"filterOnLoadDateCommission, sourceFactContributionPart1Dynamic join(sourceCommissionIncome@Account_Number == sourceFactContributionPart1Dynamic@Account_Number",
-				"     && sourceCommissionIncome@Month_END_Date == sourceFactContributionPart1Dynamic@Month_End_Date,",
+				"filterOnLoadDateCommission, selectPhenix join(sourceCommissionIncome@Account_Number == selectPhenix@Account_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1",
-				"join1 select(mapColumn(",
+				"     broadcast: 'auto')~> joinWithPhenix",
+				"joinWithPhenix select(mapColumn(",
 				"          Account_Number = sourceCommissionIncome@Account_Number,",
-				"          Commission_Income,",
-				"          Benefit_Of_Funds,",
-				"          Interest_Paid_NAD,",
-				"          Inetrest_Earned_NAD,",
-				"          Cost_Of_Funds,",
-				"          Month_End_Date = sourceFactContributionPart1Dynamic@Month_End_Date",
+				"          Month_End_Date = Month_END_Date,",
+				"          Commission_Income_Amount = Commission_Income,",
+				"          Phoenix_Charge_Amount,",
+				"          Account_Key",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"select1, sourceFactphoenixchargesamount join(select1@Account_Number == sourceFactphoenixchargesamount@Account_Number",
+				"     skipDuplicateMapOutputs: true) ~> selectCommissionPhenix",
+				"selectCommissionPhenix, sourceFactphoenixchargesamount join(selectCommissionPhenix@Account_Number == sourceFactphoenixchargesamount@Account_Number",
 				"     && Month_End_Date == Effective_Date_MonthEnd,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join2",
 				"join2 select(mapColumn(",
-				"          Account_Number = select1@Account_Number,",
-				"          Commission_Income,",
+				"          Account_Number = selectCommissionPhenix@Account_Number,",
+				"          Commission_Income = Commission_Income_Amount,",
 				"          Benefit_Of_Funds,",
 				"          Interest_Paid_NAD,",
 				"          Inetrest_Earned_NAD,",
 				"          Cost_Of_Funds,",
 				"          Month_End_Date,",
 				"          Phoenix_Charges_Amount,",
-				"          Account_Key",
+				"          Account_Key = sourceFactphoenixchargesamount@Account_Key",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
@@ -266,6 +269,14 @@
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
 				"sourceCommissionIncome filter(lastDayOfMonth(Month_END_Date) == lastDayOfMonth(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'))) ~> filterOnLoadDateCommission",
+				"sourceFactphoenixchargesamount filter(lastDayOfMonth(Effective_Date_MonthEnd) == lastDayOfMonth(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'))) ~> filterOnLoadDatePhenix",
+				"filterOnLoadDatePhenix select(mapColumn(",
+				"          Account_Number,",
+				"          Phoenix_Charge_Amount = Phoenix_Charges_Amount,",
+				"          Account_Key",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectPhenix",
 				"surrogateKey1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
