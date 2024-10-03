@@ -63,10 +63,10 @@
 					"name": "selectComissionPhenixInterchange"
 				},
 				{
-					"name": "join3"
+					"name": "joinWithIncome"
 				},
 				{
-					"name": "select3"
+					"name": "selectCommPhenixInterchangeIncome"
 				},
 				{
 					"name": "join4"
@@ -100,6 +100,12 @@
 				},
 				{
 					"name": "selectIncome"
+				},
+				{
+					"name": "filterOnLoadDateMerchant"
+				},
+				{
+					"name": "selectMerchant"
 				}
 			],
 			"scriptLines": [
@@ -225,43 +231,42 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectComissionPhenixInterchange",
-				"selectComissionPhenixInterchange, sourcePostInternalCardInterchange join(Account_Number == sourcePostInternalCardInterchange@Account_No",
-				"     && Month_End_Date == Effective_Date_MonthEnd,",
+				"selectComissionPhenixInterchange, selectIncome join(selectComissionPhenixInterchange@Account_Number == selectIncome@Account_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join3",
-				"join3 select(mapColumn(",
-				"          Account_Number,",
-				"          Commission_Income,",
-				"          Benefit_Of_Funds,",
-				"          Interest_Paid_NAD,",
-				"          Inetrest_Earned_NAD,",
-				"          Cost_Of_Funds,",
+				"     broadcast: 'auto')~> joinWithIncome",
+				"joinWithIncome select(mapColumn(",
+				"          Account_Number = selectComissionPhenixInterchange@Account_Number,",
 				"          Month_End_Date,",
-				"          Phoenix_Charges_Amount,",
+				"          Commission_Income_Amount,",
+				"          Phoenix_Charge_Amount,",
 				"          Account_Key,",
-				"          Card_Interchange_Income,",
-				"          Card_Interchange_Expense",
+				"          Card_Interchange_Income_Amount,",
+				"          Card_Interchange_Expense_Amount,",
+				"          Benefit_Fund_Amount,",
+				"          Interest_Paid_Amount,",
+				"          Interest_Earned_Amount,",
+				"          Cost_Fund_Amount",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select3",
-				"select3, sourceMerchantAcquiringServices join(select3@Account_Number == sourceMerchantAcquiringServices@Account_Number",
-				"     && select3@Month_End_Date == sourceMerchantAcquiringServices@Month_End_Date,",
+				"     skipDuplicateMapOutputs: true) ~> selectCommPhenixInterchangeIncome",
+				"selectCommPhenixInterchangeIncome, sourceMerchantAcquiringServices join(selectCommPhenixInterchangeIncome@Account_Number == sourceMerchantAcquiringServices@Account_Number",
+				"     && selectCommPhenixInterchangeIncome@Month_End_Date == sourceMerchantAcquiringServices@Month_End_Date,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join4",
 				"join4 select(mapColumn(",
-				"          Account_Number = select3@Account_Number,",
+				"          Account_Number = selectCommPhenixInterchangeIncome@Account_Number,",
 				"          Commission_Income_Amount = Commission_Income,",
 				"          Benefit_Fund_Amount = Benefit_Of_Funds,",
 				"          Interest_Paid_Amount = Interest_Paid_NAD,",
 				"          Interest_Earned_Amount = Inetrest_Earned_NAD,",
 				"          Cost_Fund_Amount = Cost_Of_Funds,",
-				"          Month_End_Date = select3@Month_End_Date,",
+				"          Month_End_Date = selectCommPhenixInterchangeIncome@Month_End_Date,",
 				"          Phoenix_Charge_Amount = Phoenix_Charges_Amount,",
-				"          Account_Key = select3@Account_Key,",
+				"          Account_Key = selectCommPhenixInterchangeIncome@Account_Key,",
 				"          Card_Interchange_Income_Amount = Card_Interchange_Income,",
 				"          Card_Interchange_Expense_Amount = Card_Interchange_Expense,",
 				"          Customer_Key,",
@@ -304,6 +309,15 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectIncome",
+				"sourceMerchantAcquiringServices filter(lastDayOfMonth(Month_End_Date) == lastDayOfMonth(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'))) ~> filterOnLoadDateMerchant",
+				"filterOnLoadDateMerchant select(mapColumn(",
+				"          Customer_Key,",
+				"          Account_Number,",
+				"          Merchant_Acquiring_Service_Amount = Acquiring_Contribution_Amount,",
+				"          Merchant_Acquiring_Service_Expense_Amount = Acquiring_Interchange_Expense_Amount",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectMerchant",
 				"surrogateKey1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
