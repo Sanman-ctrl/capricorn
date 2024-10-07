@@ -68,18 +68,6 @@
 					"name": "dcSource01Columns"
 				},
 				{
-					"name": "joinSource03"
-				},
-				{
-					"name": "joinSource02"
-				},
-				{
-					"name": "dcSource03Columns"
-				},
-				{
-					"name": "dcFinalListColumns"
-				},
-				{
 					"name": "selectFinalListOfColumns"
 				},
 				{
@@ -90,9 +78,6 @@
 				},
 				{
 					"name": "dcOpenDateClosedDate"
-				},
-				{
-					"name": "joinAcctActiveDays"
 				},
 				{
 					"name": "aggAccountWise"
@@ -259,41 +244,24 @@
 				"     broadcast: 'auto')~> joinSource04",
 				"select01RequiredColumns derive(Account_Product_Number = Deposit_Loan + Account_Type + toString(Account_Class_Code),",
 				"          Account_Balance_Sheet_Description = iif(Deposit_Loan == 'DP', 'Liabilities','Assets')) ~> dcSource01Columns",
-				"joinSource04, filterSource03 join(Account_Product_Number == Product_Number,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinSource03",
-				"dcSource03Columns, select02RequiredColumns join(Month_End_Date == Period_End_Date",
-				"     && Account_Balance_Sheet_Description == Balance_Sheet_Description",
-				"     && Product_Balance_Sheet_Category_Description == Balance_Sheet_Category_Description,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinSource02",
-				"joinSource03 derive(Product_Balance_Sheet_Category_Description = iif(Deposit_Loan == 'DP', Funding_Category_Description,Advance_Category_Description )) ~> dcSource03Columns",
-				"joinAcctActiveDays derive(Period = toString(year(Month_End_Date))+'-'+toString(month(Month_End_Date)),",
-				"          Average_Balance_Amount = Average_Balance_Amount * iif(Deposit_Loan == 'DP', 1, -1),",
-				"          No_Of_Days_In_Period = number_of_days,",
-				"          Benefit_Of_Funds = expr($Benfit_Of_Funds_par),",
-				"          Cost_Of_Funds = expr($Cost_Of_Funds_parameter),",
-				"          Interest_Paid_NAD = expr($Interest_Paid_NAD_Parameter),",
-				"          Inetrest_Earned_NAD = expr($Inetrest_Earned_NAD_Parameter)) ~> dcFinalListColumns",
-				"dcFinalListColumns select(mapColumn(",
-				"          Period,",
-				"          Account_Number = select01RequiredColumns@Account_Number,",
+				"joinSource04 select(mapColumn(",
+				"          Account_Key = select01RequiredColumns@Account_Key,",
+				"          Account_Number,",
 				"          Account_Status_Description,",
+				"          Deposit_Loan,",
 				"          Account_Type,",
 				"          Account_Type_Description,",
+				"          Create_Date,",
+				"          Account_Class_Code,",
+				"          Record_Current_Flag,",
+				"          Record_End_Date,",
+				"          Account_Product_Number,",
+				"          Account_Balance_Sheet_Description,",
+				"          Account_Key = select04RequiredColumns@Account_Key,",
 				"          Average_Balance_Amount,",
-				"          Fund_Transfer_Pricing_Rate,",
-				"          No_Of_Days_In_Period,",
-				"          Benefit_Of_Funds,",
-				"          Interest_Paid_NAD,",
-				"          Inetrest_Earned_NAD,",
-				"          Cost_Of_Funds,",
-				"          Month_End_Date,",
-				"          Period_End_Date",
+				"          Interest_Earn_Amount,",
+				"          Interest_Expense_Amount,",
+				"          Month_End_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalListOfColumns",
@@ -301,11 +269,6 @@
 				"source01 filter((Record_Start_Date <= toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') &&  addMonths(addDays(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1) <=   Record_End_Date  )) ~> filteronDate",
 				"aggAccountWise derive(Open_Date = iif(Effective_Date > Create_Date, Create_Date,Effective_Date),",
 				"          Closed_Date_new = iif( Closed_Date == toTimestamp('1900-01-01T00:00:00','yyyy-MM-dd\\'T\\'HH:mm:ss'), toTimestamp('2999-12-31T00:00:00','yyyy-MM-dd\\'T\\'HH:mm:ss'),Closed_Date)) ~> dcOpenDateClosedDate",
-				"joinSource02, selectAccountNumberOfActiveDays join(select01RequiredColumns@Account_Number == selectAccountNumberOfActiveDays@Account_Number,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinAcctActiveDays",
 				"filteronDate aggregate(groupBy(Account_Number),",
 				"     Effective_Date = min(Effective_Date),",
 				"          Create_Date = min(Create_Date),",
