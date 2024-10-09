@@ -93,6 +93,12 @@
 				},
 				{
 					"name": "dcHandlingNulls"
+				},
+				{
+					"name": "exists"
+				},
+				{
+					"name": "dcDate"
 				}
 			],
 			"scriptLines": [
@@ -284,7 +290,8 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> maxsurrogatejoin",
 				"maxsurrogatejoin derive(Fact_Transaction_Everest_Key = add(Key,dummy),",
-				"          TSInserted = currentUTC()) ~> dcTransactioKeyGeneration",
+				"          TSInserted = currentUTC(),",
+				"          LastModifiedDate = currentUTC()) ~> dcTransactioKeyGeneration",
 				"source01Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01OnDate",
 				"source03Gold select(mapColumn(",
 				"          Date_Key,",
@@ -309,6 +316,10 @@
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='long'), $$ = coalesce($$,-2)),",
 				"          each(match(in(['Transaction_Amount','Transaction_Charge'],name)), $$ = coalesce($$,0))) ~> dcHandlingNulls",
+				"sourcehash, targethash exists(srchashkey==tgthashkey,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> exists",
+				"exists derive(LastModifiedDate = currentUTC()) ~> dcDate",
 				"selectFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
