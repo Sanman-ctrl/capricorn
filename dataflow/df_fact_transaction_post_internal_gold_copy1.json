@@ -47,13 +47,6 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "source01Current"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
 					"name": "source06Gold"
 				}
 			],
@@ -64,13 +57,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sinkFactTransaction"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "sinkUPd"
 				}
 			],
 			"transformations": [
@@ -87,22 +73,7 @@
 					"name": "selectListofColumns"
 				},
 				{
-					"name": "sourcehash"
-				},
-				{
-					"name": "targethash"
-				},
-				{
-					"name": "newrecords"
-				},
-				{
 					"name": "surrogateKey1"
-				},
-				{
-					"name": "aggregateMaxKey"
-				},
-				{
-					"name": "maxsurrogatejoin"
 				},
 				{
 					"name": "dcTransactioKeyGeneration"
@@ -163,18 +134,6 @@
 				},
 				{
 					"name": "derivedColumn1"
-				},
-				{
-					"name": "exists"
-				},
-				{
-					"name": "derivedColumn2"
-				},
-				{
-					"name": "SelectUpdcolumns"
-				},
-				{
-					"name": "alterRow"
 				}
 			],
 			"scriptLines": [
@@ -313,49 +272,6 @@
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($Source5)) ~> source05Gold",
 				"source(output(",
-				"          Fact_Transaction_Post_Internal_Key as long,",
-				"          Post_Transaction_Identifier as long,",
-				"          Sender_Account_key as long,",
-				"          Response_Key as long,",
-				"          Effective_Date_Key as integer,",
-				"          Transaction_Unique_Identifier as long,",
-				"          Transaction_History_Unique_Identifier as long,",
-				"          Transaction_Code as integer,",
-				"          Reversal_Code as integer,",
-				"          Transaction_Amount as decimal(21,6),",
-				"          Service_Identifier as integer,",
-				"          Transaction_Origin_Indicator as integer,",
-				"          Post_Customer_Number as long,",
-				"          Receiver_Account_Number as long,",
-				"          Message_Type_Code as string,",
-				"          Card_Status_Indicator as string,",
-				"          Sink_Node_Name as string,",
-				"          Source_Node_name as string,",
-				"          Retrieval_Reference_Number as string,",
-				"          Terminal_Activity_Name as string,",
-				"          Settle_Amount as decimal(16,0),",
-				"          Card_Acceptor_Loacation_Description as string,",
-				"          Transaction_Type_Code as string,",
-				"          Transaction_Type_Description as string,",
-				"          Structured_Data_Request as string,",
-				"          Bin_Reference_Number as long,",
-				"          Settle_Impact_Amount as decimal(16,0),",
-				"          Merchant_Type_Code as long,",
-				"          Transaction_Number as string,",
-				"          Card_Product_Description as string,",
-				"          Transaction_Currency_Code as long,",
-				"          Pos_Entry_Code as long,",
-				"          Request_Transaction_Amount as decimal(16,0),",
-				"          Transaction_Date as timestamp,",
-				"          TSInserted as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: ($TargetLayer),",
-				"     folderPath: ($TargetDir)) ~> source01Current",
-				"source(output(",
 				"          Date_Key as integer,",
 				"          Date_Id as date,",
 				"          Year_Month as string,",
@@ -421,7 +337,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSource05Attributes",
-				"newrecords select(mapColumn(",
+				"derivedColumn1 select(mapColumn(",
 				"          Post_Transaction_Identifier,",
 				"          Next_Post_Transaction_Identifier,",
 				"          Sender_Account_key = Sender_Account_Key_new,",
@@ -460,22 +376,10 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectListofColumns",
-				"derivedColumn1 derive(srchashkey = sha2(256,Post_Transaction_Identifier)) ~> sourcehash",
-				"source01Current derive(tgthashkey = sha2(256, Post_Transaction_Identifier)) ~> targethash",
-				"sourcehash, targethash exists(srchashkey == tgthashkey,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> newrecords",
-				"select1 keyGenerate(output(Key as long),",
+				"select1 keyGenerate(output(Fact_Transaction_Post_Internal_Key as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> surrogateKey1",
-				"targethash aggregate(dummy = coalesce(max(Fact_Transaction_Post_Internal_Key),0)) ~> aggregateMaxKey",
-				"surrogateKey1, aggregateMaxKey join(1==1,",
-				"     joinType:'cross',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> maxsurrogatejoin",
-				"maxsurrogatejoin derive(Fact_Transaction_Post_Internal_Key = add(Key,dummy),",
-				"          TSInserted = currentUTC(),",
+				"surrogateKey1 derive(TSInserted = currentUTC(),",
 				"          Last_Modified_Date = currentUTC()) ~> dcTransactioKeyGeneration",
 				"joinreceiver select(mapColumn(",
 				"          Post_Transaction_Identifier,",
@@ -768,51 +672,6 @@
 				"     skipDuplicateMapOutputs: true) ~> select2",
 				"derivedColumnNull derive(Sender_Account_Key_new = iif(Sender_Account_Key == -2, toLong(-1), Sender_Account_Key),",
 				"          Receiver_Account_Key_new = iif(Receiver_Account_Key == -2,toLong(-1),Receiver_Account_Key)) ~> derivedColumn1",
-				"sourcehash, targethash exists(srchashkey == tgthashkey,",
-				"     negate:false,",
-				"     broadcast: 'auto')~> exists",
-				"exists derive(Last_Modified_Date = currentUTC()) ~> derivedColumn2",
-				"derivedColumn2 select(mapColumn(",
-				"          Post_Transaction_Identifier,",
-				"          Next_Post_Transaction_Identifier,",
-				"          Sender_Account_Key = Sender_Account_Key_new,",
-				"          Receiver_Account_Key = Receiver_Account_Key_new,",
-				"          Response_Key,",
-				"          Effective_Date_Key,",
-				"          DP_Transaction_Unique_Identifier,",
-				"          DP_XP_Transaction_History_Unique_Identifier,",
-				"          Transaction_Code,",
-				"          Reversal_Code,",
-				"          Transaction_Amount,",
-				"          Service_Identifier,",
-				"          Transaction_Origin_Indicator,",
-				"          Post_Customer_Number,",
-				"          Receiver_Account_Number,",
-				"          Message_Type_Code,",
-				"          Card_Status_Indicator,",
-				"          Sink_Node_Name,",
-				"          Source_Node_name,",
-				"          Retrieval_Reference_Number,",
-				"          Terminal_Activity_Name,",
-				"          Settle_Amount,",
-				"          Card_Acceptor_Loacation_Description,",
-				"          Transaction_Type_Code,",
-				"          Transaction_Type_Description,",
-				"          Structured_Data_Request,",
-				"          Bin_Reference_Number,",
-				"          Settle_Impact_Amount,",
-				"          Merchant_Type_Code,",
-				"          Transaction_Number,",
-				"          Card_Product_Description,",
-				"          Transaction_Currency_Code,",
-				"          Pos_Entry_Code,",
-				"          Request_Transaction_Amount,",
-				"          Transaction_Date,",
-				"          Last_Modified_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> SelectUpdcolumns",
-				"SelectUpdcolumns alterRow(updateIf(true())) ~> alterRow",
 				"selectFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -832,26 +691,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkFactTransaction",
-				"alterRow sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     fileSystem: ($TargetLayer),",
-				"     folderPath: ($TargetDir),",
-				"     mergeSchema: false,",
-				"     autoCompact: true,",
-				"     optimizedWrite: true,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: false,",
-				"     updateable: true,",
-				"     upsertable: false,",
-				"     keys:['Post_Transaction_Identifier'],",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkUPd"
+				"     skipDuplicateMapOutputs: true) ~> sinkFactTransaction"
 			]
 		}
 	}
