@@ -1262,7 +1262,8 @@
 									"source02Gold": {},
 									"source01Current": {},
 									"source03Gold": {},
-									"sinkFactTransaction": {}
+									"sinkFactTransaction": {},
+									"sinkUpd": {}
 								}
 							},
 							"staging": {},
@@ -1516,7 +1517,8 @@
 									"source02Gold": {},
 									"source01Current": {},
 									"source03Gold": {},
-									"sinkFactTransaction": {}
+									"sinkFactTransaction": {},
+									"sinkUpd": {}
 								}
 							},
 							"staging": {},
@@ -4589,7 +4591,8 @@
 									"source02Gold": {},
 									"source01Current": {},
 									"source03Gold": {},
-									"sinkFactTransaction": {}
+									"sinkFactTransaction": {},
+									"sinkUpd": {}
 								}
 							},
 							"staging": {},
@@ -4715,7 +4718,8 @@
 									"source02Gold": {},
 									"source01Current": {},
 									"source03Gold": {},
-									"sinkFactTransaction": {}
+									"sinkFactTransaction": {},
+									"sinkUpd": {}
 								}
 							},
 							"staging": {},
@@ -32011,7 +32015,8 @@
 									"source05Gold": {},
 									"source01Current": {},
 									"source06Gold": {},
-									"sinkFactTransaction": {}
+									"sinkFactTransaction": {},
+									"sinkUPd": {}
 								}
 							},
 							"staging": {},
@@ -32187,7 +32192,8 @@
 									"source05Gold": {},
 									"source01Current": {},
 									"source06Gold": {},
-									"sinkFactTransaction": {}
+									"sinkFactTransaction": {},
+									"sinkUPd": {}
 								}
 							},
 							"staging": {},
@@ -116886,6 +116892,7 @@
 						"          CM_Activity_Identifier as integer,",
 						"          Customer_Key as long,",
 						"          Account_Key as long,",
+						"          Created_Date_Key as integer,",
 						"          User_Identifier as string,",
 						"          Device_User_Identifier as string,",
 						"          Activity_Name as string,",
@@ -116980,7 +116987,7 @@
 						"          CM_Activity_Identifier,",
 						"          Customer_Key,",
 						"          Account_Key,",
-						"          Effective_Date_Key,",
+						"          Created_Date_Key,",
 						"          User_Identifier,",
 						"          Device_User_Identifier,",
 						"          Activity_Name,",
@@ -116997,7 +117004,7 @@
 						"          CM_Activity_Identifier,",
 						"          Customer_Key,",
 						"          Account_Key,",
-						"          Effective_Date_Key,",
+						"          Created_Date_Key,",
 						"          User_Identifier,",
 						"          Device_User_Identifier,",
 						"          Activity_Name,",
@@ -117035,7 +117042,7 @@
 						"     broadcast: 'right')~> join03",
 						"derivedCustomerKey derive(Customer_Key = coalesce(Customer_Key_derived,-1),",
 						"          Account_Key = coalesce(Account_Key,-1),",
-						"          Effective_Date_Key = coalesce(Date_Key,-1)) ~> derived02ColumnHab",
+						"          Created_Date_Key = coalesce(Date_Key,-1)) ~> derived02ColumnHab",
 						"NewRecordsCheck keyGenerate(output(Key as long),",
 						"     startAt: 1L,",
 						"     stepValue: 1L) ~> surrogateKey",
@@ -126523,6 +126530,13 @@
 								"type": "LinkedServiceReference"
 							},
 							"name": "sinkFactTransaction"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sinkUpd"
 						}
 					],
 					"transformations": [
@@ -126573,6 +126587,18 @@
 						},
 						{
 							"name": "dcHandlingNulls"
+						},
+						{
+							"name": "exists"
+						},
+						{
+							"name": "dcDate"
+						},
+						{
+							"name": "selectUpdColumns"
+						},
+						{
+							"name": "alterRow"
 						}
 					],
 					"scriptLines": [
@@ -126644,7 +126670,6 @@
 						"     fileSystem: ($TargetLayer),",
 						"     folderPath: ($Source2)) ~> source02Gold",
 						"source(output(",
-						"          Fact_Transaction_Everest_Key as long,",
 						"          Transaction_Identifier as string,",
 						"          Sender_Account_Key as long,",
 						"          Effective_Date_Key as integer,",
@@ -126657,6 +126682,8 @@
 						"          Transaction_Reference_AlphaNumber as string,",
 						"          Transaction_Medium_Name as string,",
 						"          Transaction_Date as timestamp,",
+						"          Last_Modified_Date as timestamp,",
+						"          Fact_Transaction_Everest_Key as long,",
 						"          TSInserted as timestamp",
 						"     ),",
 						"     allowSchemaDrift: true,",
@@ -126753,7 +126780,8 @@
 						"          Transaction_Reference_AlphaNumber,",
 						"          Transaction_Medium_Name,",
 						"          Transaction_Date,",
-						"          TSInserted",
+						"          TSInserted,",
+						"          Last_Modified_Date",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectFinalListColumns",
@@ -126764,7 +126792,8 @@
 						"     ignoreSpaces: false,",
 						"     broadcast: 'auto')~> maxsurrogatejoin",
 						"maxsurrogatejoin derive(Fact_Transaction_Everest_Key = add(Key,dummy),",
-						"          TSInserted = currentUTC()) ~> dcTransactioKeyGeneration",
+						"          TSInserted = currentUTC(),",
+						"          Last_Modified_Date = currentUTC()) ~> dcTransactioKeyGeneration",
 						"source01Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01OnDate",
 						"source03Gold select(mapColumn(",
 						"          Date_Key,",
@@ -126789,6 +126818,28 @@
 						"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 						"          each(match(type=='long'), $$ = coalesce($$,-2)),",
 						"          each(match(in(['Transaction_Amount','Transaction_Charge'],name)), $$ = coalesce($$,0))) ~> dcHandlingNulls",
+						"sourcehash, targethash exists(srchashkey==tgthashkey,",
+						"     negate:false,",
+						"     broadcast: 'auto')~> exists",
+						"exists derive(Last_Modified_Date = currentUTC()) ~> dcDate",
+						"dcDate select(mapColumn(",
+						"          Transaction_Identifier,",
+						"          Sender_Account_Key = Account_Key,",
+						"          Effective_Date_Key = Date_Key,",
+						"          Transaction_Type,",
+						"          Transaction_Type_Description,",
+						"          Receiver_Account_Number,",
+						"          Receiver_Branch_Number,",
+						"          Transaction_Amount,",
+						"          Transaction_Charge,",
+						"          Transaction_Reference_AlphaNumber,",
+						"          Transaction_Medium_Name,",
+						"          Transaction_Date,",
+						"          Last_Modified_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectUpdColumns",
+						"selectUpdColumns alterRow(updateIf(true())) ~> alterRow",
 						"selectFinalListColumns sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -126808,7 +126859,26 @@
 						"     preCommands: [],",
 						"     postCommands: [],",
 						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> sinkFactTransaction"
+						"     skipDuplicateMapOutputs: true) ~> sinkFactTransaction",
+						"alterRow sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: ($TargetLayer),",
+						"     folderPath: ($TargetDir),",
+						"     mergeSchema: false,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: false,",
+						"     updateable: true,",
+						"     upsertable: false,",
+						"     keys:['Transaction_Identifier'],",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> sinkUpd"
 					]
 				}
 			},
@@ -128891,6 +128961,13 @@
 								"type": "LinkedServiceReference"
 							},
 							"name": "sinkFactTransaction"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sinkUPd"
 						}
 					],
 					"transformations": [
@@ -128983,6 +129060,18 @@
 						},
 						{
 							"name": "derivedColumn1"
+						},
+						{
+							"name": "exists"
+						},
+						{
+							"name": "derivedColumn2"
+						},
+						{
+							"name": "SelectUpdcolumns"
+						},
+						{
+							"name": "alterRow"
 						}
 					],
 					"scriptLines": [
@@ -128996,8 +129085,8 @@
 						"     TargetDir as string ('fact_transaction_post_internal'),",
 						"     Source2 as string ('postilion_office/dbo/Transaction_post_internal'),",
 						"     Source6 as string ('dim_date'),",
-						"     IncrementalFromDate as string ('2024-09-10T07:34:05.8700000'),",
-						"     IncrementalToDate as string ('2024-09-12T11:04:46.3160000')",
+						"     IncrementalFromDate as string ('2024-10-10T10:49:09.8920000'),",
+						"     IncrementalToDate as string ('2024-10-10T10:51:09.8920000')",
 						"}",
 						"source(output(",
 						"          acct_no as long,",
@@ -129046,6 +129135,7 @@
 						"          Transaction_Currency_Code as long,",
 						"          Pos_Entry_Code as long,",
 						"          Request_Transaction_Amount as decimal(16,0),",
+						"          Next_Post_Transaction_Identifier as long,",
 						"          TSInserted as timestamp,",
 						"          ChangeHash as string,",
 						"          TablePrimaryKey as string,",
@@ -129122,17 +129212,19 @@
 						"source(output(",
 						"          Fact_Transaction_Post_Internal_Key as long,",
 						"          Post_Transaction_Identifier as long,",
+						"          Next_Post_Transaction_Identifier as long,",
 						"          Sender_Account_key as long,",
 						"          Response_Key as long,",
 						"          Effective_Date_Key as integer,",
-						"          Transaction_Unique_Identifier as long,",
-						"          Transaction_History_Unique_Identifier as long,",
+						"          DP_Transaction_Unique_Identifier as long,",
+						"          DP_XP_Transaction_History_Unique_Identifier as long,",
 						"          Transaction_Code as integer,",
 						"          Reversal_Code as integer,",
 						"          Transaction_Amount as decimal(21,6),",
 						"          Service_Identifier as integer,",
 						"          Transaction_Origin_Indicator as integer,",
 						"          Post_Customer_Number as long,",
+						"          Receiver_Account_Key as long,",
 						"          Receiver_Account_Number as long,",
 						"          Message_Type_Code as string,",
 						"          Card_Status_Indicator as string,",
@@ -129154,7 +129246,8 @@
 						"          Pos_Entry_Code as long,",
 						"          Request_Transaction_Amount as decimal(16,0),",
 						"          Transaction_Date as timestamp,",
-						"          TSInserted as timestamp",
+						"          TSInserted as timestamp,",
+						"          Last_Modified_Date as timestamp",
 						"     ),",
 						"     allowSchemaDrift: true,",
 						"     validateSchema: false,",
@@ -129230,10 +129323,11 @@
 						"     skipDuplicateMapOutputs: true) ~> selectSource05Attributes",
 						"newrecords select(mapColumn(",
 						"          Post_Transaction_Identifier,",
+						"          Next_Post_Transaction_Identifier,",
 						"          Sender_Account_key = Sender_Account_Key_new,",
 						"          Receiver_Account_Key = Receiver_Account_Key_new,",
 						"          Response_Key,",
-						"          Effective_Date_Key = Date_Key,",
+						"          Effective_Date_Key,",
 						"          DP_Transaction_Unique_Identifier,",
 						"          DP_XP_Transaction_History_Unique_Identifier,",
 						"          Transaction_Code,",
@@ -129281,7 +129375,8 @@
 						"     ignoreSpaces: false,",
 						"     broadcast: 'auto')~> maxsurrogatejoin",
 						"maxsurrogatejoin derive(Fact_Transaction_Post_Internal_Key = add(Key,dummy),",
-						"          TSInserted = currentUTC()) ~> dcTransactioKeyGeneration",
+						"          TSInserted = currentUTC(),",
+						"          Last_Modified_Date = currentUTC()) ~> dcTransactioKeyGeneration",
 						"joinreceiver select(mapColumn(",
 						"          Post_Transaction_Identifier,",
 						"          Rsp_Code_Rsp,",
@@ -129307,6 +129402,7 @@
 						"          Transaction_Currency_Code,",
 						"          Pos_Entry_Code,",
 						"          Request_Transaction_Amount,",
+						"          Next_Post_Transaction_Identifier,",
 						"          Transaction_Type_Description,",
 						"          Terminal_Activity_Name,",
 						"          RecordEffectiveDate,",
@@ -129316,13 +129412,13 @@
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select02Attributes",
 						"source06Gold select(mapColumn(",
-						"          Date_Key,",
+						"          Effective_Date_Key = Date_Key,",
 						"          Date_Id,",
 						"          Date_Name",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectSource06Attributes",
-						"joinDimDate derive(each(match(in(['Account_Key','Response_Key','Date_Key'],name)), $$ = coalesce($$,-1))) ~> derivedColumnKeys",
+						"joinDimDate derive(each(match(in(['Sender_Account_Key','Receiver_Account_Key','Response_Key','Effective_Date_Key'],name)), $$ = coalesce($$,-1))) ~> derivedColumnKeys",
 						"derivedColumnKeys derive(each(match(type=='string'), $$ = coalesce(trim($$),'N/A')),",
 						"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 						"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
@@ -129331,7 +129427,9 @@
 						"dcTransactioKeyGeneration select(mapColumn(",
 						"          Fact_Transaction_Post_Internal_Key,",
 						"          Post_Transaction_Identifier,",
+						"          Next_Post_Transaction_Identifier,",
 						"          Sender_Account_key,",
+						"          Receiver_Account_Key,",
 						"          Response_Key,",
 						"          Effective_Date_Key,",
 						"          DP_Transaction_Unique_Identifier,",
@@ -129342,7 +129440,6 @@
 						"          Service_Identifier,",
 						"          Transaction_Origin_Indicator,",
 						"          Post_Customer_Number,",
-						"          Receiver_Account_Key,",
 						"          Receiver_Account_Number,",
 						"          Message_Type_Code,",
 						"          Card_Status_Indicator,",
@@ -129364,7 +129461,8 @@
 						"          Pos_Entry_Code,",
 						"          Request_Transaction_Amount,",
 						"          Transaction_Date,",
-						"          TSInserted",
+						"          TSInserted,",
+						"          Last_Modified_Date",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectFinalListColumns",
@@ -129402,6 +129500,7 @@
 						"          Transaction_Currency_Code,",
 						"          Pos_Entry_Code,",
 						"          Request_Transaction_Amount,",
+						"          Next_Post_Transaction_Identifier,",
 						"          Transaction_Type_Description,",
 						"          Terminal_Activity_Name,",
 						"          RecordEffectiveDate = select02Attributes@RecordEffectiveDate,",
@@ -129413,15 +129512,14 @@
 						"          Reversal_Code,",
 						"          Transaction_Amount,",
 						"          Service_Identifier,",
-						"          Reference_Number,",
-						"          TSInserted,",
-						"          ChangeHash,",
-						"          TablePrimaryKey",
+						"          Reference_Number",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectSenderAttributes",
 						"selectListofColumns aggregate(groupBy(Post_Transaction_Identifier,",
+						"          Next_Post_Transaction_Identifier,",
 						"          Sender_Account_key,",
+						"          Receiver_Account_Key,",
 						"          Response_Key,",
 						"          Effective_Date_Key,",
 						"          DP_Transaction_Unique_Identifier,",
@@ -129432,7 +129530,6 @@
 						"          Service_Identifier,",
 						"          Transaction_Origin_Indicator,",
 						"          Post_Customer_Number,",
-						"          Receiver_Account_Key,",
 						"          Receiver_Account_Number,",
 						"          Message_Type_Code,",
 						"          Card_Status_Indicator,",
@@ -129457,7 +129554,9 @@
 						"     dummy12 = count(Post_Transaction_Identifier)) ~> aggregate1",
 						"aggregate1 select(mapColumn(",
 						"          Post_Transaction_Identifier,",
+						"          Next_Post_Transaction_Identifier,",
 						"          Sender_Account_key,",
+						"          Receiver_Account_Key,",
 						"          Response_Key,",
 						"          Effective_Date_Key,",
 						"          DP_Transaction_Unique_Identifier,",
@@ -129468,7 +129567,6 @@
 						"          Service_Identifier,",
 						"          Transaction_Origin_Indicator,",
 						"          Post_Customer_Number,",
-						"          Receiver_Account_Key,",
 						"          Receiver_Account_Number,",
 						"          Message_Type_Code,",
 						"          Card_Status_Indicator,",
@@ -129555,9 +129653,7 @@
 						"          Transaction_Currency_Code,",
 						"          Pos_Entry_Code,",
 						"          Request_Transaction_Amount,",
-						"          TSInserted,",
-						"          ChangeHash,",
-						"          TablePrimaryKey,",
+						"          Next_Post_Transaction_Identifier,",
 						"          RecordEffectiveDate,",
 						"          Terminal_Activity_Name,",
 						"          Retrieval_Reference_Number = selectSource04Attributes@Retrieval_Reference_Number,",
@@ -129573,6 +129669,51 @@
 						"     skipDuplicateMapOutputs: true) ~> select2",
 						"derivedColumnNull derive(Sender_Account_Key_new = iif(Sender_Account_Key == -2, toLong(-1), Sender_Account_Key),",
 						"          Receiver_Account_Key_new = iif(Receiver_Account_Key == -2,toLong(-1),Receiver_Account_Key)) ~> derivedColumn1",
+						"sourcehash, targethash exists(srchashkey == tgthashkey,",
+						"     negate:false,",
+						"     broadcast: 'auto')~> exists",
+						"exists derive(Last_Modified_Date = currentUTC()) ~> derivedColumn2",
+						"derivedColumn2 select(mapColumn(",
+						"          Post_Transaction_Identifier,",
+						"          Next_Post_Transaction_Identifier,",
+						"          Sender_Account_Key = Sender_Account_Key_new,",
+						"          Receiver_Account_Key = Receiver_Account_Key_new,",
+						"          Response_Key,",
+						"          Effective_Date_Key,",
+						"          DP_Transaction_Unique_Identifier,",
+						"          DP_XP_Transaction_History_Unique_Identifier,",
+						"          Transaction_Code,",
+						"          Reversal_Code,",
+						"          Transaction_Amount,",
+						"          Service_Identifier,",
+						"          Transaction_Origin_Indicator,",
+						"          Post_Customer_Number,",
+						"          Receiver_Account_Number,",
+						"          Message_Type_Code,",
+						"          Card_Status_Indicator,",
+						"          Sink_Node_Name,",
+						"          Source_Node_name,",
+						"          Retrieval_Reference_Number,",
+						"          Terminal_Activity_Name,",
+						"          Settle_Amount,",
+						"          Card_Acceptor_Loacation_Description,",
+						"          Transaction_Type_Code,",
+						"          Transaction_Type_Description,",
+						"          Structured_Data_Request,",
+						"          Bin_Reference_Number,",
+						"          Settle_Impact_Amount,",
+						"          Merchant_Type_Code,",
+						"          Transaction_Number,",
+						"          Card_Product_Description,",
+						"          Transaction_Currency_Code,",
+						"          Pos_Entry_Code,",
+						"          Request_Transaction_Amount,",
+						"          Transaction_Date,",
+						"          Last_Modified_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> SelectUpdcolumns",
+						"SelectUpdcolumns alterRow(updateIf(true())) ~> alterRow",
 						"selectFinalListColumns sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -129592,7 +129733,26 @@
 						"     preCommands: [],",
 						"     postCommands: [],",
 						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> sinkFactTransaction"
+						"     skipDuplicateMapOutputs: true) ~> sinkFactTransaction",
+						"alterRow sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: ($TargetLayer),",
+						"     folderPath: ($TargetDir),",
+						"     mergeSchema: false,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: false,",
+						"     updateable: true,",
+						"     upsertable: false,",
+						"     keys:['Post_Transaction_Identifier'],",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> sinkUPd"
 					]
 				}
 			},
@@ -133542,7 +133702,7 @@
 						"     format: 'delta',",
 						"     fileSystem: ($SrcLayer),",
 						"     folderPath: ($SrcDir)) ~> sourcegold",
-						"sourcegold derive(IsAboveWatermark = case(toInteger(byName($KeyColumn)) > toInteger($WatermarkValue) && toInteger(byName($KeyColumn)) < toInteger($LastValue),true(),false())) ~> AboveWaterMarkColumn",
+						"sourcegold derive(IsAboveWatermark = case(toLong(byName($KeyColumn)) > toLong($WatermarkValue) && toLong(byName($KeyColumn)) < toLong($LastValue),true(),false())) ~> AboveWaterMarkColumn",
 						"AboveWaterMarkColumn filter(IsAboveWatermark == true()) ~> FilterRecords",
 						"FilterRecords sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
@@ -152867,6 +153027,12 @@
 						},
 						{
 							"name": "lookup02"
+						},
+						{
+							"name": "window01"
+						},
+						{
+							"name": "filter01Latest"
 						}
 					],
 					"scriptLines": [
@@ -152970,7 +153136,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select01Columns",
-						"filter01date derive(each(match(type=='string'), $$ = trim($$))) ~> derived01Columns",
+						"filter01Latest derive(each(match(type=='string'), $$ = trim($$))) ~> derived01Columns",
 						"derived02Numeric select(mapColumn(",
 						"          Transaction_Identifier,",
 						"          Transaction_Type,",
@@ -153057,6 +153223,10 @@
 						"     multiple: false,",
 						"     pickup: 'any',",
 						"     broadcast: 'auto')~> lookup02",
+						"filter01date window(over(Transaction_Identifier),",
+						"     desc(TSInserted, true),",
+						"     rnk = denseRank()) ~> window01",
+						"window01 filter(rnk==1) ~> filter01Latest",
 						"exists1 sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -154023,6 +154193,12 @@
 						},
 						{
 							"name": "selectFinalListOfColumns"
+						},
+						{
+							"name": "window"
+						},
+						{
+							"name": "rnk01"
 						}
 					],
 					"scriptLines": [
@@ -154034,8 +154210,8 @@
 						"     Source2 as string ('postilion_office/dbo/post_tran_types'),",
 						"     Target as string ('postilion_office/dbo/Transaction_post_internal'),",
 						"     SourceEntityPrimaryKey as string ('Post_Transaction_Identifier'),",
-						"     IncrementalFromDate as string ('2024-06-20T11:09:54.8490000'),",
-						"     IncrementalToDate as string ('2024-07-29T13:07:42.1140000')",
+						"     IncrementalFromDate as string ('2024-06-24T09:56:41.6290000'),",
+						"     IncrementalToDate as string ('2024-06-24T09:59:41.6290000')",
 						"}",
 						"source(output(",
 						"          post_tran_id as long,",
@@ -154225,6 +154401,7 @@
 						"          Transaction_Date as timestamp,",
 						"          Transaction_Origin_Indicator as integer,",
 						"          Post_Customer_Number as long,",
+						"          Sender_Account_Number as long,",
 						"          Receiver_Account_Number as long,",
 						"          Message_Type_Code as string,",
 						"          Card_Status_Indicator as string,",
@@ -154244,6 +154421,7 @@
 						"          Transaction_Currency_Code as long,",
 						"          Pos_Entry_Code as long,",
 						"          Request_Transaction_Amount as decimal(16,0),",
+						"          Next_Post_Transaction_Identifier as long,",
 						"          TSInserted as timestamp,",
 						"          ChangeHash as string,",
 						"          TablePrimaryKey as string,",
@@ -154296,8 +154474,8 @@
 						"          tran_currency_code,",
 						"          tran_reversed,",
 						"          tran_amount_req,",
-						"          TSInserted,",
-						"          BusinessDate",
+						"          next_post_tran_id_fast,",
+						"          TSInserted",
 						"     ),",
 						"     skipDuplicateMapInputs: false,",
 						"     skipDuplicateMapOutputs: true) ~> select01Columns",
@@ -154327,7 +154505,8 @@
 						"          Card_Product_Description = card_product,",
 						"          Transaction_Currency_Code = tran_currency_code,",
 						"          Pos_Entry_Code = tran_reversed,",
-						"          Request_Transaction_Amount = tran_amount_req",
+						"          Request_Transaction_Amount = tran_amount_req,",
+						"          Next_Post_Transaction_Identifier = next_post_tran_id_fast",
 						"     ),",
 						"     skipDuplicateMapInputs: false,",
 						"     skipDuplicateMapOutputs: true) ~> select01MapColumns",
@@ -154391,13 +154570,14 @@
 						"          Card_Product_Description,",
 						"          Transaction_Currency_Code,",
 						"          Pos_Entry_Code,",
-						"          Request_Transaction_Amount",
+						"          Request_Transaction_Amount,",
+						"          Next_Post_Transaction_Identifier",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
 						"derived01Columns derive(each(match(in(['from_account_id'],name)), $$ = toLong($$)),",
 						"          Bin_Reference_Number = substring(Bin_Number,length(Bin_Number)-5,6)) ~> derived02Numeric",
-						"filter01date derive(Bin_Number = regexExtract(Bin_Reference_Number, \"(?i)DEPOSIT_PAN_REF([0-9]+)\\\\*+\", 1),",
+						"rnk01 derive(Bin_Number = regexExtract(Bin_Reference_Number, \"(?i)DEPOSIT_PAN_REF([0-9]+)\\\\*+\", 1),",
 						"          structured_data_req = 'N/A',",
 						"          tran_nr = right('0000000000'+toString(coalesce(tran_nr,0)),10)) ~> derivedColumn1",
 						"select01Columns filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01date",
@@ -154442,6 +154622,7 @@
 						"          Transaction_Currency_Code,",
 						"          Pos_Entry_Code,",
 						"          Request_Transaction_Amount,",
+						"          Next_Post_Transaction_Identifier,",
 						"          TSInserted,",
 						"          ChangeHash,",
 						"          TablePrimaryKey,",
@@ -154473,6 +154654,7 @@
 						"          Transaction_Currency_Code,",
 						"          Pos_Entry_Code,",
 						"          Request_Transaction_Amount,",
+						"          Next_Post_Transaction_Identifier,",
 						"          TSInserted,",
 						"          ChangeHash,",
 						"          TablePrimaryKey,",
@@ -154480,6 +154662,10 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectFinalListOfColumns",
+						"filter01date window(over(post_tran_id),",
+						"     desc(TSInserted, true),",
+						"     rnk = denseRank()) ~> window",
+						"window filter(rnk==1) ~> rnk01",
 						"exists1 sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
