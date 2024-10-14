@@ -17,7 +17,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "7a7b22eb-020f-4f04-a9c5-1adbb954c049"
+				"spark.autotune.trackingId": "02b2d181-2374-48fe-878f-f4a168edba1c"
 			}
 		},
 		"metadata": {
@@ -518,12 +518,194 @@
 						"transient": {
 							"deleting": false
 						}
-					}
+					},
+					"collapsed": false
 				},
 				"source": [
+					"Create  or  replace  temp view Temp_Rate_7  as \r\n",
+					"SELECT 7 AS Q\r\n",
+					"\t,a.acct_no\r\n",
+					"\t,a.acct_type\r\n",
+					"\t,b.debit_credit\r\n",
+					"\t,e.rate  as  current_rate\r\n",
+					"\t,--+isnull(b.margin,0)\r\n",
+					"\tb.tiered_rate\r\n",
+					"\t,d.from_bal\r\n",
+					"\t,d.to_bal\r\n",
+					"\t,NullIf(b.margin, 0) as margin\r\n",
+					"\t,a.Cur_Bal\r\n",
+					"\t,a.Status\r\n",
+					"\t,b.rate_type as Rate_Type\r\n",
+					"\t,b.margin_type as Margin_Type\r\n",
+					"\t,e.index_name as Index_Name\r\n",
+					"\t,e.rate as Index_Rate\r\n",
+					"\t,0 as Status_Sort\r\n",
+					"\t,b.tiered_index as Tiered_Index\r\n",
+					"\t,B.index_id as Index_ID\r\n",
+					"FROM dp_display AS a\r\n",
+					"INNER JOIN dp_acct_int_opt AS b ON a.acct_no = b.acct_no\r\n",
+					"INNER JOIN dp_acct_index_ti AS d ON b.acct_no = d.acct_no\r\n",
+					"INNER JOIN ad_gb_rate_index AS e ON d.index_id = e.index_id\r\n",
+					"WHERE /*a.STATUS <> 'Closed'*/\r\n",
+					"\tb.debit_credit = 'DR'\r\n",
+					"AND b.rate_type = 'Floating'\r\n",
+					"AND b.tiered_index = 'Y'\r\n",
+					"AND d.debit_credit = 'DR'\r\n",
+					"AND d.status_sort = 10\r\n",
+					"AND a.cur_bal < 0\r\n",
+					"AND a.cur_bal <= d.from_bal\r\n",
+					"AND a.cur_bal >= d.to_bal\r\n",
+					"--AND a.branch_no <> 895 -- Caliber\r\n",
 					""
 				],
-				"execution_count": null
+				"execution_count": 30
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"jupyter": {
+						"source_hidden": false,
+						"outputs_hidden": false
+					},
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					},
+					"collapsed": false
+				},
+				"source": [
+					"Create  or  replace  temp view Temp_Rate_8  as \r\n",
+					"SELECT 8 AS Q\r\n",
+					"\t,a.acct_no\r\n",
+					"\t,a.acct_type\r\n",
+					"\t,b.debit_credit\r\n",
+					"\t,e.rate + nullif(b.margin, 0) as current_rate\r\n",
+					"\t,'N' as tiered_rate\r\n",
+					"\t,0 as frombalance \r\n",
+					"\t,0  as tobalance \r\n",
+					"\t,0  as margin\r\n",
+					"\t,a.Cur_Bal\r\n",
+					"\t,a.Status\r\n",
+					"\t,b.rate_type as Rate_Type\r\n",
+					"\t,b.margin_type as Margin_Type\r\n",
+					"\t,e.index_name as Index_Name\r\n",
+					"\t,e.rate as Index_Rate\r\n",
+					"\t,0 as Status_Sort\r\n",
+					"\t,b.tiered_index as Tiered_Index\r\n",
+					"\t,B.index_id as Index_ID\r\n",
+					"FROM dp_display AS a\r\n",
+					"INNER JOIN dp_acct_int_opt AS b ON a.acct_no = b.acct_no\r\n",
+					"INNER JOIN dp_acct_index_ti AS d ON b.acct_no = d.acct_no\r\n",
+					"INNER JOIN ad_gb_rate_index AS e ON d.index_id = e.index_id\r\n",
+					"WHERE /*a.STATUS <> 'Closed'*/\r\n",
+					"\tb.debit_credit = 'CR'\r\n",
+					"AND b.rate_type = 'Floating'\r\n",
+					"AND b.tiered_index = 'Y'\r\n",
+					"AND d.debit_credit = 'CR'\r\n",
+					"AND d.status_sort = 10\r\n",
+					"AND a.cur_bal >= 0\r\n",
+					"AND a.cur_bal BETWEEN d.from_bal AND d.to_bal\r\n",
+					"--AND a.branch_no <> 895 -- Caliber"
+				],
+				"execution_count": 31
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"jupyter": {
+						"source_hidden": false,
+						"outputs_hidden": false
+					},
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					},
+					"collapsed": false
+				},
+				"source": [
+					"Create  or  replace  temp view Temp_Rate_9  as \r\n",
+					"SELECT 9 AS Q\r\n",
+					"\t,a.acct_no\r\n",
+					"\t,a.acct_type\r\n",
+					"\t,'DR' as debit_credit -- loans always debit rate\r\n",
+					"\t,b.current_rate\r\n",
+					"\t,b.tiered_rate\r\n",
+					"\t,0 as frombalance \r\n",
+					"\t,0  as tobalance \r\n",
+					"\t,0  as margin\r\n",
+					"\t,a.Cur_Bal\r\n",
+					"\t,a.Status\r\n",
+					"\t,b.rate_type as Rate_Type\r\n",
+					"\t,b.margin_type as Margin_Type\r\n",
+					"\t,'Unknown' as Index_Name\r\n",
+					"\t,0 as Index_Rate\r\n",
+					"\t,0 as Status_Sort\r\n",
+					"\t,b.tiered_index as Tiered_Index\r\n",
+					"\t,B.index_id as Index_ID\r\n",
+					"FROM ln_display AS a\r\n",
+					"INNER JOIN ln_acct_int_opt AS b ON a.acct_no = b.acct_no\r\n",
+					"WHERE /*a.STATUS <> 'Closed'*/\r\n",
+					"\t--b.debit_credit = 'DR' -- irrelevant for loans\r\n",
+					"(\r\n",
+					"\t(\r\n",
+					"\t\tb.tiered_rate = 'N'\r\n",
+					"\t\tAND b.tiered_index = 'N'\r\n",
+					"\t\tAND b.rate_type = 'Floating'\r\n",
+					"\t\t)\r\n",
+					"\tOR b.rate_type = 'Fixed'\r\n",
+					"\t)\t-- 400826"
+				],
+				"execution_count": 35
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"jupyter": {
+						"source_hidden": false,
+						"outputs_hidden": false
+					},
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					},
+					"collapsed": false
+				},
+				"source": [
+					"Create  or  replace  temp view Temp_Rate_10  as\r\n",
+					"SELECT 10 AS Q\r\n",
+					"\t,a.acct_no\r\n",
+					"\t,a.acct_type\r\n",
+					"\t,'DR' as debit_credit -- loans always debit rate\r\n",
+					"\t,b.current_rate\r\n",
+					"\t,b.tiered_rate\r\n",
+					"\t,0 as frombalance \r\n",
+					"\t,0  as tobalance \r\n",
+					"\t,0  as margin\r\n",
+					"\t,a.Cur_Bal\r\n",
+					"\t,a.Status\r\n",
+					"\t,b.rate_type as Rate_Type\r\n",
+					"\t,b.margin_type as Margin_Type\r\n",
+					"\t,'Unknown' as Index_Name\r\n",
+					"\t,0 as Index_Rate\r\n",
+					"\t,0 as Status_Sort\r\n",
+					"\t,b.tiered_index as Tiered_Index\r\n",
+					"\t,B.index_id as Index_ID\r\n",
+					"FROM ln_display AS a\r\n",
+					"INNER JOIN ln_acct_int_opt AS b ON a.acct_no = b.acct_no\r\n",
+					"WHERE /*a.STATUS <> 'Closed'*/\r\n",
+					"\t--b.debit_credit = 'DR' -- irrelevant for loans\r\n",
+					" (\r\n",
+					"\tb.tiered_rate = 'Y'\r\n",
+					"\tOR \r\n",
+					"\tb.tiered_index = 'Y'\r\n",
+					"\t)\r\n",
+					"AND a.cur_bal <= 0\r\n",
+					"AND b.rate_type = 'Floating';"
+				],
+				"execution_count": 34
 			}
 		]
 	}
