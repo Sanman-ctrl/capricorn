@@ -17,7 +17,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "2c622ef2-1969-4f18-beab-359f863d32d3"
+				"spark.autotune.trackingId": "3ca042b8-b093-4015-aea6-598620bd7580"
 			}
 		},
 		"metadata": {
@@ -737,6 +737,162 @@
 					""
 				],
 				"execution_count": 36
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"jupyter": {
+						"source_hidden": false,
+						"outputs_hidden": false
+					},
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					},
+					"collapsed": false
+				},
+				"source": [
+					"\tCreate  or  replace  temp view Temp_Rate_No_Dups  as  \r\n",
+					"    select\r\n",
+					"\t\t*,\r\n",
+					"\t\tROW_NUMBER() over (partition by acct_no, Debit_Credit order by Current_Rate desc) as Rw\r\n",
+					"\tfrom \r\n",
+					"\t\tTemp_Rate\r\n",
+					""
+				],
+				"execution_count": 38
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"jupyter": {
+						"source_hidden": false,
+						"outputs_hidden": false
+					},
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"DELETE  FROM  Temp_Rate_No_Dups  where  Rw <> 1"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"jupyter": {
+						"source_hidden": false,
+						"outputs_hidden": false
+					},
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					},
+					"collapsed": false
+				},
+				"source": [
+					"CREATE TABLE  delta.`abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/phoenix_bwk/dbo/Account_Interest_Rate/` \r\n",
+					"(\r\n",
+					"    Q INT,\r\n",
+					"\tAccount_No bigint ,\r\n",
+					"\tAccount_Type varchar(100) ,\r\n",
+					"\tDebit_Credit varchar(100) ,\r\n",
+					"\tCurrent_Rate numeric(30, 4) ,\r\n",
+					"\tTiered_Rate varchar(100) ,\r\n",
+					"\tTiered_Index varchar(100) ,\r\n",
+					"\tRate_Type varchar(100) ,\r\n",
+					"\tMargin_Type varchar(100) ,\r\n",
+					"\tMargin_Rate numeric(30, 4) ,\r\n",
+					"\tCurrent_Balance numeric(30, 6) ,\r\n",
+					"\tAccount_Status varchar(100) ,\r\n",
+					"    Index_ID int,\r\n",
+					"\tIndex_Name varchar(100) ,\r\n",
+					"\tIndex_Rate numeric(30, 6) ,\r\n",
+					"\tStatus_Sort int ,\r\n",
+					"\tTier_Balance_From numeric(30, 6) ,\r\n",
+					"\tTier_Balance_To numeric(30, 6) ,\r\n",
+					"\tTier_Margin numeric(30, 6) ,\r\n",
+					"\tRecord_Active INT,\r\n",
+					"\tRecord_Capture_Date date ,\r\n",
+					"\tRecord_Valid_From date ,\r\n",
+					"\tRecord_Valid_To date \r\n",
+					")\r\n",
+					"USING  DELTA"
+				],
+				"execution_count": 63
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"jupyter": {
+						"source_hidden": false,
+						"outputs_hidden": false
+					},
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					},
+					"collapsed": false
+				},
+				"source": [
+					"DESC Temp_Rate_No_Dups"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"jupyter": {
+						"source_hidden": false,
+						"outputs_hidden": false
+					},
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"INSERT INTO  delta.`abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/phoenix_bwk/dbo/Account_Interest_Rate/` \r\n",
+					"\t(Q, Account_No, Account_Type, Debit_Credit, Current_Rate, Tiered_Rate, Tiered_Index,\r\n",
+					"     Rate_Type, Margin_Type, Margin_Rate, Current_Balance, Account_Status,Index_ID, \r\n",
+					"     Index_Name, Index_Rate, Status_Sort, Tier_Balance_From, Tier_Balance_To, Tier_Margin, \r\n",
+					"     Record_Active, Record_Capture_Date, Record_Valid_From, Record_Valid_To)\r\n",
+					"\r\n",
+					"SELECT  DISTINCT\r\n",
+					"\t rt.Q as Q\r\n",
+					"\t ,rt.acct_no\t\tAS Account_No\r\n",
+					"\t,rt.acct_type\t    \tAS Account_Type\r\n",
+					"\t,rt.Debit_Credit\tAS Debit_Credit\r\n",
+					"\t,NULLIF(rt.Current_Rate,0) \tAS Current_Rate \r\n",
+					"\t,rt.Tiered_Rate\tAS Tiered_Rate  \r\n",
+					"\t,rt.Tiered_Index\tAS Tiered_Index\r\n",
+					"\t,rt.Rate_Type\tAS Rate_Type\r\n",
+					"\t,NULLIF(rt.Margin_Type,'Unknown')\tAS Margin_Type\r\n",
+					"\t,NULLIF(rt.Margin,0)\t\t\tAS Margin_Rate\r\n",
+					"\t,rt.Cur_Bal \t\tAS Current_Balance\r\n",
+					"\t,rt.Status\t\tAS Account_Status\r\n",
+					"    ,rt.Index_ID\r\n",
+					"\t,rt.Index_Name\tAS Index_Name\r\n",
+					"\t,rt.Index_Rate\tAS Index_Rate\r\n",
+					"\t,rt.Status_Sort\tAS Status_Sort\r\n",
+					"\t,rt.frombalance\tAS Tier_Balance_From\r\n",
+					"\t,rt.tobalance\t\tAS Tier_Balance_To\r\n",
+					"\t,rt.margin\t\tAS Tier_Margin \r\n",
+					"\t,1\t\t\tAS Record_Active\r\n",
+					"\t,NULL\tAS Record_Capture_Date\r\n",
+					"\t,NULL   AS Record_Valid_From\r\n",
+					"\t,NULL  AS Record_Valid_To\r\n",
+					"FROM \r\n",
+					"\tTemp_Rate_No_Dups rt   ;"
+				],
+				"execution_count": 64
 			}
 		]
 	}
