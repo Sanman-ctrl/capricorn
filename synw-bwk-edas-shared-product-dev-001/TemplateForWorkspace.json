@@ -7,14 +7,14 @@
 			"metadata": "Workspace name",
 			"defaultValue": "synw-bwk-edas-shared-product-dev-001"
 		},
-		"ls_AzureSqlDatabase_bwk_edas_connectionString": {
-			"type": "secureString",
-			"metadata": "Secure string for 'connectionString' of 'ls_AzureSqlDatabase_bwk_edas'",
-			"defaultValue": "Integrated Security=False;Encrypt=True;Connection Timeout=30;Data Source=@{linkedService().ServerName};Initial Catalog=@{linkedService().DBName}"
-		},
 		"ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb_connectionString": {
 			"type": "secureString",
 			"metadata": "Secure string for 'connectionString' of 'ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb'",
+			"defaultValue": "Integrated Security=False;Encrypt=True;Connection Timeout=30;Data Source=@{linkedService().ServerName};Initial Catalog=@{linkedService().DBName}"
+		},
+		"ls_AzureSqlDatabase_bwk_edas_connectionString": {
+			"type": "secureString",
+			"metadata": "Secure string for 'connectionString' of 'ls_AzureSqlDatabase_bwk_edas'",
 			"defaultValue": "Integrated Security=False;Encrypt=True;Connection Timeout=30;Data Source=@{linkedService().ServerName};Initial Catalog=@{linkedService().DBName}"
 		},
 		"ls_SqlServerDatabase_AzureRunTime_bwk_edas_connectionString": {
@@ -37,6 +37,32 @@
 			"metadata": "Secure string for 'connectionString' of 'synw-bwk-edas-shared-product-dev-001-WorkspaceDefaultSqlServer'",
 			"defaultValue": "Integrated Security=False;Encrypt=True;Connection Timeout=30;Data Source=tcp:synw-bwk-edas-shared-product-dev-001.sql.azuresynapse.net,1433;Initial Catalog=@{linkedService().DBName}"
 		},
+		"ls_adls_bwk_dlake_raw_properties_typeProperties_url": {
+			"type": "string",
+			"defaultValue": "https://dlsbwkdlakerawdev001.dfs.core.windows.net/"
+		},
+		"ls_adls_bwk_dlake_encur_properties_typeProperties_url": {
+			"type": "string",
+			"defaultValue": "https://dlsbwkdlakeencurdev001.dfs.core.windows.net/"
+		},
+		"ir-Auto-VNET-Large004_properties_typeProperties_computeProperties": {
+			"type": "object",
+			"defaultValue": {
+				"location": "AutoResolve",
+				"dataFlowProperties": {
+					"computeType": "General",
+					"coreCount": 32,
+					"timeToLive": 10,
+					"cleanup": false,
+					"customProperties": []
+				},
+				"pipelineExternalComputeScaleProperties": {
+					"timeToLive": 30,
+					"numberOfPipelineNodes": 1,
+					"numberOfExternalNodes": 1
+				}
+			}
+		},
 		"pl_SendEmail_properties_0_typeProperties": {
 			"type": "object",
 			"defaultValue": {}
@@ -44,14 +70,6 @@
 		"ls_AzureKeyVault_bwk_edas_properties_typeProperties_baseUrl": {
 			"type": "secureString",
 			"metadata": "Secure string for 'baseUrl' of 'ls_AzureKeyVault_bwk_edas'"
-		},
-		"ls_adls_bwk_dlake_encur_properties_typeProperties_url": {
-			"type": "string",
-			"defaultValue": "https://dlsbwkdlakeencurdev001.dfs.core.windows.net/"
-		},
-		"ls_adls_bwk_dlake_raw_properties_typeProperties_url": {
-			"type": "string",
-			"defaultValue": "https://dlsbwkdlakerawdev001.dfs.core.windows.net/"
 		},
 		"synw-bwk-edas-shared-product-dev-001-WorkspaceDefaultStorage_properties_typeProperties_url": {
 			"type": "string",
@@ -87,24 +105,6 @@
 					"timeToLive": 60,
 					"numberOfPipelineNodes": 4,
 					"numberOfExternalNodes": 4
-				}
-			}
-		},
-		"ir-Auto-VNET-Large004_properties_typeProperties_computeProperties": {
-			"type": "object",
-			"defaultValue": {
-				"location": "AutoResolve",
-				"dataFlowProperties": {
-					"computeType": "General",
-					"coreCount": 32,
-					"timeToLive": 10,
-					"cleanup": false,
-					"customProperties": []
-				},
-				"pipelineExternalComputeScaleProperties": {
-					"timeToLive": 30,
-					"numberOfPipelineNodes": 1,
-					"numberOfExternalNodes": 1
 				}
 			}
 		},
@@ -327,6 +327,144 @@
 		"workspaceId": "[concat('Microsoft.Synapse/workspaces/', parameters('workspaceName'))]"
 	},
 	"resources": [
+		{
+			"name": "[concat(parameters('workspaceName'), '/ls_adls_bwk_dlake_raw')]",
+			"type": "Microsoft.Synapse/workspaces/linkedServices",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Bank Windhoek RAW Data Lake",
+				"annotations": [],
+				"type": "AzureBlobFS",
+				"typeProperties": {
+					"url": "[parameters('ls_adls_bwk_dlake_raw_properties_typeProperties_url')]"
+				},
+				"connectVia": {
+					"referenceName": "ir-Auto-VNET-Large004",
+					"type": "IntegrationRuntimeReference"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large004')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/ls_adls_bwk_dlake_encur')]",
+			"type": "Microsoft.Synapse/workspaces/linkedServices",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Bank Windhoek Enriched/Curated Data Lake",
+				"annotations": [],
+				"type": "AzureBlobFS",
+				"typeProperties": {
+					"url": "[parameters('ls_adls_bwk_dlake_encur_properties_typeProperties_url')]"
+				},
+				"connectVia": {
+					"referenceName": "ir-Auto-VNET-Large004",
+					"type": "IntegrationRuntimeReference"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large004')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/ir-Auto-VNET-Large004')]",
+			"type": "Microsoft.Synapse/workspaces/integrationRuntimes",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"type": "Managed",
+				"description": "Azure Runtime - Region Auto -VNET  Large Compute",
+				"typeProperties": {
+					"computeProperties": "[parameters('ir-Auto-VNET-Large004_properties_typeProperties_computeProperties')]"
+				},
+				"managedVirtualNetwork": {
+					"type": "ManagedVirtualNetworkReference",
+					"referenceName": "default"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/managedVirtualNetworks/default')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/default')]",
+			"type": "Microsoft.Synapse/workspaces/managedVirtualNetworks",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+			"type": "Microsoft.Synapse/workspaces/datasets",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Azure SQL Server Table",
+				"linkedServiceName": {
+					"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+					"type": "LinkedServiceReference",
+					"parameters": {
+						"DBName": "AdfMetastoreDb",
+						"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+					}
+				},
+				"parameters": {
+					"SchemaName": {
+						"type": "string",
+						"defaultValue": "default"
+					},
+					"TableName": {
+						"type": "string",
+						"defaultValue": "default"
+					}
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": {
+						"value": "@dataset().SchemaName",
+						"type": "Expression"
+					},
+					"table": {
+						"value": "@dataset().TableName",
+						"type": "Expression"
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+			"type": "Microsoft.Synapse/workspaces/linkedServices",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Bank Windhoek Azure SQL Database - AdfMetastoreDb",
+				"parameters": {
+					"DBName": {
+						"type": "string",
+						"defaultValue": "AdfMetastoreDb"
+					},
+					"ServerName": {
+						"type": "string",
+						"defaultValue": "sql-bwk-edas-dev-001.database.windows.net"
+					}
+				},
+				"annotations": [],
+				"type": "AzureSqlDatabase",
+				"typeProperties": {
+					"connectionString": "[parameters('ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb_connectionString')]"
+				},
+				"connectVia": {
+					"referenceName": "ir-Auto-VNET-Large004",
+					"type": "IntegrationRuntimeReference"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large004')]"
+			]
+		},
 		{
 			"name": "[concat(parameters('workspaceName'), '/01_pl_Everest_transaction_Bronze_To_Silver')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
@@ -4678,7 +4816,52 @@
 						}
 					},
 					{
-						"name": "pl_fact_transaction_everest_gold",
+						"name": "pl_everest_transaction_silver_send_mail",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "df_fact_transaction_everest_gold",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_SendEmail",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"ErrorMessage": {
+									"value": "@string(replace(replace(replace(replace(replace(activity('df_fact_transaction_everest_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
+									"type": "Expression"
+								},
+								"Status": {
+									"value": "Fail",
+									"type": "Expression"
+								},
+								"RunID": {
+									"value": "@pipeline().RunId",
+									"type": "Expression"
+								},
+								"PipelineName": {
+									"value": "@pipeline().Pipeline",
+									"type": "Expression"
+								},
+								"TableName": {
+									"value": "fact_everest_transaction",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "df_fact_transaction_everest_gold",
 						"type": "ExecuteDataFlow",
 						"dependsOn": [
 							{
@@ -4698,7 +4881,7 @@
 						"userProperties": [],
 						"typeProperties": {
 							"dataflow": {
-								"referenceName": "df_fact_transaction_everest_gold",
+								"referenceName": "df_fact_transaction_everest_gold_history",
 								"type": "DataFlowReference",
 								"parameters": {
 									"SrcLayer": "'silver'",
@@ -4722,8 +4905,7 @@
 									"source02Gold": {},
 									"source01Current": {},
 									"source03Gold": {},
-									"sinkFactTransaction": {},
-									"sinkUpd": {}
+									"sinkFactTransaction": {}
 								}
 							},
 							"staging": {},
@@ -4731,55 +4913,7 @@
 								"referenceName": "ir-Auto-VNET-Large002",
 								"type": "IntegrationRuntimeReference"
 							},
-							"traceLevel": "None",
-							"cacheSinks": {
-								"firstRowOnly": true
-							}
-						}
-					},
-					{
-						"name": "pl_everest_transaction_silver_send_mail",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "pl_fact_transaction_everest_gold",
-								"dependencyConditions": [
-									"Failed"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "pl_SendEmail",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {
-								"ErrorMessage": {
-									"value": "@string(replace(replace(replace(replace(replace(activity('pl_fact_transaction_everest_gold').Error.message,'''','' ),'{',''),'}',''),'\\',''),'\"',''))",
-									"type": "Expression"
-								},
-								"Status": {
-									"value": "Fail",
-									"type": "Expression"
-								},
-								"RunID": {
-									"value": "@pipeline().RunId",
-									"type": "Expression"
-								},
-								"PipelineName": {
-									"value": "@pipeline().Pipeline",
-									"type": "Expression"
-								},
-								"TableName": {
-									"value": "fact_everest_transaction",
-									"type": "Expression"
-								}
-							}
+							"traceLevel": "Fine"
 						}
 					}
 				],
@@ -4807,9 +4941,9 @@
 			},
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_fact_transaction_everest_gold')]",
-				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]",
-				"[concat(variables('workspaceId'), '/pipelines/pl_SendEmail')]"
+				"[concat(variables('workspaceId'), '/pipelines/pl_SendEmail')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_fact_transaction_everest_gold_history')]",
+				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large002')]"
 			]
 		},
 		{
@@ -58266,48 +58400,6 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('workspaceName'), '/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
-			"type": "Microsoft.Synapse/workspaces/datasets",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {
-				"description": "Azure SQL Server Table",
-				"linkedServiceName": {
-					"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
-					"type": "LinkedServiceReference",
-					"parameters": {
-						"DBName": "AdfMetastoreDb",
-						"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
-					}
-				},
-				"parameters": {
-					"SchemaName": {
-						"type": "string",
-						"defaultValue": "default"
-					},
-					"TableName": {
-						"type": "string",
-						"defaultValue": "default"
-					}
-				},
-				"annotations": [],
-				"type": "AzureSqlTable",
-				"schema": [],
-				"typeProperties": {
-					"schema": {
-						"value": "@dataset().SchemaName",
-						"type": "Expression"
-					},
-					"table": {
-						"value": "@dataset().TableName",
-						"type": "Expression"
-					}
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]"
-			]
-		},
-		{
 			"name": "[concat(parameters('workspaceName'), '/ds_SharePointOnlineList_bwk_edas')]",
 			"type": "Microsoft.Synapse/workspaces/datasets",
 			"apiVersion": "2019-06-01-preview",
@@ -58695,36 +58787,6 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('workspaceName'), '/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
-			"type": "Microsoft.Synapse/workspaces/linkedServices",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {
-				"description": "Bank Windhoek Azure SQL Database - AdfMetastoreDb",
-				"parameters": {
-					"DBName": {
-						"type": "string",
-						"defaultValue": "AdfMetastoreDb"
-					},
-					"ServerName": {
-						"type": "string",
-						"defaultValue": "sql-bwk-edas-dev-001.database.windows.net"
-					}
-				},
-				"annotations": [],
-				"type": "AzureSqlDatabase",
-				"typeProperties": {
-					"connectionString": "[parameters('ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb_connectionString')]"
-				},
-				"connectVia": {
-					"referenceName": "ir-Auto-VNET-Large004",
-					"type": "IntegrationRuntimeReference"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large004')]"
-			]
-		},
-		{
 			"name": "[concat(parameters('workspaceName'), '/ls_SharePointOnlineList_bwk_edas')]",
 			"type": "Microsoft.Synapse/workspaces/linkedServices",
 			"apiVersion": "2019-06-01-preview",
@@ -58857,46 +58919,6 @@
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Mediuml001')]",
 				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureKeyVault_bwk_edas')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('workspaceName'), '/ls_adls_bwk_dlake_encur')]",
-			"type": "Microsoft.Synapse/workspaces/linkedServices",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {
-				"description": "Bank Windhoek Enriched/Curated Data Lake",
-				"annotations": [],
-				"type": "AzureBlobFS",
-				"typeProperties": {
-					"url": "[parameters('ls_adls_bwk_dlake_encur_properties_typeProperties_url')]"
-				},
-				"connectVia": {
-					"referenceName": "ir-Auto-VNET-Large004",
-					"type": "IntegrationRuntimeReference"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large004')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('workspaceName'), '/ls_adls_bwk_dlake_raw')]",
-			"type": "Microsoft.Synapse/workspaces/linkedServices",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {
-				"description": "Bank Windhoek RAW Data Lake",
-				"annotations": [],
-				"type": "AzureBlobFS",
-				"typeProperties": {
-					"url": "[parameters('ls_adls_bwk_dlake_raw_properties_typeProperties_url')]"
-				},
-				"connectVia": {
-					"referenceName": "ir-Auto-VNET-Large004",
-					"type": "IntegrationRuntimeReference"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('workspaceId'), '/integrationRuntimes/ir-Auto-VNET-Large004')]"
 			]
 		},
 		{
@@ -59130,25 +59152,6 @@
 				"description": "Azure Runtime - Region Auto - Large Compute",
 				"typeProperties": {
 					"computeProperties": "[parameters('ir-Auto-VNET-Large002_properties_typeProperties_computeProperties')]"
-				},
-				"managedVirtualNetwork": {
-					"type": "ManagedVirtualNetworkReference",
-					"referenceName": "default"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('workspaceId'), '/managedVirtualNetworks/default')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('workspaceName'), '/ir-Auto-VNET-Large004')]",
-			"type": "Microsoft.Synapse/workspaces/integrationRuntimes",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {
-				"type": "Managed",
-				"description": "Azure Runtime - Region Auto -VNET  Large Compute",
-				"typeProperties": {
-					"computeProperties": "[parameters('ir-Auto-VNET-Large004_properties_typeProperties_computeProperties')]"
 				},
 				"managedVirtualNetwork": {
 					"type": "ManagedVirtualNetworkReference",
@@ -72854,6 +72857,12 @@
 						},
 						{
 							"name": "exists"
+						},
+						{
+							"name": "window01Unique"
+						},
+						{
+							"name": "filter01Unqiue"
 						}
 					],
 					"scriptLines": [
@@ -72915,7 +72924,7 @@
 						"selectFinalColumns derive(each(match(type=='string'), $$ = iif($$=='-' || length($$)==0,'N/A',$$)),",
 						"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 						"          each(match(type=='integer'), $$ = coalesce($$,-2))) ~> dcHadnlingNullvalues",
-						"filter01ForDate select(mapColumn(",
+						"filter01Unqiue select(mapColumn(",
 						"          Terminal_Activity_Name,",
 						"          Retrieval_Reference_Number",
 						"     ),",
@@ -72940,6 +72949,10 @@
 						"     && derivedColumnMeta@ChangeHash == selectColumns@ChangeHash,",
 						"     negate:true,",
 						"     broadcast: 'auto')~> exists",
+						"filter01ForDate window(over(Retrieval_Reference_Number),",
+						"     desc(TSInserted, true),",
+						"     rnk = denseRank()) ~> window01Unique",
+						"window01Unique filter(rnk==1) ~> filter01Unqiue",
 						"exists sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -124520,15 +124533,15 @@
 						"     fileSystem: ($TgtLayer),",
 						"     folderPath: ($Source4)) ~> source04Gold",
 						"filter01Date, select02Columns join(AcctNo == Account_Number",
-						"     && toDate(Create_Date) >= Record_Start_Date",
-						"     && toDate(Create_Date) <= Record_End_Date,",
+						"     && toDate(Transaction_Date) >= Record_Start_Date",
+						"     && toDate(Transaction_Date) <= Record_End_Date,",
 						"     joinType:'left',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
 						"     broadcast: 'right')~> join01",
 						"join01, select03Columns join(RIMNo == select03Columns@Customer_Number",
-						"     && toDate(Create_Date) >= select03Columns@Record_Start_Date",
-						"     && toDate(Create_Date) <= select03Columns@Record_End_Date,",
+						"     && toDate(Transaction_Date) >= select03Columns@Record_Start_Date",
+						"     && toDate(Transaction_Date) <= select03Columns@Record_End_Date,",
 						"     joinType:'left',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
@@ -124602,7 +124615,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> select04Columns",
-						"join02, select04Columns join(toDate(Create_Date) == Date_Id,",
+						"join02, select04Columns join(toDate(Transaction_Date) == Date_Id,",
 						"     joinType:'left',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
@@ -126810,6 +126823,349 @@
 						"     postCommands: [],",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> sinkUpd"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/df_fact_transaction_everest_gold_history')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "gold_data_load_new"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "source01Silver"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "source02Gold"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "source01Current"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "source03Gold"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sinkFactTransaction"
+						}
+					],
+					"transformations": [
+						{
+							"name": "selectSource02Attributes"
+						},
+						{
+							"name": "selectListofColumns"
+						},
+						{
+							"name": "sourcehash"
+						},
+						{
+							"name": "targethash"
+						},
+						{
+							"name": "newrecords"
+						},
+						{
+							"name": "surrogateKey1"
+						},
+						{
+							"name": "selectFinalListColumns"
+						},
+						{
+							"name": "aggregateMaxKey"
+						},
+						{
+							"name": "maxsurrogatejoin"
+						},
+						{
+							"name": "dcTransactioKeyGeneration"
+						},
+						{
+							"name": "filter01OnDate"
+						},
+						{
+							"name": "select03Attributes"
+						},
+						{
+							"name": "lookup02"
+						},
+						{
+							"name": "lookup03"
+						},
+						{
+							"name": "dcKeys"
+						},
+						{
+							"name": "dcHandlingNulls"
+						}
+					],
+					"scriptLines": [
+						"parameters{",
+						"     SrcLayer as string ('silver'),",
+						"     Source1 as string ('everest/default/transaction_everest'),",
+						"     Source2 as string ('dim_account'),",
+						"     TargetLayer as string ('gold'),",
+						"     TargetDir as string ('fact_transaction_everest'),",
+						"     LoadDate as string ('2024-06-22T00:00:00.000'),",
+						"     Source3 as string ('dim_date'),",
+						"     IncrementalFromDate as string ('2024-08-29T08:00:47.7430000'),",
+						"     IncrementalToDate as string ('2024-08-29T08:02:47.7430000')",
+						"}",
+						"source(output(",
+						"          Transaction_Identifier as string,",
+						"          From_Acctno as long,",
+						"          Transaction_Type as integer,",
+						"          Transaction_Type_Description as string,",
+						"          Receiver_Account_Number as long,",
+						"          Receiver_Branch_Number as string,",
+						"          Transaction_Amount as decimal(12,2),",
+						"          Transaction_Charge as decimal(12,2),",
+						"          Transaction_Reference_AlphaNumber as string,",
+						"          Transaction_Medium_Name as string,",
+						"          Transaction_Date as timestamp,",
+						"          TSInserted as timestamp,",
+						"          ChangeHash as string,",
+						"          TablePrimaryKey as string,",
+						"          RecordEffectiveDate as date",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: ($SrcLayer),",
+						"     folderPath: ($Source1)) ~> source01Silver",
+						"source(output(",
+						"          Account_Key as long,",
+						"          Record_End_Date as date,",
+						"          Record_Current_Flag as string,",
+						"          Customer_Key as long,",
+						"          Account_Number as long,",
+						"          Account_Title as string,",
+						"          Account_Class_Code as integer,",
+						"          Account_Type as string,",
+						"          Account_Type_Description as string,",
+						"          Account_Status_Description as string,",
+						"          Customer_Number as long,",
+						"          Branch_Number as integer,",
+						"          Risk_Reason_Code as integer,",
+						"          Risk_Reason_Description as string,",
+						"          Currency_Key as long,",
+						"          Overdraft_Payment_Code as string,",
+						"          Overlimit_Over_Day_Number as integer,",
+						"          Overdraft_Limit_Amount as decimal(21,6),",
+						"          Deposit_Loan as string,",
+						"          Employee_Key as long,",
+						"          Overdraft_Limit_Date as timestamp,",
+						"          Effective_Date as timestamp,",
+						"          Create_Date as timestamp,",
+						"          Record_Start_Date as date,",
+						"          System_Created_Date as timestamp",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: ($TargetLayer),",
+						"     folderPath: ($Source2)) ~> source02Gold",
+						"source(output(",
+						"          Transaction_Identifier as string,",
+						"          Sender_Account_Key as long,",
+						"          Effective_Date_Key as integer,",
+						"          Transaction_Type as integer,",
+						"          Transaction_Type_Description as string,",
+						"          Receiver_Account_Number as long,",
+						"          Receiver_Branch_Number as string,",
+						"          Transaction_Amount as decimal(12,2),",
+						"          Transaction_Charge as decimal(12,2),",
+						"          Transaction_Reference_AlphaNumber as string,",
+						"          Transaction_Medium_Name as string,",
+						"          Transaction_Date as timestamp,",
+						"          Last_Modified_Date as timestamp,",
+						"          Fact_Transaction_Everest_Key as long,",
+						"          TSInserted as timestamp",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: ($TargetLayer),",
+						"     folderPath: ($TargetDir)) ~> source01Current",
+						"source(output(",
+						"          Date_Key as integer,",
+						"          Date_Id as date,",
+						"          Year_Month as string,",
+						"          Date_Name as date,",
+						"          Year as integer,",
+						"          DayNumberOfWeek as integer,",
+						"          DayNameOfWeek as string,",
+						"          WeekDayType as integer,",
+						"          DayNumberOfMonth as integer,",
+						"          DayNumberOfYear as integer,",
+						"          WeekNumberOfYear as integer,",
+						"          MonthNameOfYear as string,",
+						"          MonthNumberOfYear as integer,",
+						"          QuarterNumberCalendar as integer,",
+						"          QuarterNameCalendar as string,",
+						"          SemesterNumberCalendar as integer,",
+						"          SemesterNameCalendar as integer,",
+						"          YearCalendar as integer,",
+						"          MonthNumberFiscal as integer,",
+						"          QuarterNumberFiscal as integer,",
+						"          QuarterNameFiscal as integer,",
+						"          SemesterNumberFiscal as integer,",
+						"          SemesterNameFiscal as integer,",
+						"          YearFiscal as integer,",
+						"          Is_FirstDayOfMonth as integer,",
+						"          Is_LastDayOfMonth as integer,",
+						"          Next_Date as date,",
+						"          Previous_Date as date,",
+						"          This_Month_End as integer,",
+						"          Next_Month_End as integer,",
+						"          Last_Month_End as integer,",
+						"          WeekNumberOfMonth as integer,",
+						"          Project_Increment as integer",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: ($TargetLayer),",
+						"     folderPath: ($Source3)) ~> source03Gold",
+						"source02Gold select(mapColumn(",
+						"          Account_Key,",
+						"          Account_Number,",
+						"          Customer_Number,",
+						"          Record_Start_Date,",
+						"          Record_End_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectSource02Attributes",
+						"newrecords select(mapColumn(",
+						"          Transaction_Identifier,",
+						"          Sender_Account_Key = Account_Key,",
+						"          Effective_Date_Key = Date_Key,",
+						"          Transaction_Type,",
+						"          Transaction_Type_Description,",
+						"          Receiver_Account_Number,",
+						"          Receiver_Branch_Number,",
+						"          Transaction_Amount,",
+						"          Transaction_Charge,",
+						"          Transaction_Reference_AlphaNumber,",
+						"          Transaction_Medium_Name,",
+						"          Transaction_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectListofColumns",
+						"dcHandlingNulls derive(srchashkey = sha2(256,Transaction_Identifier)) ~> sourcehash",
+						"source01Current derive(tgthashkey = sha2(256,Transaction_Identifier)) ~> targethash",
+						"sourcehash, targethash exists(srchashkey == tgthashkey,",
+						"     negate:true,",
+						"     broadcast: 'auto')~> newrecords",
+						"selectListofColumns keyGenerate(output(Key as long),",
+						"     startAt: 1L,",
+						"     stepValue: 1L) ~> surrogateKey1",
+						"dcTransactioKeyGeneration select(mapColumn(",
+						"          Fact_Transaction_Everest_Key,",
+						"          Transaction_Identifier,",
+						"          Sender_Account_Key,",
+						"          Effective_Date_Key,",
+						"          Transaction_Type,",
+						"          Transaction_Type_Description,",
+						"          Receiver_Account_Number,",
+						"          Receiver_Branch_Number,",
+						"          Transaction_Amount,",
+						"          Transaction_Charge,",
+						"          Transaction_Reference_AlphaNumber,",
+						"          Transaction_Medium_Name,",
+						"          Transaction_Date,",
+						"          TSInserted,",
+						"          Last_Modified_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectFinalListColumns",
+						"targethash aggregate(dummy = coalesce(max(Fact_Transaction_Everest_Key),0)) ~> aggregateMaxKey",
+						"surrogateKey1, aggregateMaxKey join(1==1,",
+						"     joinType:'cross',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> maxsurrogatejoin",
+						"maxsurrogatejoin derive(Fact_Transaction_Everest_Key = add(Key,dummy),",
+						"          TSInserted = currentUTC(),",
+						"          Last_Modified_Date = currentUTC()) ~> dcTransactioKeyGeneration",
+						"source01Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01OnDate",
+						"source03Gold select(mapColumn(",
+						"          Date_Key,",
+						"          Date_Id,",
+						"          Date_Name",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select03Attributes",
+						"filter01OnDate, selectSource02Attributes lookup(From_Acctno == Account_Number",
+						"     && RecordEffectiveDate >= Record_Start_Date",
+						"     && RecordEffectiveDate <= Record_End_Date,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'right')~> lookup02",
+						"lookup02, select03Attributes lookup(toDate(Transaction_Date) == Date_Name,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'auto')~> lookup03",
+						"lookup03 derive(each(match(in(['Account_Key','Date_Key','dummy'],name)), $$ = coalesce($$,-1))) ~> dcKeys",
+						"dcKeys derive(each(match(type=='string'), $$ = coalesce(iif($$=='-' || length($$)==0,'N/A',$$),'N/A')),",
+						"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
+						"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
+						"          each(match(type=='long'), $$ = coalesce($$,-2)),",
+						"          each(match(in(['Transaction_Amount','Transaction_Charge'],name)), $$ = coalesce($$,0))) ~> dcHandlingNulls",
+						"selectFinalListColumns sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     compressionType: 'snappy',",
+						"     compressionLevel: 'Fastest',",
+						"     fileSystem: ($TargetLayer),",
+						"     folderPath: ($TargetDir),",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     upsertable: false,",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> sinkFactTransaction"
 					]
 				}
 			},
@@ -157260,13 +157616,6 @@
 				"type": "ManagedIdentity",
 				"typeProperties": {}
 			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('workspaceName'), '/default')]",
-			"type": "Microsoft.Synapse/workspaces/managedVirtualNetworks",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {},
 			"dependsOn": []
 		},
 		{
