@@ -101,7 +101,13 @@
 					"name": "joinSource02"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "dcFinalListColumns"
+				},
+				{
+					"name": "join1"
+				},
+				{
+					"name": "joinAcctActiveDays"
 				}
 			],
 			"scriptLines": [
@@ -263,11 +269,11 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinSource03",
 				"joinSource03 derive(Product_Balance_Sheet_Category_Description = iif(Deposit_Loan == 'DP', Funding_Category_Description,Advance_Category_Description )) ~> dcSource03Columns",
-				"derivedColumn1 select(mapColumn(",
+				"dcFinalListColumns select(mapColumn(",
 				"          Account_Key = select01RequiredColumns@Account_Key,",
 				"          Balance_Sheet_Lookup_Category_Description,",
 				"          Product_Balance_Sheet_Category_Description,",
-				"          validation",
+				"          validation = Period",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalListOfColumns",
@@ -282,9 +288,10 @@
 				"dcOpenDateClosedDate derive(Open_Date = iif(Open_Date<=addMonths(addDays(toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1), addMonths(addDays(toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'),1),-1), Open_Date ),",
 				"          Closed_Date_new = iif(Closed_Date_new>=toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), toTimestamp($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'), Closed_Date_new )) ~> dcDerivedColumns",
 				"dcDerivedColumns derive(number_of_days = iif(Closed_Date_new>Open_Date,(dayOfMonth(Closed_Date_new) - dayOfMonth(Open_Date))+1,  0)) ~> dcNumberOfDays",
-				"dcNumberOfDays select(mapColumn(",
-				"          Account_Number,",
-				"          number_of_days",
+				"join1 select(mapColumn(",
+				"          Account_Number = aggAccountWise@Account_Number,",
+				"          number_of_days,",
+				"          Account_Key",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectAccountNumberOfActiveDays",
@@ -295,7 +302,26 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinSource02",
-				"joinSource02 derive(validation = iif(rtrim(Balance_Sheet_Lookup_Category_Description) == Product_Balance_Sheet_Category_Description , 'Y','N')) ~> derivedColumn1",
+				"joinAcctActiveDays derive(Period = toString(year(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')))+'-'+toString(month(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'))),",
+				"          Average_Balance_Amount = Average_Balance_Amount * iif(Deposit_Loan == 'DP', 1, -1),",
+				"          No_Of_Days_In_Period = number_of_days,",
+				"          Benefit_Of_Funds = expr($Benfit_Of_Funds_par),",
+				"          Cost_Of_Funds = expr($Cost_Of_Funds_parameter),",
+				"          Interest_Paid_NAD = expr($Interest_Paid_NAD_Parameter),",
+				"          Inetrest_Earned_NAD = expr($Inetrest_Earned_NAD_Parameter),",
+				"          Month_End_Date = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> dcFinalListColumns",
+				"dcNumberOfDays, source01 join(aggAccountWise@Account_Number == source01@Account_Number",
+				"     && toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') >= Record_Start_Date",
+				"     && toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') <= Record_End_Date,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'left')~> join1",
+				"joinSource02, selectAccountNumberOfActiveDays join(select01RequiredColumns@Account_Key == selectAccountNumberOfActiveDays@Account_Key,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinAcctActiveDays",
 				"selectFinalListOfColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
