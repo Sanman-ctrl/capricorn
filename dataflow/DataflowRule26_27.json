@@ -1,0 +1,88 @@
+{
+	"name": "DataflowRule26_27",
+	"properties": {
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sourceMonthlyContribution"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sourcecustomersegmentation"
+				}
+			],
+			"sinks": [],
+			"transformations": [
+				{
+					"name": "derivedColumnNetIncome"
+				},
+				{
+					"name": "joinOnCustomerKey"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     source1 as string ('FACT_Monthly_Contribution_Dynamic'),",
+				"     source2 as string ('BRE/fact_customer_segmentation_dynamic'),",
+				"     srcLayer as string ('gold')",
+				"}",
+				"source(output(",
+				"          Fact_Monthly_Contribution_Key as long,",
+				"          Customer_Key as long,",
+				"          Account_Key as long,",
+				"          Month_End_Date as date,",
+				"          Benefit_Fund_Amount as double,",
+				"          Interest_Paid_Amount as decimal(38,6),",
+				"          Interest_Earned_Amount as decimal(38,6),",
+				"          Cost_Fund_Amount as double,",
+				"          Non_Interest_Income_Amount as double,",
+				"          Net_Interest_Income_Amount as double,",
+				"          Commission_Income_Amount as double,",
+				"          Phoenix_Charge_Amount as decimal(31,6),",
+				"          Card_Interchange_Income_Amount as decimal(38,2),",
+				"          Card_Interchange_Expense_Amount as decimal(38,2),",
+				"          Merchant_Acquiring_Service_Amount as decimal(18,2),",
+				"          Merchant_Acquiring_Service_Expense_Amount as decimal(18,2),",
+				"          TSInserted as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($srcLayer),",
+				"     folderPath: ($source1)) ~> sourceMonthlyContribution",
+				"source(output(",
+				"          Fact_Customer_Segmentation_Key as long,",
+				"          Customer_Key as long,",
+				"          Customer_Derived_Segment as string,",
+				"          TSInserted as timestamp,",
+				"          Date_Key as integer",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     compressionType: 'snappy',",
+				"     compressionLevel: 'Fastest',",
+				"     fileSystem: ($srcLayer),",
+				"     folderPath: ($source2)) ~> sourcecustomersegmentation",
+				"sourceMonthlyContribution derive(Net_Income = Non_Interest_Income_Amount + Net_Interest_Income_Amount) ~> derivedColumnNetIncome",
+				"sourcecustomersegmentation, derivedColumnNetIncome join(sourcecustomersegmentation@Customer_Key == sourceMonthlyContribution@Customer_Key,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinOnCustomerKey"
+			]
+		}
+	}
+}
