@@ -43,6 +43,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sinkFactTransaction"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sinkUpd"
 				}
 			],
 			"transformations": [
@@ -93,6 +100,18 @@
 				},
 				{
 					"name": "dcHandlingNulls"
+				},
+				{
+					"name": "exists"
+				},
+				{
+					"name": "dcDate"
+				},
+				{
+					"name": "selectUpdColumns"
+				},
+				{
+					"name": "alterRow"
 				}
 			],
 			"scriptLines": [
@@ -164,7 +183,6 @@
 				"     fileSystem: ($TargetLayer),",
 				"     folderPath: ($Source2)) ~> source02Gold",
 				"source(output(",
-				"          Fact_Transaction_Everest_Key as long,",
 				"          Transaction_Identifier as string,",
 				"          Sender_Account_Key as long,",
 				"          Effective_Date_Key as integer,",
@@ -177,6 +195,8 @@
 				"          Transaction_Reference_AlphaNumber as string,",
 				"          Transaction_Medium_Name as string,",
 				"          Transaction_Date as timestamp,",
+				"          Last_Modified_Date as timestamp,",
+				"          Fact_Transaction_Everest_Key as long,",
 				"          TSInserted as timestamp",
 				"     ),",
 				"     allowSchemaDrift: true,",
@@ -273,7 +293,8 @@
 				"          Transaction_Reference_AlphaNumber,",
 				"          Transaction_Medium_Name,",
 				"          Transaction_Date,",
-				"          TSInserted",
+				"          TSInserted,",
+				"          Last_Modified_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalListColumns",
@@ -284,7 +305,8 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> maxsurrogatejoin",
 				"maxsurrogatejoin derive(Fact_Transaction_Everest_Key = add(Key,dummy),",
-				"          TSInserted = currentUTC()) ~> dcTransactioKeyGeneration",
+				"          TSInserted = currentUTC(),",
+				"          Last_Modified_Date = currentUTC()) ~> dcTransactioKeyGeneration",
 				"source01Silver filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01OnDate",
 				"source03Gold select(mapColumn(",
 				"          Date_Key,",
@@ -309,6 +331,28 @@
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='long'), $$ = coalesce($$,-2)),",
 				"          each(match(in(['Transaction_Amount','Transaction_Charge'],name)), $$ = coalesce($$,0))) ~> dcHandlingNulls",
+				"sourcehash, targethash exists(srchashkey==tgthashkey,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> exists",
+				"exists derive(Last_Modified_Date = currentUTC()) ~> dcDate",
+				"dcDate select(mapColumn(",
+				"          Transaction_Identifier,",
+				"          Sender_Account_Key = Account_Key,",
+				"          Effective_Date_Key = Date_Key,",
+				"          Transaction_Type,",
+				"          Transaction_Type_Description,",
+				"          Receiver_Account_Number,",
+				"          Receiver_Branch_Number,",
+				"          Transaction_Amount,",
+				"          Transaction_Charge,",
+				"          Transaction_Reference_AlphaNumber,",
+				"          Transaction_Medium_Name,",
+				"          Transaction_Date,",
+				"          Last_Modified_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectUpdColumns",
+				"selectUpdColumns alterRow(updateIf(true())) ~> alterRow",
 				"selectFinalListColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -328,7 +372,26 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkFactTransaction"
+				"     skipDuplicateMapOutputs: true) ~> sinkFactTransaction",
+				"alterRow sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: ($TargetLayer),",
+				"     folderPath: ($TargetDir),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: true,",
+				"     upsertable: false,",
+				"     keys:['Transaction_Identifier'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sinkUpd"
 			]
 		}
 	}

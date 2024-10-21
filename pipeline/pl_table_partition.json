@@ -3,9 +3,8 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "PartitioningTable",
-				"description": "Partition a Large table  on the basis Partition Key = Year",
-				"type": "SynapseNotebook",
+				"name": "StorageAccountLookup",
+				"type": "Lookup",
 				"dependsOn": [],
 				"policy": {
 					"timeout": "0.12:00:00",
@@ -16,67 +15,137 @@
 				},
 				"userProperties": [],
 				"typeProperties": {
-					"notebook": {
-						"referenceName": "PartitioningTable",
-						"type": "NotebookReference"
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": "select SourceSystemServerName from dbo.SourceSystem\nwhere SourceSystemName='storageaccount'",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
 					},
-					"parameters": {
-						"ContainerName": {
-							"value": {
-								"value": "@pipeline().parameters.ContainerName",
-								"type": "Expression"
-							},
-							"type": "string"
-						},
-						"StorageAccountName": {
-							"value": {
-								"value": "@pipeline().parameters.StorageAccountName",
-								"type": "Expression"
-							},
-							"type": "string"
-						},
-						"TableName": {
-							"value": {
-								"value": "@pipeline().parameters.TableName",
-								"type": "Expression"
-							},
-							"type": "string"
-						},
-						"DateColumn": {
-							"value": {
-								"value": "@pipeline().parameters.DateColumn",
-								"type": "Expression"
-							},
-							"type": "string"
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					}
+				}
+			},
+			{
+				"name": "tablelookup",
+				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "StorageAccountLookup",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": "\n  select  ContainerName,StorageAccountName,TableName,DateColumn from  PartitionConfiguration  WHERE  ActiveFlag = 1",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
 						}
 					},
-					"snapshot": true,
-					"executorSize": null,
-					"conf": {
-						"spark.dynamicAllocation.enabled": true
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "ForEach1",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "tablelookup",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('tablelookup').output.value",
+						"type": "Expression"
 					},
-					"driverSize": null
+					"activities": [
+						{
+							"name": "PartitioningTable",
+							"description": "Partition a Large table  on the basis Partition Key = Year",
+							"type": "SynapseNotebook",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"notebook": {
+									"referenceName": "PartitioningTable",
+									"type": "NotebookReference"
+								},
+								"parameters": {
+									"ContainerName": {
+										"value": {
+											"value": "@{item().ContainerName}",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"StorageAccountName": {
+										"value": {
+											"value": "@{item().StorageAccountName}",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"TableName": {
+										"value": {
+											"value": "@{item().TableName}",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"DateColumn": {
+										"value": {
+											"value": "@{item().DateColumn}",
+											"type": "Expression"
+										},
+										"type": "string"
+									}
+								},
+								"snapshot": true,
+								"executorSize": null,
+								"conf": {
+									"spark.dynamicAllocation.enabled": true
+								},
+								"driverSize": null
+							}
+						}
+					]
 				}
 			}
 		],
-		"parameters": {
-			"ContainerName": {
-				"type": "string",
-				"defaultValue": "gold"
-			},
-			"StorageAccountName": {
-				"type": "string",
-				"defaultValue": "dlsbwkdlakeencurdev001"
-			},
-			"TableName": {
-				"type": "string",
-				"defaultValue": "fact_transaction"
-			},
-			"DateColumn": {
-				"type": "string",
-				"defaultValue": "effective_date"
-			}
-		},
 		"folder": {
 			"name": "history_data_load"
 		},
