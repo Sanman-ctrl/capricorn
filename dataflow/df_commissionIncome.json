@@ -1,5 +1,5 @@
 {
-	"name": "Commission_Income_dynamic_Common",
+	"name": "df_commissionIncome",
 	"properties": {
 		"folder": {
 			"name": "gold_data_load_new"
@@ -85,12 +85,18 @@
 				},
 				{
 					"name": "filteronTranscode"
+				},
+				{
+					"name": "filterOnLoadDateAccount"
+				},
+				{
+					"name": "filterOnEffectiveDate"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
 				"     srcLayer as string ('gold'),",
-				"     source01 as string ('Jay_Test/fact_transaction'),",
+				"     source01 as string ('fact_transaction'),",
 				"     source02 as string ('dim_account'),",
 				"     source03 as string ('fact_transaction'),",
 				"     source04 as string ('dim_transaction_type'),",
@@ -105,7 +111,9 @@
 				"     Loan_trancode_excl__min as string,",
 				"     Loan_trancode_excl_ as string,",
 				"     Loan_trancode_incl_debt_credit as string,",
-				"     Loan_trancode_incl_prin_amount as string",
+				"     Loan_trancode_incl_prin_amount as string,",
+				"     fact_transaction_tranreceiver as string ('BRE/fact_transaction_tranreceiver'),",
+				"     select_subquery_output as string ('BRE/select_subquery_output')",
 				"}",
 				"source(output(",
 				"          Fact_Transaction_Key as long,",
@@ -280,7 +288,7 @@
 				"     compressionLevel: 'Fastest',",
 				"     fileSystem: ($srcLayer),",
 				"     folderPath: ($source03)) ~> sourcefacttransactionduplicate",
-				"source01FACTTransaction select(mapColumn(",
+				"filterOnEffectiveDate select(mapColumn(",
 				"          Account_Key,",
 				"          Effective_Date,",
 				"          Transaction_Unique_Identifier,",
@@ -299,7 +307,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01RequiredColumns",
-				"source02dimaccount select(mapColumn(",
+				"filterOnLoadDateAccount select(mapColumn(",
 				"          Account_Number,",
 				"          Account_Key,",
 				"          Deposit_Loan",
@@ -348,11 +356,13 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selecttranreceiver",
 				"sourcefacttransactionduplicate filter(Transaction_Code == 107) ~> filteronTranscode",
+				"source02dimaccount filter(Record_Start_Date<=toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') <= Record_End_Date) ~> filterOnLoadDateAccount",
+				"source01FACTTransaction filter(lastDayOfMonth(Effective_Date) == lastDayOfMonth(toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss'))) ~> filterOnEffectiveDate",
 				"selectSubQueryColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: ($srcLayer),",
-				"     folderPath: ('BRE/select_subquery_output'),",
+				"     folderPath: ($select_subquery_output),",
 				"     deltaTruncate: true,",
 				"     mergeSchema: false,",
 				"     autoCompact: true,",
@@ -373,7 +383,7 @@
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
 				"     fileSystem: ($srcLayer),",
-				"     folderPath: ('BRE/fact_transaction_tranreceiver'),",
+				"     folderPath: ($fact_transaction_tranreceiver),",
 				"     deltaTruncate: true,",
 				"     mergeSchema: false,",
 				"     autoCompact: true,",
