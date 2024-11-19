@@ -1,8 +1,8 @@
 {
-	"name": "df_edw_bronze_to_silver_dimaccount",
+	"name": "df_edw_silver_dim_account",
 	"properties": {
 		"folder": {
-			"name": "EDW/bronze_to_silver"
+			"name": "02_silver/edw/master"
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
@@ -12,7 +12,7 @@
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
-					"name": "source1"
+					"name": "Source01"
 				}
 			],
 			"sinks": [
@@ -21,18 +21,18 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "SinkDelta"
 				}
 			],
 			"transformations": [
 				{
-					"name": "window1"
+					"name": "WindowLastRecord"
 				},
 				{
-					"name": "filter1"
+					"name": "FilterLastRecord"
 				},
 				{
-					"name": "select1"
+					"name": "SelectColumn"
 				}
 			],
 			"scriptLines": [
@@ -104,22 +104,22 @@
 				"     ignoreNoFilesFound: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'bronze',",
-				"     folderPath: 'edw/EDW/DIM_Account') ~> source1",
-				"source1 window(over(TablePrimaryKey),",
+				"     folderPath: 'edw/EDW/DIM_Account') ~> Source01",
+				"Source01 window(over(TablePrimaryKey),",
 				"     desc(TSInserted, true),",
-				"     Rank = rank()) ~> window1",
-				"window1 filter(Rank==1) ~> filter1",
-				"filter1 select(mapColumn(",
+				"     Rank = rank()) ~> WindowLastRecord",
+				"WindowLastRecord filter(Rank==1) ~> FilterLastRecord",
+				"FilterLastRecord select(mapColumn(",
 				"          each(match(!in($columnsnottoselect,name)))",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"select1 sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> SelectColumn",
+				"SelectColumn sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: 'edw/EDW/DIM_Account',",
-				"     deltaTruncate: true,",
+				"     overwrite: true,",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
 				"     optimizedWrite: true,",
@@ -132,7 +132,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"     skipDuplicateMapOutputs: true) ~> SinkDelta"
 			]
 		}
 	}

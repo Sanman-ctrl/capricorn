@@ -1,0 +1,74 @@
+{
+	"name": "df_edw_silver_fact_customer_segment_monthlysnapshot",
+	"properties": {
+		"folder": {
+			"name": "02_silver/edw/transaction"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "FactCustomerSegmentBronze",
+					"description": "Import data from ls_adls_bwk_dlake_rawdataset"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "FactCustomerSegmentSink"
+				}
+			],
+			"transformations": [
+				{
+					"name": "LoadLastTwelveMonthsSegments"
+				},
+				{
+					"name": "SelectRequiredColumn"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     columnstoinclude as string[] (['Date_Key','Customer_Key','Customer_Net_Income_Segment','Customer_Derived_Segment'])",
+				"}",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'bronze',",
+				"     folderPath: 'edw/EDW/FACT_Customer_Segment_MonthlySnapshot') ~> FactCustomerSegmentBronze",
+				"FactCustomerSegmentBronze filter(toDate(byName('Date_Key')) >= addMonths(currentDate(), -12)) ~> LoadLastTwelveMonthsSegments",
+				"LoadLastTwelveMonthsSegments select(mapColumn(",
+				"          each(match(in($columnstoinclude,name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> SelectRequiredColumn",
+				"SelectRequiredColumn sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'edw/EDW/FACT_Customer_Segment_MonthlySnapshot',",
+				"     overwrite: true,",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> FactCustomerSegmentSink"
+			]
+		}
+	}
+}
