@@ -321,6 +321,10 @@
 		"dim_user_defined_properties_bigDataPool_referenceName": {
 			"type": "string",
 			"defaultValue": "synspmedium001"
+		},
+		"nb_salary_indicator_properties_bigDataPool_referenceName": {
+			"type": "string",
+			"defaultValue": "synspmedium001"
 		}
 	},
 	"variables": {
@@ -28112,7 +28116,7 @@
 			"properties": {
 				"activities": [
 					{
-						"name": "df_edw_silver_to_gold_dim_account",
+						"name": "df_edw_gold_dim_account",
 						"type": "ExecuteDataFlow",
 						"dependsOn": [],
 						"policy": {
@@ -28144,7 +28148,7 @@
 						}
 					},
 					{
-						"name": "df_edw_silver_to_gold_dim_customer",
+						"name": "df_edw_gold_dim_customer",
 						"type": "ExecuteDataFlow",
 						"dependsOn": [],
 						"policy": {
@@ -28157,7 +28161,7 @@
 						"userProperties": [],
 						"typeProperties": {
 							"dataflow": {
-								"referenceName": "df_edw__gold_dim_customer",
+								"referenceName": "df_edw_gold_dim_customer",
 								"type": "DataFlowReference",
 								"parameters": {
 									"columnsnottoselect": "['Rank','TSInserted','ChangeHash','TablePrimaryKey']"
@@ -28180,7 +28184,7 @@
 						"type": "Script",
 						"dependsOn": [
 							{
-								"activity": "df_edw_silver_to_gold_dim_account",
+								"activity": "df_edw_gold_dim_account",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -28220,7 +28224,7 @@
 						"type": "Script",
 						"dependsOn": [
 							{
-								"activity": "df_edw_silver_to_gold_dim_customer",
+								"activity": "df_edw_gold_dim_customer",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -28254,6 +28258,222 @@
 							],
 							"scriptBlockExecutionTimeout": "02:00:00"
 						}
+					},
+					{
+						"name": "df_edw_gold_DIM_Date",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_edw_gold_dim_date",
+								"type": "DataFlowReference",
+								"parameters": {
+									"columnsnottoselect": "['Rank','TSInserted','ChangeHash','TablePrimaryKey']"
+								},
+								"datasetParameters": {
+									"SourceDeltaSilver": {},
+									"SinkDeltaGold": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 16,
+								"computeType": "General"
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "Create_Gold_View_DIM_Date",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_edw_gold_DIM_Date",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+								"DBName": "gold"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "CREATE OR ALTER VIEW EDW.DIM_Date AS\nSELECT\n   *\nFROM\n    OPENROWSET(\n        BULK 'https://dlsbwkdlakeencurdev001.dfs.core.windows.net/gold/EDW/DIM_Date/',\n        FORMAT = 'DELTA'\n    ) AS [r]",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "df_edw_gold_DIM_Product",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_edw_gold_dim_product",
+								"type": "DataFlowReference",
+								"parameters": {
+									"columnsnottoselect": "['Rank','TSInserted','ChangeHash','TablePrimaryKey']"
+								},
+								"datasetParameters": {
+									"SourceDeltaSilver": {},
+									"SinkDeltaGold": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 16,
+								"computeType": "General"
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "Create_Gold_View_DIM_Product",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_edw_gold_DIM_Product",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+								"DBName": "gold"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "CREATE OR ALTER VIEW EDW.DIM_Product AS\nSELECT\n   *\nFROM\n    OPENROWSET(\n        BULK 'https://dlsbwkdlakeencurdev001.dfs.core.windows.net/gold/EDW/DIM_Product/',\n        FORMAT = 'DELTA'\n    ) AS [r]",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "df_edw_gold_DIM_Branch",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_edw_gold_dim_branch",
+								"type": "DataFlowReference",
+								"parameters": {
+									"columnsnottoselect": "['Rank','TSInserted','ChangeHash','TablePrimaryKey']"
+								},
+								"datasetParameters": {
+									"SourceDeltaSilver": {},
+									"SinkDeltaGold": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 16,
+								"computeType": "General"
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "Create_Gold_View_DIM_Branch",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_edw_gold_DIM_Branch",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+								"DBName": "gold"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "CREATE OR ALTER VIEW EDW.DIM_Branch AS\nSELECT\n   *\nFROM\n    OPENROWSET(\n        BULK 'https://dlsbwkdlakeencurdev001.dfs.core.windows.net/gold/EDW/DIM_Branch/',\n        FORMAT = 'DELTA'\n    ) AS [r]",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
 					}
 				],
 				"policy": {
@@ -28266,8 +28486,11 @@
 			},
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/dataflows/df_edw_gold_dim_account')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_edw__gold_dim_customer')]",
-				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]"
+				"[concat(variables('workspaceId'), '/dataflows/df_edw_gold_dim_customer')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_edw_gold_dim_date')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_edw_gold_dim_product')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_edw_gold_dim_branch')]"
 			]
 		},
 		{
@@ -28325,7 +28548,7 @@
 								"parameters": {},
 								"datasetParameters": {
 									"FactTransactionSilver": {},
-									"FactTransactionGold": {}
+									"SinkDeltaFACTTransaction": {}
 								}
 							},
 							"staging": {},
@@ -28415,6 +28638,76 @@
 							],
 							"scriptBlockExecutionTimeout": "02:00:00"
 						}
+					},
+					{
+						"name": "df_edw_gold_fact_account_monthlysnapshot",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_edw_gold_fact_account_monthlysnapshot",
+								"type": "DataFlowReference",
+								"parameters": {},
+								"datasetParameters": {
+									"FactAccountMonthlySnapshotSilver": {},
+									"FactAccountMonthlySnapshotGold": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 16,
+								"computeType": "General"
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "Create_Gold_View_FACT_Transaction_copy1",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_edw_gold_fact_account_monthlysnapshot",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+								"DBName": "gold"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "CREATE OR ALTER VIEW EDW.FACT_Account_MonthlySnapshot AS\nSELECT\n   *\nFROM\n    OPENROWSET(\n        BULK 'https://dlsbwkdlakeencurdev001.dfs.core.windows.net/gold/EDW/FACT_Account_MonthlySnapshot/',\n        FORMAT = 'DELTA'\n    ) AS [r]",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
 					}
 				],
 				"policy": {
@@ -28428,7 +28721,8 @@
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/dataflows/df_edw_gold_fact_customer_segment_monthlysnapshot')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_edw_gold_fact_transaction')]",
-				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]"
+				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_edw_gold_fact_account_monthlysnapshot')]"
 			]
 		},
 		{
@@ -28448,23 +28742,6 @@
 						"typeProperties": {
 							"pipeline": {
 								"referenceName": "pl_edw_silver_master",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "pl_edw_silver_transaction",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "pl_edw_silver_transaction",
 								"type": "PipelineReference"
 							},
 							"waitOnCompletion": true,
@@ -28518,6 +28795,23 @@
 							"waitOnCompletion": true,
 							"parameters": {}
 						}
+					},
+					{
+						"name": "pl_edw_silver_transaction",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_edw_silver_transaction",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"policy": {
@@ -28530,9 +28824,9 @@
 			},
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/pipelines/pl_edw_silver_master')]",
-				"[concat(variables('workspaceId'), '/pipelines/pl_edw_silver_transaction')]",
 				"[concat(variables('workspaceId'), '/pipelines/pl_edw_gold_dimension')]",
-				"[concat(variables('workspaceId'), '/pipelines/pl_edw_gold_fact')]"
+				"[concat(variables('workspaceId'), '/pipelines/pl_edw_gold_fact')]",
+				"[concat(variables('workspaceId'), '/pipelines/pl_edw_silver_transaction')]"
 			]
 		},
 		{
@@ -28684,6 +28978,222 @@
 							],
 							"scriptBlockExecutionTimeout": "02:00:00"
 						}
+					},
+					{
+						"name": "df_edw_silver_dimdate",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_edw_silver_dim_date",
+								"type": "DataFlowReference",
+								"parameters": {
+									"columnsnottoselect": "['Rank','TSInserted','ChangeHash','TablePrimaryKey']"
+								},
+								"datasetParameters": {
+									"Source01": {},
+									"SinkDelta": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 16,
+								"computeType": "General"
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "Create_Silver_View_Dim_Date",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_edw_silver_dimdate",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+								"DBName": "silver_edw"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "CREATE OR ALTER VIEW EDW.DIM_Date AS\nSELECT\n   *\nFROM\n    OPENROWSET(\n        BULK 'https://dlsbwkdlakeencurdev001.dfs.core.windows.net/silver/edw/EDW/DIM_Date/',\n        FORMAT = 'DELTA'\n    ) AS [r]",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "df_edw_silver_dim_product",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_edw_silver_dim_product",
+								"type": "DataFlowReference",
+								"parameters": {
+									"columnsnottoselect": "['Rank','TSInserted','ChangeHash','TablePrimaryKey']"
+								},
+								"datasetParameters": {
+									"Source01": {},
+									"SinkDelta": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 16,
+								"computeType": "General"
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "Create_Silver_View_Dim_Product",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_edw_silver_dim_product",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+								"DBName": "silver_edw"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "CREATE OR ALTER VIEW EDW.DIM_Product AS\nSELECT\n   *\nFROM\n    OPENROWSET(\n        BULK 'https://dlsbwkdlakeencurdev001.dfs.core.windows.net/silver/edw/EDW/DIM_Product/',\n        FORMAT = 'DELTA'\n    ) AS [r]",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "df_edw_silver_dim_branch",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_edw_silver_dim_branch",
+								"type": "DataFlowReference",
+								"parameters": {
+									"columnsnottoselect": "['Rank','TSInserted','ChangeHash','TablePrimaryKey']"
+								},
+								"datasetParameters": {
+									"Source01": {},
+									"SinkDelta": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 16,
+								"computeType": "General"
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "Create_Silver_View_Dim_Branch",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_edw_silver_dim_branch",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+								"DBName": "silver_edw"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "CREATE OR ALTER VIEW EDW.DIM_Branch AS\nSELECT\n   *\nFROM\n    OPENROWSET(\n        BULK 'https://dlsbwkdlakeencurdev001.dfs.core.windows.net/silver/edw/EDW/DIM_Branch/',\n        FORMAT = 'DELTA'\n    ) AS [r]",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
 					}
 				],
 				"policy": {
@@ -28712,7 +29222,10 @@
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/dataflows/df_edw_silver_dim_customer')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_edw_silver_dim_account')]",
-				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]"
+				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_edw_silver_dim_date')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_edw_silver_dim_product')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_edw_silver_dim_branch')]"
 			]
 		},
 		{
@@ -28721,6 +29234,110 @@
 			"apiVersion": "2019-06-01-preview",
 			"properties": {
 				"activities": [
+					{
+						"name": "df_edw_silver_fact_account_monthlysnapshot",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_edw_silver_fact_account_monthlysnapshot",
+								"type": "DataFlowReference",
+								"parameters": {
+									"columnstoinclude": "['Date_Key','Account_Key','Branch_Key','Customer_Key','Average_Balance','Credit_Total_Amt','Debit_Total_Amt','Current_Balance']"
+								},
+								"datasetParameters": {
+									"FactAccountMonthlySnapshotBronze": {},
+									"FactAccountMonthlySnapshotSilver": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 16,
+								"computeType": "General"
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "View_silver_FACT_Account_MonthlySnapshot",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_edw_silver_fact_account_monthlysnapshot",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+								"DBName": "silver_edw"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "CREATE OR ALTER VIEW EDW.FACT_Account_MonthlySnapshot AS\nSELECT\n   *\nFROM\n    OPENROWSET(\n        BULK 'https://dlsbwkdlakeencurdev001.dfs.core.windows.net/silver/edw/EDW/FACT_Account_MonthlySnapshot/',\n        FORMAT = 'DELTA'\n    ) AS [r]",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "df_edw_silver_fact_customer_segment_monthlysnapshot",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_edw_silver_fact_customer_segment_monthlysnapshot",
+								"type": "DataFlowReference",
+								"parameters": {
+									"columnstoinclude": "['Date_Key','Account_Count_Active','Customer_Net_Income_Segment','Customer_Derived_Segment','Current_Balance','Current_Balance_NAD','Average_Balance','Credit_Total_Amt','Debit_Total_Amt','Customer_Key']"
+								},
+								"datasetParameters": {
+									"FactCustomerSegmentBronze": {},
+									"FactCustomerSegmentSink": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 16,
+								"computeType": "General"
+							},
+							"traceLevel": "Fine"
+						}
+					},
 					{
 						"name": "df_edw_silver_fact_transaction",
 						"type": "ExecuteDataFlow",
@@ -28738,11 +29355,11 @@
 								"referenceName": "df_edw_silver_fact_transaction",
 								"type": "DataFlowReference",
 								"parameters": {
-									"columnstoinclude": "['ptID','Deposits_Loans','Account_Key','Customer_Key','Effective_Date_Key','Reversal','Amount','XAPI_Description','Description','Amount_Signed','Local_Equiv_Amount']"
+									"columnstoinclude": "['Posted_Date_Key','Branch_Key','ptID','Deposits_Loans','Account_Key','Customer_Key','Effective_Date_Key','Reversal','Amount','XAPI_Description','Description','Amount_Signed','Local_Equiv_Amount','Deposit_Revenue','Posted_Date_Key']"
 								},
 								"datasetParameters": {
 									"FactTransactionBronze": {},
-									"FactTransactionSilver": {}
+									"SinkDeltaFACTTransaction": {}
 								}
 							},
 							"staging": {},
@@ -28754,43 +29371,11 @@
 						}
 					},
 					{
-						"name": "df_edw_bronze_to_silver_fact_customer_segment",
-						"type": "ExecuteDataFlow",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"dataflow": {
-								"referenceName": "df_edw_silver_fact_customer_segment_monthlysnapshot",
-								"type": "DataFlowReference",
-								"parameters": {
-									"columnstoinclude": "['Date_Key','Customer_Key','Customer_Net_Income_Segment','Customer_Derived_Segment']"
-								},
-								"datasetParameters": {
-									"FactCustomerSegmentBronze": {},
-									"FactCustomerSegmentSink": {}
-								}
-							},
-							"staging": {},
-							"compute": {
-								"coreCount": 16,
-								"computeType": "General"
-							},
-							"traceLevel": "Fine"
-						}
-					},
-					{
-						"name": "Create_View_Fact_Customer_Segment",
+						"name": "View_silver_fact_customer_segment_monthlysnapshot",
 						"type": "Script",
 						"dependsOn": [
 							{
-								"activity": "df_edw_bronze_to_silver_fact_customer_segment",
+								"activity": "df_edw_silver_fact_customer_segment_monthlysnapshot",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -28826,7 +29411,7 @@
 						}
 					},
 					{
-						"name": "Create_View_Fact_Transaction",
+						"name": "View_silver_Fact_Transaction",
 						"type": "Script",
 						"dependsOn": [
 							{
@@ -28869,30 +29454,16 @@
 				"policy": {
 					"elapsedTimeMetric": {}
 				},
-				"parameters": {
-					"SourceSystemName": {
-						"type": "string"
-					},
-					"TargetSchemaName": {
-						"type": "string"
-					},
-					"TargetTableName": {
-						"type": "string"
-					},
-					"RAWStorageAccountName": {
-						"type": "string",
-						"defaultValue": "dlsbwkdlakeencurdev001"
-					}
-				},
 				"folder": {
 					"name": "02_silver/edw/transaction"
 				},
 				"annotations": []
 			},
 			"dependsOn": [
-				"[concat(variables('workspaceId'), '/dataflows/df_edw_silver_fact_transaction')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_edw_silver_fact_account_monthlysnapshot')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_edw_silver_fact_customer_segment_monthlysnapshot')]",
-				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]"
+				"[concat(variables('workspaceId'), '/dataflows/df_edw_silver_fact_transaction')]"
 			]
 		},
 		{
@@ -113332,7 +113903,137 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('workspaceName'), '/df_edw__gold_dim_customer')]",
+			"name": "[concat(parameters('workspaceName'), '/df_edw_gold_dim_account')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "03_gold/dimension"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourceDeltaSilver"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SinkDeltaGold"
+						}
+					],
+					"transformations": [],
+					"scriptLines": [
+						"parameters{",
+						"     columnsnottoselect as string[] (['Rank','TSInserted','ChangeHash','TablePrimaryKey'])",
+						"}",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'edw/EDW/DIM_Account') ~> SourceDeltaSilver",
+						"SourceDeltaSilver sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: 'EDW/DIM_Account',",
+						"     overwrite: true,",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     upsertable: false,",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> SinkDeltaGold"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/df_edw_gold_dim_branch')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "03_gold/dimension"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourceDeltaSilver"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SinkDeltaGold"
+						}
+					],
+					"transformations": [],
+					"scriptLines": [
+						"parameters{",
+						"     columnsnottoselect as string[] (['Rank','TSInserted','ChangeHash','TablePrimaryKey'])",
+						"}",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'edw/EDW/DIM_Branch') ~> SourceDeltaSilver",
+						"SourceDeltaSilver sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: 'EDW/DIM_Branch',",
+						"     overwrite: true,",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     upsertable: false,",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> SinkDeltaGold"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/df_edw_gold_dim_customer')]",
 			"type": "Microsoft.Synapse/workspaces/dataflows",
 			"apiVersion": "2019-06-01-preview",
 			"properties": {
@@ -113397,7 +114098,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('workspaceName'), '/df_edw_gold_dim_account')]",
+			"name": "[concat(parameters('workspaceName'), '/df_edw_gold_dim_date')]",
 			"type": "Microsoft.Synapse/workspaces/dataflows",
 			"apiVersion": "2019-06-01-preview",
 			"properties": {
@@ -113434,12 +114135,12 @@
 						"     ignoreNoFilesFound: false,",
 						"     format: 'delta',",
 						"     fileSystem: 'silver',",
-						"     folderPath: 'edw/EDW/DIM_Account') ~> SourceDeltaSilver",
+						"     folderPath: 'edw/EDW/DIM_Date') ~> SourceDeltaSilver",
 						"SourceDeltaSilver sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
 						"     fileSystem: 'gold',",
-						"     folderPath: 'EDW/DIM_Account',",
+						"     folderPath: 'EDW/DIM_Date',",
 						"     overwrite: true,",
 						"     mergeSchema: true,",
 						"     autoCompact: true,",
@@ -113454,6 +114155,259 @@
 						"     postCommands: [],",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> SinkDeltaGold"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/df_edw_gold_dim_product')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "03_gold/dimension"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourceDeltaSilver"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SinkDeltaGold"
+						}
+					],
+					"transformations": [],
+					"scriptLines": [
+						"parameters{",
+						"     columnsnottoselect as string[] (['Rank','TSInserted','ChangeHash','TablePrimaryKey'])",
+						"}",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'edw/EDW/DIM_Product') ~> SourceDeltaSilver",
+						"SourceDeltaSilver sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: 'EDW/DIM_Product',",
+						"     overwrite: true,",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     upsertable: false,",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> SinkDeltaGold"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/df_edw_gold_fact_account_monthlysnapshot')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "03_gold/fact"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "FactAccountMonthlySnapshotSilver"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "FactAccountMonthlySnapshotGold"
+						}
+					],
+					"transformations": [],
+					"scriptLines": [
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'edw/EDW/FACT_Account_MonthlySnapshot') ~> FactAccountMonthlySnapshotSilver",
+						"FactAccountMonthlySnapshotSilver sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     input(",
+						"          ptID as long,",
+						"          Deposits_Loans as string,",
+						"          Account_No as long,",
+						"          Account_Key as integer,",
+						"          Account_Type as string,",
+						"          Account_Profile_Key as integer,",
+						"          Customer_No as long,",
+						"          Customer_Key as integer,",
+						"          Product_No as string,",
+						"          Product_Key as integer,",
+						"          Staff_No as integer,",
+						"          Staff_Key as integer,",
+						"          Branch_No as integer,",
+						"          Branch_Key as integer,",
+						"          Class_Code as integer,",
+						"          Origin_Tracer_No as string,",
+						"          Trans_Sequence_No as string,",
+						"          Transfer_Customer_No as integer,",
+						"          Transfer_Account_No as string,",
+						"          Transfer_Account_Type as string,",
+						"          Source_Routing_No as integer,",
+						"          Transfer_Branch_No as integer,",
+						"          General_Ledger_Acct_No as long,",
+						"          GL_Mapping_Key as integer,",
+						"          Check_No as decimal(20,0),",
+						"          On_Us_Off_Us as string,",
+						"          Posting_Source as string,",
+						"          Transaction_Source as string,",
+						"          Deposit_Revenue as decimal(21,6),",
+						"          Withdrawal_Revenue as decimal(21,6),",
+						"          Fee_Revenue as decimal(21,6),",
+						"          No_Of_Deposits as integer,",
+						"          No_Of_Withdrawals as integer,",
+						"          No_Of_Fees as integer,",
+						"          Customer_Initiated_Transaction as string,",
+						"          Effective_Date_Key as date,",
+						"          Create_Date_Key as date,",
+						"          Posted_Date_Key as date,",
+						"          Value_Date_Key as date,",
+						"          Reversal as integer,",
+						"          TranCode as integer,",
+						"          Amount as decimal(21,6),",
+						"          Prin_Amount as decimal(21,6),",
+						"          Escrow_Amount as decimal(21,6),",
+						"          Transet_ID as decimal(12,0),",
+						"          Debit_Credit as integer,",
+						"          ChannelID as integer,",
+						"          OriginID as integer,",
+						"          Original_OriginID as integer,",
+						"          ServiceID as integer,",
+						"          Teller as string,",
+						"          Channel_Map_Key as integer,",
+						"          XAPI_Service_Type as integer,",
+						"          XAPI_Tran_Code as integer,",
+						"          XAPI_Tran_Status as integer,",
+						"          XAPI_Extract_Status as integer,",
+						"          XAPI_Posting_Method as string,",
+						"          XAPI_Description as string,",
+						"          XAPI_Posting_Control as string,",
+						"          XAPI_Return_Code as integer,",
+						"          XAPI_Copy_Status as string,",
+						"          XAPI_Monetary_Type as string,",
+						"          XAPI_User_Type as string,",
+						"          XAPI_Exception_Code as integer,",
+						"          Row_Change_Checksum as integer,",
+						"          Balance_Date as date,",
+						"          Record_Capture_Date as date,",
+						"          Capitalized as string,",
+						"          Parent_ptID as long,",
+						"          GL_Account_ID as integer,",
+						"          Source_Batch_ID as integer,",
+						"          Terminal_ID as string,",
+						"          Description as string,",
+						"          Amount_Signed as decimal(21,6),",
+						"          External_Tran_Code_Key as integer,",
+						"          Sub_Channel_Key as integer,",
+						"          Duplicate_Transaction as integer,",
+						"          XP_Reference_no as string,",
+						"          XP_Orig_Reference_No as string,",
+						"          Duplicated_Row as integer,",
+						"          eWallet_To_Self as integer,",
+						"          Charge_Amount as decimal(21,6),",
+						"          Channel_Date as date,",
+						"          Customer_Count as integer,",
+						"          Terminal_Key as integer,",
+						"          Card_Acceptor_Key as integer,",
+						"          Acquiring_Institute_Key as integer,",
+						"          Debit_Card_Key as integer,",
+						"          Card_Product_Alternative_Key as integer,",
+						"          Terminal_Type_Key as integer,",
+						"          Commission_Rate as decimal(21,6),",
+						"          Commission_Amount as decimal(21,6),",
+						"          Local_Equiv_Amount as decimal(21,6),",
+						"          RSPCode_Key as integer,",
+						"          XP_PTid as long,",
+						"          Posted_Datetime_Key as timestamp,",
+						"          Node_Key as integer,",
+						"          Node_Source_Key as integer,",
+						"          Origin_Tracer_Key as integer,",
+						"          has_Correction as boolean,",
+						"          Correction_Service_ID as integer,",
+						"          Correction_Service_Type_ID as integer,",
+						"          XP_Found as integer,",
+						"          Commission_Type_Key as integer,",
+						"          Account_Date_Key as string,",
+						"          Channel_Time as timestamp,",
+						"          Utility_Meter_Key as integer,",
+						"          Commission_Amount_Payable as decimal(22,6),",
+						"          State_Tax_Amount as decimal(21,6),",
+						"          Commission_Amount_Incl_VAT as decimal(21,6),",
+						"          Commission_Amount_Payable_Incl_VAT as decimal(22,6),",
+						"          Charge_Code as integer,",
+						"          ATM_Location as string,",
+						"          Exchange_Currency_ID as integer,",
+						"          Reversal_PTID as long,",
+						"          TL_Reference as string,",
+						"          Card_Key as integer,",
+						"          Account_Charge_Key as long,",
+						"          Charge_Code_Key as long,",
+						"          Product_Charge_Key as long,",
+						"          No_Rolled_CC as integer,",
+						"          accr_dr_pd as decimal(22,6),",
+						"          cur_bal_pd as decimal(22,6),",
+						"          Reversal_Date as date",
+						"     ),",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: 'EDW/FACT_Account_MonthlySnapshot',",
+						"     overwrite: true,",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     upsertable: false,",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> FactAccountMonthlySnapshotGold"
 					]
 				}
 			},
@@ -113674,7 +114628,7 @@
 								"referenceName": "ls_adls_bwk_dlake_encur",
 								"type": "LinkedServiceReference"
 							},
-							"name": "FactTransactionGold"
+							"name": "SinkDeltaFACTTransaction"
 						}
 					],
 					"transformations": [],
@@ -113687,132 +114641,6 @@
 						"     folderPath: 'edw/EDW/FACT_Transaction') ~> FactTransactionSilver",
 						"FactTransactionSilver sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
-						"     input(",
-						"          ptID as long,",
-						"          Deposits_Loans as string,",
-						"          Account_No as long,",
-						"          Account_Key as integer,",
-						"          Account_Type as string,",
-						"          Account_Profile_Key as integer,",
-						"          Customer_No as long,",
-						"          Customer_Key as integer,",
-						"          Product_No as string,",
-						"          Product_Key as integer,",
-						"          Staff_No as integer,",
-						"          Staff_Key as integer,",
-						"          Branch_No as integer,",
-						"          Branch_Key as integer,",
-						"          Class_Code as integer,",
-						"          Origin_Tracer_No as string,",
-						"          Trans_Sequence_No as string,",
-						"          Transfer_Customer_No as integer,",
-						"          Transfer_Account_No as string,",
-						"          Transfer_Account_Type as string,",
-						"          Source_Routing_No as integer,",
-						"          Transfer_Branch_No as integer,",
-						"          General_Ledger_Acct_No as long,",
-						"          GL_Mapping_Key as integer,",
-						"          Check_No as decimal(20,0),",
-						"          On_Us_Off_Us as string,",
-						"          Posting_Source as string,",
-						"          Transaction_Source as string,",
-						"          Deposit_Revenue as decimal(21,6),",
-						"          Withdrawal_Revenue as decimal(21,6),",
-						"          Fee_Revenue as decimal(21,6),",
-						"          No_Of_Deposits as integer,",
-						"          No_Of_Withdrawals as integer,",
-						"          No_Of_Fees as integer,",
-						"          Customer_Initiated_Transaction as string,",
-						"          Effective_Date_Key as date,",
-						"          Create_Date_Key as date,",
-						"          Posted_Date_Key as date,",
-						"          Value_Date_Key as date,",
-						"          Reversal as integer,",
-						"          TranCode as integer,",
-						"          Amount as decimal(21,6),",
-						"          Prin_Amount as decimal(21,6),",
-						"          Escrow_Amount as decimal(21,6),",
-						"          Transet_ID as decimal(12,0),",
-						"          Debit_Credit as integer,",
-						"          ChannelID as integer,",
-						"          OriginID as integer,",
-						"          Original_OriginID as integer,",
-						"          ServiceID as integer,",
-						"          Teller as string,",
-						"          Channel_Map_Key as integer,",
-						"          XAPI_Service_Type as integer,",
-						"          XAPI_Tran_Code as integer,",
-						"          XAPI_Tran_Status as integer,",
-						"          XAPI_Extract_Status as integer,",
-						"          XAPI_Posting_Method as string,",
-						"          XAPI_Description as string,",
-						"          XAPI_Posting_Control as string,",
-						"          XAPI_Return_Code as integer,",
-						"          XAPI_Copy_Status as string,",
-						"          XAPI_Monetary_Type as string,",
-						"          XAPI_User_Type as string,",
-						"          XAPI_Exception_Code as integer,",
-						"          Row_Change_Checksum as integer,",
-						"          Balance_Date as date,",
-						"          Record_Capture_Date as date,",
-						"          Capitalized as string,",
-						"          Parent_ptID as long,",
-						"          GL_Account_ID as integer,",
-						"          Source_Batch_ID as integer,",
-						"          Terminal_ID as string,",
-						"          Description as string,",
-						"          Amount_Signed as decimal(21,6),",
-						"          External_Tran_Code_Key as integer,",
-						"          Sub_Channel_Key as integer,",
-						"          Duplicate_Transaction as integer,",
-						"          XP_Reference_no as string,",
-						"          XP_Orig_Reference_No as string,",
-						"          Duplicated_Row as integer,",
-						"          eWallet_To_Self as integer,",
-						"          Charge_Amount as decimal(21,6),",
-						"          Channel_Date as date,",
-						"          Customer_Count as integer,",
-						"          Terminal_Key as integer,",
-						"          Card_Acceptor_Key as integer,",
-						"          Acquiring_Institute_Key as integer,",
-						"          Debit_Card_Key as integer,",
-						"          Card_Product_Alternative_Key as integer,",
-						"          Terminal_Type_Key as integer,",
-						"          Commission_Rate as decimal(21,6),",
-						"          Commission_Amount as decimal(21,6),",
-						"          Local_Equiv_Amount as decimal(21,6),",
-						"          RSPCode_Key as integer,",
-						"          XP_PTid as long,",
-						"          Posted_Datetime_Key as timestamp,",
-						"          Node_Key as integer,",
-						"          Node_Source_Key as integer,",
-						"          Origin_Tracer_Key as integer,",
-						"          has_Correction as boolean,",
-						"          Correction_Service_ID as integer,",
-						"          Correction_Service_Type_ID as integer,",
-						"          XP_Found as integer,",
-						"          Commission_Type_Key as integer,",
-						"          Account_Date_Key as string,",
-						"          Channel_Time as timestamp,",
-						"          Utility_Meter_Key as integer,",
-						"          Commission_Amount_Payable as decimal(22,6),",
-						"          State_Tax_Amount as decimal(21,6),",
-						"          Commission_Amount_Incl_VAT as decimal(21,6),",
-						"          Commission_Amount_Payable_Incl_VAT as decimal(22,6),",
-						"          Charge_Code as integer,",
-						"          ATM_Location as string,",
-						"          Exchange_Currency_ID as integer,",
-						"          Reversal_PTID as long,",
-						"          TL_Reference as string,",
-						"          Card_Key as integer,",
-						"          Account_Charge_Key as long,",
-						"          Charge_Code_Key as long,",
-						"          Product_Charge_Key as long,",
-						"          No_Rolled_CC as integer,",
-						"          accr_dr_pd as decimal(22,6),",
-						"          cur_bal_pd as decimal(22,6),",
-						"          Reversal_Date as date",
-						"     ),",
 						"     format: 'delta',",
 						"     fileSystem: 'gold',",
 						"     folderPath: 'EDW/FACT_Transaction',",
@@ -113829,7 +114657,7 @@
 						"     preCommands: [],",
 						"     postCommands: [],",
 						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> FactTransactionGold"
+						"     skipDuplicateMapOutputs: true) ~> SinkDeltaFACTTransaction"
 					]
 				}
 			},
@@ -113874,80 +114702,24 @@
 						},
 						{
 							"name": "SelectColumn"
+						},
+						{
+							"name": "DerivedColumn",
+							"description": "Creating Column for use in the following window function"
 						}
 					],
 					"scriptLines": [
 						"parameters{",
 						"     columnsnottoselect as string[] (['Rank','TSInserted','ChangeHash','TablePrimaryKey'])",
 						"}",
-						"source(output(",
-						"          Account_Key as integer,",
-						"          Account_No as long,",
-						"          Account_Name as string,",
-						"          Account_Description as string,",
-						"          Advance as string,",
-						"          Closed_Date as date,",
-						"          Open_Date as date,",
-						"          Active_Inactive as string,",
-						"          Close_Reason_Code as integer,",
-						"          Credit_Limit_Expiry_Date as date,",
-						"          Credit_Limit_Review_Date as date,",
-						"          Issue_Date as date,",
-						"          Maturity_Date as date,",
-						"          Open_Reason_Code as integer,",
-						"          Status as string,",
-						"          Term_Code as integer,",
-						"          Period as string,",
-						"          Currency_Code as string,",
-						"          Market_Segment_Code as integer,",
-						"          Calc_Balance_Type as string,",
-						"          Cap_Interest as string,",
-						"          Allow_Multi_Int_Options as string,",
-						"          Risk_Code as integer,",
-						"          Risk_Reason as string,",
-						"          Commitment_Title as string,",
-						"          Account_Relationship_Manager_ID as integer,",
-						"          Overdaft_Limit as decimal(21,6),",
-						"          CR_Rate as decimal(21,6),",
-						"          DT_Rate as decimal(21,6),",
-						"          Original_Amount as decimal(21,6),",
-						"          Record_Active as boolean,",
-						"          Record_Capture_Date as date,",
-						"          Record_Valid_From as date,",
-						"          Record_Valid_To as date,",
-						"          Deposits_Loans as string,",
-						"          T1_Record_Checksum as integer,",
-						"          Tenure_Months as integer,",
-						"          Term_Days as integer,",
-						"          CellPhone_Access as string,",
-						"          is_Bureau_User as boolean,",
-						"          Interest_Payment_Method as string,",
-						"          Interest_Payment_Period as string,",
-						"          Interest_Payment_Term as integer,",
-						"          Charge_Alternative_Account_No as long,",
-						"          Commitment_Title_Group as string,",
-						"          is_Channel_Utility_Account as boolean,",
-						"          Developer_Comment as string,",
-						"          Staff_No as integer,",
-						"          Create_Date as date,",
-						"          Effective_Date as date,",
-						"          Overdraft_Adjustment as decimal(22,6),",
-						"          Previous_Account_Key as integer,",
-						"          Next_Overdraft_Adjustment_Date as date,",
-						"          Waive as string,",
-						"          T2_Record_Checksum as integer,",
-						"          TSInserted as timestamp,",
-						"          ChangeHash as string,",
-						"          TablePrimaryKey as string",
-						"     ),",
-						"     allowSchemaDrift: true,",
+						"source(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     ignoreNoFilesFound: false,",
 						"     format: 'delta',",
 						"     fileSystem: 'bronze',",
 						"     folderPath: 'edw/EDW/DIM_Account') ~> Source01",
-						"Source01 window(over(TablePrimaryKey),",
-						"     desc(TSInserted, true),",
+						"DerivedColumn window(over(TablePrimaryKey),",
+						"     desc(toTimestamp(byName('TSInserted')), true),",
 						"     Rank = rank()) ~> WindowLastRecord",
 						"WindowLastRecord filter(Rank==1) ~> FilterLastRecord",
 						"FilterLastRecord select(mapColumn(",
@@ -113955,11 +114727,102 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> SelectColumn",
+						"Source01 derive(TablePrimaryKey = toString(byName('TablePrimaryKey'))) ~> DerivedColumn",
 						"SelectColumn sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
 						"     fileSystem: 'silver',",
 						"     folderPath: 'edw/EDW/DIM_Account',",
+						"     overwrite: true,",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     upsertable: false,",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> SinkDelta"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_raw')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/df_edw_silver_dim_branch')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "02_silver/edw/master"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_raw",
+								"type": "LinkedServiceReference"
+							},
+							"name": "Source01"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SinkDelta"
+						}
+					],
+					"transformations": [
+						{
+							"name": "WindowLastRecord"
+						},
+						{
+							"name": "FilterLastRecord"
+						},
+						{
+							"name": "SelectColumn"
+						},
+						{
+							"name": "DerivedColumn",
+							"description": "Creating Column for use in the following window function"
+						}
+					],
+					"scriptLines": [
+						"parameters{",
+						"     columnsnottoselect as string[] (['Rank','TSInserted','ChangeHash','TablePrimaryKey'])",
+						"}",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'bronze',",
+						"     folderPath: 'edw/EDW/DIM_Branch') ~> Source01",
+						"DerivedColumn window(over(TablePrimaryKey),",
+						"     desc(toTimestamp(byName('TSInserted')), true),",
+						"     Rank = rank()) ~> WindowLastRecord",
+						"WindowLastRecord filter(Rank==1) ~> FilterLastRecord",
+						"FilterLastRecord select(mapColumn(",
+						"          each(match(!in($columnsnottoselect,name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> SelectColumn",
+						"Source01 derive(TablePrimaryKey = toString(byName('TablePrimaryKey'))) ~> DerivedColumn",
+						"SelectColumn sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'edw/EDW/DIM_Branch',",
 						"     overwrite: true,",
 						"     mergeSchema: true,",
 						"     autoCompact: true,",
@@ -114019,49 +114882,24 @@
 						},
 						{
 							"name": "SelectColumn"
+						},
+						{
+							"name": "DerivedColumn",
+							"description": "Creating Column for use in the following window function"
 						}
 					],
 					"scriptLines": [
 						"parameters{",
 						"     columnsnottoselect as string[] (['Rank','TSInserted','ChangeHash','TablePrimaryKey'])",
 						"}",
-						"source(output(",
-						"          Customer_Key as integer,",
-						"          Customer_No as long,",
-						"          Full_Name as string,",
-						"          Marital_Status as string,",
-						"          Branch_No as integer,",
-						"          Active_Date as date,",
-						"          Closed_Date as date,",
-						"          Inactive_Date as date,",
-						"          Open_Date as date,",
-						"          Active_Inactive as string,",
-						"          Customer_Class_Code as integer,",
-						"          Closed_Reason_Code as integer,",
-						"          Open_Reason_Code as integer,",
-						"          Industry_Code as integer,",
-						"          Status as string,",
-						"          Record_Active as boolean,",
-						"          Record_Capture_Date as date,",
-						"          Record_Valid_From as date,",
-						"          Record_Valid_To as date,",
-						"          Staff_Relationship_Manager_No as integer,",
-						"          Customer_Segment as string,",
-						"          PrivateWealth_Relation as string,",
-						"          Related_To_PrivateWealth_Customer_No as long,",
-						"          Previous_Customer_Key as integer,",
-						"          TSInserted as timestamp,",
-						"          ChangeHash as string,",
-						"          TablePrimaryKey as string",
-						"     ),",
-						"     allowSchemaDrift: true,",
+						"source(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     ignoreNoFilesFound: false,",
 						"     format: 'delta',",
 						"     fileSystem: 'bronze',",
 						"     folderPath: 'edw/EDW/DIM_Customer') ~> Source01",
-						"Source01 window(over(TablePrimaryKey),",
-						"     desc(TSInserted, true),",
+						"DerivedColumn window(over(TablePrimaryKey),",
+						"     desc(toTimestamp(byName('TSInserted')), true),",
 						"     Rank = rank()) ~> WindowLastRecord",
 						"WindowLastRecord filter(Rank==1) ~> FilterLastRecord",
 						"FilterLastRecord select(mapColumn(",
@@ -114069,6 +114907,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> SelectColumn",
+						"Source01 derive(TablePrimaryKey = toString(byName('TablePrimaryKey'))) ~> DerivedColumn",
 						"SelectColumn sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -114097,12 +114936,12 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('workspaceName'), '/df_edw_silver_fact_customer_segment_monthlysnapshot')]",
+			"name": "[concat(parameters('workspaceName'), '/df_edw_silver_dim_date')]",
 			"type": "Microsoft.Synapse/workspaces/dataflows",
 			"apiVersion": "2019-06-01-preview",
 			"properties": {
 				"folder": {
-					"name": "02_silver/edw/transaction"
+					"name": "02_silver/edw/master"
 				},
 				"type": "MappingDataFlow",
 				"typeProperties": {
@@ -114112,8 +114951,7 @@
 								"referenceName": "ls_adls_bwk_dlake_raw",
 								"type": "LinkedServiceReference"
 							},
-							"name": "FactCustomerSegmentBronze",
-							"description": "Import data from ls_adls_bwk_dlake_rawdataset"
+							"name": "Source01"
 						}
 					],
 					"sinks": [
@@ -114122,38 +114960,49 @@
 								"referenceName": "ls_adls_bwk_dlake_encur",
 								"type": "LinkedServiceReference"
 							},
-							"name": "FactCustomerSegmentSink"
+							"name": "SinkDelta"
 						}
 					],
 					"transformations": [
 						{
-							"name": "LoadLastTwelveMonthsSegments"
+							"name": "WindowLastRecord"
 						},
 						{
-							"name": "SelectRequiredColumn"
+							"name": "FilterLastRecord"
+						},
+						{
+							"name": "SelectColumn"
+						},
+						{
+							"name": "DerivedColumn",
+							"description": "Creating Column for use in the following window function"
 						}
 					],
 					"scriptLines": [
 						"parameters{",
-						"     columnstoinclude as string[] (['Date_Key','Customer_Key','Customer_Net_Income_Segment','Customer_Derived_Segment'])",
+						"     columnsnottoselect as string[] (['Rank','TSInserted','ChangeHash','TablePrimaryKey'])",
 						"}",
 						"source(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     ignoreNoFilesFound: false,",
 						"     format: 'delta',",
 						"     fileSystem: 'bronze',",
-						"     folderPath: 'edw/EDW/FACT_Customer_Segment_MonthlySnapshot') ~> FactCustomerSegmentBronze",
-						"FactCustomerSegmentBronze filter(toDate(byName('Date_Key')) >= addMonths(currentDate(), -12)) ~> LoadLastTwelveMonthsSegments",
-						"LoadLastTwelveMonthsSegments select(mapColumn(",
-						"          each(match(in($columnstoinclude,name)))",
+						"     folderPath: 'edw/EDW/DIM_Date') ~> Source01",
+						"DerivedColumn window(over(TablePrimaryKey),",
+						"     desc(toTimestamp(byName('TSInserted')), true),",
+						"     Rank = rank()) ~> WindowLastRecord",
+						"WindowLastRecord filter(Rank==1) ~> FilterLastRecord",
+						"FilterLastRecord select(mapColumn(",
+						"          each(match(!in($columnsnottoselect,name)))",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> SelectRequiredColumn",
-						"SelectRequiredColumn sink(allowSchemaDrift: true,",
+						"     skipDuplicateMapOutputs: true) ~> SelectColumn",
+						"Source01 derive(TablePrimaryKey = toString(byName('TablePrimaryKey'))) ~> DerivedColumn",
+						"SelectColumn sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
 						"     fileSystem: 'silver',",
-						"     folderPath: 'edw/EDW/FACT_Customer_Segment_MonthlySnapshot',",
+						"     folderPath: 'edw/EDW/DIM_Date',",
 						"     overwrite: true,",
 						"     mergeSchema: true,",
 						"     autoCompact: true,",
@@ -114167,7 +115016,7 @@
 						"     preCommands: [],",
 						"     postCommands: [],",
 						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> FactCustomerSegmentSink"
+						"     skipDuplicateMapOutputs: true) ~> SinkDelta"
 					]
 				}
 			},
@@ -114177,7 +115026,97 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('workspaceName'), '/df_edw_silver_fact_transaction')]",
+			"name": "[concat(parameters('workspaceName'), '/df_edw_silver_dim_product')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "02_silver/edw/master"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_raw",
+								"type": "LinkedServiceReference"
+							},
+							"name": "Source01"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SinkDelta"
+						}
+					],
+					"transformations": [
+						{
+							"name": "WindowLastRecord"
+						},
+						{
+							"name": "FilterLastRecord"
+						},
+						{
+							"name": "SelectColumn"
+						},
+						{
+							"name": "DerivedColumn",
+							"description": "Creating Column for use in the following window function"
+						}
+					],
+					"scriptLines": [
+						"parameters{",
+						"     columnsnottoselect as string[] (['Rank','TSInserted','ChangeHash','TablePrimaryKey'])",
+						"}",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'bronze',",
+						"     folderPath: 'edw/EDW/DIM_Product') ~> Source01",
+						"DerivedColumn window(over(TablePrimaryKey),",
+						"     desc(toTimestamp(byName('TSInserted')), true),",
+						"     Rank = rank()) ~> WindowLastRecord",
+						"WindowLastRecord filter(Rank==1) ~> FilterLastRecord",
+						"FilterLastRecord select(mapColumn(",
+						"          each(match(!in($columnsnottoselect,name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> SelectColumn",
+						"Source01 derive(TablePrimaryKey = toString(byName('TablePrimaryKey'))) ~> DerivedColumn",
+						"SelectColumn sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'edw/EDW/DIM_Product',",
+						"     overwrite: true,",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     upsertable: false,",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> SinkDelta"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_raw')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/df_edw_silver_fact_account_monthlysnapshot')]",
 			"type": "Microsoft.Synapse/workspaces/dataflows",
 			"apiVersion": "2019-06-01-preview",
 			"properties": {
@@ -114192,7 +115131,7 @@
 								"referenceName": "ls_adls_bwk_dlake_raw",
 								"type": "LinkedServiceReference"
 							},
-							"name": "FactTransactionBronze"
+							"name": "FactAccountMonthlySnapshotBronze"
 						}
 					],
 					"sinks": [
@@ -114201,7 +115140,7 @@
 								"referenceName": "ls_adls_bwk_dlake_encur",
 								"type": "LinkedServiceReference"
 							},
-							"name": "FactTransactionSilver"
+							"name": "FactAccountMonthlySnapshotSilver"
 						}
 					],
 					"transformations": [
@@ -114210,25 +115149,29 @@
 						},
 						{
 							"name": "LastTwelveMonthsTransactions"
+						},
+						{
+							"name": "derivedColumnCast"
 						}
 					],
 					"scriptLines": [
 						"parameters{",
-						"     columnstoinclude as string[] (['ptID','Deposits_Loans','Account_Key','Customer_Key','Effective_Date_Key','Reversal','Amount','XAPI_Description','Description','Amount_Signed','Local_Equiv_Amount'])",
+						"     columnstoinclude as string[] (['Date_Key','Account_Key','Branch_Key','Customer_Key','Average_Balance','Credit_Total_Amt','Debit_Total_Amt','Current_Balance'])",
 						"}",
 						"source(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     ignoreNoFilesFound: false,",
 						"     format: 'delta',",
 						"     fileSystem: 'bronze',",
-						"     folderPath: 'edw/EDW/FACT_Transaction') ~> FactTransactionBronze",
+						"     folderPath: 'edw/EDW/FACT_Account_MonthlySnapshot') ~> FactAccountMonthlySnapshotBronze",
 						"LastTwelveMonthsTransactions select(mapColumn(",
 						"          each(match(in($columnstoinclude,name)))",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> SelectRequiredColumns",
-						"FactTransactionBronze filter(toDate(byName('Effective_Date_Key')) >= addMonths(currentDate(), -12)) ~> LastTwelveMonthsTransactions",
-						"SelectRequiredColumns sink(allowSchemaDrift: true,",
+						"FactAccountMonthlySnapshotBronze filter(toDate(byName('Date_Key')) >= addMonths(currentDate(), -12)) ~> LastTwelveMonthsTransactions",
+						"SelectRequiredColumns derive(each(match(in(['Date_Key'],name)), $$ = toInteger(toString($$,'yyyyMMdd')))) ~> derivedColumnCast",
+						"derivedColumnCast sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     input(",
 						"          ptID as long,",
@@ -114358,6 +115301,173 @@
 						"     ),",
 						"     format: 'delta',",
 						"     fileSystem: 'silver',",
+						"     folderPath: 'edw/EDW/FACT_Account_MonthlySnapshot',",
+						"     overwrite: true,",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     upsertable: false,",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> FactAccountMonthlySnapshotSilver"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_raw')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/df_edw_silver_fact_customer_segment_monthlysnapshot')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "02_silver/edw/transaction"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_raw",
+								"type": "LinkedServiceReference"
+							},
+							"name": "FactCustomerSegmentBronze",
+							"description": "Import data from ls_adls_bwk_dlake_rawdataset"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "FactCustomerSegmentSink"
+						}
+					],
+					"transformations": [
+						{
+							"name": "LoadLastTwelveMonthsSegments"
+						},
+						{
+							"name": "SelectRequiredColumn"
+						},
+						{
+							"name": "DerivedColumnCast"
+						}
+					],
+					"scriptLines": [
+						"parameters{",
+						"     columnstoinclude as string[] (['Date_Key','Account_Count_Active','Customer_Net_Income_Segment','Customer_Derived_Segment','Current_Balance','Current_Balance_NAD','Average_Balance','Credit_Total_Amt','Debit_Total_Amt','Customer_Key'])",
+						"}",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'bronze',",
+						"     folderPath: 'edw/EDW/FACT_Customer_Segment_MonthlySnapshot') ~> FactCustomerSegmentBronze",
+						"FactCustomerSegmentBronze filter(toDate(byName('Date_Key')) >= addMonths(currentDate(), -12)) ~> LoadLastTwelveMonthsSegments",
+						"LoadLastTwelveMonthsSegments select(mapColumn(",
+						"          each(match(in($columnstoinclude,name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> SelectRequiredColumn",
+						"SelectRequiredColumn derive(each(match(in(['Date_Key'],name)), $$ = toInteger(toString($$,'yyyyMMdd')))) ~> DerivedColumnCast",
+						"DerivedColumnCast sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'edw/EDW/FACT_Customer_Segment_MonthlySnapshot',",
+						"     overwrite: true,",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     upsertable: false,",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> FactCustomerSegmentSink"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_raw')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/df_edw_silver_fact_transaction')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "02_silver/edw/transaction"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_raw",
+								"type": "LinkedServiceReference"
+							},
+							"name": "FactTransactionBronze"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SinkDeltaFACTTransaction"
+						}
+					],
+					"transformations": [
+						{
+							"name": "SelectRequiredColumns"
+						},
+						{
+							"name": "LastTwelveMonthsTransactions"
+						},
+						{
+							"name": "derivedColumnCast"
+						}
+					],
+					"scriptLines": [
+						"parameters{",
+						"     columnstoinclude as string[] (['ptID','Posted_Date_Key','Effective_Date_Key','Account_Key','Customer_Key','Product_Key','Branch_Key','Deposits_Loans','Reversal','Amount','XAPI_Description','Description','Amount_Signed','Local_Equiv_Amount','Deposit_Revenue'])",
+						"}",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'bronze',",
+						"     folderPath: 'edw/EDW/FACT_Transaction') ~> FactTransactionBronze",
+						"LastTwelveMonthsTransactions select(mapColumn(",
+						"          each(match(in($columnstoinclude,name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> SelectRequiredColumns",
+						"FactTransactionBronze filter(toDate(byName('Effective_Date_Key')) >= addMonths(currentDate(), -12)) ~> LastTwelveMonthsTransactions",
+						"SelectRequiredColumns derive(each(match(in(['Effective_Date_Key','Posted_Date_Key'],name)), $$ = toInteger(toString($$,'yyyyMMdd')))) ~> derivedColumnCast",
+						"derivedColumnCast sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
 						"     folderPath: 'edw/EDW/FACT_Transaction',",
 						"     overwrite: true,",
 						"     mergeSchema: true,",
@@ -114372,7 +115482,7 @@
 						"     preCommands: [],",
 						"     postCommands: [],",
 						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> FactTransactionSilver"
+						"     skipDuplicateMapOutputs: true) ~> SinkDeltaFACTTransaction"
 					]
 				}
 			},
@@ -165795,6 +166905,172 @@
 						],
 						"outputs": [],
 						"execution_count": 2
+					}
+				]
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/nb_salary_indicator')]",
+			"type": "Microsoft.Synapse/workspaces/notebooks",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "SalaryIndicator"
+				},
+				"nbformat": 4,
+				"nbformat_minor": 2,
+				"bigDataPool": {
+					"referenceName": "[parameters('nb_salary_indicator_properties_bigDataPool_referenceName')]",
+					"type": "BigDataPoolReference"
+				},
+				"sessionProperties": {
+					"driverMemory": "56g",
+					"driverCores": 8,
+					"executorMemory": "56g",
+					"executorCores": 8,
+					"numExecutors": 2,
+					"conf": {
+						"spark.dynamicAllocation.enabled": "false",
+						"spark.dynamicAllocation.minExecutors": "2",
+						"spark.dynamicAllocation.maxExecutors": "2",
+						"spark.autotune.trackingId": "866dd564-9b78-4203-9cec-8863d4daad5e"
+					}
+				},
+				"metadata": {
+					"saveOutput": true,
+					"enableDebugMode": false,
+					"kernelspec": {
+						"name": "synapse_pyspark",
+						"display_name": "Synapse PySpark"
+					},
+					"language_info": {
+						"name": "python"
+					},
+					"a365ComputeOptions": {
+						"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synspmedium001",
+						"name": "synspmedium001",
+						"type": "Spark",
+						"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synspmedium001",
+						"auth": {
+							"type": "AAD",
+							"authResource": "https://dev.azuresynapse.net"
+						},
+						"sparkVersion": "3.4",
+						"nodeCount": 3,
+						"cores": 8,
+						"memory": 56
+					},
+					"sessionKeepAliveTimeout": 30
+				},
+				"cells": [
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "python"
+							}
+						},
+						"source": [
+							"%%pyspark\r\n",
+							"print (\"Start Spark Cluster\")"
+						],
+						"outputs": [],
+						"execution_count": 1
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"jupyter": {
+								"source_hidden": false,
+								"outputs_hidden": false
+							},
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							},
+							"microsoft": {
+								"language": "sparksql"
+							},
+							"collapsed": false
+						},
+						"source": [
+							"%%sql\r\n",
+							"SELECT * FROM delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/EDW/FACT_Account_MonthlySnapshot/`"
+						],
+						"outputs": [],
+						"execution_count": null
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"jupyter": {
+								"source_hidden": false,
+								"outputs_hidden": false
+							},
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							},
+							"microsoft": {
+								"language": "python"
+							},
+							"collapsed": false
+						},
+						"source": [
+							"%%pyspark\r\n",
+							"df_FACT_Transaction = spark.sql(\"SELECT * FROM delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/EDW/FACT_Account_MonthlySnapshot/`\")\r\n",
+							"display(df_FACT_Transaction .limit(10))\r\n",
+							""
+						],
+						"outputs": [],
+						"execution_count": null
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"jupyter": {
+								"source_hidden": false,
+								"outputs_hidden": false
+							},
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							},
+							"collapsed": false
+						},
+						"source": [
+							"df_DIM_Account = spark.read.load('abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/EDW/DIM_Account/', format='delta')\r\n",
+							""
+						],
+						"outputs": [],
+						"execution_count": 22
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"jupyter": {
+								"source_hidden": false,
+								"outputs_hidden": false
+							},
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							},
+							"collapsed": false
+						},
+						"source": [
+							"result_df = df_FACT_Transaction.join(df_DIM_Account, df_FACT_Transaction.Account_Key == df_DIM_Account.Account_Key, \"inner\").select(df_FACT_Transaction.Effective_Date_Key,df_FACT_Transaction.Amount,df_FACT_Transaction.Description,df_DIM_Account.Account_No)\r\n",
+							"\r\n",
+							"display(result_df.limit(10))\r\n",
+							""
+						],
+						"outputs": [],
+						"execution_count": 23
 					}
 				]
 			},
