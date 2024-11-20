@@ -1,0 +1,84 @@
+{
+	"name": "df_edw_silver_dim_branch",
+	"properties": {
+		"folder": {
+			"name": "02_silver/edw/master"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "Source01"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SinkDelta"
+				}
+			],
+			"transformations": [
+				{
+					"name": "WindowLastRecord"
+				},
+				{
+					"name": "FilterLastRecord"
+				},
+				{
+					"name": "SelectColumn"
+				},
+				{
+					"name": "DerivedColumn",
+					"description": "Creating Column for use in the following window function"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     columnsnottoselect as string[] (['Rank','TSInserted','ChangeHash','TablePrimaryKey'])",
+				"}",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'bronze',",
+				"     folderPath: 'edw/EDW/DIM_Branch') ~> Source01",
+				"DerivedColumn window(over(TablePrimaryKey),",
+				"     desc(toTimestamp(byName('TSInserted')), true),",
+				"     Rank = rank()) ~> WindowLastRecord",
+				"WindowLastRecord filter(Rank==1) ~> FilterLastRecord",
+				"FilterLastRecord select(mapColumn(",
+				"          each(match(!in($columnsnottoselect,name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> SelectColumn",
+				"Source01 derive(TablePrimaryKey = toString(byName('TablePrimaryKey'))) ~> DerivedColumn",
+				"SelectColumn sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'edw/EDW/DIM_Branch',",
+				"     overwrite: true,",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> SinkDelta"
+			]
+		}
+	}
+}
