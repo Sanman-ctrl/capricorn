@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "866dd564-9b78-4203-9cec-8863d4daad5e"
+				"spark.autotune.trackingId": "fb43c5bf-8360-409b-94b9-ffb523966a86"
 			}
 		},
 		"metadata": {
@@ -62,30 +62,7 @@
 					"%%pyspark\r\n",
 					"print (\"Start Spark Cluster\")"
 				],
-				"execution_count": 1
-			},
-			{
-				"cell_type": "code",
-				"metadata": {
-					"jupyter": {
-						"source_hidden": false,
-						"outputs_hidden": false
-					},
-					"nteract": {
-						"transient": {
-							"deleting": false
-						}
-					},
-					"microsoft": {
-						"language": "sparksql"
-					},
-					"collapsed": false
-				},
-				"source": [
-					"%%sql\r\n",
-					"SELECT * FROM delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/EDW/FACT_Account_MonthlySnapshot/`"
-				],
-				"execution_count": null
+				"execution_count": 8
 			},
 			{
 				"cell_type": "code",
@@ -106,11 +83,19 @@
 				},
 				"source": [
 					"%%pyspark\r\n",
-					"df_FACT_Transaction = spark.sql(\"SELECT * FROM delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/EDW/FACT_Account_MonthlySnapshot/`\")\r\n",
-					"display(df_FACT_Transaction .limit(10))\r\n",
-					""
+					"df_FACT_Account_MonthlySnapshot = spark.sql(\"SELECT * FROM delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/EDW/FACT_Account_MonthlySnapshot/`\")\r\n",
+					"df_DIM_Date = spark.sql(\"SELECT * FROM delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/EDW/DIM_Date/`\")\r\n",
+					"df_DIM_Branch = spark.sql(\"SELECT * FROM delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/EDW/DIM_Branch/`\")\r\n",
+					"df_DIM_Account = spark.sql(\"SELECT * FROM delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/EDW/DIM_Account`\")\r\n",
+					"df_DIM_Customer = spark.sql(\"SELECT * FROM delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/EDW/DIM_Customer`\")\r\n",
+					"\r\n",
+					"df_FACT_Account_MonthlySnapshot.createOrReplaceTempView(\"FACT_Account_MonthlySnapshot\")\r\n",
+					"df_DIM_Date.createOrReplaceTempView(\"DIM_Date\")\r\n",
+					"df_DIM_Branch.createOrReplaceTempView(\"DIM_Branch\")\r\n",
+					"df_DIM_Account.createOrReplaceTempView(\"DIM_Account\")\r\n",
+					"df_DIM_Customer.createOrReplaceTempView(\"DIM_Customer\")"
 				],
-				"execution_count": null
+				"execution_count": 26
 			},
 			{
 				"cell_type": "code",
@@ -127,10 +112,32 @@
 					"collapsed": false
 				},
 				"source": [
-					"df_DIM_Account = spark.read.load('abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/EDW/DIM_Account/', format='delta')\r\n",
-					""
+					"df_result = spark.sql \\\r\n",
+					"( \\\r\n",
+					"\"SELECT \\\r\n",
+					"     DIM_Date.Date_id \\\r\n",
+					"    ,DIM_Date.Year \\\r\n",
+					"    ,DIM_Date.MonthNameOfYear \\\r\n",
+					"    ,DIM_Date.MonthNumberOfYear \\\r\n",
+					"    ,DIM_Date.DayNumberOfMonth \\\r\n",
+					"    ,DIM_Branch.Branch_No \\\r\n",
+					"    ,DIM_Account.Account_No \\\r\n",
+					"    ,DIM_Customer.Customer_No \\\r\n",
+					"    ,F.Average_Balance \\\r\n",
+					"    ,F.Credit_Total_Amt \\\r\n",
+					"    ,F.Debit_Total_Amt \\\r\n",
+					"    ,F.Current_Balance \\\r\n",
+					"FROM FACT_Account_MonthlySnapshot AS F \\\r\n",
+					"INNER JOIN DIM_Date ON F.Date_Key = DIM_Date.Date_Key \\\r\n",
+					"INNER JOIN DIM_Branch ON F.Branch_Key = DIM_Branch.Branch_Key \\\r\n",
+					"INNER JOIN DIM_Account ON F.Account_Key = DIM_Account.Account_Key \\\r\n",
+					"INNER JOIN DIM_Customer ON F.Customer_Key = DIM_Customer.Customer_Key \\\r\n",
+					"\" \\\r\n",
+					")\r\n",
+					"\r\n",
+					"display(df_result.limit(10))"
 				],
-				"execution_count": 22
+				"execution_count": 43
 			},
 			{
 				"cell_type": "code",

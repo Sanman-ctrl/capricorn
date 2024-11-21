@@ -22,7 +22,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "FactCustomerSegmentSink"
+					"name": "sinkDeltaFACTCustomerSegmentMonthlySnapshot"
 				}
 			],
 			"transformations": [
@@ -38,7 +38,8 @@
 			],
 			"scriptLines": [
 				"parameters{",
-				"     columnstoinclude as string[] (['Date_Key','Account_Count_Active','Customer_Net_Income_Segment','Customer_Derived_Segment','Current_Balance','Current_Balance_NAD','Average_Balance','Credit_Total_Amt','Debit_Total_Amt','Customer_Key'])",
+				"     columnstoinclude as string[] (['ChangeHash','TSInserted','TablePrimaryKey']),",
+				"     columnstoinclude_old as string[] (['Date_Key','Account_Count_Active','Customer_Net_Income_Segment','Customer_Derived_Segment','Current_Balance','Current_Balance_NAD','Average_Balance','Credit_Total_Amt','Debit_Total_Amt','Customer_Key'])",
 				"}",
 				"source(allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -48,11 +49,12 @@
 				"     folderPath: 'edw/EDW/FACT_Customer_Segment_MonthlySnapshot') ~> FactCustomerSegmentBronze",
 				"FactCustomerSegmentBronze filter(toDate(byName('Date_Key')) >= addMonths(currentDate(), -12)) ~> LoadLastTwelveMonthsSegments",
 				"LoadLastTwelveMonthsSegments select(mapColumn(",
-				"          each(match(in($columnstoinclude,name)))",
+				"          each(match(!in($columnstoinclude,name)))",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> SelectRequiredColumn",
-				"SelectRequiredColumn derive(each(match(in(['Date_Key'],name)), $$ = toInteger(toString($$,'yyyyMMdd')))) ~> DerivedColumnCast",
+				"SelectRequiredColumn derive(each(match(in(['Date_Key'],name)), replace($$,'_Key','SKey') = toInteger(toString($$,'yyyyMMdd')), replace($$,'Date_Key','MonthSKey') = toInteger(toString($$,'yyyyMM'))),",
+				"          TSInserted = currentTimestamp()) ~> DerivedColumnCast",
 				"DerivedColumnCast sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -71,7 +73,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> FactCustomerSegmentSink"
+				"     skipDuplicateMapOutputs: true) ~> sinkDeltaFACTCustomerSegmentMonthlySnapshot"
 			]
 		}
 	}
