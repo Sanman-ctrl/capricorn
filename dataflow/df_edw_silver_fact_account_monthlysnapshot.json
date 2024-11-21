@@ -17,7 +17,11 @@
 			],
 			"sinks": [
 				{
-					"name": "sink1"
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sinkDelta"
 				}
 			],
 			"transformations": [
@@ -50,13 +54,25 @@
 				"FactAccountMonthlySnapshotBronze filter(toDate(byName('Date_Key')) >= addMonths(currentDate(), -12)) ~> LastTwelveMonthsTransactions",
 				"SelectRequiredColumns derive(each(match(in(['Date_Key'],name)), replace($$,'_Key','SKey') = toInteger(toString($$,'yyyyMMdd')), replace($$,'Date_Key','MonthSKey') = toInteger(toString($$,'yyyyMM'))),",
 				"          TSInserted = currentTimestamp()) ~> derivedColumnCast",
-				"derivedColumnCast sink(validateSchema: false,",
+				"derivedColumnCast sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'edw/EDW/FACT_Account_MonthlySnapshot',",
+				"     deltaTruncate: true,",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true,",
-				"     store: 'cache',",
-				"     format: 'inline',",
-				"     output: false,",
-				"     saveOrder: 1) ~> sink1"
+				"     skipDuplicateMapOutputs: true) ~> sinkDelta"
 			]
 		}
 	}
