@@ -13,14 +13,14 @@
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
-					"name": "source01Bronze"
+					"name": "Source01Bronze"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "source01Current"
+					"name": "Source01Current"
 				}
 			],
 			"sinks": [
@@ -43,7 +43,7 @@
 					"name": "derived01ColumnsCast"
 				},
 				{
-					"name": "xxxfilter01ForDate"
+					"name": "Filter01ForDate"
 				},
 				{
 					"name": "select01MapColumns"
@@ -103,14 +103,14 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: 'bronze',",
-				"     folderPath: (concat($SourceSystemName, '/', $SourceSchemaName, '/', $SourceTableName))) ~> source01Bronze",
+				"     folderPath: (concat($SourceSystemName, '/', $SourceSchemaName, '/', $SourceTableName))) ~> Source01Bronze",
 				"source(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
-				"     folderPath: 'phoenix_bwk/dbo/DepositAccount') ~> source01Current",
-				"xxxfilter01ForDate select(mapColumn(",
+				"     folderPath: 'phoenix_bwk/dbo/DepositAccount') ~> Source01Current",
+				"Filter01ForDate select(mapColumn(",
 				"          each(match(in($SourceColumnToSelect,name)))",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
@@ -129,7 +129,7 @@
 				"          each(match(in($SourceColumnCastToTimestamp,name)), $$ = toTimestamp(toString($$))),",
 				"          each(match(in($SourceColumnCastToLong,name)), $$ = toLong($$)),",
 				"          EffectiveDate = toDate(byName('effective_dt'))) ~> derived01ColumnsCast",
-				"window01SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> xxxfilter01ForDate",
+				"window01SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter01ForDate",
 				"derived01ColumnsCast select(mapColumn(",
 				"          Account_Number = acct_no,",
 				"          Account_Title = title_1,",
@@ -189,10 +189,10 @@
 				"     Rank = rank()) ~> windowLastRecord",
 				"windowLastRecord filter(Rank == 1) ~> filterForLastRecord",
 				"existsInCurrent alterRow(upsertIf(true())) ~> AlterRowForUpsert",
-				"source01Current derive(RecordEffectiveDate = toString(byName('RecordEffectiveDate')),",
+				"Source01Current derive(RecordEffectiveDate = toString(byName('RecordEffectiveDate')),",
 				"          TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          ChangeHash = toString(byName('ChangeHash'))) ~> derivedColumnCurrent",
-				"source01Bronze derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+				"Source01Bronze derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          DateInserted = toDate(byName('TSInserted'))) ~> derivedColumnNew",
 				"AlterRowForUpsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
