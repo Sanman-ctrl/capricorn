@@ -77,6 +77,9 @@
 				},
 				{
 					"name": "derivedColumnCurrent"
+				},
+				{
+					"name": "derivedColumn1"
 				}
 			],
 			"scriptLines": [
@@ -88,7 +91,7 @@
 				"     SourceSchemaName as string ('dbo'),",
 				"     SourceTableName as string ('ad_gb_branch'),",
 				"     SourceTablePrimaryKey as string ('branch_no'),",
-				"     SourceColumnToSelect as string[] (['branch_no','ptid','name_1','short_name','status','create_dt','effective_dt','routing_no','clearing_branch_no','empl_id','address_line_1','address_line_2','address_line_3','city','phone_1','segment_id','gl_posting_prefix','external_id','ex_utilityvalidate','TablePrimaryKey','TSInserted']),",
+				"     SourceColumnToSelect as string[] (['branch_no','ptid','name_1','short_name','status','create_dt','effective_dt','routing_no','clearing_branch_no','empl_id','address_line_1','address_line_2','address_line_3','city','phone_1','segment_id','gl_posting_prefix','external_id','ex_utilityvalidate','TSInserted']),",
 				"     SourceColumnCastToDate as string[] (['effective_dt']),",
 				"     SourceColumnCastToTimestamp as string[] (['create_dt']),",
 				"     SourceColumnCastToLong as string[] (['branch_no','ptid'])",
@@ -182,7 +185,7 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: 'phoenix_bwk/dbo/DepositAccount') ~> source01Current",
-				"source01Bronze select(mapColumn(",
+				"derivedColumn1 select(mapColumn(",
 				"          each(match(in($SourceColumnToSelect,name)))",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
@@ -228,11 +231,11 @@
 				"     negate:true,",
 				"     broadcast: 'auto')~> existsInCurrent",
 				"select01MapColumns select(mapColumn(",
-				"          Account_Number = select01MapColumns@Account_Number,",
+				"          Account_Number = {select01MapColumns@Account_Number},",
 				"          Account_Title,",
-				"          Account_Class_Code = select01MapColumns@Account_Class_Code,",
+				"          Account_Class_Code = {select01MapColumns@Account_Class_Code},",
 				"          Account_Class_Description,",
-				"          Account_Type = select01MapColumns@Account_Type,",
+				"          Account_Type = {select01MapColumns@Account_Type},",
 				"          Account_Type_Description,",
 				"          Account_Status_Description,",
 				"          Customer_Number,",
@@ -266,6 +269,7 @@
 				"source01Current derive(RecordEffectiveDate = toString(byName('RecordEffectiveDate')),",
 				"          TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          ChangeHash = toString(byName('ChangeHash'))) ~> derivedColumnCurrent",
+				"source01Bronze derive(TablePrimaryKey = toString(byName('TablePrimaryKey'))) ~> derivedColumn1",
 				"AlterRowForUpsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
