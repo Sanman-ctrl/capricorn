@@ -61,10 +61,12 @@
 					"name": "derivedColumnNULLS"
 				},
 				{
-					"name": "window01Rank"
+					"name": "window01Rank",
+					"description": "Rank Data to only display the last record for the day;"
 				},
 				{
-					"name": "xxxfilter01LastRecordForDay"
+					"name": "filter01LastRecordForDay",
+					"description": "Filtering rows for the last record for the day based on the Table Primary Key"
 				},
 				{
 					"name": "windowLastRecord"
@@ -108,12 +110,12 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: 'phoenix_bwk/dbo/DepositAccount') ~> source01Current",
-				"derivedColumnNew select(mapColumn(",
+				"filter01LastRecordForDay select(mapColumn(",
 				"          each(match(in($SourceColumnToSelect,name)))",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
-				"xxxfilter01LastRecordForDay window(over(acct_no),",
+				"derived01ColumnsCast window(over(acct_no),",
 				"     asc(DateInserted, true),",
 				"     RecordStartDate = iif\r",
 				"(\r",
@@ -178,11 +180,11 @@
 				"          each(match(type=='integer'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='decimal(21, 6)'), $$ = coalesce($$,toDecimal(0))),",
 				"          each(match(type=='date'), $$ = coalesce($$,toDate('1900-01-01')))) ~> derivedColumnNULLS",
-				"derivedColumnNew window(over(acct_no = TablePrimaryKey01,",
+				"derivedColumnNew window(over(TablePrimaryKey,",
 				"          DateInserted),",
-				"     desc(TSInserted, true),",
+				"     desc(byName('TSInserted'), true),",
 				"     Rank = rank()) ~> window01Rank",
-				"window01Rank filter(Rank == 1) ~> xxxfilter01LastRecordForDay",
+				"window01Rank filter(Rank == 1) ~> filter01LastRecordForDay",
 				"derivedColumnCurrent window(over(TablePrimaryKey),",
 				"     desc(RecordEffectiveDate, true),",
 				"     Rank = rank()) ~> windowLastRecord",
@@ -191,7 +193,8 @@
 				"source01Current derive(RecordEffectiveDate = toString(byName('RecordEffectiveDate')),",
 				"          TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          ChangeHash = toString(byName('ChangeHash'))) ~> derivedColumnCurrent",
-				"source01Bronze derive(TablePrimaryKey = toString(byName('TablePrimaryKey'))) ~> derivedColumnNew",
+				"source01Bronze derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+				"          DateInserted = toDate(byName('TSInserted'))) ~> derivedColumnNew",
 				"AlterRowForUpsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
