@@ -68,7 +68,7 @@
 					"isSequential": true,
 					"activities": [
 						{
-							"name": "df_bronze_to_silver_phoenix_account",
+							"name": "df_silver_phoenix_branch",
 							"type": "ExecuteDataFlow",
 							"dependsOn": [],
 							"policy": {
@@ -81,23 +81,70 @@
 							"userProperties": [],
 							"typeProperties": {
 								"dataflow": {
-									"referenceName": "df_bronze_to_silver_phoenix_account",
+									"referenceName": "df_silver_phoenix_branch",
 									"type": "DataFlowReference",
 									"parameters": {
 										"LoadDate": {
 											"value": "'@{item().TheDay}'",
 											"type": "Expression"
 										},
-										"SourceEntityPrimaryKey": "'Account_Number'",
-										"ColumnsToSelect": "['acct_no','acct_type','effective_dt','status','rim_no','title_1','nxt_od_adj_dt','TSInserted']"
+										"SourceSystemName": "'phoenix_bwk'",
+										"SourceSchemaName": "'dbo'",
+										"SourceTableName": "'ad_gb_branch'",
+										"SourceTablePrimaryKey": "'branch_no'",
+										"SourceColumnToSelect": "['branch_no','ptid','name_1','short_name','status','create_dt','effective_dt','routing_no','clearing_branch_no','empl_id','address_line_1','address_line_2','address_line_3','city','phone_1','segment_id','gl_posting_prefix','external_id','ex_utilityvalidate']",
+										"SourceColumnCastToDate": "['effective_dt']",
+										"SourceColumnCastToTimestamp": "['create_dt']",
+										"SourceColumnCastToLong": "['branch_no','ptid']",
+										"TargetSchemaName": "'dbo'",
+										"TargetTableName": "'Branch'"
 									}
 								},
-								"integrationRuntime": {
-									"referenceName": "ir-Auto-VNET-Mediuml002",
-									"type": "IntegrationRuntimeReference"
+								"compute": {
+									"coreCount": 8,
+									"computeType": "General"
 								},
-								"traceLevel": "Fine",
-								"runConcurrently": true
+								"traceLevel": "Fine"
+							}
+						},
+						{
+							"name": "ScriptUpdateWatermark_test",
+							"type": "Script",
+							"dependsOn": [
+								{
+									"activity": "df_silver_phoenix_branch",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"linkedServiceName": {
+								"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+								"type": "LinkedServiceReference",
+								"parameters": {
+									"DBName": "AdfMetastoreDb",
+									"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+								}
+							},
+							"typeProperties": {
+								"scripts": [
+									{
+										"type": "NonQuery",
+										"text": {
+											"value": "UPDATE \"silver\".\"LoadEntity\"\nSET\n\"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+											"type": "Expression"
+										}
+									}
+								],
+								"scriptBlockExecutionTimeout": "02:00:00"
 							}
 						}
 					]
@@ -119,7 +166,7 @@
 					"source": {
 						"type": "AzureSqlSource",
 						"sqlReaderQuery": {
-							"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\nFROM \"dbo\".\"LoadEntity\"\nWHERE \"EntityName\" = '@{pipeline().parameters.EntityName}'",
+							"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\nFROM \"silver\".\"LoadEntity\"\nWHERE \"EntityName\" = '@{pipeline().parameters.EntityName}'",
 							"type": "Expression"
 						},
 						"queryTimeout": "02:00:00",
@@ -170,6 +217,8 @@
 			{
 				"name": "ScriptUpdateWatermark",
 				"type": "Script",
+				"state": "Inactive",
+				"onInactiveMarkAs": "Succeeded",
 				"dependsOn": [
 					{
 						"activity": "ForEachDate",
@@ -199,7 +248,7 @@
 						{
 							"type": "NonQuery",
 							"text": {
-								"value": "UPDATE \"dbo\".\"LoadEntity\"\nSET\n\"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+								"value": "UPDATE \"silver\".\"LoadEntity\"\nSET\n\"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
 								"type": "Expression"
 							}
 						}
@@ -211,7 +260,7 @@
 		"parameters": {
 			"EntityName": {
 				"type": "string",
-				"defaultValue": "PhoenixMaster"
+				"defaultValue": "Branch"
 			}
 		},
 		"folder": {
