@@ -1,5 +1,5 @@
 {
-	"name": "pl_Phoenix_masterdata_Silver_new",
+	"name": "01_pl_Phoenix_masterdata_Silver_Branch",
 	"properties": {
 		"activities": [
 			{
@@ -70,7 +70,14 @@
 						{
 							"name": "df_silver_phoenix_branch",
 							"type": "ExecuteDataFlow",
-							"dependsOn": [],
+							"dependsOn": [
+								{
+									"activity": "LookupBranchMetadata",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
 							"policy": {
 								"timeout": "0.12:00:00",
 								"retry": 0,
@@ -89,10 +96,13 @@
 											"type": "Expression"
 										},
 										"SourceSystemName": "'phoenix_bwk'",
-										"SourceSchemaName": "'dbo'",
-										"SourceTableName": "'ad_gb_branch'",
-										"SourceTablePrimaryKey": "'branch_no'",
-										"SourceColumnToSelect": "['branch_no','ptid','name_1','short_name','status','create_dt','effective_dt','routing_no','clearing_branch_no','empl_id','address_line_1','address_line_2','address_line_3','city','phone_1','segment_id','gl_posting_prefix','external_id','ex_utilityvalidate']",
+										"SourceSchemaName01": "'dbo'",
+										"SourceTableName01": "'ad_gb_branch'",
+										"EntityPrimaryKey": "'Branch_No'",
+										"SourceColumnToSelect": {
+											"value": "@activity('LookupBranchMetadata').output.firstRow.SourceColumnToSelect",
+											"type": "Expression"
+										},
 										"SourceColumnCastToDate": "['effective_dt']",
 										"SourceColumnCastToTimestamp": "['create_dt']",
 										"SourceColumnCastToLong": "['branch_no','ptid']",
@@ -108,7 +118,7 @@
 							}
 						},
 						{
-							"name": "ScriptUpdateWatermark_test",
+							"name": "ScriptUpdateWatermark",
 							"type": "Script",
 							"dependsOn": [
 								{
@@ -139,7 +149,82 @@
 									{
 										"type": "NonQuery",
 										"text": {
-											"value": "UPDATE \"silver\".\"LoadEntity\"\nSET\n\"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+											"value": "UPDATE \"silver\".\"LoadEntity\"\nSET\n\"WatermarkValue\" = '@{item().TheDay}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+											"type": "Expression"
+										}
+									}
+								],
+								"scriptBlockExecutionTimeout": "02:00:00"
+							}
+						},
+						{
+							"name": "LookupBranchMetadata",
+							"type": "Lookup",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "AzureSqlSource",
+									"sqlReaderQuery": {
+										"value": "SELECT\n       \"RowID\"\n      ,\"SourceSystemName\"\n      ,\"TargetSchemaName\"\n      ,\"SourceColumnToSelect\"\n      ,\"EntityName\"\nFROM \"silver\".\"LoadEntity\"\nWHERE \"EntityName\" = '@{pipeline().parameters.EntityName}'",
+										"type": "Expression"
+									},
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"dataset": {
+									"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+									"type": "DatasetReference",
+									"parameters": {
+										"SchemaName": "default",
+										"TableName": "default"
+									}
+								}
+							}
+						},
+						{
+							"name": "ScriptCreateServerlessViewsSilver",
+							"type": "Script",
+							"dependsOn": [
+								{
+									"activity": "df_silver_phoenix_branch",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"linkedServiceName": {
+								"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+								"type": "LinkedServiceReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('silver','_',activity('LookupBranchMetadata').output.firstRow.SourceSystemName)",
+										"type": "Expression"
+									}
+								}
+							},
+							"typeProperties": {
+								"scripts": [
+									{
+										"type": "NonQuery",
+										"text": {
+											"value": "CREATE OR ALTER VIEW [@{activity('LookupBranchMetadata').output.firstRow.TargetSchemaName}].[@{activity('LookupBranchMetadata').output.firstRow.EntityName}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://dlsbwkdlakeencurdev001.dfs.core.windows.net/silver/@{activity('LookupBranchMetadata').output.firstRow.SourceSystemName}/@{activity('LookupBranchMetadata').output.firstRow.TargetSchemaName}/@{activity('LookupBranchMetadata').output.firstRow.EntityName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
 											"type": "Expression"
 										}
 									}
@@ -212,48 +297,6 @@
 							"TableName": "default"
 						}
 					}
-				}
-			},
-			{
-				"name": "ScriptUpdateWatermark",
-				"type": "Script",
-				"state": "Inactive",
-				"onInactiveMarkAs": "Succeeded",
-				"dependsOn": [
-					{
-						"activity": "ForEachDate",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "0.12:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"linkedServiceName": {
-					"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
-					"type": "LinkedServiceReference",
-					"parameters": {
-						"DBName": "AdfMetastoreDb",
-						"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
-					}
-				},
-				"typeProperties": {
-					"scripts": [
-						{
-							"type": "NonQuery",
-							"text": {
-								"value": "UPDATE \"silver\".\"LoadEntity\"\nSET\n\"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
-								"type": "Expression"
-							}
-						}
-					],
-					"scriptBlockExecutionTimeout": "02:00:00"
 				}
 			}
 		],
