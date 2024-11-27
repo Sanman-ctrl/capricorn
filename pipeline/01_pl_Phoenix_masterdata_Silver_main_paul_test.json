@@ -68,96 +68,6 @@
 					"isSequential": true,
 					"activities": [
 						{
-							"name": "df_silver_phoenix_branch",
-							"type": "ExecuteDataFlow",
-							"dependsOn": [
-								{
-									"activity": "LookupBranchMetadata",
-									"dependencyConditions": [
-										"Succeeded"
-									]
-								}
-							],
-							"policy": {
-								"timeout": "0.12:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"dataflow": {
-									"referenceName": "df_silver_phoenix_branch",
-									"type": "DataFlowReference",
-									"parameters": {
-										"LoadDate": {
-											"value": "'@{item().TheDay}'",
-											"type": "Expression"
-										},
-										"SourceSystemName": "'phoenix_bwk'",
-										"SourceSchemaName01": "'dbo'",
-										"SourceTableName01": "'ad_gb_branch'",
-										"EntityPrimaryKey": "'Branch_No'",
-										"SourceColumnToSelect": {
-											"value": "@activity('LookupBranchMetadata').output.firstRow.SourceColumnToSelect",
-											"type": "Expression"
-										},
-										"SourceColumnCastToDate": "['effective_dt']",
-										"SourceColumnCastToTimestamp": "['create_dt']",
-										"SourceColumnCastToLong": "['branch_no','ptid']",
-										"TargetSchemaName": "'dbo'",
-										"TargetTableName": "'Branch'"
-									}
-								},
-								"compute": {
-									"coreCount": 8,
-									"computeType": "General"
-								},
-								"traceLevel": "Fine"
-							}
-						},
-						{
-							"name": "ScriptUpdateWatermark",
-							"type": "Script",
-							"dependsOn": [
-								{
-									"activity": "df_silver_phoenix_branch",
-									"dependencyConditions": [
-										"Succeeded"
-									]
-								}
-							],
-							"policy": {
-								"timeout": "0.12:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"userProperties": [],
-							"linkedServiceName": {
-								"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
-								"type": "LinkedServiceReference",
-								"parameters": {
-									"DBName": "AdfMetastoreDb",
-									"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
-								}
-							},
-							"typeProperties": {
-								"scripts": [
-									{
-										"type": "NonQuery",
-										"text": {
-											"value": "UPDATE \"silver\".\"LoadEntity\"\nSET\n\"WatermarkValue\" = '@{item().TheDay}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
-											"type": "Expression"
-										}
-									}
-								],
-								"scriptBlockExecutionTimeout": "02:00:00"
-							}
-						},
-						{
 							"name": "LookupBranchMetadata",
 							"type": "Lookup",
 							"dependsOn": [],
@@ -194,7 +104,7 @@
 							"type": "Script",
 							"dependsOn": [
 								{
-									"activity": "df_silver_phoenix_branch",
+									"activity": "LookupBranchMetadata",
 									"dependencyConditions": [
 										"Succeeded"
 									]
@@ -224,7 +134,7 @@
 									{
 										"type": "NonQuery",
 										"text": {
-											"value": "CREATE OR ALTER VIEW [activity('LookupBranchMetadata').firstRow.TargetSchemaName].[activity('LookupBranchMetadata').firstRow.EntityName]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://dlsbwkdlakeencurdev001.dfs.core.windows.net/silver/{activity('LookupBranchMetadata').firstRow.SourceSystemName}/{activity('LookupBranchMetadata').firstRow.TargetSchemaName}/{activity('LookupBranchMetadata').firstRow.EntityName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
+											"value": "CREATE OR ALTER VIEW [{activity('LookupBranchMetadata').firstRow.TargetSchemaName}].[{activity('LookupBranchMetadata').firstRow.EntityName}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://dlsbwkdlakeencurdev001.dfs.core.windows.net/silver/{activity('LookupBranchMetadata').firstRow.SourceSystemName}/{activity('LookupBranchMetadata').firstRow.TargetSchemaName}/{activity('LookupBranchMetadata').firstRow.EntityName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
 											"type": "Expression"
 										}
 									}
