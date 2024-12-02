@@ -1,5 +1,5 @@
 {
-	"name": "01_pl_Global_masterdata_Silver_Template",
+	"name": "02_pl_master_silver",
 	"properties": {
 		"activities": [
 			{
@@ -72,7 +72,7 @@
 							"type": "Script",
 							"dependsOn": [
 								{
-									"activity": "df_silver_global_template",
+									"activity": "df_silver_master_main",
 									"dependencyConditions": [
 										"Succeeded"
 									]
@@ -123,7 +123,7 @@
 								"source": {
 									"type": "AzureSqlSource",
 									"sqlReaderQuery": {
-										"value": "SELECT\n       \"RowID\"\n      ,\"SourceSystemName\"\n      ,\"StorageAccountName\"\n      ,\"TargetSchemaName\"\n      ,\"SourceColumnToSelect\"\n      ,\"EntityName\"\n      ,\"EntityPrimaryKey\"\nFROM \"silver\".\"LoadEntity\"\nWHERE \"EntityName\" = '@{pipeline().parameters.EntityName}'",
+										"value": "SELECT\n       \"RowID\"\n      ,\"SourceSystemName\"\n      ,\"SourceSchemaName01\"\n      ,\"SourceTableName01\"\n      ,\"SourceColumnToSelect\"\n      ,\"StorageAccountName\"\n      ,\"TargetSchemaName\"\n      ,\"EntityName\"\n      ,\"EntityPrimaryKey\"\n      ,\"SourceColumnCastToDate\"\n      ,\"SourceColumnCastToTimestamp\"\n      ,\"SourceColumnCastToLong\"\n      ,\"SourceColumnCastToDecimal21Two\"\n      ,\"SourceColumnCastToInteger\"\n      ,\"SourceColumnCastToString\"\nFROM \"silver\".\"LoadEntity\"\nWHERE \"EntityLoadFlag\" = '@{pipeline().parameters.EntityLoadFlag}' AND \"EntityType\" = '@{pipeline().parameters.EntityType}' AND \"SourceSystemName\" = '@{pipeline().parameters.SourceSystemName}' AND \"EntityName\" like '@{pipeline().parameters.EntityName}'",
 										"type": "Expression"
 									},
 									"queryTimeout": "02:00:00",
@@ -144,7 +144,7 @@
 							"type": "Script",
 							"dependsOn": [
 								{
-									"activity": "df_silver_global_template",
+									"activity": "df_silver_master_main",
 									"dependencyConditions": [
 										"Succeeded"
 									]
@@ -183,7 +183,7 @@
 							}
 						},
 						{
-							"name": "df_silver_global_template",
+							"name": "df_silver_master_main",
 							"type": "ExecuteDataFlow",
 							"dependsOn": [
 								{
@@ -203,16 +203,25 @@
 							"userProperties": [],
 							"typeProperties": {
 								"dataflow": {
-									"referenceName": "df_silver_global_template",
+									"referenceName": "df_silver_master_main",
 									"type": "DataFlowReference",
 									"parameters": {
 										"LoadDate": {
 											"value": "'@{item().TheDay}'",
 											"type": "Expression"
 										},
-										"SourceSystemName": "'phoenix_bwk'",
-										"SourceSchemaName01": "'dbo'",
-										"SourceTableName01": "'ad_gb_branch'",
+										"SourceSystemName": {
+											"value": "'@{activity('LookupMetadata').output.firstRow.SourceSystemName}'",
+											"type": "Expression"
+										},
+										"SourceSchemaName01": {
+											"value": "'@{activity('LookupMetadata').output.firstRow.SourceSchemaName01}'",
+											"type": "Expression"
+										},
+										"SourceTableName01": {
+											"value": "'@{activity('LookupMetadata').output.firstRow.SourceTableName01}'",
+											"type": "Expression"
+										},
 										"EntityPrimaryKey": {
 											"value": "'@{activity('LookupMetadata').output.firstRow.EntityPrimaryKey}'",
 											"type": "Expression"
@@ -221,22 +230,50 @@
 											"value": "@activity('LookupMetadata').output.firstRow.SourceColumnToSelect",
 											"type": "Expression"
 										},
-										"SourceColumnCastToDate": "['effective_dt']",
-										"SourceColumnCastToTimestamp": "['create_dt']",
-										"SourceColumnCastToLong": "['branch_no','ptid']",
+										"SourceColumnCastToDate": {
+											"value": "@activity('LookupMetadata').output.firstRow.SourceColumnCastToDate",
+											"type": "Expression"
+										},
+										"SourceColumnCastToTimestamp": {
+											"value": "@activity('LookupMetadata').output.firstRow.SourceColumnCastToTimestamp",
+											"type": "Expression"
+										},
+										"SourceColumnCastToLong": {
+											"value": "@activity('LookupMetadata').output.firstRow.SourceColumnCastToLong",
+											"type": "Expression"
+										},
 										"TargetSchemaName": {
 											"value": "'@{activity('LookupMetadata').output.firstRow.TargetSchemaName}'",
 											"type": "Expression"
 										},
-										"TargetTableName": {
+										"EntityName": {
 											"value": "'@{activity('LookupMetadata').output.firstRow.EntityName}'",
 											"type": "Expression"
 										},
-										"SourceColumnCastToDecimal21Two": "['default']"
+										"SourceColumnCastToDecimal21Two": {
+											"value": "@activity('LookupMetadata').output.firstRow.SourceColumnCastToDecimal21Two",
+											"type": "Expression"
+										},
+										"SourceColumnCastToInteger": {
+											"value": "@activity('LookupMetadata').output.firstRow.SourceColumnCastToInteger",
+											"type": "Expression"
+										},
+										"SourceColumnCastToString": {
+											"value": "@activity('LookupMetadata').output.firstRow.SourceColumnCastToString",
+											"type": "Expression"
+										}
+									},
+									"linkedServiceParameters": {
+										"SourceSQLColumnMapping": {
+											"linkedService": {
+												"DBName": "AdfMetastoreDb",
+												"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+											}
+										}
 									}
 								},
 								"compute": {
-									"coreCount": 8,
+									"coreCount": 16,
 									"computeType": "General"
 								},
 								"traceLevel": "Fine"
@@ -261,7 +298,7 @@
 					"source": {
 						"type": "AzureSqlSource",
 						"sqlReaderQuery": {
-							"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\nFROM \"silver\".\"LoadEntity\"\nWHERE \"EntityName\" = '@{pipeline().parameters.EntityName}'",
+							"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\nFROM \"silver\".\"LoadEntity\"\nWHERE \"EntityLoadFlag\" = '@{pipeline().parameters.EntityLoadFlag}' AND \"EntityType\" = '@{pipeline().parameters.EntityType}' AND \"SourceSystemName\" = '@{pipeline().parameters.SourceSystemName}' AND \"EntityName\" like '@{pipeline().parameters.EntityName}'",
 							"type": "Expression"
 						},
 						"queryTimeout": "02:00:00",
@@ -311,9 +348,21 @@
 			}
 		],
 		"parameters": {
+			"SourceSystemName": {
+				"type": "string",
+				"defaultValue": "phoenix_bwk"
+			},
+			"EntityType": {
+				"type": "string",
+				"defaultValue": "master"
+			},
 			"EntityName": {
 				"type": "string",
-				"defaultValue": "Branch"
+				"defaultValue": "%"
+			},
+			"EntityLoadFlag": {
+				"type": "string",
+				"defaultValue": "1"
 			}
 		},
 		"folder": {

@@ -1,7 +1,7 @@
 {
-	"name": "df_silver_global_template",
+	"name": "df_silver_master_main",
 	"properties": {
-		"description": "Silver Branch Entity",
+		"description": "Silver Main Generic Entity",
 		"folder": {
 			"name": "02_silver/global/master"
 		},
@@ -24,10 +24,10 @@
 				},
 				{
 					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_raw",
+						"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
 						"type": "LinkedServiceReference"
 					},
-					"name": "SourceColumnMapping"
+					"name": "SourceSQLColumnMapping"
 				}
 			],
 			"sinks": [
@@ -65,7 +65,7 @@
 					"name": "SelectColumnNameMapping"
 				},
 				{
-					"name": "derivedColumnHandleNULL"
+					"name": "derivedColumnHandleNULLS"
 				},
 				{
 					"name": "Wndow01RankByDateInserted",
@@ -92,7 +92,11 @@
 					"description": "Create Columns for the use of the next Window Function"
 				},
 				{
-					"name": "derived01ColumnsCastString"
+					"name": "derived01ColumnsCastString",
+					"description": "First Trim Strings before casting any other Data Types"
+				},
+				{
+					"name": "filterForEntity"
 				}
 			],
 			"scriptLines": [
@@ -107,8 +111,10 @@
 				"     SourceColumnCastToTimestamp as string[] (['create_dt']),",
 				"     SourceColumnCastToLong as string[] (['branch_no','ptid']),",
 				"     TargetSchemaName as string ('dbo'),",
-				"     TargetTableName as string ('Branch'),",
-				"     SourceColumnCastToDecimal21Two as string[] (['default'])",
+				"     EntityName as string ('Branch'),",
+				"     SourceColumnCastToDecimal21Two as string[] (['default']),",
+				"     SourceColumnCastToInteger as string[] (['default']),",
+				"     SourceColumnCastToString as string[] (['default'])",
 				"}",
 				"source(allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -121,20 +127,22 @@
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
-				"     folderPath: (concat($SourceSystemName, '/', $TargetSchemaName, '/', $TargetTableName))) ~> Source01Current",
+				"     folderPath: (concat($SourceSystemName, '/', $TargetSchemaName, '/', $EntityName))) ~> Source01Current",
 				"source(output(",
+				"          RowID as integer,",
+				"          SourceSystemName as string,",
+				"          EntityName as string,",
 				"          ColumnName as string,",
-				"          NewColumnName as string",
+				"          NewColumnName as string,",
+				"          ColumnOrdinalOrder as integer",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
-				"     ignoreNoFilesFound: false,",
-				"     format: 'excel',",
-				"     fileSystem: 'bronze',",
-				"     folderPath: 'phoenix_bwk/mapping',",
-				"     fileName: 'ColumnMapping.xlsx',",
-				"     sheetName: ($SourceTableName01),",
-				"     firstRowAsHeader: true) ~> SourceColumnMapping",
+				"     format: 'table',",
+				"     store: 'sqlserver',",
+				"     schemaName: 'silver',",
+				"     tableName: 'ColumnMapping',",
+				"     isolationLevel: 'READ_UNCOMMITTED') ~> SourceSQLColumnMapping",
 				"Filter01ForDate select(mapColumn(",
 				"          each(match(in($SourceColumnToSelect,name)))",
 				"     ),",
@@ -152,9 +160,11 @@
 				"derived01ColumnsCastString derive(each(match(in($SourceColumnCastToDate,name)), $$ = toDate(toString($$))),",
 				"          each(match(in($SourceColumnCastToTimestamp,name)), $$ = toTimestamp(toString($$))),",
 				"          each(match(in($SourceColumnCastToLong,name)), $$ = toLong($$)),",
-				"          each(match(in($SourceColumnCastToDecimal21Two,name)), $$ = toDecimal($$,21,2))) ~> derived01ColumnsCastOther",
+				"          each(match(in($SourceColumnCastToInteger,name)), $$ = toInteger($$)),",
+				"          each(match(in($SourceColumnCastToDecimal21Two,name)), $$ = toDecimal($$,21,2)),",
+				"          each(match(in($SourceColumnCastToString,name)), $$ = trim(toString($$)))) ~> derived01ColumnsCastOther",
 				"window01SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter01ForDate",
-				"derivedColumnHandleNULL derive(TSInserted = currentUTC(),",
+				"derivedColumnHandleNULLS derive(TSInserted = currentUTC(),",
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = toString(byName($EntityPrimaryKey)),",
 				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
@@ -176,7 +186,8 @@
 				")),",
 				"          each(match(type=='integer'||type=='long'), $$ = coalesce($$,-2)),",
 				"          each(match(type=='decimal(21, 6)'||type=='decimal(21, 2)'), $$ = coalesce($$,toDecimal(0))),",
-				"          each(match(type=='date'), $$ = coalesce($$,toDate('1900-01-01')))) ~> derivedColumnHandleNULL",
+				"          each(match(type=='date'), $$ = coalesce($$,toDate('1900-01-01'))),",
+				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01')))) ~> derivedColumnHandleNULLS",
 				"DerivedColumnNew window(over(TablePrimaryKey,",
 				"          DateInserted),",
 				"     desc(byName('TSInserted'), true),",
@@ -193,11 +204,12 @@
 				"Source01Bronze derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          DateInserted = toDate(byName('TSInserted'))) ~> DerivedColumnNew",
 				"select01Columns derive(each(match(type=='string'), $$ = trim($$))) ~> derived01ColumnsCastString",
+				"SourceSQLColumnMapping filter(SourceSystemName == $SourceSystemName && EntityName == $EntityName) ~> filterForEntity",
 				"AlterRowForUpsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
-				"     folderPath: (concat($SourceSystemName, '/', $TargetSchemaName, '/', $TargetTableName)),",
+				"     folderPath: (concat($SourceSystemName, '/', $TargetSchemaName, '/', $EntityName)),",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
 				"     optimizedWrite: true,",
@@ -212,7 +224,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> sinkDelta",
-				"SourceColumnMapping sink(validateSchema: false,",
+				"filterForEntity sink(validateSchema: false,",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
 				"     keys:['ColumnName'],",
