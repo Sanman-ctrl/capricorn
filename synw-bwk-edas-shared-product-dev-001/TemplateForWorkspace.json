@@ -523,7 +523,7 @@
 					}
 				},
 				"folder": {
-					"name": "02_silver/everest/EverestBronzeToSilver/transaction"
+					"name": "02_silver/everest/retired/EverestBronzeToSilver/transaction"
 				},
 				"annotations": []
 			},
@@ -590,6 +590,135 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/01_pl_master_everest_silver_main')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Main Master Pipeline Everest silver",
+				"activities": [
+					{
+						"name": "ForEachEntity",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "LookupEntity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('LookupEntity').output.value",
+								"type": "Expression"
+							},
+							"isSequential": false,
+							"batchCount": 20,
+							"activities": [
+								{
+									"name": "02_pl_master_silver",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "02_pl_master_silver",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": false,
+										"parameters": {
+											"SourceSystemName": {
+												"value": "@item().SourceSystemName",
+												"type": "Expression"
+											},
+											"EntityType": {
+												"value": "@item().EntityType",
+												"type": "Expression"
+											},
+											"EntityName": {
+												"value": "@item().EntityName",
+												"type": "Expression"
+											},
+											"EntityLoadFlag": {
+												"value": "@item().EntityLoadFlag",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "LookupEntity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"SourceSystemName\"\n      ,\"EntityName\"\n      ,\"EntityType\"\n      ,\"EntityLoadFlag\"\nFROM \"silver\".\"LoadEntity\"\nWHERE \"EntityLoadFlag\" = '@{pipeline().parameters.EntityLoadFlag}' AND \"EntityType\" = '@{pipeline().parameters.EntityType}' AND \"SourceSystemName\" = '@{pipeline().parameters.SourceSystemName}' AND \"EntityName\" like '@{pipeline().parameters.EntityName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							},
+							"firstRowOnly": false
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"SourceSystemName": {
+						"type": "string",
+						"defaultValue": "everest"
+					},
+					"EntityType": {
+						"type": "string",
+						"defaultValue": "master"
+					},
+					"EntityName": {
+						"type": "string",
+						"defaultValue": "%"
+					},
+					"EntityLoadFlag": {
+						"type": "string",
+						"defaultValue": "1"
+					}
+				},
+				"folder": {
+					"name": "02_silver/everest/master"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/pipelines/02_pl_master_silver')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/01_pl_master_phoenix_silver_main')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
@@ -614,6 +743,7 @@
 								"type": "Expression"
 							},
 							"isSequential": false,
+							"batchCount": 20,
 							"activities": [
 								{
 									"name": "02_pl_master_silver",
@@ -3918,7 +4048,7 @@
 					}
 				},
 				"folder": {
-					"name": "02_silver/everest/EverestBronzeToSilver/masterdata"
+					"name": "02_silver/everest/retired/EverestBronzeToSilver/masterdata"
 				},
 				"annotations": []
 			},
