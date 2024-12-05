@@ -24,37 +24,67 @@
 					"batchCount": 20,
 					"activities": [
 						{
-							"name": "02_pl_master_silver",
-							"type": "ExecutePipeline",
+							"name": "CheckForEachStatus",
+							"type": "IfCondition",
 							"dependsOn": [],
-							"policy": {
-								"secureInput": false
-							},
 							"userProperties": [],
 							"typeProperties": {
-								"pipeline": {
-									"referenceName": "02_pl_master_silver",
-									"type": "PipelineReference"
+								"expression": {
+									"value": "@not(equals(variables('ForEachStatus'),'Failed'))",
+									"type": "Expression"
 								},
-								"waitOnCompletion": true,
-								"parameters": {
-									"SourceSystemName": {
-										"value": "@item().SourceSystemName",
-										"type": "Expression"
+								"ifTrueActivities": [
+									{
+										"name": "02_pl_master_silver",
+										"type": "ExecutePipeline",
+										"dependsOn": [],
+										"policy": {
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"pipeline": {
+												"referenceName": "02_pl_master_silver",
+												"type": "PipelineReference"
+											},
+											"waitOnCompletion": true,
+											"parameters": {
+												"SourceSystemName": "@item().SourceSystemName",
+												"EntityType": {
+													"value": "@item().EntityType",
+													"type": "Expression"
+												},
+												"EntityName": "@item().EntityName",
+												"EntityLoadFlag": {
+													"value": "@item().EntityLoadFlag",
+													"type": "Expression"
+												}
+											}
+										}
 									},
-									"EntityType": {
-										"value": "@item().EntityType",
-										"type": "Expression"
-									},
-									"EntityName": {
-										"value": "@item().EntityName",
-										"type": "Expression"
-									},
-									"EntityLoadFlag": {
-										"value": "@item().EntityLoadFlag",
-										"type": "Expression"
+									{
+										"name": "SetVariableForEachStatus",
+										"description": "Set the ForEachStatus to failed when an inner activity (pipeline fails)",
+										"type": "SetVariable",
+										"dependsOn": [
+											{
+												"activity": "02_pl_master_silver",
+												"dependencyConditions": [
+													"Failed"
+												]
+											}
+										],
+										"policy": {
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"variableName": "ForEachStatus",
+											"value": "Failed"
+										}
 									}
-								}
+								]
 							}
 						}
 					]
@@ -110,6 +140,11 @@
 			"EntityLoadFlag": {
 				"type": "string",
 				"defaultValue": "1"
+			}
+		},
+		"variables": {
+			"ForEachStatus": {
+				"type": "String"
 			}
 		},
 		"folder": {
