@@ -1,9 +1,9 @@
 {
-	"name": "df_silver_phoenix_branch_idea_02_paramater",
+	"name": "df_silver_phoenix_branch_idea_01_cached_lookup_test",
 	"properties": {
 		"description": "Silver Branch Entity",
 		"folder": {
-			"name": "02_silver/phoenix/silver_phoenix/master/demo and retired"
+			"name": "99_retired/Capricorn/02_silver/phoenix/master/demo and retired"
 		},
 		"type": "MappingDataFlow",
 		"typeProperties": {
@@ -21,6 +21,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "Source01Current"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourceColumnMapping"
 				}
 			],
 			"sinks": [
@@ -30,6 +37,9 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sinkDelta"
+				},
+				{
+					"name": "CachedSinkColumnMapping"
 				}
 			],
 			"transformations": [
@@ -88,14 +98,13 @@
 				"     SourceSystemName as string ('phoenix_bwk'),",
 				"     SourceSchemaName01 as string ('dbo'),",
 				"     SourceTableName01 as string ('ad_gb_branch'),",
-				"     EntityPrimaryKey as string ('Branch_No'),",
+				"     EntityPrimaryKey as string ('Branch_Number'),",
 				"     SourceColumnToSelect as string[] (['branch_no','name_1','short_name','status','create_dt','effective_dt','routing_no','clearing_branch_no','empl_id','address_line_1','address_line_2','address_line_3','city','phone_1','segment_id','gl_posting_prefix','external_id','ex_utilityvalidate','SourceSystemName']),",
 				"     SourceColumnCastToDate as string[] (['effective_dt']),",
 				"     SourceColumnCastToTimestamp as string[] (['create_dt']),",
 				"     SourceColumnCastToLong as string[] (['branch_no','ptid']),",
 				"     TargetSchemaName as string ('dbo'),",
-				"     TargetTableName as string ('Branch'),",
-				"     ColumnMapping as string[] (['Branch_Number','Branch_Name','Branch_Short_Name','Status','Create_Date_Time','Effective_Date','Routing_No','Clearing_Branch_Number','Employee_ID','Address_Line_1','Address_Line_2','Address_Line_3','City','Phone_Number','Segment_ID','GL_Posting_Prefix','External_ID','External_Valid_Date_Indicator','SourceSystemName'])",
+				"     TargetTableName as string ('Branch')",
 				"}",
 				"source(allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -109,6 +118,19 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: (concat($SourceSystemName, '/', $TargetSchemaName, '/', $TargetTableName))) ~> Source01Current",
+				"source(output(",
+				"          ColumnName as string,",
+				"          NewColumnName as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'excel',",
+				"     fileSystem: 'bronze',",
+				"     folderPath: 'phoenix_bwk/mapping',",
+				"     fileName: 'ColumnMapping.xlsx',",
+				"     sheetName: 'ad_gb_branch',",
+				"     firstRowAsHeader: true) ~> SourceColumnMapping",
 				"Filter01ForDate select(mapColumn(",
 				"          each(match(in($SourceColumnToSelect,name)))",
 				"     ),",
@@ -137,44 +159,8 @@
 				"     negate:true,",
 				"     broadcast: 'auto')~> existsInCurrent",
 				"derived01ColumnsCast select(mapColumn(",
-				"          each(match(position==1),",
-				"               $ColumnMapping[1] = $$),",
-				"          each(match(position==12),",
-				"               $ColumnMapping[2] = $$),",
-				"          each(match(position==8),",
-				"               $ColumnMapping[3] = $$),",
-				"          each(match(position==3),",
-				"               $ColumnMapping[4] = $$),",
-				"          each(match(position==5),",
-				"               $ColumnMapping[5] = $$),",
-				"          each(match(position==2),",
-				"               $ColumnMapping[6] = $$),",
-				"          each(match(position==6),",
-				"               $ColumnMapping[7] = $$),",
-				"          each(match(position==16),",
-				"               $ColumnMapping[8] = $$),",
-				"          each(match(position==4),",
-				"               $ColumnMapping[9] = $$),",
-				"          each(match(position==9),",
-				"               $ColumnMapping[10] = $$),",
-				"          each(match(position==10),",
-				"               $ColumnMapping[11] = $$),",
-				"          each(match(position==17),",
-				"               $ColumnMapping[12] = $$),",
-				"          each(match(position==11),",
-				"               $ColumnMapping[13] = $$),",
-				"          each(match(position==13),",
-				"               $ColumnMapping[14] = $$),",
-				"          each(match(position==7),",
-				"               $ColumnMapping[15] = $$),",
-				"          each(match(position==14),",
-				"               $ColumnMapping[16] = $$),",
-				"          each(match(position==15),",
-				"               $ColumnMapping[17] = $$),",
-				"          each(match(position==18),",
-				"               $ColumnMapping[18] = $$),",
-				"          each(match(position==19),",
-				"               $ColumnMapping[19] = $$)",
+				"          each(match(!isNull(CachedSinkColumnMapping#lookup(name).ColumnName)),",
+				"               CachedSinkColumnMapping#lookup($$).NewColumnName = $$)",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> SelectColumnNameMapping",
@@ -220,7 +206,15 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkDelta"
+				"     skipDuplicateMapOutputs: true) ~> sinkDelta",
+				"SourceColumnMapping sink(validateSchema: false,",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     keys:['ColumnName'],",
+				"     store: 'cache',",
+				"     format: 'inline',",
+				"     output: false,",
+				"     saveOrder: 1) ~> CachedSinkColumnMapping"
 			]
 		}
 	}
