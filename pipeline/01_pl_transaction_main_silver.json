@@ -1,0 +1,185 @@
+{
+	"name": "01_pl_transaction_main_silver",
+	"properties": {
+		"activities": [
+			{
+				"name": "LookupNewWaterMarkActivity",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": {
+							"value": "SELECT\n max(\"TSInserted\") WatermarkValue \nFROM \"@{pipeline().parameters.SourceSchemaName}\".\"@{pipeline().parameters.SourceTableName}\"",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_SynapseSqlTable_bwk_edas",
+						"type": "DatasetReference",
+						"parameters": {
+							"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+							"DBName": {
+								"value": "@concat('bronze','_',pipeline().parameters.SourceSystemName)",
+								"type": "Expression"
+							},
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					}
+				}
+			},
+			{
+				"name": "LookupOldWaterMarkActivity",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\nFROM \"dbo\".\"LoadEntity\"\nWHERE \"EntityName\" = '@{pipeline().parameters.EntityName}'",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					}
+				}
+			},
+			{
+				"name": "ScriptUpdateWatermark",
+				"type": "Script",
+				"dependsOn": [
+					{
+						"activity": "df_silver_transaction_main",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"linkedServiceName": {
+					"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+					"type": "LinkedServiceReference",
+					"parameters": {
+						"DBName": "AdfMetastoreDb",
+						"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+					}
+				},
+				"typeProperties": {
+					"scripts": [
+						{
+							"type": "NonQuery",
+							"text": {
+								"value": "UPDATE \"dbo\".\"LoadEntity\"\nSET\n\"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+								"type": "Expression"
+							}
+						}
+					],
+					"scriptBlockExecutionTimeout": "02:00:00"
+				}
+			},
+			{
+				"name": "df_silver_transaction_main",
+				"type": "ExecuteDataFlow",
+				"dependsOn": [
+					{
+						"activity": "LookupNewWaterMarkActivity",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "LookupOldWaterMarkActivity",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataflow": {
+						"referenceName": "df_silver_transaction_main",
+						"type": "DataFlowReference",
+						"parameters": {
+							"IncrementalFromDate": {
+								"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
+								"type": "Expression"
+							},
+							"IncrementalToDate": {
+								"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'",
+								"type": "Expression"
+							}
+						}
+					},
+					"compute": {
+						"coreCount": 8,
+						"computeType": "General"
+					},
+					"traceLevel": "Fine"
+				}
+			}
+		],
+		"parameters": {
+			"SourceSchemaName": {
+				"type": "string",
+				"defaultValue": "default"
+			},
+			"SourceTableName": {
+				"type": "string",
+				"defaultValue": "everesttransactions"
+			},
+			"EntityName": {
+				"type": "string",
+				"defaultValue": "EverestTransaction"
+			},
+			"SourceSystemName": {
+				"type": "string",
+				"defaultValue": "everest"
+			}
+		},
+		"folder": {
+			"name": "02_silver/global/transaction"
+		},
+		"annotations": []
+	}
+}
