@@ -53,6 +53,9 @@
 				},
 				{
 					"name": "derivedColumnNULL"
+				},
+				{
+					"name": "filterForEntity"
 				}
 			],
 			"scriptLines": [
@@ -62,7 +65,9 @@
 				"     SourceSystemName as string ('everest'),",
 				"     SourceSchemaName01 as string ('default'),",
 				"     SourceTableName01 as string ('everesttransactions'),",
-				"     SourceColumn01ToSelect as string[] (['log_id','Tran_Type','from_Acctno','to_acctno','to_branchno','amount','charge','rsp_datetime','refno','rsp_code','afterTranManager','BankID','transactionMedium','SourceID','SourceSystemName'])",
+				"     SourceColumn01ToSelect as string[] (['log_id','Tran_Type','from_Acctno','to_acctno','to_branchno','amount','charge','rsp_datetime','refno','rsp_code','afterTranManager','BankID','transactionMedium','SourceID','SourceSystemName']),",
+				"     TargetSchemaName as string ('dbo'),",
+				"     EntityName as string ('Transaction')",
 				"}",
 				"source(allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -70,7 +75,16 @@
 				"     format: 'delta',",
 				"     fileSystem: 'bronze',",
 				"     folderPath: (concat($SourceSystemName, '/', $SourceSchemaName01, '/', $SourceTableName01))) ~> Source01Bronze",
-				"source(allowSchemaDrift: true,",
+				"source(output(",
+				"          RowID as integer,",
+				"          SourceSystemName as string,",
+				"          EntityName as string,",
+				"          ColumnName as string,",
+				"          NewColumnName as string,",
+				"          DateTypeConversion as string,",
+				"          ColumnOrdinalPosition as integer",
+				"     ),",
+				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'table',",
 				"     store: 'sqlserver',",
@@ -106,6 +120,7 @@
 				"selectRenameColumns derive(each(match(type=='string'), $$ = coalesce($$,'N/A')),",
 				"          each(match(in(['integer','long'],type)), $$ = coalesce($$,-2)),",
 				"          each(match(in(['decimal(21,2)'],type)), $$ = coalesce($$,0))) ~> derivedColumnNULL",
+				"SourceSQLColumnMapping filter(SourceSystemName == $SourceSystemName && EntityName == $EntityName) ~> filterForEntity",
 				"SourceDerivedColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
