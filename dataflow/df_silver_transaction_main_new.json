@@ -17,13 +17,6 @@
 				},
 				{
 					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "Source01Current"
-				},
-				{
-					"linkedService": {
 						"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
 						"type": "LinkedServiceReference"
 					},
@@ -59,9 +52,6 @@
 					"name": "derivedColumnMeta"
 				},
 				{
-					"name": "existsInCurrent"
-				},
-				{
 					"name": "SelectColumnNameMapping"
 				},
 				{
@@ -76,16 +66,7 @@
 					"description": "Filtering rows for the last record for the day based on the Table Primary Key"
 				},
 				{
-					"name": "windowLastRecord"
-				},
-				{
-					"name": "filterForLastRecord"
-				},
-				{
 					"name": "AlterRowForUpsert"
-				},
-				{
-					"name": "derivedColumnCurrent"
 				},
 				{
 					"name": "DerivedColumnNew",
@@ -123,12 +104,6 @@
 				"     format: 'delta',",
 				"     fileSystem: 'bronze',",
 				"     folderPath: (concat($SourceSystemName, '/', $SourceSchemaName01, '/', $SourceTableName01))) ~> Source01Bronze",
-				"source(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: 'silver',",
-				"     folderPath: (concat($SourceSystemName, '/', $TargetSchemaName, '/', $EntityName))) ~> Source01Current",
 				"source(output(",
 				"          RowID as integer,",
 				"          SourceSystemName as string,",
@@ -170,10 +145,6 @@
 				"          ChangeHash = sha2(256, toString(columns())),",
 				"          TablePrimaryKey = concatWS('_',toString(byNames(split($EntityPrimaryKey,',')))),",
 				"          RecordEffectiveDate = toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> derivedColumnMeta",
-				"derivedColumnMeta, filterForLastRecord exists(derivedColumnMeta@TablePrimaryKey == derivedColumnCurrent@TablePrimaryKey",
-				"     && derivedColumnMeta@ChangeHash == derivedColumnCurrent@ChangeHash,",
-				"     negate:true,",
-				"     broadcast: 'auto')~> existsInCurrent",
 				"derived01ColumnsCastOther select(mapColumn(",
 				"          each(match(!isNull(CachedSinkColumnMapping#lookup(name).ColumnName)),",
 				"               CachedSinkColumnMapping#lookup($$).NewColumnName = $$)",
@@ -195,14 +166,7 @@
 				"     desc(byName('TSInserted'), true),",
 				"     Rank = rank()) ~> Wndow01RankByDateInserted",
 				"Wndow01RankByDateInserted filter(Rank == 1) ~> filter01LastRecordForDay",
-				"derivedColumnCurrent window(over(TablePrimaryKey),",
-				"     desc(RecordEffectiveDate, true),",
-				"     Rank = rank()) ~> windowLastRecord",
-				"windowLastRecord filter(Rank == 1) ~> filterForLastRecord",
-				"existsInCurrent alterRow(upsertIf(true())) ~> AlterRowForUpsert",
-				"Source01Current derive(RecordEffectiveDate = toString(byName('RecordEffectiveDate')),",
-				"          TablePrimaryKey = toString(byName('TablePrimaryKey')),",
-				"          ChangeHash = toString(byName('ChangeHash'))) ~> derivedColumnCurrent",
+				"derivedColumnMeta alterRow(upsertIf(true())) ~> AlterRowForUpsert",
 				"Source01Bronze derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          DateInserted = toDate(byName('TSInserted'))) ~> DerivedColumnNew",
 				"select01Columns derive(each(match(type=='string'), $$ = trim($$))) ~> derived01ColumnsCastString",
