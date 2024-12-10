@@ -1,6 +1,7 @@
 {
 	"name": "df_silver_transaction_main",
 	"properties": {
+		"description": "Silver Main Generic Transaction Entity New",
 		"folder": {
 			"name": "02_silver/global/transaction"
 		},
@@ -12,14 +13,14 @@
 						"referenceName": "ls_adls_bwk_dlake_raw",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sourceEverestTansactions"
+					"name": "Source01Bronze"
 				},
 				{
 					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_raw",
+						"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sourceTranType"
+					"name": "SourceSQLColumnMapping"
 				}
 			],
 			"sinks": [
@@ -28,162 +29,161 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sinkIncrementalDelta"
+					"name": "sinkDelta"
+				},
+				{
+					"name": "CachedSinkColumnMapping"
 				}
 			],
 			"transformations": [
 				{
-					"name": "selectEverestTansactions"
+					"name": "select01Columns"
 				},
 				{
-					"name": "filterforDeltaDelta"
+					"name": "derived01ColumnsCastOther"
 				},
 				{
-					"name": "derivedColumnCastValues1"
+					"name": "derivedColumnMeta"
 				},
 				{
-					"name": "derivedColumnCastValues2"
+					"name": "SelectColumnNameMapping"
 				},
 				{
-					"name": "selectRenameColumns"
+					"name": "derivedColumnHandleNULLS"
 				},
 				{
-					"name": "SourceDerivedColumns"
+					"name": "windowLastRecordSource01",
+					"description": "Rank Data to only display the last record for the day."
 				},
 				{
-					"name": "aggregateTranType"
+					"name": "filter01LastRecordForDay",
+					"description": "Filtering rows for the last record for the day based on the Table Primary Key"
 				},
 				{
-					"name": "derivedColumnNULL"
+					"name": "AlterRowForUpsert"
 				},
 				{
-					"name": "derivedColumnCastTranType"
+					"name": "DerivedColumnNew",
+					"description": "Create Columns for the use of the next Window Function"
 				},
 				{
-					"name": "lookupTranTypeDescription"
+					"name": "derived01ColumnsCastString",
+					"description": "First Trim Strings before casting any other Data Types"
+				},
+				{
+					"name": "filterForEntity"
+				},
+				{
+					"name": "FilterforDelta"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
+				"     SourceSystemName as string ('everest'),",
+				"     SourceSchemaName01 as string ('default'),",
+				"     SourceTableName01 as string ('everesttransactions'),",
+				"     EntityPrimaryKey as string ('Log_ID'),",
+				"     SourceColumnToSelect as string[] (['afterTranManager','amount','BankID','charge','from_Acctno','log_id','refno','rsp_code','rsp_datetime','SourceID','SourceSystemName','to_acctno','to_branchno','Tran_Type','transactionMedium']),",
+				"     SourceColumnCastToDate as string[] (['default']),",
+				"     SourceColumnCastToTimestamp as string[] (['rsp_datetime']),",
+				"     SourceColumnCastToLong as string[] (['from_Acctno','to_acctno']),",
+				"     TargetSchemaName as string ('dbo'),",
+				"     EntityName as string ('Transaction'),",
+				"     SourceColumnCastToDecimal21Two as string[] (['charge']),",
+				"     SourceColumnCastToInteger as string[] (['Tran_Type']),",
+				"     SourceColumnCastToString as string[] (['log_id','to_branchno','refno','rsp_code','BankID','transactionMedium','SourceID','SourceSystemName']),",
+				"     SourceColumnCastToDecimal21Three as string[] (['amount']),",
 				"     IncrementalFromDate as string ('1900-01-01T00:00:00.000Z'),",
 				"     IncrementalToDate as string ('2999-12-31T00:00:00.000Z')",
 				"}",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: 'bronze',",
+				"     folderPath: (concat($SourceSystemName, '/', $SourceSchemaName01, '/', $SourceTableName01))) ~> Source01Bronze",
 				"source(output(",
-				"          log_id as string,",
-				"          Tran_Type as integer,",
-				"          from_Acctno as string,",
-				"          to_acctno as string,",
-				"          to_branchno as string,",
-				"          PAN as string,",
-				"          amount as double,",
-				"          charge as double,",
-				"          rsp_datetime as timestamp,",
-				"          refno as string,",
-				"          rsp_code as string,",
-				"          afterTranManager as byte,",
-				"          BankID as string,",
-				"          transactionMedium as string,",
-				"          SourceID as string,",
+				"          RowID as integer,",
 				"          SourceSystemName as string,",
-				"          TSInserted as timestamp,",
-				"          ChangeHash as string,",
-				"          TablePrimaryKey as string,",
-				"          BusinessDate as date",
+				"          EntityName as string,",
+				"          ColumnName as string,",
+				"          NewColumnName as string,",
+				"          ColumnOrdinalOrder as integer",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
-				"     ignoreNoFilesFound: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'bronze',",
-				"     folderPath: 'everest/default/everesttransactions') ~> sourceEverestTansactions",
-				"source(output(",
-				"          External_Tran_Code_Key as integer,",
-				"          isOrphan as boolean,",
-				"          TranCode_ID as string,",
-				"          TranCode_Name as string,",
-				"          TranCode_Description as string,",
-				"          TranCode_Category as string,",
-				"          Source_System as string,",
-				"          TranCode_Type as string,",
-				"          isInterchangeIncome as boolean,",
-				"          isEasy_Wallet as string,",
-				"          SourceSystemName as string,",
-				"          TSInserted as timestamp,",
-				"          ChangeHash as string,",
-				"          TablePrimaryKey as string",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'bronze',",
-				"     folderPath: 'everest/default/Tran_Type') ~> sourceTranType",
-				"filterforDeltaDelta select(mapColumn(",
-				"          log_id,",
-				"          Tran_Type,",
-				"          from_Acctno,",
-				"          to_acctno,",
-				"          to_branchno,",
-				"          amount,",
-				"          charge,",
-				"          rsp_datetime,",
-				"          refno,",
-				"          transactionMedium,",
-				"          TSInserted",
+				"     format: 'table',",
+				"     store: 'sqlserver',",
+				"     schemaName: 'silver',",
+				"     tableName: 'ColumnMapping',",
+				"     isolationLevel: 'READ_UNCOMMITTED') ~> SourceSQLColumnMapping",
+				"filter01LastRecordForDay select(mapColumn(",
+				"          each(match(in($SourceColumnToSelect,name)))",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectEverestTansactions",
-				"sourceEverestTansactions filter(left(toString(TSInserted),19) > replace(left(toString($IncrementalFromDate),19),'T',' ') && left(toString(TSInserted),19) <= replace(left(toString($IncrementalToDate),19),'T',' ')) ~> filterforDeltaDelta",
-				"lookupTranTypeDescription derive(each(match(type=='string'), $$ = trim($$))) ~> derivedColumnCastValues1",
-				"derivedColumnCastValues1 derive(each(match(in(['from_Acctno','to_acctno','to_branchno'],name)), $$ = toLong($$)),",
-				"          each(match(in(['amount','charge'],name)), $$ = toDecimal($$))) ~> derivedColumnCastValues2",
-				"derivedColumnCastValues2 select(mapColumn(",
-				"          EV_Transaction_Identifier = log_id,",
-				"          EV_Transaction_Type = Tran_Type,",
-				"          EV_Transaction_Type_Description = TranCode_Description,",
-				"          EV_From_Account_Number = from_Acctno,",
-				"          EV_Receiver_Account_Number = to_acctno,",
-				"          EV_Receiver_Branch_Number = to_branchno,",
-				"          EV_Transaction_Amount = amount,",
-				"          EV_Transaction_Charge = charge,",
-				"          EV_Transaction_DateTime = rsp_datetime,",
-				"          EV_Transaction_Reference_AlphaNumber = refno,",
-				"          EV_Ttransaction_Medium = transactionMedium",
+				"     skipDuplicateMapOutputs: true) ~> select01Columns",
+				"derived01ColumnsCastString derive(each(match(in($SourceColumnCastToDate,name)), $$ = toDate(toString($$))),",
+				"          each(match(in($SourceColumnCastToTimestamp,name)), $$ = toTimestamp(toString($$))),",
+				"          each(match(in($SourceColumnCastToLong,name)), $$ = toLong($$)),",
+				"          each(match(in($SourceColumnCastToInteger,name)), $$ = toInteger($$)),",
+				"          each(match(in($SourceColumnCastToDecimal21Two,name)), $$ = toDecimal($$,21,2)),",
+				"          each(match(in($SourceColumnCastToDecimal21Three,name)), $$ = toDecimal($$,21,3)),",
+				"          each(match(in($SourceColumnCastToString,name)), $$ = trim(toString($$)))) ~> derived01ColumnsCastOther",
+				"derivedColumnHandleNULLS derive(TSInserted = currentUTC(),",
+				"          ChangeHash = sha2(256, toString(columns())),",
+				"          TablePrimaryKey = concatWS('_',toString(byNames(split($EntityPrimaryKey,','))))) ~> derivedColumnMeta",
+				"derived01ColumnsCastOther select(mapColumn(",
+				"          each(match(!isNull(CachedSinkColumnMapping#lookup(name).ColumnName)),",
+				"               CachedSinkColumnMapping#lookup($$).NewColumnName = $$)",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectRenameColumns",
-				"derivedColumnNULL derive(TSInserted = currentUTC(),",
-				"          TablePrimaryKey = EV_Transaction_Identifier) ~> SourceDerivedColumns",
-				"sourceTranType aggregate(groupBy(TranCode_ID,",
-				"          TranCode_Description),",
-				"     Count = count()) ~> aggregateTranType",
-				"selectRenameColumns derive(each(match(type=='string'), $$ = coalesce($$,'N/A')),",
-				"          each(match(in(['integer','long'],type)), $$ = coalesce($$,-2)),",
-				"          each(match(in(['decimal(21,2)'],type)), $$ = coalesce($$,0))) ~> derivedColumnNULL",
-				"aggregateTranType derive(TranCode_ID = toInteger(TranCode_ID)) ~> derivedColumnCastTranType",
-				"selectEverestTansactions, derivedColumnCastTranType lookup(Tran_Type == TranCode_ID,",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     broadcast: 'auto')~> lookupTranTypeDescription",
-				"SourceDerivedColumns sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> SelectColumnNameMapping",
+				"SelectColumnNameMapping derive(each(match(type=='string'), $$ = case\r",
+				"(\r",
+				"    isNull($$), 'N/A'\r",
+				", toString($$) == '', 'N/A',\r",
+				"toString($$)\r",
+				")),",
+				"          each(match(type=='integer'||type=='long'), $$ = coalesce($$,-2)),",
+				"          each(match(type=='decimal(21, 6)'||type=='decimal(21, 2)'||type=='decimal(21, 3)'), $$ = coalesce($$,toDecimal(0))),",
+				"          each(match(type=='date'), $$ = coalesce($$,toDate('1900-01-01'))),",
+				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01')))) ~> derivedColumnHandleNULLS",
+				"DerivedColumnNew window(over(TablePrimaryKey),",
+				"     desc(byName('TSInserted'), true),",
+				"     Rank = rank()) ~> windowLastRecordSource01",
+				"windowLastRecordSource01 filter(Rank == 1) ~> filter01LastRecordForDay",
+				"derivedColumnMeta alterRow(upsertIf(true())) ~> AlterRowForUpsert",
+				"FilterforDelta derive(TablePrimaryKey = toString(byName('TablePrimaryKey'))) ~> DerivedColumnNew",
+				"select01Columns derive(each(match(type=='string'), $$ = trim($$))) ~> derived01ColumnsCastString",
+				"SourceSQLColumnMapping filter(SourceSystemName == $SourceSystemName && EntityName == $EntityName) ~> filterForEntity",
+				"Source01Bronze filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDate),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDate),19),'T',' ')) ~> FilterforDelta",
+				"AlterRowForUpsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
-				"     folderPath: 'everest/dbo/EverestTransaction',",
+				"     folderPath: (concat($SourceSystemName, '/', $TargetSchemaName, '/', $EntityName)),",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
 				"     optimizedWrite: true,",
 				"     vacuum: 0,",
 				"     deletable: false,",
-				"     insertable: true,",
+				"     insertable: false,",
 				"     updateable: false,",
-				"     upsertable: false,",
-				"     keys:['EV_Transaction_Identifier'],",
+				"     upsertable: true,",
+				"     keys:(split($EntityPrimaryKey,',')),",
 				"     umask: 0022,",
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkIncrementalDelta"
+				"     skipDuplicateMapOutputs: true) ~> sinkDelta",
+				"filterForEntity sink(validateSchema: false,",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     keys:['ColumnName'],",
+				"     store: 'cache',",
+				"     format: 'inline',",
+				"     output: false,",
+				"     saveOrder: 1) ~> CachedSinkColumnMapping"
 			]
 		}
 	}
