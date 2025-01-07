@@ -78,12 +78,6 @@
 				},
 				{
 					"name": "MarkAsUpdate"
-				},
-				{
-					"name": "UnionAllData"
-				},
-				{
-					"name": "MarkAsInsert"
 				}
 			],
 			"scriptLines": [
@@ -167,6 +161,10 @@
 				"     broadcast: 'auto')~> JoinWithMaxSurrogateKey",
 				"AddDimensionColumns select(mapColumn(",
 				"          Branch_SKey,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_IsCurrent_Flag,",
+				"          ChangeHash,",
 				"          each(match(in(['Branch_Number'],name))),",
 				"          each(match(in(['Branch_Name'],name))),",
 				"          each(match(in(['Branch_Short_Name'],name))),",
@@ -182,20 +180,14 @@
 				"          each(match(in(['External_ID'],name))),",
 				"          each(match(in(['Clearing_Branch_Number'],name))),",
 				"          each(match(in(['Routing_No'],name))),",
-				"          each(match(in(['GL_Posting_Prefix'],name))),",
-				"          Record_Start_Date,",
-				"          Record_End_Date,",
-				"          Record_IsCurrent_Flag,",
-				"          ChangeHash",
+				"          each(match(in(['GL_Posting_Prefix'],name)))",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
-				"FilterForUpdatedValues derive(Record_End_Date = toDate($LoadDate),",
+				"FilterForUpdatedValues derive(Record_End_Date = addDays(toDate($LoadDate),-1),",
 				"          Record_IsCurrent_Flag = 'N') ~> UpdateObsolete",
 				"UpdateObsolete alterRow(updateIf(true())) ~> MarkAsUpdate",
-				"MarkAsInsert, MarkAsUpdate union(byName: true)~> UnionAllData",
-				"selectFinalColumns alterRow(insertIf(true())) ~> MarkAsInsert",
-				"UnionAllData sink(allowSchemaDrift: true,",
+				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
