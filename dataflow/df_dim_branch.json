@@ -72,6 +72,9 @@
 				},
 				{
 					"name": "selectFinalColumns"
+				},
+				{
+					"name": "MarkAsInsert"
 				}
 			],
 			"scriptLines": [
@@ -148,13 +151,17 @@
 				"FilterForActive, NewAndUpdatedRows exists(toString(byName($BusinessKey)) == toString(byName($BusinessKey)),",
 				"     negate:false,",
 				"     broadcast: 'auto')~> FilterForUpdatedValues",
-				"AddSKey, GetMaxSurrogateKey join( toLong(byName($SurrogateKey)) == MaxSurrogateKey || true(),",
+				"AddSKey, GetMaxSurrogateKey join(toLong(byName($SurrogateKey)) == MaxSurrogateKey || true(),",
 				"     joinType:'cross',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> JoinWithMaxSurrogateKey",
 				"AddDimensionColumns select(mapColumn(",
 				"          Branch_SKey,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_IsCurrent_Flag,",
+				"          ChangeHash,",
 				"          each(match(in(['Branch_Number'],name))),",
 				"          each(match(in(['Branch_Name'],name))),",
 				"          each(match(in(['Branch_Short_Name'],name))),",
@@ -170,15 +177,12 @@
 				"          each(match(in(['External_ID'],name))),",
 				"          each(match(in(['Clearing_Branch_Number'],name))),",
 				"          each(match(in(['Routing_No'],name))),",
-				"          each(match(in(['GL_Posting_Prefix'],name))),",
-				"          Record_Start_Date,",
-				"          Record_End_Date,",
-				"          Record_IsCurrent_Flag,",
-				"          ChangeHash",
+				"          each(match(in(['GL_Posting_Prefix'],name)))",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
-				"selectFinalColumns sink(allowSchemaDrift: true,",
+				"selectFinalColumns alterRow(insertIf(true())) ~> MarkAsInsert",
+				"MarkAsInsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
