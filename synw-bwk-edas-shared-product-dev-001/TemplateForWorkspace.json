@@ -37,9 +37,25 @@
 			"metadata": "Secure string for 'connectionString' of 'synw-bwk-edas-shared-product-dev-001-WorkspaceDefaultSqlServer'",
 			"defaultValue": "Integrated Security=False;Encrypt=True;Connection Timeout=30;Data Source=tcp:synw-bwk-edas-shared-product-dev-001.sql.azuresynapse.net,1433;Initial Catalog=@{linkedService().DBName}"
 		},
+		"pl_SendEmail_properties_0_typeProperties": {
+			"type": "object",
+			"defaultValue": {}
+		},
+		"ls_AzureKeyVault_bwk_edas_properties_typeProperties_baseUrl": {
+			"type": "secureString",
+			"metadata": "Secure string for 'baseUrl' of 'ls_AzureKeyVault_bwk_edas'"
+		},
 		"ls_adls_bwk_dlake_encur_properties_typeProperties_url": {
 			"type": "string",
 			"defaultValue": "https://dlsbwkdlakeencurdev001.dfs.core.windows.net/"
+		},
+		"ls_adls_bwk_dlake_raw_properties_typeProperties_url": {
+			"type": "string",
+			"defaultValue": "https://dlsbwkdlakerawdev001.dfs.core.windows.net/"
+		},
+		"synw-bwk-edas-shared-product-dev-001-WorkspaceDefaultStorage_properties_typeProperties_url": {
+			"type": "string",
+			"defaultValue": "https://dlsbwkshrdpdttdevdev001.dfs.core.windows.net"
 		},
 		"AutoResolveIntegrationRuntime_properties_typeProperties_computeProperties": {
 			"type": "object",
@@ -51,22 +67,6 @@
 					"timeToLive": 0
 				}
 			}
-		},
-		"pl_SendEmail_properties_0_typeProperties": {
-			"type": "object",
-			"defaultValue": {}
-		},
-		"ls_AzureKeyVault_bwk_edas_properties_typeProperties_baseUrl": {
-			"type": "secureString",
-			"metadata": "Secure string for 'baseUrl' of 'ls_AzureKeyVault_bwk_edas'"
-		},
-		"ls_adls_bwk_dlake_raw_properties_typeProperties_url": {
-			"type": "string",
-			"defaultValue": "https://dlsbwkdlakerawdev001.dfs.core.windows.net/"
-		},
-		"synw-bwk-edas-shared-product-dev-001-WorkspaceDefaultStorage_properties_typeProperties_url": {
-			"type": "string",
-			"defaultValue": "https://dlsbwkshrdpdttdevdev001.dfs.core.windows.net"
 		},
 		"ir-Auto-VNET-Large002_properties_typeProperties_computeProperties": {
 			"type": "object",
@@ -331,51 +331,6 @@
 		"workspaceId": "[concat('Microsoft.Synapse/workspaces/', parameters('workspaceName'))]"
 	},
 	"resources": [
-		{
-			"name": "[concat(parameters('workspaceName'), '/ls_adls_bwk_dlake_encur')]",
-			"type": "Microsoft.Synapse/workspaces/linkedServices",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {
-				"description": "Bank Windhoek Enriched/Curated Data Lake",
-				"annotations": [],
-				"type": "AzureBlobFS",
-				"typeProperties": {
-					"url": "[parameters('ls_adls_bwk_dlake_encur_properties_typeProperties_url')]"
-				},
-				"connectVia": {
-					"referenceName": "AutoResolveIntegrationRuntime",
-					"type": "IntegrationRuntimeReference"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('workspaceId'), '/integrationRuntimes/AutoResolveIntegrationRuntime')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('workspaceName'), '/AutoResolveIntegrationRuntime')]",
-			"type": "Microsoft.Synapse/workspaces/integrationRuntimes",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {
-				"type": "Managed",
-				"typeProperties": {
-					"computeProperties": "[parameters('AutoResolveIntegrationRuntime_properties_typeProperties_computeProperties')]"
-				},
-				"managedVirtualNetwork": {
-					"type": "ManagedVirtualNetworkReference",
-					"referenceName": "default"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('workspaceId'), '/managedVirtualNetworks/default')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('workspaceName'), '/default')]",
-			"type": "Microsoft.Synapse/workspaces/managedVirtualNetworks",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {},
-			"dependsOn": []
-		},
 		{
 			"name": "[concat(parameters('workspaceName'), '/01_pl_Everest_transaction_Bronze_To_Silver_retired')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
@@ -2889,7 +2844,7 @@
 											{
 												"type": "NonQuery",
 												"text": {
-													"value": "UPDATE \"silver\".\"TblLoadEntity\"\nSET\n\"WatermarkValue\" = '@{item().WatermarkValue}'\nWHERE (\"RowID\" = '@{item().RowID}')",
+													"value": "UPDATE \"silver\".\"TblLoadEntity\"\nSET\n      \"WatermarkValue\" = '@{item().WatermarkValue}'\n     ,\"LoadStatusMessage\" = '@{activity('df_silver_transaction_main_01').output.reportLineageToPurview.status}'\n     ,\"CopyDuration\" = '@{activity('df_silver_transaction_main_01').output.reportLineageToPurview.durationInSecond}'\n     ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = '@{item().RowID}')",
 													"type": "Expression"
 												}
 											}
@@ -3976,7 +3931,7 @@
 											{
 												"type": "NonQuery",
 												"text": {
-													"value": "UPDATE \"silver\".\"LoadEntity\"\nSET\n\"WatermarkValue\" = '@{item().TheDay}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+													"value": "UPDATE \"silver\".\"TblLoadEntity\"\nSET\n      \"WatermarkValue\" = '@{item().TheDay}'\n     ,\"LoadStatusMessage\" = '@{activity('df_silver_master_main').output.reportLineageToPurview.status}'\n     ,\"CopyDuration\" = '@{activity('df_silver_master_main').output.reportLineageToPurview.durationInSecond}'\n     ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
 													"type": "Expression"
 												}
 											}
@@ -4246,7 +4201,7 @@
 				"parameters": {
 					"SourceSystemName": {
 						"type": "string",
-						"defaultValue": "phoenix_bwk"
+						"defaultValue": "default"
 					},
 					"EntityType": {
 						"type": "string",
@@ -65067,6 +65022,26 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/ls_adls_bwk_dlake_encur')]",
+			"type": "Microsoft.Synapse/workspaces/linkedServices",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Bank Windhoek Enriched/Curated Data Lake",
+				"annotations": [],
+				"type": "AzureBlobFS",
+				"typeProperties": {
+					"url": "[parameters('ls_adls_bwk_dlake_encur_properties_typeProperties_url')]"
+				},
+				"connectVia": {
+					"referenceName": "AutoResolveIntegrationRuntime",
+					"type": "IntegrationRuntimeReference"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/integrationRuntimes/AutoResolveIntegrationRuntime')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/ls_adls_bwk_dlake_raw')]",
 			"type": "Microsoft.Synapse/workspaces/linkedServices",
 			"apiVersion": "2019-06-01-preview",
@@ -65289,6 +65264,24 @@
 				}
 			},
 			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/AutoResolveIntegrationRuntime')]",
+			"type": "Microsoft.Synapse/workspaces/integrationRuntimes",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"type": "Managed",
+				"typeProperties": {
+					"computeProperties": "[parameters('AutoResolveIntegrationRuntime_properties_typeProperties_computeProperties')]"
+				},
+				"managedVirtualNetwork": {
+					"type": "ManagedVirtualNetworkReference",
+					"referenceName": "default"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/managedVirtualNetworks/default')]"
+			]
 		},
 		{
 			"name": "[concat(parameters('workspaceName'), '/ir-Auto-VNET-Large002')]",
@@ -168640,6 +168633,13 @@
 				"type": "ManagedIdentity",
 				"typeProperties": {}
 			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/default')]",
+			"type": "Microsoft.Synapse/workspaces/managedVirtualNetworks",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {},
 			"dependsOn": []
 		},
 		{
