@@ -590,6 +590,61 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/01_pl_channel_manager_silver')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Run Channel Manager master and transaction data silver pipelines",
+				"activities": [
+					{
+						"name": "01_pl_master_channel_manager_silver",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "01_pl_master_channel_manager_silver",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "01_pl_transaction_channel_manager_silver",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "01_pl_transaction_channel_manager_silver",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "02_silver/channel_manager"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/pipelines/01_pl_master_channel_manager_silver')]",
+				"[concat(variables('workspaceId'), '/pipelines/01_pl_transaction_channel_manager_silver')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/01_pl_everest_silver')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
@@ -1495,6 +1550,176 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/01_pl_master_post_util_silver')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Main Master Pipeline Post Util silver",
+				"activities": [
+					{
+						"name": "ForEachEntity",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "LookupEntity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('LookupEntity').output.value",
+								"type": "Expression"
+							},
+							"isSequential": false,
+							"batchCount": 20,
+							"activities": [
+								{
+									"name": "CheckForEachStatus",
+									"type": "IfCondition",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@not(equals(variables('ForEachStatus'),'Failed'))",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "02_pl_master_silver",
+												"type": "ExecutePipeline",
+												"dependsOn": [],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "02_pl_master_silver",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {
+														"SourceSystemName": {
+															"value": "@item().SourceSystemName",
+															"type": "Expression"
+														},
+														"EntityType": {
+															"value": "@item().EntityType",
+															"type": "Expression"
+														},
+														"EntityName": {
+															"value": "@item().EntityName",
+															"type": "Expression"
+														},
+														"EntityLoadFlag": {
+															"value": "@item().EntityLoadFlag",
+															"type": "Expression"
+														}
+													}
+												}
+											},
+											{
+												"name": "SetVariableForEachStatus",
+												"description": "Set the ForEachStatus to failed when an inner activity (pipeline fails)",
+												"type": "SetVariable",
+												"dependsOn": [
+													{
+														"activity": "02_pl_master_silver",
+														"dependencyConditions": [
+															"Failed"
+														]
+													}
+												],
+												"policy": {
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"variableName": "ForEachStatus",
+													"value": "Failed"
+												}
+											}
+										]
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "LookupEntity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"SourceSystemName\"\n      ,\"EntityName\"\n      ,\"EntityType\"\n      ,\"EntityLoadFlag\"\nFROM \"silver\".\"LoadEntity\"\nWHERE \"EntityLoadFlag\" = '@{pipeline().parameters.EntityLoadFlag}' AND \"EntityType\" = '@{pipeline().parameters.EntityType}' AND \"SourceSystemName\" = '@{pipeline().parameters.SourceSystemName}' AND \"EntityName\" like '@{pipeline().parameters.EntityName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							},
+							"firstRowOnly": false
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"SourceSystemName": {
+						"type": "string",
+						"defaultValue": "post_util"
+					},
+					"EntityType": {
+						"type": "string",
+						"defaultValue": "master"
+					},
+					"EntityName": {
+						"type": "string",
+						"defaultValue": "%"
+					},
+					"EntityLoadFlag": {
+						"type": "string",
+						"defaultValue": "1"
+					}
+				},
+				"variables": {
+					"ForEachStatus": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "02_silver/post_util/master"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/pipelines/02_pl_master_silver')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/01_pl_master_postilion_office_silver')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
@@ -2002,6 +2227,281 @@
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
 				"[concat(variables('workspaceId'), '/pipelines/02_pl_master_silver')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/01_pl_phoenix_silver')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Run Phoenix master and transaction data silver pipelines",
+				"activities": [
+					{
+						"name": "01_pl_master_phoenix_silver",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "01_pl_master_phoenix_silver",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "01_pl_transaction_phoenix_silver",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "01_pl_transaction_phoenix_silver",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "02_silver/phoenix"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/pipelines/01_pl_master_phoenix_silver')]",
+				"[concat(variables('workspaceId'), '/pipelines/01_pl_transaction_phoenix_silver')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/01_pl_post_util_silver')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Run Post Util master and transaction data silver pipelines",
+				"activities": [
+					{
+						"name": "01_pl_master_post_util_silver",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "01_pl_master_post_util_silver",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "01_pl_transaction_post_util_silver",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "01_pl_transaction_post_util_silver",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "02_silver/post_util"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/pipelines/01_pl_master_post_util_silver')]",
+				"[concat(variables('workspaceId'), '/pipelines/01_pl_transaction_post_util_silver')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/01_pl_postilion_office_silver')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Run Postilion Office master and transaction data silver pipelines",
+				"activities": [
+					{
+						"name": "01_pl_master_postilion_office_silver",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "01_pl_master_postilion_office_silver",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "01_pl_transaction_postilion_office_silver",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "01_pl_transaction_postilion_office_silver",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "02_silver/postilion_office"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/pipelines/01_pl_master_postilion_office_silver')]",
+				"[concat(variables('workspaceId'), '/pipelines/01_pl_transaction_postilion_office_silver')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/01_pl_postilion_silver')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Run Postilion master and transaction data silver pipelines",
+				"activities": [
+					{
+						"name": "01_pl_master_postilion_silver",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "01_pl_master_postilion_silver",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "01_pl_transaction_postilion_silver",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "01_pl_transaction_postilion_silver",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "02_silver/postilion"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/pipelines/01_pl_master_postilion_silver')]",
+				"[concat(variables('workspaceId'), '/pipelines/01_pl_transaction_postilion_silver')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/01_pl_postilion_stats_silver')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Run Postilion Status master and transaction data silver pipelines",
+				"activities": [
+					{
+						"name": "01_pl_master_postilion_stats_silver",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "01_pl_master_postilion_stats_silver",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "01_pl_transaction_postilion_stats_silver",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "01_pl_transaction_postilion_stats_silver",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "02_silver/postilion_stats"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/pipelines/01_pl_master_postilion_stats_silver')]",
+				"[concat(variables('workspaceId'), '/pipelines/01_pl_transaction_postilion_stats_silver')]"
 			]
 		},
 		{
@@ -3842,6 +4342,376 @@
 				},
 				"folder": {
 					"name": "02_silver/phoenix/transaction"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/datasets/ds_SynapseSqlTable_bwk_edas')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_silver_transaction_main')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/01_pl_transaction_post_util_silver')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Post Util Transaction Loads",
+				"activities": [
+					{
+						"name": "ForEachEntity",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "LookupEntity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('LookupEntity').output.value",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "LookupNewWaterMarkActivity",
+									"type": "Lookup",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": {
+												"value": "SELECT\n max(\"TSInserted\") WatermarkValue \nFROM \"@{item().SourceSchemaName01}\".\"@{item().SourceTableName01}\"",
+												"type": "Expression"
+											},
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "ds_SynapseSqlTable_bwk_edas",
+											"type": "DatasetReference",
+											"parameters": {
+												"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+												"DBName": {
+													"value": "@concat('bronze','_',item().SourceSystemName)",
+													"type": "Expression"
+												},
+												"SchemaName": "default",
+												"TableName": "default"
+											}
+										}
+									}
+								},
+								{
+									"name": "LookupOldWaterMarkActivity",
+									"type": "Lookup",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "AzureSqlSource",
+											"sqlReaderQuery": {
+												"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\nFROM \"silver\".\"TblLoadEntity\"\nWHERE \"SourceSystemName\" = '@{item().SourceSystemName}' AND \"EntityName\" = '@{item().EntityName}'",
+												"type": "Expression"
+											},
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+											"type": "DatasetReference",
+											"parameters": {
+												"SchemaName": "default",
+												"TableName": "default"
+											}
+										}
+									}
+								},
+								{
+									"name": "ScriptUpdateWatermark",
+									"type": "Script",
+									"dependsOn": [
+										{
+											"activity": "df_silver_transaction_main_01",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"linkedServiceName": {
+										"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+										"type": "LinkedServiceReference",
+										"parameters": {
+											"DBName": "AdfMetastoreDb",
+											"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+										}
+									},
+									"typeProperties": {
+										"scripts": [
+											{
+												"type": "NonQuery",
+												"text": {
+													"value": "UPDATE \"silver\".\"TblLoadEntity\"\nSET\n      \"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n     ,\"LoadStatusMessage\" = '@{activity('df_silver_transaction_main_01').output.reportLineageToPurview.status}'\n     ,\"CopyDuration\" = '@{activity('df_silver_transaction_main_01').output.reportLineageToPurview.durationInSecond}'\n     ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = '@{item().RowID}')",
+													"type": "Expression"
+												}
+											}
+										],
+										"scriptBlockExecutionTimeout": "02:00:00"
+									}
+								},
+								{
+									"name": "df_silver_transaction_main_01",
+									"type": "ExecuteDataFlow",
+									"dependsOn": [
+										{
+											"activity": "LookupOldWaterMarkActivity",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										},
+										{
+											"activity": "LookupNewWaterMarkActivity",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"dataflow": {
+											"referenceName": "df_silver_transaction_main",
+											"type": "DataFlowReference",
+											"parameters": {
+												"SourceSystemName": {
+													"value": "'@{item().SourceSystemName}'",
+													"type": "Expression"
+												},
+												"SourceSchemaName01": {
+													"value": "'@{item().SourceSchemaName01}'",
+													"type": "Expression"
+												},
+												"SourceTableName01": {
+													"value": "'@{item().SourceTableName01}'",
+													"type": "Expression"
+												},
+												"EntityPrimaryKey": {
+													"value": "'@{item().EntityPrimaryKey}'",
+													"type": "Expression"
+												},
+												"SourceColumnToSelect": {
+													"value": "@item().SourceColumnToSelect",
+													"type": "Expression"
+												},
+												"SourceColumnCastToDate": {
+													"value": "@item().SourceColumnCastToDate",
+													"type": "Expression"
+												},
+												"SourceColumnCastToTimestamp": {
+													"value": "@item().SourceColumnCastToTimestamp",
+													"type": "Expression"
+												},
+												"SourceColumnCastToLong": {
+													"value": "@item().SourceColumnCastToLong",
+													"type": "Expression"
+												},
+												"TargetSchemaName": {
+													"value": "'@{item().TargetSchemaName}'",
+													"type": "Expression"
+												},
+												"EntityName": {
+													"value": "'@{item().EntityName}'",
+													"type": "Expression"
+												},
+												"SourceColumnCastToDecimal21Two": {
+													"value": "@item().SourceColumnCastToDecimal21Two",
+													"type": "Expression"
+												},
+												"SourceColumnCastToInteger": {
+													"value": "@item().SourceColumnCastToInteger",
+													"type": "Expression"
+												},
+												"SourceColumnCastToString": {
+													"value": "@item().SourceColumnCastToString",
+													"type": "Expression"
+												},
+												"SourceColumnCastToDecimal21Three": {
+													"value": "@item().SourceColumnCastToDecimal21Three",
+													"type": "Expression"
+												},
+												"IncrementalFromDate": {
+													"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
+													"type": "Expression"
+												},
+												"IncrementalToDate": {
+													"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'",
+													"type": "Expression"
+												},
+												"SourceColumnCastToDecimal21Four": {
+													"value": "@item().SourceColumnCastToDecimal21Four",
+													"type": "Expression"
+												}
+											},
+											"datasetParameters": {
+												"Source01Bronze": {},
+												"SourceSQLColumnMapping": {},
+												"sinkDelta": {},
+												"CachedSinkColumnMapping": {}
+											},
+											"linkedServiceParameters": {
+												"SourceSQLColumnMapping": {
+													"linkedService": {
+														"DBName": "AdfMetastoreDb",
+														"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+													}
+												}
+											}
+										},
+										"staging": {},
+										"compute": {
+											"coreCount": 16,
+											"computeType": "General"
+										},
+										"traceLevel": "Fine"
+									}
+								},
+								{
+									"name": "ScriptCreateServerlessViewsSilver",
+									"type": "Script",
+									"dependsOn": [
+										{
+											"activity": "df_silver_transaction_main_01",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"linkedServiceName": {
+										"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+										"type": "LinkedServiceReference",
+										"parameters": {
+											"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+											"DBName": {
+												"value": "@concat('silver','_',item().SourceSystemName)",
+												"type": "Expression"
+											}
+										}
+									},
+									"typeProperties": {
+										"scripts": [
+											{
+												"type": "NonQuery",
+												"text": {
+													"value": "CREATE OR ALTER VIEW [@{item().TargetSchemaName}].[@{item().EntityName}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://@{item().StorageAccountName}.dfs.core.windows.net/silver/@{item().SourceSystemName}/@{item().TargetSchemaName}/@{item().EntityName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
+													"type": "Expression"
+												}
+											}
+										],
+										"scriptBlockExecutionTimeout": "02:00:00"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "LookupEntity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"SourceSystemName\"\n      ,\"SourceSchemaName01\"\n      ,\"SourceTableName01\"\n      ,\"StorageAccountName\"\n      ,\"TargetSchemaName\"\n      ,\"EntityName\"\n      ,\"EntityPrimaryKey\"\n      ,\"WatermarkValue\"\n      ,\"SourceColumnToSelect\"\n      ,\"SourceColumnCastToDate\"\n      ,\"SourceColumnCastToTimestamp\"\n      ,\"SourceColumnCastToLong\"\n      ,\"SourceColumnCastToDecimal21Two\"\n      ,\"SourceColumnCastToDecimal21Three\"\n      ,\"SourceColumnCastToDecimal21Four\"\n      ,\"SourceColumnCastToInteger\"\n      ,\"SourceColumnCastToString\"\nFROM \"silver\".\"LoadEntity\"\nWHERE \"EntityLoadFlag\" = '@{pipeline().parameters.EntityLoadFlag}' AND \"EntityType\" = '@{pipeline().parameters.EntityType}' AND \"SourceSystemName\" = '@{pipeline().parameters.SourceSystemName}' AND \"EntityName\" like '@{pipeline().parameters.EntityName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							},
+							"firstRowOnly": false
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"SourceSystemName": {
+						"type": "string",
+						"defaultValue": "post_util"
+					},
+					"EntityType": {
+						"type": "string",
+						"defaultValue": "transaction"
+					},
+					"EntityName": {
+						"type": "string",
+						"defaultValue": "%"
+					},
+					"EntityLoadFlag": {
+						"type": "string",
+						"defaultValue": "1"
+					}
+				},
+				"folder": {
+					"name": "02_silver/post_util/transaction"
 				},
 				"annotations": []
 			},
