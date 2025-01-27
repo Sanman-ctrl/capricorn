@@ -85,6 +85,9 @@
 				},
 				{
 					"name": "MarkAsUpdate"
+				},
+				{
+					"name": "derivedColumnExistingDimension"
 				}
 			],
 			"scriptLines": [
@@ -154,13 +157,14 @@
 				"     stepValue: 1L) ~> AddSKey",
 				"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
 				"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName('Branch_SKey')))) ~> GetMaxSurrogateKey",
-				"select01Columns derive(ChangeHash = sha2(256, toString(columns()))) ~> AddHashInput",
+				"select01Columns derive(ChangeHash = sha2(256, toString(columns())),",
+				"          BusinessKey = toString(byName($BusinessKey))) ~> AddHashInput",
 				"AddHashInput, FilterForActive exists(toString(byName($BusinessKey)) == toString(byName($BusinessKey))",
 				"     && ChangeHash == toString(byName('ChangeHash')),",
 				"     negate:true,",
 				"     broadcast: 'auto')~> NewAndUpdatedRows",
-				"FilterForActive, NewAndUpdatedRows exists(toString(byName($BusinessKey)) == toString(byName($BusinessKey)),",
-				"     negate:true,",
+				"derivedColumnExistingDimension, NewAndUpdatedRows exists(derivedColumnExistingDimension@BusinessKey == AddHashInput@BusinessKey,",
+				"     negate:false,",
 				"     broadcast: 'auto')~> FilterForUpdatedValues",
 				"AddSKey, GetMaxSurrogateKey join(toLong(byName($SurrogateKey)) == MaxSurrogateKey || true(),",
 				"     joinType:'cross',",
@@ -195,6 +199,7 @@
 				"FilterForUpdatedValues derive(Record_End_Date = addDays(toDate($LoadDate),-1),",
 				"          Record_IsCurrent_Flag = 'N') ~> UpdateObsolete",
 				"UpdateObsolete alterRow(updateIf(true())) ~> MarkAsUpdate",
+				"FilterForActive derive(BusinessKey = toString(byName($BusinessKey))) ~> derivedColumnExistingDimension",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
