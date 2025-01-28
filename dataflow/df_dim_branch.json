@@ -43,13 +43,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "SinkUpdateDimension"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "SinkFirstDimension"
 				}
 			],
 			"transformations": [
@@ -104,10 +97,7 @@
 					"name": "derivedDummyColumn"
 				},
 				{
-					"name": "selectSkeyColumns"
-				},
-				{
-					"name": "AlterRowUpsertFirst"
+					"name": "selectDefaultSkeyColumns"
 				},
 				{
 					"name": "joinCheckForBusinessKeyExistance"
@@ -117,9 +107,10 @@
 				"parameters{",
 				"     LoadDate as string ('2024-08-07T00:00:00Z'),",
 				"     SourceColumn01ToSelect as string[] (['Branch_Number','Branch_Name','Branch_Short_Name','Branch_Status','Effective_Date','Routing_Number','Address_Line_1','Address_Line_2','Address_Line_3','Branch_City','Branch_Region']),",
-				"     BusinessKey as string ('Branch_Number'),",
+				"     BusinessKey as string[] (['Branch_Number']),",
 				"     SurrogateKey as string ('Branch_SKey'),",
-				"     DimensionName as string ('DIM_Branch')",
+				"     DimensionName as string ('DIM_Branch'),",
+				"     SCD1Columns as string[] (['default'])",
 				"}",
 				"source(output(",
 				"          Branch_Number as integer,",
@@ -251,8 +242,7 @@
 				"          each(match(!in(['SKey'],name)))",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectSkeyColumns",
-				"selectSkeyColumns alterRow(upsertIf(true())) ~> AlterRowUpsertFirst",
+				"     skipDuplicateMapOutputs: true) ~> selectDefaultSkeyColumns",
 				"JoinWithMaxSurrogateKey, FilterForActive join(toString(byName($BusinessKey)) == toString(byName($BusinessKey)),",
 				"     joinType:'left',",
 				"     matchType:'exact',",
@@ -294,27 +284,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> SinkUpdateDimension",
-				"AlterRowUpsertFirst sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'gold',",
-				"     folderPath: ($DimensionName),",
-				"     mergeSchema: true,",
-				"     autoCompact: true,",
-				"     optimizedWrite: true,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: false,",
-				"     updateable: false,",
-				"     upsertable: true,",
-				"     keys:[($SurrogateKey)],",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 3) ~> SinkFirstDimension"
+				"     skipDuplicateMapOutputs: true) ~> SinkUpdateDimension"
 			]
 		}
 	}
