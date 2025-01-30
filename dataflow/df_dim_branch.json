@@ -35,14 +35,15 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "SinkInsertDimension"
+					"name": "SinkDimensionTable"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "SinkInsertFirstDimensionMember"
+					"name": "SinkFirstMember",
+					"description": "First -1 record"
 				}
 			],
 			"transformations": [
@@ -117,6 +118,9 @@
 				},
 				{
 					"name": "DropUnwantedColumns"
+				},
+				{
+					"name": "UnionAllData"
 				}
 			],
 			"scriptLines": [
@@ -286,7 +290,8 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
-				"MarkAsInsert sink(allowSchemaDrift: true,",
+				"MarkAsInsert, DropUnwantedColumns union(byName: true)~> UnionAllData",
+				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
@@ -299,13 +304,13 @@
 				"     insertable: true,",
 				"     updateable: true,",
 				"     upsertable: false,",
-				"     keys:['BusinessPrimaryKey'],",
+				"     keys:[($SurrogateKey)],",
 				"     umask: 0022,",
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 0) ~> SinkInsertDimension",
+				"     saveOrder: 1) ~> SinkDimensionTable",
 				"MarkAsUpsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -325,7 +330,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 0) ~> SinkInsertFirstDimensionMember"
+				"     saveOrder: 2) ~> SinkFirstMember"
 			]
 		}
 	}
