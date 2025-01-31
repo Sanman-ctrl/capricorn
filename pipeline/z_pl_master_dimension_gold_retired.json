@@ -1,0 +1,152 @@
+{
+	"name": "z_pl_master_dimension_gold_retired",
+	"properties": {
+		"description": "Main Master Dimension Load Gold. Will probably not use this.",
+		"activities": [
+			{
+				"name": "ForEachEntity",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "LookupObject",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('LookupObject').output.value",
+						"type": "Expression"
+					},
+					"isSequential": false,
+					"activities": [
+						{
+							"name": "CheckForEachStatus",
+							"type": "IfCondition",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"expression": {
+									"value": "@not(equals(variables('ForEachStatus'),'Failed'))",
+									"type": "Expression"
+								},
+								"ifTrueActivities": [
+									{
+										"name": "SetVariableForEachStatus",
+										"description": "Set the ForEachStatus to failed when an inner activity (pipeline fails)",
+										"type": "SetVariable",
+										"dependsOn": [
+											{
+												"activity": "02_pl_dimension_gold",
+												"dependencyConditions": [
+													"Failed"
+												]
+											}
+										],
+										"policy": {
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"variableName": "ForEachStatus",
+											"value": "Failed"
+										}
+									},
+									{
+										"name": "02_pl_dimension_gold",
+										"type": "ExecutePipeline",
+										"dependsOn": [],
+										"policy": {
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"pipeline": {
+												"referenceName": "pl_DIM_Branch_dimension_gold",
+												"type": "PipelineReference"
+											},
+											"waitOnCompletion": true,
+											"parameters": {
+												"ObjectType": {
+													"value": "@item().ObjectType",
+													"type": "Expression"
+												},
+												"ObjectName": {
+													"value": "@item().ObjectName",
+													"type": "Expression"
+												},
+												"ObjectLoadFlag": {
+													"value": "@item().ObjectLoadFlag",
+													"type": "Expression"
+												}
+											}
+										}
+									}
+								]
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "LookupObject",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "SELECT\n       \"ObjectName\"\n      ,\"ObjectType\"\n      ,\"ObjectLoadFlag\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					},
+					"firstRowOnly": false
+				}
+			}
+		],
+		"parameters": {
+			"ObjectName": {
+				"type": "string",
+				"defaultValue": "%"
+			},
+			"ObjectType": {
+				"type": "string",
+				"defaultValue": "Dimension"
+			},
+			"ObjectLoadFlag": {
+				"type": "string",
+				"defaultValue": "1"
+			}
+		},
+		"variables": {
+			"ForEachStatus": {
+				"type": "String"
+			}
+		},
+		"folder": {
+			"name": "03_gold/dimension"
+		},
+		"annotations": []
+	}
+}
