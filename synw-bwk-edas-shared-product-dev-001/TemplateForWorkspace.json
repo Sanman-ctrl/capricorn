@@ -8467,6 +8467,653 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/pl_DIM_Channel_Service_dimension_gold')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "LookupDates",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupOldWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupNewWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey BETWEEN '@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}' AND  '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n ORDER BY TheDay",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEachDate",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "LookupDates",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('LookupDates').output.value",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "ScriptUpdateWatermark",
+									"type": "Script",
+									"dependsOn": [
+										{
+											"activity": "df_dim_channel_service",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"linkedServiceName": {
+										"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+										"type": "LinkedServiceReference",
+										"parameters": {
+											"DBName": "AdfMetastoreDb",
+											"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+										}
+									},
+									"typeProperties": {
+										"scripts": [
+											{
+												"type": "NonQuery",
+												"text": {
+													"value": "UPDATE \"gold\".\"TblLoadDimensionalModel\"\nSET\n      \"WatermarkValue\" = '@{item().TheDay}'\n     ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+													"type": "Expression"
+												}
+											}
+										],
+										"scriptBlockExecutionTimeout": "02:00:00"
+									}
+								},
+								{
+									"name": "LookupMetadata",
+									"type": "Lookup",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "AzureSqlSource",
+											"sqlReaderQuery": {
+												"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"ObjectType\"\n      ,\"SourceColumn01ToSelect\"\n      ,\"BusinessKey\"\n      ,\"SurrogateKey\"\n      ,\"SCD1Columns\"\n      ,\"StorageAccountName\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+												"type": "Expression"
+											},
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+											"type": "DatasetReference",
+											"parameters": {
+												"SchemaName": "default",
+												"TableName": "default"
+											}
+										}
+									}
+								},
+								{
+									"name": "ScriptCreateServerlessViewsSilver",
+									"type": "Script",
+									"dependsOn": [
+										{
+											"activity": "df_dim_channel_service",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"linkedServiceName": {
+										"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+										"type": "LinkedServiceReference",
+										"parameters": {
+											"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+											"DBName": "gold"
+										}
+									},
+									"typeProperties": {
+										"scripts": [
+											{
+												"type": "NonQuery",
+												"text": {
+													"value": "CREATE OR ALTER VIEW [@{activity('LookupMetadata').output.firstRow.ObjectName}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://@{activity('LookupMetadata').output.firstRow.StorageAccountName}.dfs.core.windows.net/gold/@{activity('LookupMetadata').output.firstRow.ObjectName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
+													"type": "Expression"
+												}
+											}
+										],
+										"scriptBlockExecutionTimeout": "02:00:00"
+									}
+								},
+								{
+									"name": "df_dim_channel_service",
+									"type": "ExecuteDataFlow",
+									"dependsOn": [
+										{
+											"activity": "LookupMetadata",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"dataflow": {
+											"referenceName": "df_dim_channel_service",
+											"type": "DataFlowReference",
+											"parameters": {},
+											"datasetParameters": {
+												"SourcePhoenixbwkBranch": {},
+												"ExistingDimensionTable": {},
+												"SourceSKey": {},
+												"SinkDimensionTable": {},
+												"SinkFirstMember": {}
+											}
+										},
+										"staging": {},
+										"compute": {
+											"coreCount": 8,
+											"computeType": "General"
+										},
+										"traceLevel": "Fine"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "LookupOldWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupNewWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\nconvert(date,getdate(),112)  WatermarkValue",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ObjectType": {
+						"type": "string",
+						"defaultValue": "Dimension"
+					},
+					"ObjectName": {
+						"type": "string",
+						"defaultValue": "DIM_Channel_Service"
+					},
+					"ObjectLoadFlag": {
+						"type": "string",
+						"defaultValue": "1"
+					}
+				},
+				"folder": {
+					"name": "03_gold/dimension"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_dim_channel_service')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/pl_DIM_Channel_dimension_gold')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "LookupDates",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupOldWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupNewWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey BETWEEN '@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}' AND  '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n ORDER BY TheDay",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEachDate",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "LookupDates",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('LookupDates').output.value",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "ScriptUpdateWatermark",
+									"type": "Script",
+									"dependsOn": [
+										{
+											"activity": "df_dim_channel",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"linkedServiceName": {
+										"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+										"type": "LinkedServiceReference",
+										"parameters": {
+											"DBName": "AdfMetastoreDb",
+											"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+										}
+									},
+									"typeProperties": {
+										"scripts": [
+											{
+												"type": "NonQuery",
+												"text": {
+													"value": "UPDATE \"gold\".\"TblLoadDimensionalModel\"\nSET\n      \"WatermarkValue\" = '@{item().TheDay}'\n     ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+													"type": "Expression"
+												}
+											}
+										],
+										"scriptBlockExecutionTimeout": "02:00:00"
+									}
+								},
+								{
+									"name": "LookupMetadata",
+									"type": "Lookup",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "AzureSqlSource",
+											"sqlReaderQuery": {
+												"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"ObjectType\"\n      ,\"SourceColumn01ToSelect\"\n      ,\"BusinessKey\"\n      ,\"SurrogateKey\"\n      ,\"SCD1Columns\"\n      ,\"StorageAccountName\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+												"type": "Expression"
+											},
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+											"type": "DatasetReference",
+											"parameters": {
+												"SchemaName": "default",
+												"TableName": "default"
+											}
+										}
+									}
+								},
+								{
+									"name": "ScriptCreateServerlessViewsSilver",
+									"type": "Script",
+									"dependsOn": [
+										{
+											"activity": "df_dim_channel",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"linkedServiceName": {
+										"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+										"type": "LinkedServiceReference",
+										"parameters": {
+											"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+											"DBName": "gold"
+										}
+									},
+									"typeProperties": {
+										"scripts": [
+											{
+												"type": "NonQuery",
+												"text": {
+													"value": "CREATE OR ALTER VIEW [@{activity('LookupMetadata').output.firstRow.ObjectName}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://@{activity('LookupMetadata').output.firstRow.StorageAccountName}.dfs.core.windows.net/gold/@{activity('LookupMetadata').output.firstRow.ObjectName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
+													"type": "Expression"
+												}
+											}
+										],
+										"scriptBlockExecutionTimeout": "02:00:00"
+									}
+								},
+								{
+									"name": "df_dim_channel",
+									"type": "ExecuteDataFlow",
+									"dependsOn": [
+										{
+											"activity": "LookupMetadata",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"dataflow": {
+											"referenceName": "df_dim_channel",
+											"type": "DataFlowReference",
+											"parameters": {
+												"LoadDate": "'2025-02-03T00:00:00Z'",
+												"SourceColumn01ToSelect": "['Origin_Channel_ID','Channel_Description','Visible_To_XAPI_Indicator']",
+												"BusinessKey": "'Origin_Channel_ID'",
+												"SurrogateKey": "'Channel_SKey'",
+												"DimensionName": "'DIM_Channel'",
+												"SCD1Columns": "['default']"
+											},
+											"datasetParameters": {
+												"SourcePhoenixbwkBranch": {},
+												"ExistingDimensionTable": {},
+												"SourceSKey": {},
+												"SinkDimensionTable": {},
+												"SinkFirstMember": {}
+											}
+										},
+										"staging": {},
+										"compute": {
+											"coreCount": 8,
+											"computeType": "General"
+										},
+										"traceLevel": "Fine"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "LookupOldWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupNewWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\nconvert(date,getdate(),112)  WatermarkValue",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ObjectType": {
+						"type": "string",
+						"defaultValue": "Dimension"
+					},
+					"ObjectName": {
+						"type": "string",
+						"defaultValue": "DIM_Channel"
+					},
+					"ObjectLoadFlag": {
+						"type": "string",
+						"defaultValue": "1"
+					}
+				},
+				"folder": {
+					"name": "03_gold/dimension"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_dim_channel')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/pl_DIM_Currency_dimension_gold')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
@@ -8809,6 +9456,684 @@
 				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
 				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_currency')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/pl_DIM_Product_dimension_gold')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "LookupDates",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupOldWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupNewWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey BETWEEN '@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}' AND  '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n ORDER BY TheDay",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEachDate",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "LookupDates",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('LookupDates').output.value",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "ScriptUpdateWatermark",
+									"type": "Script",
+									"dependsOn": [
+										{
+											"activity": "df_dim_product",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"linkedServiceName": {
+										"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+										"type": "LinkedServiceReference",
+										"parameters": {
+											"DBName": "AdfMetastoreDb",
+											"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+										}
+									},
+									"typeProperties": {
+										"scripts": [
+											{
+												"type": "NonQuery",
+												"text": {
+													"value": "UPDATE \"gold\".\"TblLoadDimensionalModel\"\nSET\n      \"WatermarkValue\" = '@{item().TheDay}'\n     ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+													"type": "Expression"
+												}
+											}
+										],
+										"scriptBlockExecutionTimeout": "02:00:00"
+									}
+								},
+								{
+									"name": "LookupMetadata",
+									"type": "Lookup",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "AzureSqlSource",
+											"sqlReaderQuery": {
+												"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"ObjectType\"\n      ,\"SourceColumn01ToSelect\"\n      ,\"BusinessKey\"\n      ,\"SurrogateKey\"\n      ,\"SCD1Columns\"\n      ,\"StorageAccountName\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+												"type": "Expression"
+											},
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+											"type": "DatasetReference",
+											"parameters": {
+												"SchemaName": "default",
+												"TableName": "default"
+											}
+										}
+									}
+								},
+								{
+									"name": "ScriptCreateServerlessViewsSilver",
+									"type": "Script",
+									"dependsOn": [
+										{
+											"activity": "df_dim_product",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"linkedServiceName": {
+										"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+										"type": "LinkedServiceReference",
+										"parameters": {
+											"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+											"DBName": "gold"
+										}
+									},
+									"typeProperties": {
+										"scripts": [
+											{
+												"type": "NonQuery",
+												"text": {
+													"value": "CREATE OR ALTER VIEW [@{activity('LookupMetadata').output.firstRow.ObjectName}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://@{activity('LookupMetadata').output.firstRow.StorageAccountName}.dfs.core.windows.net/gold/@{activity('LookupMetadata').output.firstRow.ObjectName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
+													"type": "Expression"
+												}
+											}
+										],
+										"scriptBlockExecutionTimeout": "02:00:00"
+									}
+								},
+								{
+									"name": "df_dim_product",
+									"type": "ExecuteDataFlow",
+									"dependsOn": [
+										{
+											"activity": "LookupMetadata",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"dataflow": {
+											"referenceName": "df_dim_product",
+											"type": "DataFlowReference",
+											"parameters": {
+												"LoadDate": {
+													"value": "'@{item().TheDay}'",
+													"type": "Expression"
+												},
+												"SourceColumn01ToSelect": {
+													"value": "@activity('LookupMetadata').output.firstRow.SourceColumn01ToSelect",
+													"type": "Expression"
+												},
+												"BusinessKey": {
+													"value": "'@{activity('LookupMetadata').output.firstRow.BusinessKey}'",
+													"type": "Expression"
+												},
+												"SurrogateKey": {
+													"value": "'@{activity('LookupMetadata').output.firstRow.SurrogateKey}'",
+													"type": "Expression"
+												},
+												"DimensionName": {
+													"value": "'@{activity('LookupMetadata').output.firstRow.ObjectName}'",
+													"type": "Expression"
+												},
+												"SCD1Columns": {
+													"value": "@activity('LookupMetadata').output.firstRow.SCD1Columns",
+													"type": "Expression"
+												},
+												"SourceColumn02ToSelect": "['Class_Description','Account_Type','Class_Code','Currency_ID','Class_Status','Product_Term','Product_Waive_Indicator']",
+												"SourceColumn03ToSelect": "['Account_Type','Account_Type_Status','Deposit_Loan_Indicator','Account_Type_Description']",
+												"SourceColumn04ToSelect": "['Currency_ID','Currency_ISO_Code']"
+											},
+											"datasetParameters": {
+												"SourcePhoenixbwkDepositAccountClass": {},
+												"ExistingDimensionTable": {},
+												"SourceSKey": {},
+												"SourcePhoenixBwkLoanAccountClass": {},
+												"SourcePhoenixBwkAccountType": {},
+												"SourcePhoenixBwkCurrency": {},
+												"SinkDimensionTable": {},
+												"SinkFirstMember": {}
+											}
+										},
+										"staging": {},
+										"compute": {
+											"coreCount": 8,
+											"computeType": "General"
+										},
+										"traceLevel": "Fine"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "LookupOldWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupNewWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\nconvert(date,getdate(),112)  WatermarkValue",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ObjectType": {
+						"type": "string",
+						"defaultValue": "Dimension"
+					},
+					"ObjectName": {
+						"type": "string",
+						"defaultValue": "DIM_Product"
+					},
+					"ObjectLoadFlag": {
+						"type": "string",
+						"defaultValue": "1"
+					}
+				},
+				"folder": {
+					"name": "03_gold/dimension"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_dim_product')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/pl_DIM_Reason_dimension_gold')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "LookupDates",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupOldWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupNewWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey BETWEEN '@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}' AND  '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n ORDER BY TheDay",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEachDate",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "LookupDates",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('LookupDates').output.value",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "ScriptUpdateWatermark",
+									"type": "Script",
+									"dependsOn": [
+										{
+											"activity": "df_dim_reason",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"linkedServiceName": {
+										"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+										"type": "LinkedServiceReference",
+										"parameters": {
+											"DBName": "AdfMetastoreDb",
+											"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+										}
+									},
+									"typeProperties": {
+										"scripts": [
+											{
+												"type": "NonQuery",
+												"text": {
+													"value": "UPDATE \"gold\".\"TblLoadDimensionalModel\"\nSET\n      \"WatermarkValue\" = '@{item().TheDay}'\n     ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+													"type": "Expression"
+												}
+											}
+										],
+										"scriptBlockExecutionTimeout": "02:00:00"
+									}
+								},
+								{
+									"name": "LookupMetadata",
+									"type": "Lookup",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "AzureSqlSource",
+											"sqlReaderQuery": {
+												"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"ObjectType\"\n      ,\"SourceColumn01ToSelect\"\n      ,\"BusinessKey\"\n      ,\"SurrogateKey\"\n      ,\"SCD1Columns\"\n      ,\"StorageAccountName\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+												"type": "Expression"
+											},
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+											"type": "DatasetReference",
+											"parameters": {
+												"SchemaName": "default",
+												"TableName": "default"
+											}
+										}
+									}
+								},
+								{
+									"name": "ScriptCreateServerlessViewsSilver",
+									"type": "Script",
+									"dependsOn": [
+										{
+											"activity": "df_dim_reason",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"linkedServiceName": {
+										"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+										"type": "LinkedServiceReference",
+										"parameters": {
+											"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+											"DBName": "gold"
+										}
+									},
+									"typeProperties": {
+										"scripts": [
+											{
+												"type": "NonQuery",
+												"text": {
+													"value": "CREATE OR ALTER VIEW [@{activity('LookupMetadata').output.firstRow.ObjectName}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://@{activity('LookupMetadata').output.firstRow.StorageAccountName}.dfs.core.windows.net/gold/@{activity('LookupMetadata').output.firstRow.ObjectName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
+													"type": "Expression"
+												}
+											}
+										],
+										"scriptBlockExecutionTimeout": "02:00:00"
+									}
+								},
+								{
+									"name": "df_dim_reason",
+									"type": "ExecuteDataFlow",
+									"dependsOn": [
+										{
+											"activity": "LookupMetadata",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"dataflow": {
+											"referenceName": "df_dim_reason",
+											"type": "DataFlowReference",
+											"parameters": {
+												"LoadDate": "'2024-08-07T00:00:00Z'",
+												"SourceColumn01ToSelect": "['Reason_ID','Reason_Status','Employee_ID','Reason_Description','Reason_Type','Account_Purpose']",
+												"BusinessKey": "'Reason_ID'",
+												"SurrogateKey": "'Reason_SKey'",
+												"DimensionName": "'DIM_Reason'",
+												"SCD1Columns": "['default']"
+											},
+											"datasetParameters": {
+												"SourcePhoenixbwkBranch": {},
+												"ExistingDimensionTable": {},
+												"SourceSKey": {},
+												"SinkDimensionTable": {},
+												"SinkFirstMember": {}
+											}
+										},
+										"staging": {},
+										"compute": {
+											"coreCount": 8,
+											"computeType": "General"
+										},
+										"traceLevel": "Fine"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "LookupOldWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupNewWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\nconvert(date,getdate(),112)  WatermarkValue",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ObjectType": {
+						"type": "string",
+						"defaultValue": "Dimension"
+					},
+					"ObjectName": {
+						"type": "string",
+						"defaultValue": "DIM_Reason"
+					},
+					"ObjectLoadFlag": {
+						"type": "string",
+						"defaultValue": "1"
+					}
+				},
+				"folder": {
+					"name": "03_gold/dimension"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_dim_reason')]"
 			]
 		},
 		{
@@ -67271,167 +68596,6 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('workspaceName'), '/z_pl_master_dimension_gold_retired')]",
-			"type": "Microsoft.Synapse/workspaces/pipelines",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {
-				"description": "Main Master Dimension Load Gold. Will probably not use this.",
-				"activities": [
-					{
-						"name": "ForEachEntity",
-						"type": "ForEach",
-						"dependsOn": [
-							{
-								"activity": "LookupObject",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"items": {
-								"value": "@activity('LookupObject').output.value",
-								"type": "Expression"
-							},
-							"isSequential": false,
-							"activities": [
-								{
-									"name": "CheckForEachStatus",
-									"type": "IfCondition",
-									"dependsOn": [],
-									"userProperties": [],
-									"typeProperties": {
-										"expression": {
-											"value": "@not(equals(variables('ForEachStatus'),'Failed'))",
-											"type": "Expression"
-										},
-										"ifTrueActivities": [
-											{
-												"name": "SetVariableForEachStatus",
-												"description": "Set the ForEachStatus to failed when an inner activity (pipeline fails)",
-												"type": "SetVariable",
-												"dependsOn": [
-													{
-														"activity": "02_pl_dimension_gold",
-														"dependencyConditions": [
-															"Failed"
-														]
-													}
-												],
-												"policy": {
-													"secureOutput": false,
-													"secureInput": false
-												},
-												"userProperties": [],
-												"typeProperties": {
-													"variableName": "ForEachStatus",
-													"value": "Failed"
-												}
-											},
-											{
-												"name": "02_pl_dimension_gold",
-												"type": "ExecutePipeline",
-												"dependsOn": [],
-												"policy": {
-													"secureInput": false
-												},
-												"userProperties": [],
-												"typeProperties": {
-													"pipeline": {
-														"referenceName": "pl_DIM_Branch_dimension_gold",
-														"type": "PipelineReference"
-													},
-													"waitOnCompletion": true,
-													"parameters": {
-														"ObjectType": {
-															"value": "@item().ObjectType",
-															"type": "Expression"
-														},
-														"ObjectName": {
-															"value": "@item().ObjectName",
-															"type": "Expression"
-														},
-														"ObjectLoadFlag": {
-															"value": "@item().ObjectLoadFlag",
-															"type": "Expression"
-														}
-													}
-												}
-											}
-										]
-									}
-								}
-							]
-						}
-					},
-					{
-						"name": "LookupObject",
-						"type": "Lookup",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "AzureSqlSource",
-								"sqlReaderQuery": {
-									"value": "SELECT\n       \"ObjectName\"\n      ,\"ObjectType\"\n      ,\"ObjectLoadFlag\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
-									"type": "Expression"
-								},
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
-								"type": "DatasetReference",
-								"parameters": {
-									"SchemaName": "default",
-									"TableName": "default"
-								}
-							},
-							"firstRowOnly": false
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"parameters": {
-					"ObjectName": {
-						"type": "string",
-						"defaultValue": "%"
-					},
-					"ObjectType": {
-						"type": "string",
-						"defaultValue": "Dimension"
-					},
-					"ObjectLoadFlag": {
-						"type": "string",
-						"defaultValue": "1"
-					}
-				},
-				"variables": {
-					"ForEachStatus": {
-						"type": "String"
-					}
-				},
-				"folder": {
-					"name": "03_gold/dimension"
-				},
-				"annotations": []
-			},
-			"dependsOn": [
-				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
-				"[concat(variables('workspaceId'), '/pipelines/pl_DIM_Branch_dimension_gold')]"
-			]
-		},
-		{
 			"name": "[concat(parameters('workspaceName'), '/BlobInputFolder')]",
 			"type": "Microsoft.Synapse/workspaces/datasets",
 			"apiVersion": "2019-06-01-preview",
@@ -103861,6 +105025,600 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/df_dim_channel')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "03_gold/dimension"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourcePhoenixbwkBranch"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "ExistingDimensionTable"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourceSKey"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SinkDimensionTable"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SinkFirstMember",
+							"description": "First -1 record"
+						}
+					],
+					"transformations": [
+						{
+							"name": "derivedColumnForWindowFunction"
+						},
+						{
+							"name": "window01SCD"
+						},
+						{
+							"name": "Filter01ForDate"
+						},
+						{
+							"name": "select01Columns"
+						},
+						{
+							"name": "AddDimensionColumns"
+						},
+						{
+							"name": "AddSKey",
+							"description": "Adding new Surrogate Key starting from 1 with step 1"
+						},
+						{
+							"name": "FilterForActive"
+						},
+						{
+							"name": "GetMaxSurrogateKey"
+						},
+						{
+							"name": "AddHashInput"
+						},
+						{
+							"name": "NewAndUpdatedRows"
+						},
+						{
+							"name": "FilterForUpdatedValues",
+							"description": "Filtering rows which are matching based on the BusinessKey."
+						},
+						{
+							"name": "JoinWithMaxSurrogateKey"
+						},
+						{
+							"name": "selectFinalColumns"
+						},
+						{
+							"name": "UpdateObsolete"
+						},
+						{
+							"name": "MarkAsUpdate"
+						},
+						{
+							"name": "derivedDummyColumn"
+						},
+						{
+							"name": "selectDefaultSkeyColumns"
+						},
+						{
+							"name": "joinCheckForBusinessKeyExistance",
+							"description": "Check for the existence of the Business Key in the current dimension table. If it does not exist, the left outer join will return a NULL which can be used in the next transform to determine if the Record_Start_Date should be 1900-01-01."
+						},
+						{
+							"name": "selectBusinessPrimaryKeyOnly"
+						},
+						{
+							"name": "MarkAsUpsert"
+						},
+						{
+							"name": "selectSkey"
+						},
+						{
+							"name": "MarkAsInsert"
+						},
+						{
+							"name": "DropUnwantedColumns"
+						},
+						{
+							"name": "UnionAllData"
+						}
+					],
+					"scriptLines": [
+						"parameters{",
+						"     LoadDate as string ('2025-02-03T00:00:00Z'),",
+						"     SourceColumn01ToSelect as string[] (['Origin_Channel_ID','Channel_Description','Visible_To_XAPI_Indicator']),",
+						"     BusinessKey as string ('Origin_Channel_ID'),",
+						"     SurrogateKey as string ('Channel_SKey'),",
+						"     DimensionName as string ('DIM_Channel'),",
+						"     SCD1Columns as string[] (['default'])",
+						"}",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'phoenix_bwk/dbo/Channel') ~> SourcePhoenixbwkBranch",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ($DimensionName)) ~> ExistingDimensionTable",
+						"source(useSchema: false,",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delimited',",
+						"     fileSystem: 'silver',",
+						"     columnDelimiter: ',',",
+						"     escapeChar: '\\\\',",
+						"     quoteChar: '\\\"',",
+						"     columnNamesAsHeader: true,",
+						"     wildcardPaths:['Global/dbo/SurrogateKey.csv']) ~> SourceSKey",
+						"SourcePhoenixbwkBranch derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+						"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> derivedColumnForWindowFunction",
+						"derivedColumnForWindowFunction window(over(TablePrimaryKey),",
+						"     asc(RecordEffectiveDate, true),",
+						"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+						"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> window01SCD",
+						"window01SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter01ForDate",
+						"Filter01ForDate select(mapColumn(",
+						"          each(match(in($SourceColumn01ToSelect,name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select01Columns",
+						"joinCheckForBusinessKeyExistance derive(Record_Start_Date = iif(isNull(toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly'))),toDate('1900-01-01'),toDate($LoadDate)),",
+						"          Record_End_Date = toDate('2999-12-31'),",
+						"          Record_IsCurrent_Flag = 'Y',",
+						"          Channel_Service_SKey = iif(isNull(MaxSurrogateKey),toLong(byName($SurrogateKey)),toLong(byName($SurrogateKey))+MaxSurrogateKey)) ~> AddDimensionColumns",
+						"NewAndUpdatedRows keyGenerate(output(Channel_SKey as long),",
+						"     startAt: 1L,",
+						"     stepValue: 1L) ~> AddSKey",
+						"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
+						"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName('Branch_SKey')))) ~> GetMaxSurrogateKey",
+						"select01Columns derive(ChangeHash = sha2(256, toString(columns())),",
+						"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
+						"AddHashInput, FilterForActive exists(split(toString(byName($BusinessKey)),',') == split(toString(byName($BusinessKey)),',')",
+						"     && ChangeHash == toString(byName('ChangeHash')),",
+						"     negate:true,",
+						"     broadcast: 'auto')~> NewAndUpdatedRows",
+						"FilterForActive, NewAndUpdatedRows exists(toString(byName('BusinessPrimaryKey', 'FilterForActive')) == toString(byName('BusinessPrimaryKey','NewAndUpdatedRows')),",
+						"     negate:false,",
+						"     broadcast: 'auto')~> FilterForUpdatedValues",
+						"AddSKey, GetMaxSurrogateKey join(toLong(byName($SurrogateKey)) == MaxSurrogateKey || true(),",
+						"     joinType:'cross',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> JoinWithMaxSurrogateKey",
+						"AddDimensionColumns select(mapColumn(",
+						"          each(match(in(['Channel_SKey'],name))),",
+						"          each(match(in(['Origin_Channel_ID'],name))),",
+						"          each(match(in(['Channel_Description'],name))),",
+						"          each(match(in(['Visible_To_XAPI_Indicator'],name))),",
+						"          each(match(in(['Record_Start_Date'],name))),",
+						"          each(match(in(['Record_End_Date'],name))),",
+						"          each(match(in(['Record_IsCurrent_Flag'],name))),",
+						"          each(match(in(['BusinessPrimaryKey'],name))),",
+						"          each(match(in(['ChangeHash'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+						"selectSkey derive(Record_End_Date = addDays(toDate($LoadDate),-1),",
+						"          Record_IsCurrent_Flag = 'N') ~> UpdateObsolete",
+						"UpdateObsolete alterRow(updateIf(true())) ~> MarkAsUpdate",
+						"SourceSKey derive(Channel_SKey = toLong(byName('SKey')),",
+						"          Origin_Channel_ID = toInteger(-2),",
+						"          Channel_Description = 'No Channel Description Assigned',",
+						"          Visible_To_XAPI_Indicator = 'No Channel Description Assigned',",
+						"          Record_Start_Date = toDate('1900-01-01'),",
+						"          Record_End_Date = toDate('2999-12-31'),",
+						"          Record_IsCurrent_Flag = 'Y',",
+						"          BusinessPrimaryKey = toString('-2'),",
+						"          ChangeHash = 'No Change Hash') ~> derivedDummyColumn",
+						"derivedDummyColumn select(mapColumn(",
+						"          each(match(!in(['SKey'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDefaultSkeyColumns",
+						"JoinWithMaxSurrogateKey, selectBusinessPrimaryKeyOnly join(toString(byName('BusinessPrimaryKey','JoinWithMaxSurrogateKey')) == toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly')),",
+						"     joinType:'left',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinCheckForBusinessKeyExistance",
+						"FilterForActive select(mapColumn(",
+						"          each(match(in(['BusinessPrimaryKey'],name)),",
+						"               concat('Existing_',$$) = $$)",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectBusinessPrimaryKeyOnly",
+						"selectDefaultSkeyColumns alterRow(upsertIf(true())) ~> MarkAsUpsert",
+						"FilterForUpdatedValues select(mapColumn(",
+						"          each(match(!in(['xxx'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectSkey",
+						"selectFinalColumns alterRow(insertIf(true())) ~> MarkAsInsert",
+						"MarkAsUpdate select(mapColumn(",
+						"          each(match(!in(['xxx'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
+						"MarkAsInsert, DropUnwantedColumns union(byName: true)~> UnionAllData",
+						"UnionAllData sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ($DimensionName),",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: true,",
+						"     upsertable: false,",
+						"     keys:[($SurrogateKey)],",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true,",
+						"     saveOrder: 1) ~> SinkDimensionTable",
+						"MarkAsUpsert sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ($DimensionName),",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: false,",
+						"     updateable: false,",
+						"     upsertable: true,",
+						"     keys:[($SurrogateKey)],",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true,",
+						"     saveOrder: 2) ~> SinkFirstMember"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/df_dim_channel_service')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "03_gold/dimension"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourcePhoenixbwkBranch"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "ExistingDimensionTable"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourceSKey"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SinkDimensionTable"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SinkFirstMember",
+							"description": "First -1 record"
+						}
+					],
+					"transformations": [
+						{
+							"name": "derivedColumnForWindowFunction"
+						},
+						{
+							"name": "window01SCD"
+						},
+						{
+							"name": "Filter01ForDate"
+						},
+						{
+							"name": "select01Columns"
+						},
+						{
+							"name": "AddDimensionColumns"
+						},
+						{
+							"name": "AddSKey",
+							"description": "Adding new Surrogate Key starting from 1 with step 1"
+						},
+						{
+							"name": "FilterForActive"
+						},
+						{
+							"name": "GetMaxSurrogateKey"
+						},
+						{
+							"name": "AddHashInput"
+						},
+						{
+							"name": "NewAndUpdatedRows"
+						},
+						{
+							"name": "FilterForUpdatedValues",
+							"description": "Filtering rows which are matching based on the BusinessKey."
+						},
+						{
+							"name": "JoinWithMaxSurrogateKey"
+						},
+						{
+							"name": "selectFinalColumns"
+						},
+						{
+							"name": "UpdateObsolete"
+						},
+						{
+							"name": "MarkAsUpdate"
+						},
+						{
+							"name": "derivedDummyColumn"
+						},
+						{
+							"name": "selectDefaultSkeyColumns"
+						},
+						{
+							"name": "joinCheckForBusinessKeyExistance",
+							"description": "Check for the existence of the Business Key in the current dimension table. If it does not exist, the left outer join will return a NULL which can be used in the next transform to determine if the Record_Start_Date should be 1900-01-01."
+						},
+						{
+							"name": "selectBusinessPrimaryKeyOnly"
+						},
+						{
+							"name": "MarkAsUpsert"
+						},
+						{
+							"name": "selectSkey"
+						},
+						{
+							"name": "MarkAsInsert"
+						},
+						{
+							"name": "DropUnwantedColumns"
+						},
+						{
+							"name": "UnionAllData"
+						}
+					],
+					"scriptLines": [
+						"parameters{",
+						"     LoadDate as string ('2024-08-07T00:00:00Z'),",
+						"     SourceColumn01ToSelect as string[] (['Service_ID','Description','Origin_ID','Trusted_Service','Status']),",
+						"     BusinessKey as string ('Service_ID'),",
+						"     SurrogateKey as string ('Channel_Service_SKey'),",
+						"     DimensionName as string ('DIM_Channel_Service'),",
+						"     SCD1Columns as string[] (['default'])",
+						"}",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'phoenix_bwk/dbo/Channel_Service') ~> SourcePhoenixbwkBranch",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ($DimensionName)) ~> ExistingDimensionTable",
+						"source(useSchema: false,",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delimited',",
+						"     fileSystem: 'silver',",
+						"     columnDelimiter: ',',",
+						"     escapeChar: '\\\\',",
+						"     quoteChar: '\\\"',",
+						"     columnNamesAsHeader: true,",
+						"     wildcardPaths:['Global/dbo/SurrogateKey.csv']) ~> SourceSKey",
+						"SourcePhoenixbwkBranch derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+						"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> derivedColumnForWindowFunction",
+						"derivedColumnForWindowFunction window(over(TablePrimaryKey),",
+						"     asc(RecordEffectiveDate, true),",
+						"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+						"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> window01SCD",
+						"window01SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter01ForDate",
+						"Filter01ForDate select(mapColumn(",
+						"          each(match(in($SourceColumn01ToSelect,name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select01Columns",
+						"joinCheckForBusinessKeyExistance derive(Record_Start_Date = iif(isNull(toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly'))),toDate('1900-01-01'),toDate($LoadDate)),",
+						"          Record_End_Date = toDate('2999-12-31'),",
+						"          Record_IsCurrent_Flag = 'Y',",
+						"          Channel_Service_SKey = iif(isNull(MaxSurrogateKey),toLong(byName($SurrogateKey)),toLong(byName($SurrogateKey))+MaxSurrogateKey)) ~> AddDimensionColumns",
+						"NewAndUpdatedRows keyGenerate(output(Channel_Service_SKey as long),",
+						"     startAt: 1L,",
+						"     stepValue: 1L) ~> AddSKey",
+						"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
+						"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName('Branch_SKey')))) ~> GetMaxSurrogateKey",
+						"select01Columns derive(ChangeHash = sha2(256, toString(columns())),",
+						"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
+						"AddHashInput, FilterForActive exists(split(toString(byName($BusinessKey)),',') == split(toString(byName($BusinessKey)),',')",
+						"     && ChangeHash == toString(byName('ChangeHash')),",
+						"     negate:true,",
+						"     broadcast: 'auto')~> NewAndUpdatedRows",
+						"FilterForActive, NewAndUpdatedRows exists(toString(byName('BusinessPrimaryKey', 'FilterForActive')) == toString(byName('BusinessPrimaryKey','NewAndUpdatedRows')),",
+						"     negate:false,",
+						"     broadcast: 'auto')~> FilterForUpdatedValues",
+						"AddSKey, GetMaxSurrogateKey join(toLong(byName($SurrogateKey)) == MaxSurrogateKey || true(),",
+						"     joinType:'cross',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> JoinWithMaxSurrogateKey",
+						"AddDimensionColumns select(mapColumn(",
+						"          each(match(in(['Channel_Service_SKey'],name))),",
+						"          each(match(in(['Service_ID'],name))),",
+						"          each(match(in(['Description'],name))),",
+						"          each(match(in(['Origin_ID'],name))),",
+						"          each(match(in(['Trusted_Service'],name))),",
+						"          each(match(in(['Status'],name))),",
+						"          each(match(in(['Record_Start_Date'],name))),",
+						"          each(match(in(['Record_End_Date'],name))),",
+						"          each(match(in(['Record_IsCurrent_Flag'],name))),",
+						"          each(match(in(['BusinessPrimaryKey'],name))),",
+						"          each(match(in(['ChangeHash'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+						"selectSkey derive(Record_End_Date = addDays(toDate($LoadDate),-1),",
+						"          Record_IsCurrent_Flag = 'N') ~> UpdateObsolete",
+						"UpdateObsolete alterRow(updateIf(true())) ~> MarkAsUpdate",
+						"SourceSKey derive(Channel_Service_SKey = toLong(byName('SKey')),",
+						"          Service_ID = toInteger(-2),",
+						"          Description = 'No Channel Service Assigned',",
+						"          Origin_ID = toInteger(-2),",
+						"          Trusted_Service = 'No Channel Service Assigned',",
+						"          Status = 'No Channel Service Assigned',",
+						"          Record_Start_Date = toDate('1900-01-01'),",
+						"          Record_End_Date = toDate('2999-12-31'),",
+						"          Record_IsCurrent_Flag = 'Y',",
+						"          BusinessPrimaryKey = toString('-2'),",
+						"          ChangeHash = 'No Change Hash') ~> derivedDummyColumn",
+						"derivedDummyColumn select(mapColumn(",
+						"          each(match(!in(['SKey'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDefaultSkeyColumns",
+						"JoinWithMaxSurrogateKey, selectBusinessPrimaryKeyOnly join(toString(byName('BusinessPrimaryKey','JoinWithMaxSurrogateKey')) == toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly')),",
+						"     joinType:'left',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinCheckForBusinessKeyExistance",
+						"FilterForActive select(mapColumn(",
+						"          each(match(in(['BusinessPrimaryKey'],name)),",
+						"               concat('Existing_',$$) = $$)",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectBusinessPrimaryKeyOnly",
+						"selectDefaultSkeyColumns alterRow(upsertIf(true())) ~> MarkAsUpsert",
+						"FilterForUpdatedValues select(mapColumn(",
+						"          each(match(!in(['xxx'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectSkey",
+						"selectFinalColumns alterRow(insertIf(true())) ~> MarkAsInsert",
+						"MarkAsUpdate select(mapColumn(",
+						"          each(match(!in(['xxx'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
+						"MarkAsInsert, DropUnwantedColumns union(byName: true)~> UnionAllData",
+						"UnionAllData sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ($DimensionName),",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: true,",
+						"     upsertable: false,",
+						"     keys:[($SurrogateKey)],",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true,",
+						"     saveOrder: 1) ~> SinkDimensionTable",
+						"MarkAsUpsert sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ($DimensionName),",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: false,",
+						"     updateable: false,",
+						"     upsertable: true,",
+						"     keys:[($SurrogateKey)],",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true,",
+						"     saveOrder: 2) ~> SinkFirstMember"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/df_dim_cm_userdevices_gold')]",
 			"type": "Microsoft.Synapse/workspaces/dataflows",
 			"apiVersion": "2019-06-01-preview",
@@ -115362,6 +117120,456 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/df_dim_product')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Dimension Product with the main source being Phoenix BWK",
+				"folder": {
+					"name": "03_gold/dimension"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourcePhoenixbwkDepositAccountClass",
+							"description": "Import data from ls_adls_bwk_dlake_encur from source system Phoenix - Currency"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "ExistingDimensionTable"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourceSKey"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourcePhoenixBwkLoanAccountClass"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourcePhoenixBwkAccountType"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourcePhoenixBwkCurrency"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SinkDimensionTable"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SinkFirstMember",
+							"description": "First -1 record"
+						}
+					],
+					"transformations": [
+						{
+							"name": "derivedColumn01ForWindowFunction"
+						},
+						{
+							"name": "window01SCD"
+						},
+						{
+							"name": "Filter01ForDate"
+						},
+						{
+							"name": "select01Columns"
+						},
+						{
+							"name": "AddDimensionColumns",
+							"description": "Creating/updating the columns 'ChangeHash, BusinessPrimaryKey, Branch_SKey, MaxSurrogateKey, Record_Start_Date, Record_End_Date, Record_IsCurrent_Flag'.\n\nIt is important to change the Surrogate Key to the correct name for the Dimension."
+						},
+						{
+							"name": "AddSKey",
+							"description": "Adding new Surrogate Key starting from 1 with step 1. NB: Please update Key Column name below to the correct name for the SUrrogate Key Column."
+						},
+						{
+							"name": "FilterForActive"
+						},
+						{
+							"name": "GetMaxSurrogateKey"
+						},
+						{
+							"name": "AddHashInput"
+						},
+						{
+							"name": "NewAndUpdatedRows"
+						},
+						{
+							"name": "FilterForUpdatedValues",
+							"description": "Filtering rows which are matching based on the BusinessKey."
+						},
+						{
+							"name": "JoinWithMaxSurrogateKey"
+						},
+						{
+							"name": "selectFinalColumns",
+							"description": "This is to ensure that only the relevant columns are selected in the correct order."
+						},
+						{
+							"name": "UpdateObsolete"
+						},
+						{
+							"name": "MarkAsUpdate"
+						},
+						{
+							"name": "derivedDummyColumn"
+						},
+						{
+							"name": "selectDefaultSkeyColumns"
+						},
+						{
+							"name": "joinCheckForBusinessKeyExistance",
+							"description": "Check for the existence of the Business Key in the current dimension table. If it does not exist, the left outer join will return a NULL which can be used in the next transform to determine if the Record_Start_Date should be 1900-01-01."
+						},
+						{
+							"name": "selectBusinessPrimaryKeyOnly"
+						},
+						{
+							"name": "MarkAsUpsert"
+						},
+						{
+							"name": "selectSkey"
+						},
+						{
+							"name": "MarkAsInsert"
+						},
+						{
+							"name": "DropUnwantedColumns"
+						},
+						{
+							"name": "UnionAllData"
+						},
+						{
+							"name": "select02Columns"
+						},
+						{
+							"name": "UnionSourceAllData"
+						},
+						{
+							"name": "select03Columns"
+						},
+						{
+							"name": "derivedColumn03ForWindowFunction"
+						},
+						{
+							"name": "window03SCD"
+						},
+						{
+							"name": "Filter03ForDate"
+						},
+						{
+							"name": "derivedColumn02ForWindowFunction"
+						},
+						{
+							"name": "window02SCD"
+						},
+						{
+							"name": "Filter02ForDate"
+						},
+						{
+							"name": "select04Columns"
+						},
+						{
+							"name": "derivedColumn04ForWindowFunction"
+						},
+						{
+							"name": "window04SCD"
+						},
+						{
+							"name": "Filter04ForDate"
+						},
+						{
+							"name": "joinCurrency"
+						},
+						{
+							"name": "joinAccountType"
+						}
+					],
+					"scriptLines": [
+						"parameters{",
+						"     LoadDate as string ('2025-01-31T00:00:00Z'),",
+						"     SourceColumn01ToSelect as string[] (['Class_Description','Account_Type','Class_Code','Currency_ID','Class_Status','Product_Term','Product_Waive_Indicator']),",
+						"     BusinessKey as string ('Account_Type,Class_Code'),",
+						"     SurrogateKey as string ('Product_SKey'),",
+						"     DimensionName as string ('DIM_Product'),",
+						"     SCD1Columns as string[] (['default']),",
+						"     SourceColumn02ToSelect as string[] (['Class_Description','Account_Type','Class_Code','Currency_ID','Class_Status','Product_Term','Product_Waive_Indicator']),",
+						"     SourceColumn03ToSelect as string[] (['Account_Type','Account_Type_Status','Deposit_Loan_Indicator','Account_Type_Description']),",
+						"     SourceColumn04ToSelect as string[] (['Currency_ID','Currency_ISO_Code'])",
+						"}",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'phoenix_bwk/dbo/Deposit_Account_Class') ~> SourcePhoenixbwkDepositAccountClass",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ($DimensionName)) ~> ExistingDimensionTable",
+						"source(useSchema: false,",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delimited',",
+						"     fileSystem: 'silver',",
+						"     columnDelimiter: ',',",
+						"     escapeChar: '\\\\',",
+						"     quoteChar: '\\\"',",
+						"     columnNamesAsHeader: true,",
+						"     wildcardPaths:['Global/dbo/SurrogateKey.csv']) ~> SourceSKey",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'phoenix_bwk/dbo/Loan_Account_Class') ~> SourcePhoenixBwkLoanAccountClass",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'phoenix_bwk/dbo/Account_Type') ~> SourcePhoenixBwkAccountType",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'phoenix_bwk/dbo/Currency') ~> SourcePhoenixBwkCurrency",
+						"SourcePhoenixbwkDepositAccountClass derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+						"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> derivedColumn01ForWindowFunction",
+						"derivedColumn01ForWindowFunction window(over(TablePrimaryKey),",
+						"     asc(RecordEffectiveDate, true),",
+						"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+						"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> window01SCD",
+						"window01SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter01ForDate",
+						"Filter01ForDate select(mapColumn(",
+						"          each(match(in($SourceColumn01ToSelect,name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select01Columns",
+						"joinCheckForBusinessKeyExistance derive(Record_Start_Date = iif(isNull(toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly'))),toDate('1900-01-01'),toDate($LoadDate)),",
+						"          Record_End_Date = toDate('2999-12-31'),",
+						"          Record_IsCurrent_Flag = 'Y',",
+						"          Currency_SKey = iif(isNull(MaxSurrogateKey),toLong(byName($SurrogateKey)),toLong(byName($SurrogateKey))+MaxSurrogateKey),",
+						"          Product_Number = concat(toString(byName('Deposit_Loan_Indicator')),toString(byName('Account_Type')),toString(byName('Class_Code')))) ~> AddDimensionColumns",
+						"NewAndUpdatedRows keyGenerate(output(Product_SKey as long),",
+						"     startAt: 1L,",
+						"     stepValue: 1L) ~> AddSKey",
+						"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
+						"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName('Branch_SKey')))) ~> GetMaxSurrogateKey",
+						"joinAccountType derive(ChangeHash = sha2(256, toString(columns())),",
+						"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
+						"AddHashInput, FilterForActive exists(split(toString(byName($BusinessKey)),',') == split(toString(byName($BusinessKey)),',')",
+						"     && ChangeHash == toString(byName('ChangeHash')),",
+						"     negate:true,",
+						"     broadcast: 'auto')~> NewAndUpdatedRows",
+						"FilterForActive, NewAndUpdatedRows exists(toString(byName('BusinessPrimaryKey', 'FilterForActive')) == toString(byName('BusinessPrimaryKey','NewAndUpdatedRows')),",
+						"     negate:false,",
+						"     broadcast: 'auto')~> FilterForUpdatedValues",
+						"AddSKey, GetMaxSurrogateKey join(toLong(byName($SurrogateKey)) == MaxSurrogateKey || true(),",
+						"     joinType:'cross',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> JoinWithMaxSurrogateKey",
+						"AddDimensionColumns select(mapColumn(",
+						"          each(match(in(['Product_SKey'],name))),",
+						"          each(match(in(['Product_Number'],name))),",
+						"          each(match(in(['Account_Type'],name))),",
+						"          each(match(in(['Account_Type_Description'],name))),",
+						"          each(match(in(['Account_Type_Status'],name))),",
+						"          each(match(in(['Deposit_Loan_Indicator'],name))),",
+						"          each(match(in(['Class_Code'],name))),",
+						"          each(match(in(['Class_Description'],name))),",
+						"          each(match(in(['Class_Status'],name))),",
+						"          each(match(in(['Product_Term'],name))),",
+						"          each(match(in(['Product_Waive_Indicator'],name))),",
+						"          each(match(in(['Currency_ISO_Code'],name))),",
+						"          each(match(in(['Record_Start_Date'],name))),",
+						"          each(match(in(['Record_End_Date'],name))),",
+						"          each(match(in(['Record_IsCurrent_Flag'],name))),",
+						"          each(match(in(['BusinessPrimaryKey'],name))),",
+						"          each(match(in(['ChangeHash'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+						"selectSkey derive(Record_End_Date = addDays(toDate($LoadDate),-1),",
+						"          Record_IsCurrent_Flag = 'N') ~> UpdateObsolete",
+						"UpdateObsolete alterRow(updateIf(true())) ~> MarkAsUpdate",
+						"SourceSKey derive(Product_SKey = toLong(byName('SKey')),",
+						"          Product_Number = '-1',",
+						"          Account_Type = '',",
+						"          Account_Type_Description = 'No Product Assigned',",
+						"          Account_Type_Status = 'Active',",
+						"          Deposit_Loan_Indicator = '',",
+						"          Class_Code = toInteger(-2),",
+						"          Class_Description = 'No Product Assigned',",
+						"          Class_Status = 'Active',",
+						"          Product_Term = -2,",
+						"          Product_Waive_Indicator = 'U',",
+						"          Currency_ISO_Code = '',",
+						"          Record_Start_Date = toDate('1900-01-01'),",
+						"          Record_End_Date = toDate('2999-12-31'),",
+						"          Record_IsCurrent_Flag = 'Y',",
+						"          BusinessPrimaryKey = ' ',",
+						"          ChangeHash = 'No Change Hash') ~> derivedDummyColumn",
+						"derivedDummyColumn select(mapColumn(",
+						"          each(match(!in(['SKey'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDefaultSkeyColumns",
+						"JoinWithMaxSurrogateKey, selectBusinessPrimaryKeyOnly join(toString(byName('BusinessPrimaryKey','JoinWithMaxSurrogateKey')) == toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly')),",
+						"     joinType:'left',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinCheckForBusinessKeyExistance",
+						"FilterForActive select(mapColumn(",
+						"          each(match(in(['BusinessPrimaryKey'],name)),",
+						"               concat('Existing_',$$) = $$)",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectBusinessPrimaryKeyOnly",
+						"selectDefaultSkeyColumns alterRow(upsertIf(true())) ~> MarkAsUpsert",
+						"FilterForUpdatedValues select(mapColumn(",
+						"          each(match(!in(['xxx'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectSkey",
+						"selectFinalColumns alterRow(insertIf(true())) ~> MarkAsInsert",
+						"MarkAsUpdate select(mapColumn(",
+						"          each(match(!in(['xxx'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
+						"MarkAsInsert, DropUnwantedColumns union(byName: true)~> UnionAllData",
+						"Filter02ForDate select(mapColumn(",
+						"          each(match(in($SourceColumn02ToSelect,name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select02Columns",
+						"select01Columns, select02Columns union(byName: true)~> UnionSourceAllData",
+						"Filter03ForDate select(mapColumn(",
+						"          each(match(in($SourceColumn03ToSelect,name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select03Columns",
+						"SourcePhoenixBwkAccountType derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+						"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> derivedColumn03ForWindowFunction",
+						"derivedColumn03ForWindowFunction window(over(TablePrimaryKey),",
+						"     asc(RecordEffectiveDate, true),",
+						"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+						"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> window03SCD",
+						"window03SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter03ForDate",
+						"SourcePhoenixBwkLoanAccountClass derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+						"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> derivedColumn02ForWindowFunction",
+						"derivedColumn02ForWindowFunction window(over(TablePrimaryKey),",
+						"     asc(RecordEffectiveDate, true),",
+						"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+						"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> window02SCD",
+						"window02SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter02ForDate",
+						"Filter04ForDate select(mapColumn(",
+						"          each(match(in($SourceColumn04ToSelect,name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select04Columns",
+						"SourcePhoenixBwkCurrency derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+						"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> derivedColumn04ForWindowFunction",
+						"derivedColumn04ForWindowFunction window(over(TablePrimaryKey),",
+						"     asc(RecordEffectiveDate, true),",
+						"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+						"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> window04SCD",
+						"window04SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter04ForDate",
+						"UnionSourceAllData, select04Columns join(toString(byName('Currency_ID','UnionSourceAllData')) == toString(byName('Currency_ID','select04Columns')),",
+						"     joinType:'left',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinCurrency",
+						"joinCurrency, select03Columns join(toString(byName('Account_Type','UnionSourceAllData')) == toString(byName('Account_Type','select03Columns')),",
+						"     joinType:'left',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinAccountType",
+						"UnionAllData sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ($DimensionName),",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: true,",
+						"     upsertable: false,",
+						"     keys:[($SurrogateKey)],",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true,",
+						"     saveOrder: 1) ~> SinkDimensionTable",
+						"MarkAsUpsert sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ($DimensionName),",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: false,",
+						"     updateable: false,",
+						"     upsertable: true,",
+						"     keys:[($SurrogateKey)],",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true,",
+						"     saveOrder: 2) ~> SinkFirstMember"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/df_dim_product_gold')]",
 			"type": "Microsoft.Synapse/workspaces/dataflows",
 			"apiVersion": "2019-06-01-preview",
@@ -116224,6 +118432,305 @@
 						"     postCommands: [],",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> sink"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/df_dim_reason')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "03_gold/dimension"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourcePhoenixbwkBranch"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "ExistingDimensionTable"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourceSKey"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SinkDimensionTable"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SinkFirstMember",
+							"description": "First -1 record"
+						}
+					],
+					"transformations": [
+						{
+							"name": "derivedColumnForWindowFunction"
+						},
+						{
+							"name": "window01SCD"
+						},
+						{
+							"name": "Filter01ForDate"
+						},
+						{
+							"name": "select01Columns"
+						},
+						{
+							"name": "AddDimensionColumns"
+						},
+						{
+							"name": "AddSKey",
+							"description": "Adding new Surrogate Key starting from 1 with step 1"
+						},
+						{
+							"name": "FilterForActive"
+						},
+						{
+							"name": "GetMaxSurrogateKey"
+						},
+						{
+							"name": "AddHashInput"
+						},
+						{
+							"name": "NewAndUpdatedRows"
+						},
+						{
+							"name": "FilterForUpdatedValues",
+							"description": "Filtering rows which are matching based on the BusinessKey."
+						},
+						{
+							"name": "JoinWithMaxSurrogateKey"
+						},
+						{
+							"name": "selectFinalColumns"
+						},
+						{
+							"name": "UpdateObsolete"
+						},
+						{
+							"name": "MarkAsUpdate"
+						},
+						{
+							"name": "derivedDummyColumn"
+						},
+						{
+							"name": "selectDefaultSkeyColumns"
+						},
+						{
+							"name": "joinCheckForBusinessKeyExistance",
+							"description": "Check for the existence of the Business Key in the current dimension table. If it does not exist, the left outer join will return a NULL which can be used in the next transform to determine if the Record_Start_Date should be 1900-01-01."
+						},
+						{
+							"name": "selectBusinessPrimaryKeyOnly"
+						},
+						{
+							"name": "MarkAsUpsert"
+						},
+						{
+							"name": "selectSkey"
+						},
+						{
+							"name": "MarkAsInsert"
+						},
+						{
+							"name": "DropUnwantedColumns"
+						},
+						{
+							"name": "UnionAllData"
+						}
+					],
+					"scriptLines": [
+						"parameters{",
+						"     LoadDate as string ('2024-08-07T00:00:00Z'),",
+						"     SourceColumn01ToSelect as string[] (['Reason_ID','Reason_Status','Employee_ID','Reason_Description','Reason_Type','Account_Purpose']),",
+						"     BusinessKey as string ('Reason_ID'),",
+						"     SurrogateKey as string ('Reason_SKey'),",
+						"     DimensionName as string ('DIM_Reason'),",
+						"     SCD1Columns as string[] (['default'])",
+						"}",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'phoenix_bwk/dbo/Reason') ~> SourcePhoenixbwkBranch",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ($DimensionName)) ~> ExistingDimensionTable",
+						"source(useSchema: false,",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delimited',",
+						"     fileSystem: 'silver',",
+						"     columnDelimiter: ',',",
+						"     escapeChar: '\\\\',",
+						"     quoteChar: '\\\"',",
+						"     columnNamesAsHeader: true,",
+						"     wildcardPaths:['Global/dbo/SurrogateKey.csv']) ~> SourceSKey",
+						"SourcePhoenixbwkBranch derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+						"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> derivedColumnForWindowFunction",
+						"derivedColumnForWindowFunction window(over(TablePrimaryKey),",
+						"     asc(RecordEffectiveDate, true),",
+						"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+						"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> window01SCD",
+						"window01SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter01ForDate",
+						"Filter01ForDate select(mapColumn(",
+						"          each(match(in($SourceColumn01ToSelect,name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select01Columns",
+						"joinCheckForBusinessKeyExistance derive(Record_Start_Date = iif(isNull(toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly'))),toDate('1900-01-01'),toDate($LoadDate)),",
+						"          Record_End_Date = toDate('2999-12-31'),",
+						"          Record_IsCurrent_Flag = 'Y',",
+						"          Channel_Service_SKey = iif(isNull(MaxSurrogateKey),toLong(byName($SurrogateKey)),toLong(byName($SurrogateKey))+MaxSurrogateKey)) ~> AddDimensionColumns",
+						"NewAndUpdatedRows keyGenerate(output(Reason_SKey as long),",
+						"     startAt: 1L,",
+						"     stepValue: 1L) ~> AddSKey",
+						"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
+						"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName('Branch_SKey')))) ~> GetMaxSurrogateKey",
+						"select01Columns derive(ChangeHash = sha2(256, toString(columns())),",
+						"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
+						"AddHashInput, FilterForActive exists(split(toString(byName($BusinessKey)),',') == split(toString(byName($BusinessKey)),',')",
+						"     && ChangeHash == toString(byName('ChangeHash')),",
+						"     negate:true,",
+						"     broadcast: 'auto')~> NewAndUpdatedRows",
+						"FilterForActive, NewAndUpdatedRows exists(toString(byName('BusinessPrimaryKey', 'FilterForActive')) == toString(byName('BusinessPrimaryKey','NewAndUpdatedRows')),",
+						"     negate:false,",
+						"     broadcast: 'auto')~> FilterForUpdatedValues",
+						"AddSKey, GetMaxSurrogateKey join(toLong(byName($SurrogateKey)) == MaxSurrogateKey || true(),",
+						"     joinType:'cross',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> JoinWithMaxSurrogateKey",
+						"AddDimensionColumns select(mapColumn(",
+						"          each(match(in(['Reason_SKey'],name))),",
+						"          each(match(in(['Reason_ID'],name))),",
+						"          each(match(in(['Reason_Status'],name))),",
+						"          each(match(in(['Employee_ID'],name))),",
+						"          each(match(in(['Reason_Description'],name))),",
+						"          each(match(in(['Reason_Type'],name))),",
+						"          each(match(in(['Account_Purpose'],name))),",
+						"          each(match(in(['Record_Start_Date'],name))),",
+						"          each(match(in(['Record_End_Date'],name))),",
+						"          each(match(in(['Record_IsCurrent_Flag'],name))),",
+						"          each(match(in(['BusinessPrimaryKey'],name))),",
+						"          each(match(in(['ChangeHash'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+						"selectSkey derive(Record_End_Date = addDays(toDate($LoadDate),-1),",
+						"          Record_IsCurrent_Flag = 'N') ~> UpdateObsolete",
+						"UpdateObsolete alterRow(updateIf(true())) ~> MarkAsUpdate",
+						"SourceSKey derive(Reason_SKey = toLong(byName('SKey')),",
+						"          Reason_ID = toInteger(-2),",
+						"          Reason_Status = 'No Reason Description Assigned',",
+						"          Reason_Type = 'No Reason Description Assigned',",
+						"          Account_Purpose = 'No Reason Description Assigned',",
+						"          Record_Start_Date = toDate('1900-01-01'),",
+						"          Record_End_Date = toDate('2999-12-31'),",
+						"          Record_IsCurrent_Flag = 'Y',",
+						"          BusinessPrimaryKey = toString('-2'),",
+						"          ChangeHash = 'No Change Hash') ~> derivedDummyColumn",
+						"derivedDummyColumn select(mapColumn(",
+						"          each(match(!in(['SKey'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDefaultSkeyColumns",
+						"JoinWithMaxSurrogateKey, selectBusinessPrimaryKeyOnly join(toString(byName('BusinessPrimaryKey','JoinWithMaxSurrogateKey')) == toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly')),",
+						"     joinType:'left',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinCheckForBusinessKeyExistance",
+						"FilterForActive select(mapColumn(",
+						"          each(match(in(['BusinessPrimaryKey'],name)),",
+						"               concat('Existing_',$$) = $$)",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectBusinessPrimaryKeyOnly",
+						"selectDefaultSkeyColumns alterRow(upsertIf(true())) ~> MarkAsUpsert",
+						"FilterForUpdatedValues select(mapColumn(",
+						"          each(match(!in(['xxx'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectSkey",
+						"selectFinalColumns alterRow(insertIf(true())) ~> MarkAsInsert",
+						"MarkAsUpdate select(mapColumn(",
+						"          each(match(!in(['xxx'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
+						"MarkAsInsert, DropUnwantedColumns union(byName: true)~> UnionAllData",
+						"UnionAllData sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ($DimensionName),",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: true,",
+						"     upsertable: false,",
+						"     keys:[($SurrogateKey)],",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true,",
+						"     saveOrder: 1) ~> SinkDimensionTable",
+						"MarkAsUpsert sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ($DimensionName),",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: false,",
+						"     updateable: false,",
+						"     upsertable: true,",
+						"     keys:[($SurrogateKey)],",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true,",
+						"     saveOrder: 2) ~> SinkFirstMember"
 					]
 				}
 			},
