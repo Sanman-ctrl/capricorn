@@ -12,7 +12,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "SourcePhoenixbwkBranch"
+					"name": "SourceGlobalDate"
 				},
 				{
 					"linkedService": {
@@ -123,11 +123,14 @@
 				},
 				{
 					"name": "UnionAllData"
+				},
+				{
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
-				"     LoadDate as string ('2024-08-07T00:00:00Z'),",
+				"     LoadDate as string ('2025-02-06T00:00:00Z'),",
 				"     SourceColumn01ToSelect as string[] (['Branch_Number','Branch_Name','Branch_Short_Name','Branch_Status','Effective_Date','Routing_Number','Address_Line_1','Address_Line_2','Address_Line_3','Branch_City','Branch_Region']),",
 				"     BusinessKey as string ('Branch_Number'),",
 				"     SurrogateKey as string ('Branch_SKey'),",
@@ -139,7 +142,7 @@
 				"     ignoreNoFilesFound: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
-				"     folderPath: 'phoenix_bwk/dbo/Branch') ~> SourcePhoenixbwkBranch",
+				"     folderPath: 'global/dbo/Date') ~> SourceGlobalDate",
 				"source(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
@@ -157,7 +160,7 @@
 				"     quoteChar: '\\\"',",
 				"     columnNamesAsHeader: true,",
 				"     wildcardPaths:['Global/dbo/SurrogateKey.csv']) ~> SourceSKey",
-				"SourcePhoenixbwkBranch derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+				"SourceGlobalDate derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> derivedColumnForWindowFunction",
 				"derivedColumnForWindowFunction window(over(TablePrimaryKey),",
 				"     asc(RecordEffectiveDate, true),",
@@ -221,7 +224,7 @@
 				"selectSkey derive(Record_End_Date = addDays(toDate($LoadDate),-1),",
 				"          Record_IsCurrent_Flag = 'N') ~> UpdateObsolete",
 				"UpdateObsolete alterRow(updateIf(true())) ~> MarkAsUpdate",
-				"SourceSKey derive(Branch_SKey = toLong(byName('SKey')),",
+				"filter1 derive(Branch_SKey = toLong(byName('SKey')),",
 				"          Branch_Number = toInteger(-2),",
 				"          Branch_Name = 'No Branch Assigned',",
 				"          Branch_Short_Name = 'No Branch Assigned',",
@@ -267,6 +270,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
 				"MarkAsInsert, DropUnwantedColumns union(byName: true)~> UnionAllData",
+				"SourceSKey filter(ERROR_FUNCTION('')) ~> filter1",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
