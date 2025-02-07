@@ -35,14 +35,14 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "SourcePhoenixBwkRelationshipServiceManagerClass"
+					"name": "SourcePhoenixBwkCustomerRestriction"
 				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "SourcePhoenixBwkCustomerRestriction"
+					"name": "SourcePhoenixBwkRelationshipServiceManagerClass"
 				}
 			],
 			"sinks": [
@@ -162,13 +162,14 @@
 					"name": "window04SCD"
 				},
 				{
-					"name": "Filter04ForDate"
-				},
-				{
 					"name": "joinRelationshipServiceManagerClass"
 				},
 				{
 					"name": "joinCustomerRestriction"
+				},
+				{
+					"name": "Filter04ForDate",
+					"description": "Filtering rows using expressions on columns 'RecordStartDate, RecordEndDate'"
 				}
 			],
 			"scriptLines": [
@@ -211,13 +212,13 @@
 				"     ignoreNoFilesFound: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
-				"     folderPath: ('phoenix_bwk/dbo/Global_Relationship_Service_Manager_Class')) ~> SourcePhoenixBwkRelationshipServiceManagerClass",
+				"     folderPath: ('phoenix_bwk/dbo/Customer_Restriction')) ~> SourcePhoenixBwkCustomerRestriction",
 				"source(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
-				"     folderPath: ('phoenix_bwk/dbo/Customer_Restriction')) ~> SourcePhoenixBwkCustomerRestriction",
+				"     folderPath: ('phoenix_bwk/dbo/Global_Relationship_Service_Manager_Class')) ~> SourcePhoenixBwkRelationshipServiceManagerClass",
 				"SourcePhoenixbwkGlobalRelationshipServiceManager derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> derivedColumn01ForWindowFunction",
 				"derivedColumn01ForWindowFunction window(over(TablePrimaryKey),",
@@ -331,7 +332,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select03Columns",
-				"SourcePhoenixBwkRelationshipServiceManagerClass derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+				"SourcePhoenixBwkCustomerRestriction derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> derivedColumn03ForWindowFunction",
 				"derivedColumn03ForWindowFunction window(over(TablePrimaryKey),",
 				"     asc(RecordEffectiveDate, true),",
@@ -343,13 +344,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select04Columns",
-				"SourcePhoenixBwkCustomerRestriction derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+				"SourcePhoenixBwkRelationshipServiceManagerClass derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> derivedColumn04ForWindowFunction",
 				"derivedColumn04ForWindowFunction window(over(TablePrimaryKey),",
 				"     asc(RecordEffectiveDate, true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
 				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> window04SCD",
-				"window04SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter04ForDate",
 				"select01Columns, select04Columns join(toString(byName('Employee_Class_Code','UnionSourceAllData')) == toString(byName('Employee_Class_Code','select04Columns')),",
 				"     joinType:'left',",
 				"     matchType:'exact',",
@@ -360,6 +360,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinCustomerRestriction",
+				"window04SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter04ForDate",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
