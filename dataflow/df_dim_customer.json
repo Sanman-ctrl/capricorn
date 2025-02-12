@@ -197,6 +197,9 @@
 				},
 				{
 					"name": "FilterForBusinessAddress"
+				},
+				{
+					"name": "LookupGender"
 				}
 			],
 			"scriptLines": [
@@ -273,7 +276,7 @@
 				"     stepValue: 1L) ~> AddSKey",
 				"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
 				"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName('Branch_SKey')))) ~> GetMaxSurrogateKey",
-				"joinPrimaryAddress derive(ChangeHash = sha2(256, toString(columns())),",
+				"LookupGender derive(ChangeHash = sha2(256, toString(columns())),",
 				"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','),'select01Columns')))) ~> AddHashInput",
 				"AddHashInput, FilterForActive exists(split(toString(byName($BusinessKey)),',') == split(toString(byName($BusinessKey)),',')",
 				"     && ChangeHash == toString(byName('ChangeHash')),",
@@ -421,6 +424,10 @@
 				"select02Columns filter(/* This is to filter on the Business Address where the Address Record is Active */",
 				"",
 				"toString(byName('Status')) == 'Active' || toInteger(byName('Address_ID')) == 24) ~> FilterForBusinessAddress",
+				"joinPrimaryAddress, select03Columns lookup(toString(byName('Customer_Gender','select01Columns')) == toString(byName('Other_Code','select03Columns')),",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> LookupGender",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
