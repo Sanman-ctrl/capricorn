@@ -205,6 +205,12 @@
 				{
 					"name": "derivedColumnAugmentation",
 					"description": "Augment Data based on Input"
+				},
+				{
+					"name": "windowLastPrimaryAddress"
+				},
+				{
+					"name": "RankForLastPrimaryAddress"
 				}
 			],
 			"scriptLines": [
@@ -454,9 +460,9 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinPrimaryAddress",
-				"select02Columns filter(/* This is to filter on the Primary Address where the Address Record is Active */\r",
+				"Filter02ForDate filter(/* This is to filter on the Primary Address */\r",
 				"\r",
-				"toString(byName('Status')) == 'Active' || toInteger(byName('Address_ID')) == 1) ~> FilterForPrimaryAddress",
+				"toInteger(byName('Address_ID')) == 1) ~> FilterForPrimaryAddress",
 				"SourceSKey filter(toLong(byName('SKey')) == -1) ~> filterForSKey",
 				"select02Columns filter(/* This is to filter on the Residential Address where the Address Record is Active */",
 				"",
@@ -478,6 +484,10 @@
 				"    toString(byName('Customer_Type', 'select01Columns')) == 'NonPersonal' &&  toString(byName('Customer_Gender', 'select01Columns')) == 'U', 'Not applicable',\r",
 				"    toString(byName('Gender', 'LookupGender'))\r",
 				")) ~> derivedColumnAugmentation",
+				"FilterForPrimaryAddress window(over(Customer_Number),",
+				"     desc(Address_ID, true),",
+				"     Rank = rank()) ~> windowLastPrimaryAddress",
+				"windowLastPrimaryAddress filter(Rank == 1) ~> RankForLastPrimaryAddress",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
