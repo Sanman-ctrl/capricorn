@@ -170,6 +170,9 @@
 				{
 					"name": "Filter04ForDate",
 					"description": "Filtering rows using expressions on columns 'RecordStartDate, RecordEndDate'"
+				},
+				{
+					"name": "Filter03ForLevel"
 				}
 			],
 			"scriptLines": [
@@ -181,7 +184,7 @@
 				"     DimensionName as string ('DIM_General_Ledger_Account'),",
 				"     SCD1Columns as string[] (['default']),",
 				"     SourceColumn02ToSelect as string[] (['General_Ledger_Account_Number','Level_Number','General_Ledger_Account_Description']),",
-				"     SourceColumn03ToSelect as string[] (['General_Ledger_Account_Number','Level_Number','General_Ledger_Account_Description']\r",
+				"     SourceColumn03ToSelect as string[] (['General_Ledger_Account_Number','Level_Number','General_Ledger_Account_Description','GL30_Join_Account_Number']\r",
 				"),",
 				"     SourceColumn04ToSelect as string[] (['General_Ledger_Account_Number','Level_Number','General_Ledger_Account_Description'])",
 				"}",
@@ -339,13 +342,16 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
 				"MarkAsInsert, DropUnwantedColumns union(byName: true)~> UnionAllData",
-				"Filter03ForDate select(mapColumn(",
+				"Filter03ForLevel select(mapColumn(",
 				"          each(match(in($SourceColumn03ToSelect,name)))",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select03Columns",
 				"SourcePhoenixBwkGA30GeneralLedgerAccount derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
-				"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> derivedColumn03ForWindowFunction",
+				"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate')),",
+				"          GL30_Join_Account_Number = left(toString(byName('General_Ledger_Account_Number')), 13)\r",
+				"\r",
+				") ~> derivedColumn03ForWindowFunction",
 				"derivedColumn03ForWindowFunction window(over(TablePrimaryKey),",
 				"     asc(RecordEffectiveDate, true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
@@ -373,6 +379,7 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinCustomerRestriction",
 				"window04SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter04ForDate",
+				"Filter03ForDate filter(toString(byName('Level_Number')) == '30') ~> Filter03ForLevel",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
