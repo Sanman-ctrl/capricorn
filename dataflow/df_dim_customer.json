@@ -235,6 +235,9 @@
 				},
 				{
 					"name": "select01Columns"
+				},
+				{
+					"name": "derivedColumnHandleNULLS"
 				}
 			],
 			"scriptLines": [
@@ -338,7 +341,7 @@
 				"     stepValue: 1L) ~> AddSKey",
 				"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
 				"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName('Branch_SKey')))) ~> GetMaxSurrogateKey",
-				"derivedColumnAugmentation derive(ChangeHash = sha2(256, toString(columns())),",
+				"derivedColumnHandleNULLS derive(ChangeHash = sha2(256, toString(columns())),",
 				"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','),'select01Columns')))) ~> AddHashInput",
 				"AddHashInput, FilterForActive exists(split(toString(byName($BusinessKey)),',') == split(toString(byName($BusinessKey)),',')",
 				"     && ChangeHash == toString(byName('ChangeHash')),",
@@ -579,6 +582,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
+				"derivedColumnAugmentation derive(each(match(type=='string'), $$ = case\r",
+				"(\r",
+				"    isNull($$), 'N/A'\r",
+				", toString($$) == '', 'N/A',\r",
+				"toString($$)\r",
+				"))) ~> derivedColumnHandleNULLS",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
