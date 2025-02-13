@@ -225,16 +225,16 @@
 					"name": "selectBusinessAddress"
 				},
 				{
-					"name": "lookupResidenttialAddress"
-				},
-				{
-					"name": "lookupBusinessAddress"
-				},
-				{
-					"name": "lookupPrimaryAddress"
-				},
-				{
 					"name": "selectRemoveDuplcateColumns"
+				},
+				{
+					"name": "joinPrimaryAddress"
+				},
+				{
+					"name": "joinBusinessAddress"
+				},
+				{
+					"name": "joinResidenttialAddress"
 				}
 			],
 			"scriptLines": [
@@ -568,7 +568,7 @@
 				"Filter02ForDate filter(/* This is to filter on the Business Address */",
 				"",
 				"toInteger(byName('Address_ID')) == 24) ~> FilterForBusinessAddress",
-				"lookupBusinessAddress, select03Columns lookup(Customer_Gender == toString(byName('Other_Code','select03Columns')),",
+				"joinResidenttialAddress, select03Columns lookup(Customer_Gender == toString(byName('Other_Code','select03Columns')),",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'auto')~> lookupGender",
@@ -627,24 +627,27 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectBusinessAddress",
-				"lookupPrimaryAddress, selectResidentialAddress lookup(SourcePhoenixCustomer@Customer_Number == selectResidentialAddress@Customer_Number,",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     broadcast: 'auto')~> lookupResidenttialAddress",
-				"lookupResidenttialAddress, selectBusinessAddress lookup(SourcePhoenixCustomer@Customer_Number == selectBusinessAddress@Customer_Number,",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     broadcast: 'auto')~> lookupBusinessAddress",
-				"Filter01ForDate, selectPrimaryAddress lookup(SourcePhoenixCustomer@Customer_Number == selectPrimaryAddress@Customer_Number,",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     broadcast: 'auto')~> lookupPrimaryAddress",
 				"NewAndUpdatedRows select(mapColumn(",
 				"          each(match(/* All input columns */true()),",
 				"               /* Input name */$$ = $$)",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectRemoveDuplcateColumns",
+				"Filter01ForDate, selectPrimaryAddress join(SourcePhoenixCustomer@Customer_Number == selectPrimaryAddress@Customer_Number,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinPrimaryAddress",
+				"joinPrimaryAddress, selectBusinessAddress join(SourcePhoenixCustomer@Customer_Number == selectBusinessAddress@Customer_Number,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinBusinessAddress",
+				"joinBusinessAddress, selectResidentialAddress join(SourcePhoenixCustomer@Customer_Number == selectResidentialAddress@Customer_Number,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinResidenttialAddress",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
