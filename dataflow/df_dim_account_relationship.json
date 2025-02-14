@@ -151,7 +151,10 @@
 					"description": "Lookup on 'select01Columns' from 'select02columns' to get the Account_Relationship column from 'select02columns'"
 				},
 				{
-					"name": "removeGLAccounts"
+					"name": "filterUnwantedAccounts"
+				},
+				{
+					"name": "orderBySKey"
 				}
 			],
 			"scriptLines": [
@@ -287,7 +290,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSkey",
-				"removeGLAccounts alterRow(insertIf(true())) ~> MarkAsInsert",
+				"selectFinalColumns alterRow(insertIf(true())) ~> MarkAsInsert",
 				"MarkAsUpdate select(mapColumn(",
 				"          each(match(!in(['xxx'],name)))",
 				"     ),",
@@ -310,8 +313,9 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'auto')~> AddAccountRelationshipTable",
-				"selectFinalColumns filter(in(array('AF','BCF','BCO','BIF','CFC','CHK','CL','IL','INV','ML','MMS','NDP','NFO','OFC','OFT','SAV','SMM','SSA','TRE'), toString(byName('Account_Type','SourceColumn01ToSelect')))) ~> removeGLAccounts",
-				"UnionAllData sink(allowSchemaDrift: true,",
+				"UnionAllData filter(in(array('AF','BCF','BCO','BIF','CFC','CHK','CL','IL','INV','ML','MMS','NDP','NFO','OFC','OFT','SAV','SMM','SSA','TRE'), toString(byName('Account_Type','SourceColumn01ToSelect')))) ~> filterUnwantedAccounts",
+				"filterUnwantedAccounts sort(asc(Account_Relationship_SKey, true)) ~> orderBySKey",
+				"orderBySKey sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
