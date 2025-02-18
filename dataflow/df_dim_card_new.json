@@ -1,0 +1,395 @@
+{
+	"name": "df_dim_card_new",
+	"properties": {
+		"description": "Dimension Card with the main source being Post Util",
+		"folder": {
+			"name": "03_gold/dimension"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourcePostUtilbwkCardInformation",
+					"description": "Import data from ls_adls_bwk_dlake_encur from source system PostUtil- Card"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "ExistingDimensionTable"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourceSKey"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourcePostUtilBwkCardLinkedToAccount"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SinkDimensionTable"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SinkFirstMember",
+					"description": "First -1 record"
+				}
+			],
+			"transformations": [
+				{
+					"name": "DerivedCardInfo01ForWindowFunction"
+				},
+				{
+					"name": "WindowCardInfo01SCD"
+				},
+				{
+					"name": "FilterCardInfo01ForDate"
+				},
+				{
+					"name": "SelectCardInfo01Columns"
+				},
+				{
+					"name": "AddDimensionColumns",
+					"description": "Creating/updating the columns 'ChangeHash, BusinessPrimaryKey, Card_SKey, MaxSurrogateKey, Record_Start_Date, Record_End_Date, Record_IsCurrent_Flag'.\n\nIt is important to change the Surrogate Key to the correct name for the Dimension."
+				},
+				{
+					"name": "AddSKey",
+					"description": "Adding new Surrogate Key starting from 1 with step 1. NB: Please update Key Column name below to the correct name for the SUrrogate Key Column."
+				},
+				{
+					"name": "FilterForActive"
+				},
+				{
+					"name": "GetMaxSurrogateKey"
+				},
+				{
+					"name": "AddHashInput"
+				},
+				{
+					"name": "NewAndUpdatedRows"
+				},
+				{
+					"name": "FilterForUpdatedValues",
+					"description": "Filtering rows which are matching based on the BusinessKey."
+				},
+				{
+					"name": "JoinWithMaxSurrogateKey"
+				},
+				{
+					"name": "selectFinalColumns",
+					"description": "This is to ensure that only the relevant columns are selected in the correct order."
+				},
+				{
+					"name": "UpdateObsolete"
+				},
+				{
+					"name": "MarkAsUpdate"
+				},
+				{
+					"name": "derivedDummyColumn",
+					"description": "Creating/updating the columns 'Card_SKey',  'Issuer_Number'\n,'Pan_Masked'\n,'Pan_Reference'\n,'Sequence_Number'\n,'Card_Program'\n,'Card_Status_ID'\n,'Card_Custom_State'\n,'Expiry_Period'\n,'Hold_RSP_Code'\n,'Issued_Date_Time'\n,'Activated_Date_Time'\n,'Branch_Code'\n,'Customer_Number'\n,'Batch_Number'\n,'Company_Card_Indicator'\n,'Expiry_Day'\n,'Contactless_Disc_Data'\n,'Expiry_Date_Time'\n,'VIP_Indicator'\n,'VIP_Lapse_Date'\n,'Account_Number'"
+				},
+				{
+					"name": "selectDefaultSkeyColumns"
+				},
+				{
+					"name": "joinCheckForBusinessKeyExistance",
+					"description": "Check for the existence of the Business Key in the current dimension table. If it does not exist, the left outer join will return a NULL which can be used in the next transform to determine if the Record_Start_Date should be 1900-01-01."
+				},
+				{
+					"name": "selectBusinessPrimaryKeyOnly"
+				},
+				{
+					"name": "MarkAsUpsert"
+				},
+				{
+					"name": "selectSkey"
+				},
+				{
+					"name": "MarkAsInsert"
+				},
+				{
+					"name": "DropUnwantedColumns"
+				},
+				{
+					"name": "UnionAllData"
+				},
+				{
+					"name": "SelectCardAccount04Columns"
+				},
+				{
+					"name": "DerivedCardAccount04ForWindowFunction"
+				},
+				{
+					"name": "WindowCardAccount04SCD"
+				},
+				{
+					"name": "joinCardLinkedToAccount"
+				},
+				{
+					"name": "FilterCardAccount04ForDate",
+					"description": "Filtering rows using expressions on columns 'RecordStartDate, RecordEndDate'"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     LoadDate as string ('2025-01-31T00:00:00Z'),",
+				"     SourceColumn01ToSelect as string[] (['Card_Issuer_Number','Card_Pan_Masked','Card_Pan_Reference','Card_Sequence_Number','Card_Program','Card_Status_ID','Card_Custom_State','Card_Expiry_Period','Card_Hold_RSP_Code','Card_Issued_Date_Time','Card_Activated_Date_Time','Card_Branch_Code','Customer_Number','Card_Batch_Number','Company_Card_Indicator','Card_Expiry_Day','Card_Contactless_Disc_Code','Card_Expiry_Date_Time','VIP_Indicator','VIP_Lapse_Date']),",
+				"     BusinessKey as string ('Card_Pan_Reference,Card_Expiry_Period,Card_Sequence_Number,Account_Number'),",
+				"     SurrogateKey as string ('Card_SKey'),",
+				"     DimensionName as string ('DIM_Card'),",
+				"     SCD1Columns as string[] (['default']),",
+				"     SourceColumn02ToSelect as string[] (['default']),",
+				"     SourceColumn03ToSelect as string[] (['default']),",
+				"     SourceColumn04ToSelect as string[] (['Pan_Masked','Account_Number','Sequence_Number','Pan_Reference'])",
+				"}",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: ('post_util/dbo/Card_Information')) ~> SourcePostUtilbwkCardInformation",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: ($DimensionName)) ~> ExistingDimensionTable",
+				"source(useSchema: false,",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delimited',",
+				"     fileSystem: 'silver',",
+				"     columnDelimiter: ',',",
+				"     escapeChar: '\\\\',",
+				"     quoteChar: '\\\"',",
+				"     columnNamesAsHeader: true,",
+				"     wildcardPaths:['Global/dbo/SurrogateKey.csv']) ~> SourceSKey",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: ('post_util/dbo/Card_Linked_To_Account')) ~> SourcePostUtilBwkCardLinkedToAccount",
+				"SourcePostUtilbwkCardInformation derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+				"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> DerivedCardInfo01ForWindowFunction",
+				"DerivedCardInfo01ForWindowFunction window(over(TablePrimaryKey),",
+				"     asc(RecordEffectiveDate, true),",
+				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> WindowCardInfo01SCD",
+				"WindowCardInfo01SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> FilterCardInfo01ForDate",
+				"FilterCardInfo01ForDate select(mapColumn(",
+				"          each(match(in($SourceColumn01ToSelect,name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> SelectCardInfo01Columns",
+				"joinCheckForBusinessKeyExistance derive(Record_Start_Date = iif(isNull(toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly'))),toDate('1900-01-01'),toDate($LoadDate)),",
+				"          Record_End_Date = toDate('2999-12-31'),",
+				"          Record_IsCurrent_Flag = 'Y',",
+				"          Card_SKey = iif(isNull(MaxSurrogateKey),toLong(byName($SurrogateKey)),toLong(byName($SurrogateKey))+MaxSurrogateKey)) ~> AddDimensionColumns",
+				"NewAndUpdatedRows keyGenerate(output(Card_SKey as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> AddSKey",
+				"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
+				"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName('Card_SKey')))) ~> GetMaxSurrogateKey",
+				"joinCardLinkedToAccount derive(ChangeHash = sha2(256, toString(columns())),",
+				"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
+				"AddHashInput, FilterForActive exists(split(toString(byName($BusinessKey)),',') == split(toString(byName($BusinessKey)),',')",
+				"&& ChangeHash == toString(byName('ChangeHash')),",
+				"     negate:true,",
+				"     broadcast: 'auto')~> NewAndUpdatedRows",
+				"FilterForActive, NewAndUpdatedRows exists(toString(byName('BusinessPrimaryKey', 'FilterForActive')) == toString(byName('BusinessPrimaryKey','NewAndUpdatedRows')),",
+				"     negate:false,",
+				"     broadcast: 'auto')~> FilterForUpdatedValues",
+				"AddSKey, GetMaxSurrogateKey join(toLong(byName($SurrogateKey)) == MaxSurrogateKey || true(),",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> JoinWithMaxSurrogateKey",
+				"AddDimensionColumns select(mapColumn(",
+				"          each(match(in(['Card_SKey'],name))),",
+				"          each(match(in(['Issuer_Number'],name)),",
+				"               'Card_Issuer_Number' = $$),",
+				"          each(match(in(['Pan_Masked'],name)),",
+				"               'Card_Pan_Masked' = $$),",
+				"          each(match(in(['Pan_Reference'],name)),",
+				"               'Card_Pan_Reference' = $$),",
+				"          each(match(in(['Sequence_Number'],name)),",
+				"               'Card_Sequence_Number' = $$),",
+				"          each(match(in(['Card_Program'],name))),",
+				"          each(match(in(['Card_Status_ID'],name))),",
+				"          each(match(in(['Card_Custom_State'],name))),",
+				"          each(match(in(['Account_Number'],name))),",
+				"          each(match(in(['Expiry_Period'],name)),",
+				"               'Card_Expiry_Period' = $$),",
+				"          each(match(in(['Hold_RSP_Code'],name)),",
+				"               'Card_Hold_RSP_Code' = $$),",
+				"          each(match(in(['Issued_Date_Time'],name)),",
+				"               'Card_Issued_Date_Time' = $$),",
+				"          each(match(in(['Activated_Date_Time'],name)),",
+				"               'Card_Activated_Date_Time' = $$),",
+				"          each(match(in(['Branch_Code'],name)),",
+				"               'Card_Branch_Code' = $$),",
+				"          each(match(in(['Customer_Number'],name))),",
+				"          each(match(in(['Batch_Number'],name)),",
+				"               'Card_Batch_Number' = $$),",
+				"          each(match(in(['Expiry_Day'],name)),",
+				"               'Card_Expiry_Day' = $$),",
+				"          each(match(in(['Expiry_Date_Time'],name)),",
+				"               'Card_Expiry_Date_Time' = $$),",
+				"          each(match(in(['Company_Card_Indicator'],name))),",
+				"          each(match(in(['Contactless_Disc_Data'],name)),",
+				"               'Card_Contactless_Disc_Code' = $$),",
+				"          each(match(in(['VIP_Indicator'],name))),",
+				"          each(match(in(['VIP_Lapse_Date'],name))),",
+				"          each(match(in(['Record_Start_Date'],name))),",
+				"          each(match(in(['Record_End_Date'],name))),",
+				"          each(match(in(['Record_IsCurrent_Flag'],name))),",
+				"          each(match(in(['BusinessPrimaryKey'],name))),",
+				"          each(match(in(['ChangeHash'],name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"selectSkey derive(Record_End_Date = addDays(toDate($LoadDate),-1),",
+				"          Record_IsCurrent_Flag = 'N') ~> UpdateObsolete",
+				"UpdateObsolete alterRow(updateIf(true())) ~> MarkAsUpdate",
+				"SourceSKey derive(Card_SKey = toLong(byName('SKey')),",
+				"          Card_Issuer_Number = -1,",
+				"          Card_Pan_Masked = 'Not Assigned',",
+				"          Card_Pan_Reference = 'Not Assigned',",
+				"          Card_Sequence_Number = '-1',",
+				"          Card_Program = 'Not Assigned',",
+				"          Card_Status_ID = -1,",
+				"          Card_Custom_State = -1,",
+				"          Account_Number = toLong(byName('-1')),",
+				"          Card_Expiry_Period = '9912',",
+				"          Card_Hold_RSP_Code = 'U',",
+				"          Card_Issued_Date_Time = toTimestamp('1900-01-01 00:00:00'),",
+				"          Card_Activated_Date_Time = toTimestamp('1900-01-01 00:00:00'),",
+				"          Card_Branch_Code = 'U',",
+				"          Customer_Number = -1,",
+				"          Card_Batch_Number = -1,",
+				"          Company_Card_Indicator = -1,",
+				"          Card_Expiry_Day = '-1',",
+				"          Card_Contactless_Disc_Code = 'U',",
+				"          Card_Expiry_Date_Time = toTimestamp('1900-01-01 00:00:00'),",
+				"          VIP_Indicator = -1,",
+				"          VIP_Lapse_Date = toDate('1900-01-01'),",
+				"          Record_Start_Date = toDate('1900-01-01'),",
+				"          Record_End_Date = toDate('2999-12-31'),",
+				"          Record_IsCurrent_Flag = 'Y',",
+				"          BusinessPrimaryKey = ' ',",
+				"          ChangeHash = 'No Change Hash') ~> derivedDummyColumn",
+				"derivedDummyColumn select(mapColumn(",
+				"          each(match(!in(['SKey'],name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectDefaultSkeyColumns",
+				"JoinWithMaxSurrogateKey, selectBusinessPrimaryKeyOnly join(toString(byName('BusinessPrimaryKey','JoinWithMaxSurrogateKey')) == toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly')),",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinCheckForBusinessKeyExistance",
+				"FilterForActive select(mapColumn(",
+				"          each(match(in(['BusinessPrimaryKey'],name)),",
+				"               concat('Existing_',$$) = $$)",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectBusinessPrimaryKeyOnly",
+				"selectDefaultSkeyColumns alterRow(upsertIf(true())) ~> MarkAsUpsert",
+				"FilterForUpdatedValues select(mapColumn(",
+				"          each(match(!in(['xxx'],name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectSkey",
+				"selectFinalColumns alterRow(insertIf(true())) ~> MarkAsInsert",
+				"MarkAsUpdate select(mapColumn(",
+				"          each(match(!in(['xxx'],name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
+				"MarkAsInsert, DropUnwantedColumns union(byName: true)~> UnionAllData",
+				"FilterCardAccount04ForDate select(mapColumn(",
+				"          each(match(in($SourceColumn04ToSelect,name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: false,",
+				"     skipDuplicateMapOutputs: false) ~> SelectCardAccount04Columns",
+				"SourcePostUtilBwkCardLinkedToAccount derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+				"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> DerivedCardAccount04ForWindowFunction",
+				"DerivedCardAccount04ForWindowFunction window(over(TablePrimaryKey),",
+				"     asc(RecordEffectiveDate, true),",
+				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> WindowCardAccount04SCD",
+				"SelectCardInfo01Columns, SelectCardAccount04Columns join(toString(byName('Card_Pan_Masked','SelectCardInfo01Columns')) == toString(byName('Pan_Masked','SelectCardAccount04Columns'))",
+				"     && toString(byName('Card_Pan_Reference','SelectCardInfo01Columns')) == toString(byName('Pan_Reference','SelectCardAccount04Columns'))",
+				"     && toString(byName('Card_Sequence_Number','SelectCardInfo01Columns')) == toString(byName('Sequence_Number','SelectCardAccount04Columns')),",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinCardLinkedToAccount",
+				"WindowCardAccount04SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> FilterCardAccount04ForDate",
+				"UnionAllData sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: ($DimensionName),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: true,",
+				"     upsertable: false,",
+				"     keys:[($SurrogateKey)],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     saveOrder: 1) ~> SinkDimensionTable",
+				"MarkAsUpsert sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: ($DimensionName),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: false,",
+				"     upsertable: true,",
+				"     keys:[($SurrogateKey)],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     saveOrder: 2) ~> SinkFirstMember"
+			]
+		}
+	}
+}
