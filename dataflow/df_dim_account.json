@@ -204,7 +204,7 @@
 					"name": "LNAccountSCD"
 				},
 				{
-					"name": "CustomerAddressForDate"
+					"name": "LNAccountForDate"
 				},
 				{
 					"name": "SelectCustomerClassColumns"
@@ -216,16 +216,7 @@
 					"name": "PhoenixCustomerClassForDate"
 				},
 				{
-					"name": "FilterForPrimaryAddress"
-				},
-				{
 					"name": "filterForSKey"
-				},
-				{
-					"name": "FilterForResidentialAddress"
-				},
-				{
-					"name": "FilterForBusinessAddress"
 				},
 				{
 					"name": "LKPGender"
@@ -235,31 +226,7 @@
 					"description": "Augment Data based on Input"
 				},
 				{
-					"name": "windowLastPrimaryAddress"
-				},
-				{
-					"name": "RankForLastPrimaryAddress"
-				},
-				{
-					"name": "SelectPrimaryAddress"
-				},
-				{
-					"name": "windowLastResidentialAddress"
-				},
-				{
-					"name": "windowLastBusinessAddress"
-				},
-				{
-					"name": "RankForLastResidentialAddress"
-				},
-				{
-					"name": "RankForLastBusinessAddress"
-				},
-				{
-					"name": "SelectResidentialAddress"
-				},
-				{
-					"name": "SelectBusinessAddress"
+					"name": "SelectLNAccount"
 				},
 				{
 					"name": "PhoenixCustomerColumns"
@@ -957,7 +924,7 @@
 				"     asc(RecordEffectiveDate, true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
 				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> LNAccountSCD",
-				"LNAccountSCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> CustomerAddressForDate",
+				"LNAccountSCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> LNAccountForDate",
 				"PhoenixCustomerClassForDate select(mapColumn(",
 				"          Class_Code,",
 				"          Restrict_ID,",
@@ -971,16 +938,7 @@
 				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
 				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> PhoenixCustomerClassSCD",
 				"PhoenixCustomerClassSCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> PhoenixCustomerClassForDate",
-				"CustomerAddressForDate filter(/* This is to filter on the Primary Address */\r",
-				"\r",
-				"toInteger(byName('Address_Type_ID')) == 1) ~> FilterForPrimaryAddress",
 				"SourceSKey filter(toLong(byName('SKey')) == -1) ~> filterForSKey",
-				"CustomerAddressForDate filter(/* This is to filter on the Residential Address */",
-				"",
-				"toInteger(byName('Address_Type_ID')) == 29) ~> FilterForResidentialAddress",
-				"CustomerAddressForDate filter(/* This is to filter on the Business Address */",
-				"",
-				"toInteger(byName('Address_Type_ID')) == 24) ~> FilterForBusinessAddress",
 				"LKPResidenttialAddress, ISO5218CodesColumns lookup(Customer_Gender == Other_Code,",
 				"     multiple: false,",
 				"     pickup: 'any',",
@@ -1001,47 +959,7 @@
 				"    Customer_Type == 'Personal', concat(Customer_Last_Name,', ', Customer_First_Name),\r",
 				"    'Not applicable'\r",
 				")) ~> DCAugmentation",
-				"FilterForPrimaryAddress window(over(Customer_Number),",
-				"     desc(Address_ID, true),",
-				"     Rank = rank()) ~> windowLastPrimaryAddress",
-				"windowLastPrimaryAddress filter(Rank == 1) ~> RankForLastPrimaryAddress",
-				"RankForLastPrimaryAddress select(mapColumn(",
-				"          Customer_Number_PA = Customer_Number,",
-				"          Customer_Primary_Address = Address_Line_1,",
-				"          Customer_Primary_Address_City = City,",
-				"          Customer_Primary_Address_Postal_Code = Zip,",
-				"          Customer_Primary_Address_Region = Region,",
-				"          Customer_Primary_Address_Territory = Territory,",
-				"          Customer_Primary_Address_Country_Code = Country_Code,",
-				"          Customer_Primary_Phone_Number_1 = Phone_Number_1,",
-				"          Customer_Primary_Phone_Number_2 = Phone_Number_2,",
-				"          Customer_Primary_Phone_Number_3 = Phone_Number_3",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> SelectPrimaryAddress",
-				"FilterForResidentialAddress window(over(Customer_Number),",
-				"     desc(Address_ID, true),",
-				"     Rank = rank()) ~> windowLastResidentialAddress",
-				"FilterForBusinessAddress window(over(Customer_Number),",
-				"     desc(Address_ID, true),",
-				"     Rank = rank()) ~> windowLastBusinessAddress",
-				"windowLastResidentialAddress filter(Rank == 1) ~> RankForLastResidentialAddress",
-				"windowLastBusinessAddress filter(Rank == 1) ~> RankForLastBusinessAddress",
-				"RankForLastResidentialAddress select(mapColumn(",
-				"          Customer_Number_RA = Customer_Number,",
-				"          Customer_Residential_Address = Address_Line_1,",
-				"          Customer_Residential_Address_City = City,",
-				"          Customer_Residential_Address_Postal_Code = Zip,",
-				"          Customer_Residential_Address_Region = Region,",
-				"          Customer_Residential_Address_Territory = Territory,",
-				"          Customer_Residential_Address_Country_Code = Country_Code,",
-				"          Customer_Residential_Phone_Number_1 = Phone_Number_1,",
-				"          Customer_Residential_Phone_Number_2 = Phone_Number_2,",
-				"          Customer_Residential_Phone_Number_3 = Phone_Number_3",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> SelectResidentialAddress",
-				"RankForLastBusinessAddress select(mapColumn(",
+				"LNAccountForDate select(mapColumn(",
 				"          Customer_Number_BA = Customer_Number,",
 				"          Customer_Business_Address = Address_Line_1,",
 				"          Customer_Business_Address_City = City,",
@@ -1054,7 +972,7 @@
 				"          Customer_Business_Phone_Number_3 = Phone_Number_3",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> SelectBusinessAddress",
+				"     skipDuplicateMapOutputs: true) ~> SelectLNAccount",
 				"PhoenixCustomerForDate select(mapColumn(",
 				"          Account_Number,",
 				"          Account_Type,",
@@ -1194,7 +1112,7 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKPCustomerEmployement",
-				"LKPIDType, SelectCustomerPIColumns lookup(Customer_Number == Customer_Number_PI,",
+				"LKPIDType, SelectCustomerPIColumns lookup(PhoenixCustomerColumns@Customer_Number == Customer_Number_PI,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'auto')~> LKPPersonalInformation",
@@ -1223,15 +1141,15 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> SelectCustomerClassCombinedColumns",
-				"PhoenixCustomerColumns, SelectPrimaryAddress lookup(Customer_Number == Customer_Number_PA,",
+				"PhoenixCustomerColumns, LNAccountForDate lookup(PhoenixCustomerColumns@Customer_Number == SelectPrimaryAddress@Customer_Number,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'auto')~> LKPPrimaryAddress",
-				"LKPPrimaryAddress, SelectBusinessAddress lookup(Customer_Number == Customer_Number_BA,",
+				"LKPPrimaryAddress, SelectLNAccount lookup(PhoenixCustomerColumns@Customer_Number == Customer_Number_BA,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'auto')~> LKPBusinessAddress",
-				"LKPBusinessAddress, SelectResidentialAddress lookup(Customer_Number == Customer_Number_RA,",
+				"LKPBusinessAddress, LNAccountForDate lookup(PhoenixCustomerColumns@Customer_Number == SelectResidentialAddress@Customer_Number,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'auto')~> LKPResidenttialAddress",
