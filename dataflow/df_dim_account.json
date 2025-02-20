@@ -42,7 +42,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "SourcePhoenixXXX",
+					"name": "SourcePhoenixAccountType",
 					"description": "Import data from ls_adls_bwk_dlake_encur using the ISO 5218 standard for re-presenting Gender"
 				},
 				{
@@ -192,13 +192,13 @@
 					"name": "UnionAllData"
 				},
 				{
-					"name": "ISO5218CodesColumns"
+					"name": "AccountTypeColumns"
 				},
 				{
-					"name": "ISO5218CodesSCD"
+					"name": "AccountTypeSCD"
 				},
 				{
-					"name": "ISO5218CodesSpecificForDate"
+					"name": "AccountTypeForDate"
 				},
 				{
 					"name": "LNAccountSCD"
@@ -516,9 +516,13 @@
 				"     fileSystem: 'silver',",
 				"     folderPath: 'phoenix_bwk/dbo/Loan_Account') ~> SourcePhoenixLNAccount",
 				"source(output(",
-				"          ISO_Gender_Code as integer,",
-				"          Gender as string,",
-				"          Other_Code as string,",
+				"          Account_Type as string,",
+				"          Effective_Date as date,",
+				"          Account_Type_Status as string,",
+				"          Employee_ID as integer,",
+				"          Create_Date_Time as timestamp,",
+				"          Deposit_Loan_Indicator as string,",
+				"          Account_Type_Description as string,",
 				"          SourceSystemName as string,",
 				"          TSInserted as timestamp,",
 				"          ChangeHash as string,",
@@ -530,7 +534,7 @@
 				"     ignoreNoFilesFound: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
-				"     folderPath: 'global/dbo/ISO5218_Codes_For_The_Representation_Of_Human_Sexes/') ~> SourcePhoenixXXX",
+				"     folderPath: 'phoenix_bwk/dbo/Account_Type') ~> SourcePhoenixAccountType",
 				"source(output(",
 				"          Class_Code as integer,",
 				"          Effective_Date as date,",
@@ -911,18 +915,20 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
 				"MarkAsInsert, DropUnwantedColumns union(byName: true)~> UnionAllData",
-				"ISO5218CodesSpecificForDate select(mapColumn(",
-				"          ISO_Gender_Code,",
-				"          Gender,",
-				"          Other_Code",
+				"AccountTypeForDate select(mapColumn(",
+				"          Account_Type,",
+				"          Effective_Date,",
+				"          Account_Type_Status,",
+				"          Deposit_Loan_Indicator,",
+				"          Account_Type_Description",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> ISO5218CodesColumns",
-				"SourcePhoenixXXX window(over(TablePrimaryKey),",
+				"     skipDuplicateMapOutputs: true) ~> AccountTypeColumns",
+				"SourcePhoenixAccountType window(over(TablePrimaryKey),",
 				"     asc(RecordEffectiveDate, true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
-				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> ISO5218CodesSCD",
-				"ISO5218CodesSCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> ISO5218CodesSpecificForDate",
+				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> AccountTypeSCD",
+				"AccountTypeSCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> AccountTypeForDate",
 				"SourcePhoenixLNAccount window(over(TablePrimaryKey),",
 				"     asc(RecordEffectiveDate, true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
@@ -942,7 +948,7 @@
 				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> PhoenixCustomerClassSCD",
 				"PhoenixCustomerClassSCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> PhoenixCustomerClassForDate",
 				"SourceSKey filter(toLong(byName('SKey')) == -1) ~> filterForSKey",
-				"LKPResidenttialAddress, ISO5218CodesColumns lookup(Customer_Gender == Other_Code,",
+				"LKPResidenttialAddress, AccountTypeColumns lookup(Customer_Gender == Other_Code,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKPGender",
