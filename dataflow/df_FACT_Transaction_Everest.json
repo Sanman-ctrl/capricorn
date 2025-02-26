@@ -63,12 +63,6 @@
 					"name": "selectDIMCustomer"
 				},
 				{
-					"name": "lookupforFromDIMAccount"
-				},
-				{
-					"name": "lookupDIMFromCustomer"
-				},
-				{
 					"name": "selectDimFromCustomerColumns"
 				},
 				{
@@ -90,13 +84,7 @@
 					"name": "selectDimAccountColumns"
 				},
 				{
-					"name": "derivedColumnDIMAccount"
-				},
-				{
 					"name": "selectDIMAccount"
-				},
-				{
-					"name": "lookupforDIMToAccount"
 				},
 				{
 					"name": "selectDimToAccount"
@@ -108,16 +96,25 @@
 					"name": "derivedColumnToAccount"
 				},
 				{
-					"name": "lookupDIMToCustomer"
-				},
-				{
 					"name": "selectDimToCustomerColumns"
 				},
 				{
 					"name": "lookupDIMProductTo"
 				},
 				{
-					"name": "select1"
+					"name": "selectFinalColumns"
+				},
+				{
+					"name": "joinforFromDIMAccount"
+				},
+				{
+					"name": "joinDIMToAccoun"
+				},
+				{
+					"name": "joinDIMFromCustomer"
+				},
+				{
+					"name": "joinDIMToCustomer"
 				}
 			],
 			"scriptLines": [
@@ -183,7 +180,45 @@
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
 				"     folderPath: 'DIM_Date') ~> sourceDIMDate",
-				"source(allowSchemaDrift: true,",
+				"source(output(",
+				"          Account_SKey as long,",
+				"          Account_Number as long,",
+				"          Account_Title_1 as string,",
+				"          Account_Title_2 as string,",
+				"          Account_Description as string,",
+				"          Account_Status as string,",
+				"          Account_Effective_Date as date,",
+				"          Account_Type as string,",
+				"          Account_Type_Description as string,",
+				"          Account_Deposit_Loan_Indicator as string,",
+				"          Customer_Number as integer,",
+				"          Branch_Number as integer,",
+				"          Relationship_Service_Manager_ID as integer,",
+				"          Account_Class_Code as integer,",
+				"          Account_Class_Description as string,",
+				"          Account_Class_Rank as integer,",
+				"          Account_Restriction_Level as integer,",
+				"          Account_Restriction_Description as string,",
+				"          Account_SIC_Code as integer,",
+				"          Account_SIC_Description as string,",
+				"          Account_Open_Reason as string,",
+				"          Account_Open_Reason_Type as string,",
+				"          Account_Open_Account_Purpose as string,",
+				"          Account_Closing_Reason as string,",
+				"          Account_Closing_Reason_Type as string,",
+				"          Account_Closing_Account_Purpose as string,",
+				"          Collateral_Type as string,",
+				"          Account_Currency_ISO_Code as string,",
+				"          Account_Closed_Date as date,",
+				"          Account_Dormant_Date as date,",
+				"          Account_Overdraft_Limit as decimal(21,2),",
+				"          Record_Start_Date as date,",
+				"          Record_End_Date as date,",
+				"          Record_IsCurrent_Flag as string,",
+				"          BusinessPrimaryKey as string,",
+				"          ChangeHash as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: false,",
 				"     format: 'delta',",
@@ -300,19 +335,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMCustomer",
-				"selectTransactionEverest, selectDIMAccount lookup(toString(byName(trim('From_Account_Number'))) == toString(byName('Account_Number'))",
-				"     && toDate(byName('TSInserted')) >= toDate(byName('Record_Start_Date'))",
-				"     && toDate(byName('TSInserted')) <= toDate(byName('Record_End_Date')),",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     broadcast: 'both')~> lookupforFromDIMAccount",
-				"selectDimToAccount, selectDIMCustomer lookup(toInteger(byName('Customer_Number_From')) == selectDIMCustomer@Customer_Number",
-				"     && toDate(byName('TSInserted')) >= toDate(byName('Record_Start_Date'))",
-				"     && toDate(byName('TSInserted')) <= toDate(byName('Record_End_Date')),",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     broadcast: 'both')~> lookupDIMFromCustomer",
-				"lookupDIMFromCustomer select(mapColumn(",
+				"joinDIMFromCustomer select(mapColumn(",
 				"          Account_SKey,",
 				"          Account_Number,",
 				"          Customer_Number = selectDimToAccount@Customer_Number,",
@@ -502,13 +525,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDimAccountColumns",
-				"sourceDIMAccount derive(Account_SKey = toInteger(byName('Account_SKey')),",
-				"          Account_Number = toString(byName('Account_Number')),",
-				"          Customer_Number = toInteger(byName('Customer_Number')),",
-				"          Account_Deposit_Loan_Indicator = toString(byName('Account_Deposit_Loan_Indicator')),",
-				"          Account_Type = toString(byName('Account_Type')),",
-				"          Account_Class_Code = toInteger(byName('Account_Class_Code'))) ~> derivedColumnDIMAccount",
-				"derivedColumnDIMAccount select(mapColumn(",
+				"sourceDIMAccount select(mapColumn(",
 				"          Account_SKey,",
 				"          Account_Number,",
 				"          Customer_Number,",
@@ -518,12 +535,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMAccount",
-				"selectDimAccountColumns, selectDIMAccount lookup(To_Account_Number == selectDIMAccount@Account_Number",
-				"     && toDate(byName('TSInserted')) == toDate(byName('Record_Start_Date'))",
-				"     && toDate(byName('TSInserted')) == toDate(byName('Record_End_Date')),",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     broadcast: 'auto')~> lookupforDIMToAccount",
 				"derivedColumnToAccount select(mapColumn(",
 				"          Account_SKey = selectDimAccountColumns@Account_SKey,",
 				"          Account_Number = selectDimAccountColumns@Account_Number,",
@@ -570,7 +581,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDimToAccount",
-				"lookupforFromDIMAccount derive(Log_ID = toString(byName('Log_ID')),",
+				"joinforFromDIMAccount derive(Log_ID = toString(byName('Log_ID')),",
 				"          Transaction_Type = toInteger(byName('Transaction_Type')),",
 				"          From_Account_Number = toString(byName('From_Account_Number')),",
 				"          To_Account_Number = toString(byName('To_Account_Number')),",
@@ -594,7 +605,7 @@
 				"          Account_Deposit_Loan_Indicator_From = toString(byName('Account_Deposit_Loan_Indicator')),",
 				"          Account_Type_From = toString(byName('Account_Type')),",
 				"          Account_Class_Code_From = toInteger(byName('Account_Class_Code'))) ~> derivedColumnFromAccount",
-				"lookupforDIMToAccount derive(Log_ID = toString(byName('Log_ID')),",
+				"joinDIMToAccoun derive(Log_ID = toString(byName('Log_ID')),",
 				"          Transaction_Type = toInteger(byName('Transaction_Type')),",
 				"          From_Account_Number = toInteger(byName('From_Account_Number')),",
 				"          To_Account_Number = toInteger(byName('To_Account_Number')),",
@@ -624,13 +635,7 @@
 				"          Account_Deposit_Loan_Indicator_To = toString(byName('Account_Deposit_Loan_Indicator')),",
 				"          Account_Type_To = toString(byName('Account_Type')),",
 				"          Account_Class_Code_To = toInteger(byName('Account_Class_Code'))) ~> derivedColumnToAccount",
-				"selectDimFromCustomerColumns, selectDIMCustomer lookup(Customer_Number_To == selectDIMCustomer@Customer_Number",
-				"     && TSInserted >= Record_Start_Date",
-				"     && TSInserted <= Record_End_Date,",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     broadcast: 'both')~> lookupDIMToCustomer",
-				"lookupDIMToCustomer select(mapColumn(",
+				"joinDIMToCustomer select(mapColumn(",
 				"          Log_ID,",
 				"          Transaction_Type,",
 				"          From_Account_Number,",
@@ -714,8 +719,36 @@
 				"          TablePrimaryKey",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"select1 sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"selectTransactionEverest, selectDIMAccount join(toString(byName(trim('From_Account_Number'))) == toString(byName('Account_Number'))",
+				"     && toDate(byName('TSInserted')) >= toDate(byName('Record_Start_Date'))",
+				"     && toDate(byName('TSInserted')) <= toDate(byName('Record_End_Date')),",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'both')~> joinforFromDIMAccount",
+				"selectDimAccountColumns, selectDIMAccount join(toString(byName(trim('To_Account_Number'))) == toString(byName('Account_Number'))",
+				"     && toDate(byName('TSInserted')) >= toDate(byName('Record_Start_Date'))",
+				"     && toDate(byName('TSInserted')) <= toDate(byName('Record_End_Date')),",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'both')~> joinDIMToAccoun",
+				"selectDimToAccount, selectDIMCustomer join(toInteger(byName('Customer_Number_From')) == selectDIMCustomer@Customer_Number",
+				"     && toDate(byName('TSInserted')) >= toDate(byName('Record_Start_Date'))",
+				"     && toDate(byName('TSInserted')) <= toDate(byName('Record_End_Date')),",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'both')~> joinDIMFromCustomer",
+				"selectDimFromCustomerColumns, selectDIMCustomer join(selectDimFromCustomerColumns@Customer_Number == selectDIMCustomer@Customer_Number",
+				"     && TSInserted >= Record_Start_Date",
+				"     && TSInserted <= Record_End_Date,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'both')~> joinDIMToCustomer",
+				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
