@@ -50,13 +50,10 @@
 			],
 			"transformations": [
 				{
-					"name": "DerivedCardInfo01ForWindowFunction"
-				},
-				{
 					"name": "WindowCardInfo01SCD"
 				},
 				{
-					"name": "FilterCardInfo01ForDate"
+					"name": "FilterCardInfoForDate"
 				},
 				{
 					"name": "SelectCardInfo01Columns"
@@ -128,7 +125,7 @@
 					"name": "UnionAllData"
 				},
 				{
-					"name": "filter1"
+					"name": "filterTestRecord"
 				}
 			],
 			"scriptLines": [
@@ -143,7 +140,55 @@
 				"     SourceColumn03ToSelect as string[] (['default']),",
 				"     SourceColumn04ToSelect as string[] (['default'])",
 				"}",
-				"source(allowSchemaDrift: true,",
+				"source(output(",
+				"          Card_Issuer_Number as integer,",
+				"          Card_Pan_Masked as string,",
+				"          Card_Pan_Reference as string,",
+				"          Card_Sequence_Number as string,",
+				"          Card_Program as string,",
+				"          Default_Account_Type as string,",
+				"          Card_Status_ID as integer,",
+				"          Card_Custom_State as integer,",
+				"          Card_Expiry_Period as string,",
+				"          Card_Hold_RSP_Code as string,",
+				"          Track2_Value as string,",
+				"          Track2_Value_Offset as integer,",
+				"          Pvki_Or_Pin_Length as integer,",
+				"          Pvv_Or_Pin_Offset as string,",
+				"          Pvv2_Or_Pin2_Offset as string,",
+				"          Validation_Data_Question as string,",
+				"          Validation_Data as string,",
+				"          Cardholder_RSP_Info as string,",
+				"          Mailer_Destination_Indicator as integer,",
+				"          Discretionary_Data as string,",
+				"          Card_Issued_Date_Time as timestamp,",
+				"          Card_Activated_Date_Time as timestamp,",
+				"          Issuer_Reference as string,",
+				"          Card_Branch_Code as string,",
+				"          Last_Updated_Date_Time as timestamp,",
+				"          Last_Updated_User as string,",
+				"          Customer_Number as integer,",
+				"          Card_Batch_Number as integer,",
+				"          Company_Card_Indicator as integer,",
+				"          Deleted_Date_Time as timestamp,",
+				"          Pvki2_Or_Pin2_Length as integer,",
+				"          Extended_Fields as string,",
+				"          Card_Expiry_Day as string,",
+				"          From_Period as string,",
+				"          From_Day as string,",
+				"          Card_Contactless_Disc_Code as string,",
+				"          Dcvv_Key_Index as integer,",
+				"          Pan_Encrypted as string,",
+				"          Card_Expiry_Date_Time as timestamp,",
+				"          VIP_Indicator as integer,",
+				"          VIP_Lapse_Date as date,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: false,",
 				"     format: 'delta',",
@@ -166,14 +211,12 @@
 				"     quoteChar: '\\\"',",
 				"     columnNamesAsHeader: true,",
 				"     wildcardPaths:['Global/dbo/SurrogateKey.csv']) ~> SourceSKey",
-				"SourcePostUtilbwkCardInformation derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
-				"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> DerivedCardInfo01ForWindowFunction",
-				"DerivedCardInfo01ForWindowFunction window(over(TablePrimaryKey),",
+				"filterTestRecord window(over(TablePrimaryKey),",
 				"     asc(RecordEffectiveDate, true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
 				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> WindowCardInfo01SCD",
-				"filter1 filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> FilterCardInfo01ForDate",
-				"FilterCardInfo01ForDate select(mapColumn(",
+				"WindowCardInfo01SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> FilterCardInfoForDate",
+				"FilterCardInfoForDate select(mapColumn(",
 				"          each(match(in($SourceColumn01ToSelect,name)))",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
@@ -289,7 +332,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
 				"MarkAsInsert, DropUnwantedColumns union(byName: true)~> UnionAllData",
-				"WindowCardInfo01SCD filter(toString(byName('Card_Pan_Reference')) =='000005802F0D384F9028699E7DE17CDB3D5E3BDD62') ~> filter1",
+				"SourcePostUtilbwkCardInformation filter(Card_Pan_Reference == '000005802F0D384F9028699E7DE17CDB3D5E3BDD62') ~> filterTestRecord",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
