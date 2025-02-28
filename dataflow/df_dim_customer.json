@@ -174,9 +174,6 @@
 					"description": "Check for the existence of the Business Key in the current dimension table. If it does not exist, the left outer join will return a NULL which can be used in the next transform to determine if the Record_Start_Date should be 1900-01-01."
 				},
 				{
-					"name": "selectBusinessPrimaryKeyOnly"
-				},
-				{
 					"name": "MarkAsUpsert"
 				},
 				{
@@ -718,11 +715,11 @@
 				"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName($SurrogateKey)))) ~> GetMaxSurrogateKey",
 				"SelectRemoveDuplicateColumns derive(ChangeHash = sha2(256, toString(columns())),",
 				"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
-				"AddHashInput, FilterForActive exists(split(toString(byName($BusinessKey)),',') == split(toString(byName($BusinessKey)),',')",
-				"     && ChangeHash == toString(byName('ChangeHash')),",
+				"AddHashInput, FilterForActive exists(BusinessPrimaryKey == toString(byName('BusinessPrimaryKey','FilterForActive'))",
+				"&& ChangeHash == toString(byName('ChangeHash','FilterForActive')),",
 				"     negate:true,",
 				"     broadcast: 'auto')~> NewAndUpdatedRows",
-				"FilterForActive, NewAndUpdatedRows exists(toString(byName('BusinessPrimaryKey', 'FilterForActive')) == toString(byName('BusinessPrimaryKey','NewAndUpdatedRows')),",
+				"FilterForActive, NewAndUpdatedRows exists(toString(byName('BusinessPrimaryKey', 'FilterForActive')) == BusinessPrimaryKey,",
 				"     negate:false,",
 				"     broadcast: 'auto')~> FilterForUpdatedValues",
 				"AddSKey, GetMaxSurrogateKey join(toLong(byName($SurrogateKey)) == MaxSurrogateKey || true(),",
@@ -879,17 +876,11 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDefaultSkeyColumns",
-				"JoinWithMaxSurrogateKey, selectBusinessPrimaryKeyOnly join(toString(byName('BusinessPrimaryKey','JoinWithMaxSurrogateKey')) == toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly')),",
+				"JoinWithMaxSurrogateKey, FilterForActive join(toString(byName('BusinessPrimaryKey','JoinWithMaxSurrogateKey')) == toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly')),",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinCheckForBusinessKeyExistance",
-				"FilterForActive select(mapColumn(",
-				"          each(match(in(['BusinessPrimaryKey'],name)),",
-				"               concat('Existing_',$$) = $$)",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectBusinessPrimaryKeyOnly",
 				"selectDefaultSkeyColumns alterRow(upsertIf(true())) ~> MarkAsUpsert",
 				"FilterForUpdatedValues select(mapColumn(",
 				"          each(match(!in(['xxx'],name)))",
