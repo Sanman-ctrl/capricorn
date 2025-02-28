@@ -66,7 +66,7 @@
 					"name": "selectDimFromCustomerColumns"
 				},
 				{
-					"name": "joinDIMDate"
+					"name": "joinDIMDateTSInserted"
 				},
 				{
 					"name": "selectDimDateColums"
@@ -112,6 +112,12 @@
 				},
 				{
 					"name": "filter1"
+				},
+				{
+					"name": "joinDimDateColumsRSPDateTime"
+				},
+				{
+					"name": "select1"
 				}
 			],
 			"scriptLines": [
@@ -410,8 +416,8 @@
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'both')~> joinDIMDate",
-				"joinDIMDate select(mapColumn(",
+				"     broadcast: 'both')~> joinDIMDateTSInserted",
+				"joinDIMDateTSInserted select(mapColumn(",
 				"          Log_ID,",
 				"          Transaction_Type,",
 				"          From_Account_Number,",
@@ -623,6 +629,12 @@
 				"     broadcast: 'right')~> lookupDIMProductTo",
 				"lookupDIMProductTo select(mapColumn(",
 				"          Log_ID,",
+				"          From_Account_SKey,",
+				"          To_Account_SKey,",
+				"          From_Customer_SKey,",
+				"          To_Customer_SKey,",
+				"          TSInserted_Date_SKey = Date_SKey,",
+				"          From_Product_SKey = selectDIMProductColumns@Product_SKey,",
 				"          Transaction_Type,",
 				"          From_Account_Number,",
 				"          To_Account_Number,",
@@ -631,6 +643,7 @@
 				"          Charge_Amount,",
 				"          RSP_Date_Time,",
 				"          Reference_Number,",
+				"          To_Product_SKey = selectDIMProduct@Product_SKey,",
 				"          RSP_Code,",
 				"          After_Transaction_Manager_Indicator,",
 				"          Bank_ID,",
@@ -639,14 +652,7 @@
 				"          SourceSystemName,",
 				"          TSInserted,",
 				"          ChangeHash,",
-				"          TablePrimaryKey,",
-				"          From_Account_SKey,",
-				"          To_Account_SKey,",
-				"          From_Customer_SKey,",
-				"          To_Customer_SKey,",
-				"          Date_SKey,",
-				"          From_Product_SKey = selectDIMProductColumns@Product_SKey,",
-				"          To_Product_SKey = selectDIMProduct@Product_SKey",
+				"          TablePrimaryKey",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
@@ -679,7 +685,18 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'both')~> joinDIMToCustomer",
 				"selectTransactionEverest filter(toString(byName('From_Account_Number')) == '8004540675') ~> filter1",
-				"selectFinalColumns sink(allowSchemaDrift: true,",
+				"selectFinalColumns, selectDIMDate join(toDate(RSP_Date_Time) == Full_Date,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'both')~> joinDimDateColumsRSPDateTime",
+				"joinDimDateColumsRSPDateTime select(mapColumn(",
+				"          each(match(/* All input columns */ true()),",
+				"               /* Input name */ $$ = $$)",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
