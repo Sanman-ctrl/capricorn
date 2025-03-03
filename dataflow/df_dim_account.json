@@ -27,6 +27,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "SourceSKey"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourcePhoenixbwkLNAccount"
 				}
 			],
 			"sinks": [
@@ -207,7 +214,7 @@
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
-				"     ignoreNoFilesFound: false,",
+				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: 'phoenix_bwk/dbo/Deposit_Account') ~> SourcePhoenixbwkDPAccount",
@@ -228,6 +235,12 @@
 				"     quoteChar: '\\\"',",
 				"     columnNamesAsHeader: true,",
 				"     wildcardPaths:['Global/dbo/SurrogateKey.csv']) ~> SourceSKey",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: 'phoenix_bwk/dbo/Deposit_Account') ~> SourcePhoenixbwkLNAccount",
 				"SourcePhoenixbwkDPAccount window(over(TablePrimaryKey),",
 				"     asc(RecordEffectiveDate, true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
@@ -351,19 +364,19 @@
 				"DPAccountColumns derive(Dummy_Place_Holder = '-2') ~> DCAugmentation",
 				"DCAugmentation select(skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> SelectRemoveDuplicateColumns",
-				"SelectRemoveDuplicateColumns derive(each(match(type == 'string'), $$ = case\r",
+				"SelectRemoveDuplicateColumns derive(each(match(type=='string'), $$ = case\r",
 				"(\r",
 				"    isNull($$), 'N/A'\r",
 				", toString($$) == '', 'N/A',\r",
 				"toString($$)\r",
 				")),",
-				"          each(match(type == 'integer'), $$ = case\r",
+				"          each(match(type=='integer'), $$ = case\r",
 				"(\r",
 				"     isNull($$), -2\r",
 				"    ,toString($$) == '', -2,\r",
 				"     $$\r",
 				")),",
-				"          each(match(type == 'date'), $$ = coalesce($$,toDate('1900-01-01')))) ~> DCHandleNULLS",
+				"          each(match(type=='date'), $$ = coalesce($$,toDate('1900-01-01')))) ~> DCHandleNULLS",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
