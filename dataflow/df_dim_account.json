@@ -124,6 +124,12 @@
 				},
 				{
 					"name": "DCAugmentation"
+				},
+				{
+					"name": "SelectRemoveDuplicateColumns"
+				},
+				{
+					"name": "DCHandleNULLS"
 				}
 			],
 			"scriptLines": [
@@ -259,7 +265,7 @@
 				"     stepValue: 1L) ~> AddSKey",
 				"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
 				"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName($SurrogateKey)))) ~> GetMaxSurrogateKey",
-				"DCAugmentation derive(ChangeHash = sha2(256, toString(columns())),",
+				"DCHandleNULLS derive(ChangeHash = sha2(256, toString(columns())),",
 				"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
 				"AddHashInput, FilterForActive exists(BusinessPrimaryKey == toString(byName('BusinessPrimaryKey','FilterForActive'))",
 				"&& ChangeHash == toString(byName('ChangeHash','FilterForActive')),",
@@ -342,6 +348,20 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectBusinessPrimaryKeyOnly",
 				"DPAccountColumns derive(Dummy_Place_Holder = '-2') ~> DCAugmentation",
+				"DCAugmentation select(skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> SelectRemoveDuplicateColumns",
+				"SelectRemoveDuplicateColumns derive(each(match(type == 'string'), $$ = case\r",
+				"(\r",
+				"    isNull($$), 'N/A'\r",
+				", toString($$) == '', 'N/A',\r",
+				"toString($$)\r",
+				")),",
+				"          each(match(type == 'integer'), $$ = case\r",
+				"(\r",
+				"     isNull($$), -2\r",
+				"    ,toString($$) == '', -2,\r",
+				"     $$\r",
+				"))) ~> DCHandleNULLS",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
