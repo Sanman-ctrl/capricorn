@@ -155,7 +155,7 @@
 					"name": "LNAccountColumns"
 				},
 				{
-					"name": "union1"
+					"name": "UnionAccountColumns"
 				},
 				{
 					"name": "AccountTypeSCD"
@@ -168,6 +168,9 @@
 				},
 				{
 					"name": "DCLNAccountAugmentation"
+				},
+				{
+					"name": "lookup1"
 				}
 			],
 			"scriptLines": [
@@ -485,7 +488,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectBusinessPrimaryKeyOnly",
-				"union1 derive(Dummy_Place_Holder = '-2') ~> DCAccountAugmentation",
+				"lookup1 derive(Dummy_Place_Holder = '-2') ~> DCAccountAugmentation",
 				"DCAccountAugmentation select(skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> SelectRemoveDuplicateColumns",
 				"SelectRemoveDuplicateColumns derive(each(match(type=='string'), $$ = case\r",
@@ -526,7 +529,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> LNAccountColumns",
-				"DPAccountColumns, LNAccountColumns union(byName: true)~> union1",
+				"DPAccountColumns, LNAccountColumns union(byName: true)~> UnionAccountColumns",
 				"SourcePhoenixbwkAccountType window(over(TablePrimaryKey),",
 				"     asc(RecordEffectiveDate, true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
@@ -540,6 +543,10 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> AccountTypeColumns",
 				"LNAccountForDate derive(Create_Date = toTimestamp(Create_Date)) ~> DCLNAccountAugmentation",
+				"UnionAccountColumns, AccountTypeColumns lookup(UnionAccountColumns@Account_Type == AccountTypeColumns@Account_Type,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'right')~> lookup1",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
