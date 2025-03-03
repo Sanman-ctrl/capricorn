@@ -149,6 +149,9 @@
 				},
 				{
 					"name": "selectGlobalCollateral"
+				},
+				{
+					"name": "lookupCustomerStatement"
 				}
 			],
 			"scriptLines": [
@@ -545,6 +548,7 @@
 				"          Account_Number,",
 				"          Customer_Number,",
 				"          Pt_ID,",
+				"          Financial_Statement_Item_ID,",
 				"          Pledged_Account_Type,",
 				"          Lien_Amount,",
 				"          Other_Info,",
@@ -561,6 +565,7 @@
 				"sourceLoanCollateral select(mapColumn(",
 				"          Account_Number,",
 				"          Customer_Number,",
+				"          Fin_Statement_Item_ID,",
 				"          Pt_ID,",
 				"          Pledged_Account_Type,",
 				"          Lien_Amount,",
@@ -653,6 +658,7 @@
 				"     skipDuplicateMapOutputs: true) ~> selectNeededColums3",
 				"sourceCustomerStatement select(mapColumn(",
 				"          Financial_Statement_Item_ID,",
+				"          Customer_Number,",
 				"          Status,",
 				"          Appraisal_Amount,",
 				"          Total_Amount,",
@@ -673,7 +679,7 @@
 				"lookupDIMBranch select(mapColumn(",
 				"          Account_Number,",
 				"          Branch_Number = selectNeededColums3@Branch_Number,",
-				"          Customer_Number,",
+				"          Customer_Number = selectNeededColums3@Customer_Number,",
 				"          Current_Balance,",
 				"          Currency_ID,",
 				"          TSInserted,",
@@ -761,7 +767,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectColumnsNeeded10",
-				"unionLoanDepositCollateral lookup(ERROR_FUNCTION('') == ERROR_FUNCTION(''),",
+				"lookupCustomerStatement lookup(ERROR_FUNCTION('') == ERROR_FUNCTION(''),",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'auto')~> lookup1",
@@ -771,6 +777,11 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectGlobalCollateral",
+				"unionLoanDepositCollateral, selectDIMCustomerStatement lookup(Fin_Statement_Item_ID == selectDIMCustomerStatement@Financial_Statement_Item_ID",
+				"     && unionLoanDepositCollateral@Customer_Number == selectDIMCustomerStatement@Customer_Number,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'both')~> lookupCustomerStatement",
 				"selectColumnsNeeded10 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
