@@ -55,6 +55,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "SourcePhoenixbwkLNAccountClass"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourcePhoenixbwkCurrency"
 				}
 			],
 			"sinks": [
@@ -203,6 +210,9 @@
 				},
 				{
 					"name": "LNAccountClassColumns"
+				},
+				{
+					"name": "UnionAccountClass"
 				}
 			],
 			"scriptLines": [
@@ -481,6 +491,27 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: 'phoenix_bwk/dbo/Loan_Account_Class') ~> SourcePhoenixbwkLNAccountClass",
+				"source(output(",
+				"          Currency_ID as integer,",
+				"          Currency_ISO_Code as string,",
+				"          Currency_Symbol as string,",
+				"          Effective_Date as date,",
+				"          Currency_Status as string,",
+				"          Currency_Description as string,",
+				"          Employee_ID as integer,",
+				"          Create_Date_Time as timestamp,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'phoenix_bwk/dbo/Currency') ~> SourcePhoenixbwkCurrency",
 				"SourcePhoenixbwkDPAccount window(over(TablePrimaryKey),",
 				"     asc(RecordEffectiveDate, true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
@@ -688,6 +719,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> LNAccountClassColumns",
+				"DPAccountClassColumns, LNAccountClassColumns union(byName: true)~> UnionAccountClass",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
