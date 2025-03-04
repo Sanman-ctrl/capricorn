@@ -27,7 +27,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sourceLoanDeposit"
+					"name": "sourceLNTransaction"
 				},
 				{
 					"linkedService": {
@@ -123,13 +123,13 @@
 					"name": "selectDIMAccount"
 				},
 				{
-					"name": "selectLoanDeposit"
+					"name": "selectLNTransactions"
 				},
 				{
 					"name": "SelectDPTransaction"
 				},
 				{
-					"name": "unionLoanDepositTransaction"
+					"name": "UnionAllTransaction"
 				},
 				{
 					"name": "selectDIMCustomer"
@@ -434,7 +434,7 @@
 				"     ignoreNoFilesFound: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
-				"     folderPath: 'phoenix_bwk/dbo/Loan_Transaction') ~> sourceLoanDeposit",
+				"     folderPath: 'phoenix_bwk/dbo/Loan_Transaction') ~> sourceLNTransaction",
 				"source(output(",
 				"          Channel_Service_Type_SKey as long,",
 				"          Channel_Service_ID as integer,",
@@ -800,7 +800,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMAccount",
-				"sourceLoanDeposit select(mapColumn(",
+				"sourceLNTransaction select(mapColumn(",
 				"          Account_Number,",
 				"          Account_Type,",
 				"          Effective_Date,",
@@ -816,7 +816,7 @@
 				"          Transaction_Code",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectLoanDeposit",
+				"     skipDuplicateMapOutputs: true) ~> selectLNTransactions",
 				"sourceDPTransaction select(mapColumn(",
 				"          Account_Number,",
 				"          Account_Type,",
@@ -835,7 +835,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> SelectDPTransaction",
-				"SelectDPTransaction, selectLoanDeposit union(byName: true)~> unionLoanDepositTransaction",
+				"SelectDPTransaction, selectLNTransactions union(byName: true)~> UnionAllTransaction",
 				"sourceDIMCustomer select(mapColumn(",
 				"          Customer_SKey,",
 				"          Customer_Number,",
@@ -844,15 +844,15 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMCustomer",
-				"unionLoanDepositTransaction, selectDIMAccount lookup(unionLoanDepositTransaction@Account_Number == selectDIMAccount@Account_Number",
-				"     && unionLoanDepositTransaction@Account_Type == selectDIMAccount@Account_Type",
+				"UnionAllTransaction, selectDIMAccount lookup(UnionAllTransaction@Account_Number == selectDIMAccount@Account_Number",
+				"     && UnionAllTransaction@Account_Type == selectDIMAccount@Account_Type",
 				"     && Effective_Date >= Record_Start_Date",
 				"     && Effective_Date <= Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'both')~> lookupDIMAccount",
 				"lookupDIMAccount select(mapColumn(",
-				"          Account_Number = unionLoanDepositTransaction@Account_Number,",
+				"          Account_Number = UnionAllTransaction@Account_Number,",
 				"          Effective_Date,",
 				"          Pt_ID,",
 				"          Employee_ID,",
