@@ -177,13 +177,13 @@
 					"name": "LKPDIMRIMEmployee"
 				},
 				{
-					"name": "selectDIMOriginChannel"
+					"name": "selectDIMChannel"
 				},
 				{
-					"name": "LKPDIMChannelOriginID"
+					"name": "LKPDIMChannel"
 				},
 				{
-					"name": "LKPDIMChannelOriginalOriginID"
+					"name": "LKPDIMOriginChannel"
 				},
 				{
 					"name": "selectNeededColumns"
@@ -193,6 +193,9 @@
 				},
 				{
 					"name": "LKPDIMEffectiveDate"
+				},
+				{
+					"name": "selectDIMOriginalChannel"
 				}
 			],
 			"scriptLines": [
@@ -908,25 +911,25 @@
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKPDIMRIMEmployee",
 				"sourceDIMChannel select(mapColumn(",
-				"          Origin_Channel_SKey = Channel_SKey,",
-				"          Origin_Channel_ID = Channel_ID,",
+				"          Channel_SKey,",
+				"          Origin_ID = Channel_ID,",
 				"          Record_Start_Date,",
 				"          Record_End_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectDIMOriginChannel",
-				"LKPDIMRIMEmployee, selectDIMOriginChannel lookup(Origin_ID == Origin_Channel_ID",
-				"     && Transaction_Effective_Date >= selectDIMOriginChannel@Record_Start_Date",
-				"     && Transaction_Effective_Date <= selectDIMOriginChannel@Record_End_Date,",
+				"     skipDuplicateMapOutputs: true) ~> selectDIMChannel",
+				"LKPDIMRIMEmployee, selectDIMChannel lookup(UnionAllTransaction@Origin_ID == selectDIMChannel@Origin_ID",
+				"     && Transaction_Effective_Date >= selectDIMChannel@Record_Start_Date",
+				"     && Transaction_Effective_Date <= selectDIMChannel@Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
-				"     broadcast: 'right')~> LKPDIMChannelOriginID",
-				"LKPDIMChannelOriginID, selectDIMOriginChannel lookup(Original_Origin_ID == selectDIMOriginChannel@Origin_Channel_ID",
-				"     && Transaction_Effective_Date >= selectDIMOriginChannel@Record_Start_Date",
-				"     && Transaction_Effective_Date <= selectDIMOriginChannel@Record_End_Date,",
+				"     broadcast: 'right')~> LKPDIMChannel",
+				"LKPDIMChannel, selectDIMOriginalChannel lookup(Original_Origin_ID == Original_Channel_ID",
+				"     && Transaction_Effective_Date >= selectDIMOriginalChannel@Record_Start_Date",
+				"     && Transaction_Effective_Date <= selectDIMOriginalChannel@Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
-				"     broadcast: 'right')~> LKPDIMChannelOriginalOriginID",
+				"     broadcast: 'right')~> LKPDIMOriginChannel",
 				"dcHandleSKeyNULLValues select(mapColumn(",
 				"          Transaction_Pt_ID = dcHandleSKeyNULLValues@Pt_ID,",
 				"          Transaction_Amount,",
@@ -945,11 +948,19 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectNeededColumns",
-				"LKPDIMChannelOriginalOriginID derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> dcHandleSKeyNULLValues",
+				"LKPDIMOriginChannel derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> dcHandleSKeyNULLValues",
 				"LKPDIMCustomer, selectDIMEffectiveDate lookup(Transaction_Effective_Date == Effective_Full_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKPDIMEffectiveDate",
+				"sourceDIMChannel select(mapColumn(",
+				"          Original_Channel_SKey = Channel_SKey,",
+				"          Original_Channel_ID = Channel_ID,",
+				"          Record_Start_Date,",
+				"          Record_End_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectDIMOriginalChannel",
 				"selectNeededColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
