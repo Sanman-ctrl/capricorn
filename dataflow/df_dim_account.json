@@ -69,6 +69,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "SourcePhoenixbwkSIC"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourcePhoenixbwkReason"
 				}
 			],
 			"sinks": [
@@ -250,6 +257,15 @@
 				},
 				{
 					"name": "LKPSIC"
+				},
+				{
+					"name": "ReasonSCD"
+				},
+				{
+					"name": "ReasonForDate"
+				},
+				{
+					"name": "ReasonColumns"
 				}
 			],
 			"scriptLines": [
@@ -565,10 +581,31 @@
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
-				"     ignoreNoFilesFound: false,",
+				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: 'phoenix_bwk/dbo/Standard_Industry_Code') ~> SourcePhoenixbwkSIC",
+				"source(output(",
+				"          Reason_ID as integer,",
+				"          Effective_Date as date,",
+				"          Reason_Status as string,",
+				"          Employee_ID as integer,",
+				"          Create_Date_Time as timestamp,",
+				"          Reason_Description as string,",
+				"          Reason_Type as string,",
+				"          Account_Purpose as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'phoenix_bwk/dbo/Reason') ~> SourcePhoenixbwkReason",
 				"SourcePhoenixbwkDPAccount window(over(TablePrimaryKey),",
 				"     asc(RecordEffectiveDate, true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
@@ -827,6 +864,19 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKPSIC",
+				"SourcePhoenixbwkReason window(over(TablePrimaryKey),",
+				"     asc(RecordEffectiveDate, true),",
+				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> ReasonSCD",
+				"ReasonSCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> ReasonForDate",
+				"ReasonForDate select(mapColumn(",
+				"          Reason_ID,",
+				"          Reason_Description,",
+				"          Reason_Type,",
+				"          Account_Purpose",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> ReasonColumns",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
