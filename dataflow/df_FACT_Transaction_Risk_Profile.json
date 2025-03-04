@@ -52,28 +52,22 @@
 					"name": "selectCustomerRiskProfileColumns"
 				},
 				{
-					"name": "joinDIMDate"
-				},
-				{
-					"name": "selectDimDateColumns"
-				},
-				{
 					"name": "selectDimCreditScoreDateColumns"
-				},
-				{
-					"name": "joinRiskProfile"
-				},
-				{
-					"name": "joinDimCreditScoreDate"
-				},
-				{
-					"name": "joinFiscalQuarterDate"
 				},
 				{
 					"name": "selectFinalColumns"
 				},
 				{
 					"name": "derivedColumnCustomerSKey"
+				},
+				{
+					"name": "lookupRiskProfile"
+				},
+				{
+					"name": "lookupDimCreditScoreDate"
+				},
+				{
+					"name": "lookupFiscalQuarterDate"
 				}
 			],
 			"scriptLines": [
@@ -257,7 +251,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMCustomer",
-				"joinRiskProfile select(mapColumn(",
+				"lookupRiskProfile select(mapColumn(",
 				"          Risk_Profile_Identifier,",
 				"          Customer_Number = selectRiskProfile@Customer_Number,",
 				"          Empirica_Credit_Score,",
@@ -275,31 +269,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectCustomerRiskProfileColumns",
-				"selectCustomerRiskProfileColumns, selectDIMDate join(toDate(Credit_Score_Date) == Full_Date,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'both')~> joinDIMDate",
-				"joinDIMDate select(mapColumn(",
-				"          Risk_Profile_Identifier,",
-				"          Customer_Number,",
-				"          Empirica_Credit_Score,",
-				"          Capricorn_Credit_Score,",
-				"          Credit_Exposure_Amount,",
-				"          Fiscal_Year,",
-				"          Fiscal_Quarter,",
-				"          Fiscal_Quarter_Date,",
-				"          Credit_Score_Date,",
-				"          TSInserted,",
-				"          ChangeHash,",
-				"          TablePrimaryKey,",
-				"          Customer_SKey,",
-				"          TSInserted_Date_SKey = Date_SKey,",
-				"          Full_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectDimDateColumns",
-				"joinDimCreditScoreDate select(mapColumn(",
+				"lookupDimCreditScoreDate select(mapColumn(",
 				"          Risk_Profile_Identifier,",
 				"          Customer_Number,",
 				"          Empirica_Credit_Score,",
@@ -316,27 +286,10 @@
 				"          TSInserted_Date_SKey,",
 				"          Full_Date = selectDimDateColumns@Full_Date,",
 				"          CreditScoreDate_Date_SKey = Date_SKey,",
-				"          Full_Date = selectDIMDate@Full_Date",
+				"          Full_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDimCreditScoreDateColumns",
-				"selectRiskProfile, selectDIMCustomer join(selectRiskProfile@Customer_Number == selectDIMCustomer@Customer_Number",
-				"     && toDate(byName('Credit_Score_Date')) >= Record_Start_Date",
-				"     && toDate(byName('Credit_Score_Date')) <= Record_End_Date,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'both')~> joinRiskProfile",
-				"selectDimDateColumns, selectDIMDate join(toDate(Credit_Score_Date) == selectDIMDate@Full_Date,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'both')~> joinDimCreditScoreDate",
-				"selectDimCreditScoreDateColumns, selectDIMDate join(toDate(Fiscal_Quarter_Date) == selectDIMDate@Full_Date,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'both')~> joinFiscalQuarterDate",
 				"derivedColumnCustomerSKey select(mapColumn(",
 				"          Risk_Profile_Identifier,",
 				"          Customer_SKey = Customer_SKey_Derived,",
@@ -355,10 +308,24 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
-				"joinFiscalQuarterDate derive(Customer_SKey_Derived = \r",
+				"lookupFiscalQuarterDate derive(Customer_SKey_Derived = \r",
 				"iifNull(Customer_SKey, -1),",
 				"          Fiscal_Quarter_Date_D = toDate(Fiscal_Quarter_Date),",
 				"          Credit_Score_Date_D = toDate(Credit_Score_Date)) ~> derivedColumnCustomerSKey",
+				"selectRiskProfile, selectDIMCustomer lookup(selectRiskProfile@Customer_Number == selectDIMCustomer@Customer_Number",
+				"     && toDate(Credit_Score_Date) >= Record_Start_Date",
+				"     && toDate(Credit_Score_Date) <= Record_End_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'both')~> lookupRiskProfile",
+				"selectCustomerRiskProfileColumns, selectDIMDate lookup(toDate(Credit_Score_Date) == selectDIMDate@Full_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'both')~> lookupDimCreditScoreDate",
+				"selectDimCreditScoreDateColumns, selectDIMDate lookup(toDate(Fiscal_Quarter_Date) == selectDIMDate@Full_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> lookupFiscalQuarterDate",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
