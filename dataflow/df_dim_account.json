@@ -307,9 +307,6 @@
 					"name": "ClosingReasonColumns"
 				},
 				{
-					"name": "LKPClosingReason"
-				},
-				{
 					"name": "DPAccountStatisticsSCD"
 				},
 				{
@@ -341,6 +338,9 @@
 				},
 				{
 					"name": "DCDPAccountStatisticsAugmentation"
+				},
+				{
+					"name": "JoinClosingReason"
 				}
 			],
 			"scriptLines": [
@@ -1086,10 +1086,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> ClosingReasonColumns",
-				"LKPOpeningReason, ClosingReasonColumns lookup(UnionAccountColumns@Closing_Reason_ID == ClosingReasonColumns@Closing_Reason_ID,",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     broadcast: 'right')~> LKPClosingReason",
 				"SourcePhoenixbwkDPAccountStatistics window(over(TablePrimaryKey),",
 				"     asc(Transaction_Date, true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(Transaction_Date),1)), toDate('1900-01-01'),Transaction_Date),",
@@ -1133,13 +1129,18 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> AccountStatisticsColumns",
-				"LKPClosingReason, AccountStatisticsColumns join(UnionAccountColumns@Account_Number == AccountStatisticsColumns@Account_Number",
+				"JoinClosingReason, AccountStatisticsColumns join(UnionAccountColumns@Account_Number == AccountStatisticsColumns@Account_Number",
 				"     && UnionAccountColumns@Account_Type == AccountStatisticsColumns@Account_Type,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> JoinAccountStatistics",
 				"DPAccountStatisticsForDate derive(Contract_Date = toDate('1900-01-01')) ~> DCDPAccountStatisticsAugmentation",
+				"LKPOpeningReason, ClosingReasonColumns join(UnionAccountColumns@Closing_Reason_ID == ClosingReasonColumns@Closing_Reason_ID,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> JoinClosingReason",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
