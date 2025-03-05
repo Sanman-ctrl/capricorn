@@ -72,6 +72,15 @@
 				},
 				{
 					"name": "derivedColumn1"
+				},
+				{
+					"name": "extractCustomerNumber"
+				},
+				{
+					"name": "derivedColumn2"
+				},
+				{
+					"name": "selectRequiredColumns1"
 				}
 			],
 			"scriptLines": [
@@ -200,9 +209,7 @@
 				"          Log_Creator_Username_ID = Log_Creator_Username,",
 				"          Log_Activity,",
 				"          Log_Detail,",
-				"          Log_Timestamp,",
-				"          Customer_Number,",
-				"          Corporate_Customer_Number",
+				"          Log_Timestamp",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectChannelManagerActivityLogColumns",
@@ -234,7 +241,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectChannelManagerCustomerColumns",
-				"selectChannelManagerActivityLogColumns, selectDimCustomerColumns join(selectChannelManagerActivityLogColumns@Customer_Number == toInteger(selectDimCustomerColumns@Customer_Number),",
+				"selectRequiredColumns1, selectDimCustomerColumns join(selectChannelManagerActivityLogColumns@Customer_Number == toInteger(selectDimCustomerColumns@Customer_Number),",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -243,7 +250,7 @@
 				"          Log_ID,",
 				"          Log_Creator_Username_ID,",
 				"          Log_Activity,",
-				"          Log_Detail,",
+				"          Log_Detail = Customer_Number_Rim,",
 				"          Log_Timestamp,",
 				"          Customer_Number = selectChannelManagerActivityLogColumns@Customer_Number,",
 				"          Customer_SKey,",
@@ -273,11 +280,25 @@
 				"          User_Name = iifNull(toString(byName('User_Name')), toString('Unknown'), toString(byName('User_Name'))),",
 				"          Created_Client = iifNull(toString(byName('Created_Client')), toString('Unknown'), toString(byName('Created_Client'))),",
 				"          Created_Device = iifNull(toString(byName('Created_Device')), toString('Unknown'), toString(byName('Created_Device')))) ~> derivedColumn1",
+				"selectChannelManagerActivityLogColumns derive(Customer_Number_Rim = regexExtract(Log_Detail, \"Rim : '(\\\\d+)'\", 1)\r",
+				",",
+				"          Customer_Number_Rim_Number = regexExtract(Log_Detail, \"Rim Number : '(\\\\d+)'\", 1)) ~> extractCustomerNumber",
+				"extractCustomerNumber derive(Customer_Number = concat((Customer_Number_Rim), Customer_Number_Rim_Number)) ~> derivedColumn2",
+				"derivedColumn2 select(mapColumn(",
+				"          Log_ID,",
+				"          Log_Creator_Username_ID,",
+				"          Log_Activity,",
+				"          Log_Detail,",
+				"          Log_Timestamp,",
+				"          Customer_Number",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectRequiredColumns1",
 				"derivedColumn1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
-				"     folderPath: 'Fact_Channel_Manager_Activity',",
+				"     folderPath: 'FACT_Channel_Manager_Activity',",
 				"     mergeSchema: false,",
 				"     autoCompact: false,",
 				"     optimizedWrite: false,",
