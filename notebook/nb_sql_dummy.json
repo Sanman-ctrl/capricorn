@@ -1,0 +1,132 @@
+{
+	"name": "nb_sql_dummy",
+	"properties": {
+		"nbformat": 4,
+		"nbformat_minor": 2,
+		"bigDataPool": {
+			"referenceName": "synsplargeml01",
+			"type": "BigDataPoolReference"
+		},
+		"sessionProperties": {
+			"driverMemory": "112g",
+			"driverCores": 16,
+			"executorMemory": "112g",
+			"executorCores": 16,
+			"numExecutors": 2,
+			"conf": {
+				"spark.dynamicAllocation.enabled": "false",
+				"spark.dynamicAllocation.minExecutors": "2",
+				"spark.dynamicAllocation.maxExecutors": "2",
+				"spark.autotune.trackingId": "d0053f81-9f5a-4f23-a783-7e4d2e15e11d"
+			}
+		},
+		"metadata": {
+			"saveOutput": true,
+			"enableDebugMode": false,
+			"kernelspec": {
+				"name": "synapse_pyspark",
+				"display_name": "Synapse PySpark"
+			},
+			"language_info": {
+				"name": "sql"
+			},
+			"a365ComputeOptions": {
+				"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synsplargeml01",
+				"name": "synsplargeml01",
+				"type": "Spark",
+				"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synsplargeml01",
+				"auth": {
+					"type": "AAD",
+					"authResource": "https://dev.azuresynapse.net"
+				},
+				"sparkVersion": "3.4",
+				"nodeCount": 10,
+				"cores": 16,
+				"memory": 112,
+				"automaticScaleJobs": false
+			},
+			"sessionKeepAliveTimeout": 30
+		},
+		"cells": [
+			{
+				"cell_type": "code",
+				"source": [
+					"%%pyspark\n",
+					"print (\"Hallo World\")"
+				],
+				"execution_count": 1
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"collapsed": false
+				},
+				"source": [
+					"DESCRIBE delta.`abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/everest/dbo/Transaction/`"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"collapsed": false
+				},
+				"source": [
+					"OPTIMIZE  delta.`abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/everest/dbo/Transaction/` ZORDER BY (Log_ID);"
+				],
+				"execution_count": 7
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"collapsed": false
+				},
+				"source": [
+					"SELECT\n",
+					"COUNT(DISTINCT Log_ID,Transaction_Type) AS CountOfDistinct\n",
+					"FROM delta.`abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/everest/dbo/Transaction/`"
+				],
+				"execution_count": 13
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"SELECT\n",
+					"--DISTINCT \n",
+					"     ga.General_Ledger_Account_Number\n",
+					"\t,ga.General_Ledger_Account_Type\n",
+					"\t,ga.General_Ledger_Account_ID \n",
+					"--\t,CAST( SUBSTRING(ga.General_Ledger_Account_Number,4,3) AS INT) AS [Branch]\n",
+					"\t,ga.Segment_ID\n",
+					"\t,ga.General_Ledger_Account_Status \n",
+					"\t,ga.Total_Indicator \n",
+					"\t,ga.Position AS [Position] \n",
+					"\t,ga.Debit_Credit_Indicator\n",
+					"\t,ga.Balance_Type \n",
+					"\t,ga.General_Ledger_Account_Description AS\t[GL100_Account_Description]\n",
+					"\t,ga.Ledger_Number \n",
+					"\t,ga.Ledger_Type \n",
+					"--\t,SUBSTRING(ga10.General_Ledger_Account_Number,8,1) AS [GLl0_Account_Number]\n",
+					"\t,ga10.General_Ledger_Account_Description AS [GL10_Account_Description]\n",
+					"--\t,SUBSTRING(ga20.General_Ledger_Account_Number,9,2) AS [GL20_Account_Number]\n",
+					"\t,ga20.General_Ledger_Account_Description AS [GL20_Account_Description]\n",
+					"--\t,SUBSTRING(ga30.General_Ledger_Account_Number,11,3) AS [GL30_Account_Number]\n",
+					"\t,ga30.General_Ledger_Account_Description AS [GL30_Account_Description]\n",
+					"\t,ga.Total_Account_Number AS [Total_Account_No]\n",
+					"FROM  delta.`abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/phoenix_bwk/dbo/General_Ledger_Account/` ga \n",
+					"LEFT OUTER JOIN delta.`abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/phoenix_bwk/dbo/General_Ledger_Account/` ga30  ON left(ga.General_Ledger_Account_Number, 13) = ga30.General_Ledger_Account_Number\tAND ga30.Level_Number = 30\n",
+					"LEFT OUTER JOIN delta.`abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/phoenix_bwk/dbo/General_Ledger_Account/` ga20  ON left(ga.General_Ledger_Account_Number, 10) = ga20.General_Ledger_Account_Number\tAND ga20.Level_Number = 20\n",
+					"LEFT OUTER JOIN delta.`abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/phoenix_bwk/dbo/General_Ledger_Account/` ga10  ON left(ga.General_Ledger_Account_Number,  8) = ga10.General_Ledger_Account_Number\tAND ga10.Level_Number = 10"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"DESCRIBE  delta.`abfss://silver@dlsbwkdlakerawencur001.dfs.core.windows.net/phoenix_bwk/dbo/General_Ledger_Account/`"
+				],
+				"execution_count": 10
+			}
+		]
+	}
+}
