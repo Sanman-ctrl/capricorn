@@ -81,6 +81,9 @@
 				},
 				{
 					"name": "selectRequiredColumns1"
+				},
+				{
+					"name": "lookup1"
 				}
 			],
 			"scriptLines": [
@@ -241,7 +244,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectChannelManagerCustomerColumns",
-				"selectRequiredColumns1, selectDimCustomerColumns join(selectChannelManagerActivityLogColumns@Customer_Number == toInteger(selectDimCustomerColumns@Customer_Number),",
+				"lookup1, selectDimCustomerColumns join(selectChannelManagerActivityLogColumns@Customer_Number == toInteger(selectDimCustomerColumns@Customer_Number),",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -253,7 +256,7 @@
 				"          Log_Detail = Customer_Number_Rim,",
 				"          Log_Timestamp,",
 				"          Customer_Number = selectChannelManagerActivityLogColumns@Customer_Number,",
-				"          Customer_SKey,",
+				"          Customer_SKey = selectDimCustomerColumns@Customer_SKey,",
 				"          Corporate_Customer_Number",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
@@ -283,7 +286,7 @@
 				"selectChannelManagerActivityLogColumns derive(Customer_Number_Rim = regexExtract(Log_Detail, \"Rim : '(\\\\d+)'\", 1)\r",
 				",",
 				"          Customer_Number_Rim_Number = regexExtract(Log_Detail, \"Rim Number : '(\\\\d+)'\", 1)) ~> extractCustomerNumber",
-				"extractCustomerNumber derive(Customer_Number = concat((Customer_Number_Rim), Customer_Number_Rim_Number)) ~> derivedColumn2",
+				"extractCustomerNumber derive(Customer_Number = toLong(concat((Customer_Number_Rim), Customer_Number_Rim_Number))) ~> derivedColumn2",
 				"derivedColumn2 select(mapColumn(",
 				"          Log_ID,",
 				"          Log_Creator_Username_ID,",
@@ -294,6 +297,10 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectRequiredColumns1",
+				"selectRequiredColumns1, sourceDimCustomer lookup(selectRequiredColumns1@Customer_Number == sourceDimCustomer@Customer_Number,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> lookup1",
 				"derivedColumn1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
