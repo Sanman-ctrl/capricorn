@@ -86,9 +86,6 @@
 					"name": "selectDIMCustomerColumns"
 				},
 				{
-					"name": "joinDIMDate"
-				},
-				{
 					"name": "selectTSInsertedColums"
 				},
 				{
@@ -120,9 +117,6 @@
 				},
 				{
 					"name": "selectDimCurrencyColumns"
-				},
-				{
-					"name": "lookupOffsetAccountAccountNumber"
 				},
 				{
 					"name": "selectOffsetAccountAccountNumberColumns"
@@ -184,6 +178,12 @@
 				},
 				{
 					"name": "selectFinalColumns"
+				},
+				{
+					"name": "lookup1"
+				},
+				{
+					"name": "lookupTSInserted"
 				}
 			],
 			"scriptLines": [
@@ -585,12 +585,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMCustomerColumns",
-				"selectToAccountAccountNumberColumns, selectDIMDate join(toDate(TSInserted) == Full_Date,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'both')~> joinDIMDate",
-				"joinDIMDate select(mapColumn(",
+				"lookupTSInserted select(mapColumn(",
 				"          Transaction_ID,",
 				"          Created_By,",
 				"          Created_On,",
@@ -643,7 +638,7 @@
 				"          Change_Hash,",
 				"          Table_Primary_Key,",
 				"          Business_Date,",
-				"          ChangeHash,",
+				"          ChangeHash = selectToAccountAccountNumberColumns@ChangeHash,",
 				"          TablePrimaryKey,",
 				"          TransactAccount_Account_NumberAccount_SKey,",
 				"          TransactAccount_Account_NumberAccount_Number,",
@@ -1080,13 +1075,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDimCurrencyColumns",
-				"selectDIMCustomerColumns, selectDIMAccount lookup(OffsetAccount_Account_Number == toString(byName('Account_Number'))",
-				"     && Created_On >= Record_Start_Date",
-				"     && Created_On <= Record_End_Date,",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     broadcast: 'both')~> lookupOffsetAccountAccountNumber",
-				"lookupOffsetAccountAccountNumber select(mapColumn(",
+				"lookup1 select(mapColumn(",
 				"          Transaction_ID,",
 				"          Created_By,",
 				"          Created_On,",
@@ -1970,6 +1959,16 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"selectDIMCustomerColumns, selectDIMAccount lookup(OffsetAccount_Account_Number == toString(Account_Number)",
+				"     && Created_On >= Record_Start_Date",
+				"     && Created_On <= Record_End_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'both')~> lookup1",
+				"selectToAccountAccountNumberColumns, sourceDIMDate lookup(toDate(TSInserted) == Full_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'both')~> lookupTSInserted",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
