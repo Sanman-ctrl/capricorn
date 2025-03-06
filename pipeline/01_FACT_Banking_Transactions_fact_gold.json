@@ -6,7 +6,14 @@
 			{
 				"name": "LookupNewWaterMarkActivity",
 				"type": "Lookup",
-				"dependsOn": [],
+				"dependsOn": [
+					{
+						"activity": "LookupMetadata",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"timeout": "0.12:00:00",
 					"retry": 0,
@@ -43,7 +50,14 @@
 			{
 				"name": "LookupOldWaterMarkActivity",
 				"type": "Lookup",
-				"dependsOn": [],
+				"dependsOn": [
+					{
+						"activity": "LookupMetadata",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"timeout": "0.12:00:00",
 					"retry": 0,
@@ -269,22 +283,50 @@
 					],
 					"scriptBlockExecutionTimeout": "02:00:00"
 				}
+			},
+			{
+				"name": "LookupMetadata",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"ObjectType\"\n      ,\"SourceColumn01ToSelect\"\n      ,\"BusinessKey\"\n      ,\"SurrogateKey\"\n      ,\"SCD1Columns\"\n      ,\"StorageAccountName\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					}
+				}
 			}
 		],
 		"parameters": {
-			"SourceSystemName": {
+			"ObjectType": {
 				"type": "string",
-				"defaultValue": "phoenix_bwk"
+				"defaultValue": "Fact"
 			},
-			"EntityType": {
+			"ObjectName": {
 				"type": "string",
-				"defaultValue": "transaction"
+				"defaultValue": "FACT_Banking_Transaction"
 			},
-			"EntityName": {
-				"type": "string",
-				"defaultValue": "%"
-			},
-			"EntityLoadFlag": {
+			"ObjectLoadFlag": {
 				"type": "string",
 				"defaultValue": "1"
 			}
