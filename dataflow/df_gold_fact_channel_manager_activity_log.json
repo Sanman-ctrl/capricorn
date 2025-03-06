@@ -59,9 +59,6 @@
 					"name": "selectChannelManagerCustomerFinalColumns"
 				},
 				{
-					"name": "removeNULLS"
-				},
-				{
 					"name": "extractLogColumns"
 				},
 				{
@@ -72,6 +69,9 @@
 				},
 				{
 					"name": "lookupChannelManagerCustomer"
+				},
+				{
+					"name": "dcHandleNULLValues"
 				}
 			],
 			"scriptLines": [
@@ -236,10 +236,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectChannelManagerCustomerFinalColumns",
-				"select01RequiredColumns derive(Customer_SKey = iifNull(toLong(byName('Customer_SKey')), toLong(-1), toInteger(byName('Customer_SKey'))),",
-				"          User_Name = iifNull(toString(byName('User_Name')), toString('N/A'), toString(byName('User_Name'))),",
-				"          Created_Client = iifNull(toString(byName('Created_Client')), toString('N/A'), toString(byName('Created_Client'))),",
-				"          Created_Device = iifNull(toString(byName('Created_Device')), toString('N/A'), toString(byName('Created_Device')))) ~> removeNULLS",
 				"selectChannelManagerActivityLogColumns derive(Log_Create_Date = toDate(Log_Timestamp),",
 				"          Customer_Number = toInteger(regexExtract(Log_Detail, \"(Rim : '|Rim Number : ')(\\\\d+)'\", 2))\r",
 				"\r",
@@ -268,7 +264,9 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'auto')~> lookupChannelManagerCustomer",
-				"removeNULLS sink(allowSchemaDrift: true,",
+				"select01RequiredColumns derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1))),",
+				"          each(match(type=='string'), $$ = coalesce($$,toString('N/A')))) ~> dcHandleNULLValues",
+				"dcHandleNULLValues sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
