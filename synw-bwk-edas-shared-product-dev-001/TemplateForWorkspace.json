@@ -328,7 +328,7 @@
 		},
 		"nb_sql_dummy_properties_bigDataPool_referenceName": {
 			"type": "string",
-			"defaultValue": "synspmedium001"
+			"defaultValue": "synspxlarge001"
 		}
 	},
 	"variables": {
@@ -10003,7 +10003,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('workspaceName'), '/pl_DIM_transaction_type_dimension_gold')]",
+			"name": "[concat(parameters('workspaceName'), '/pl_DIM_Transaction_Type_dimension_gold')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
 			"properties": {
@@ -10186,67 +10186,6 @@
 									}
 								},
 								{
-									"name": "df_dim_branch",
-									"type": "ExecuteDataFlow",
-									"dependsOn": [
-										{
-											"activity": "LookupMetadata",
-											"dependencyConditions": [
-												"Succeeded"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"dataflow": {
-											"referenceName": "df_dim_branch",
-											"type": "DataFlowReference",
-											"parameters": {
-												"LoadDate": {
-													"value": "'@{item().TheDay}'",
-													"type": "Expression"
-												},
-												"BusinessKey": {
-													"value": "'@{activity('LookupMetadata').output.firstRow.BusinessKey}'",
-													"type": "Expression"
-												},
-												"SurrogateKey": {
-													"value": "'@{activity('LookupMetadata').output.firstRow.SurrogateKey}'",
-													"type": "Expression"
-												},
-												"DimensionName": {
-													"value": "'@{activity('LookupMetadata').output.firstRow.ObjectName}'",
-													"type": "Expression"
-												},
-												"SCD1Columns": {
-													"value": "@activity('LookupMetadata').output.firstRow.SCD1Columns",
-													"type": "Expression"
-												}
-											},
-											"datasetParameters": {
-												"SourcePhoenixbwkBranch": {},
-												"ExistingDimensionTable": {},
-												"SourceSKey": {},
-												"SinkDimensionTable": {},
-												"SinkFirstMember": {}
-											}
-										},
-										"staging": {},
-										"compute": {
-											"coreCount": 8,
-											"computeType": "General"
-										},
-										"traceLevel": "Fine"
-									}
-								},
-								{
 									"name": "df_dim_transaction_type",
 									"type": "ExecuteDataFlow",
 									"dependsOn": [
@@ -10402,7 +10341,6 @@
 				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
 				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
 				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_dim_branch')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_dim_transaction_type')]"
 			]
 		},
@@ -11110,15 +11048,638 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/pl_FACT_Banking_Account_Balance_fact_gold')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Phoenix BWK Transaction Loads",
+				"activities": [
+					{
+						"name": "LookupNewWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupMetadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n max(\"TSInserted\") WatermarkValue \nFROM \"dbo\".\"Deposit_Transaction\"",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_SynapseSqlTable_bwk_edas",
+								"type": "DatasetReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('silver','_','phoenix_bwk')",
+										"type": "Expression"
+									},
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupOldWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupMetadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectName\" = '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "ScriptUpdateWatermark",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_gold_transaction",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"DBName": "AdfMetastoreDb",
+								"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "UPDATE \"gold\".\"TblLoadDimensionalModel\"\nSET\n      \"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n      ,\"WatermarkValue_01\" = '@{activity('LookupNewWaterMark_01Activity').output.firstRow.WatermarkValue_01}'\n      ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = '@{activity('LookupMetadata').output.firstRow.RowID}')",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "ScriptCreateServerlessViewsGold",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_gold_transaction",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+								"DBName": {
+									"value": "@concat('gold')",
+									"type": "Expression"
+								}
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "CREATE OR ALTER VIEW [dbo].[@{activity('LookupMetadata').output.firstRow.ObjectName}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://@{activity('LookupMetadata').output.firstRow.StorageAccountName}.dfs.core.windows.net/gold/@{activity('LookupMetadata').output.firstRow.ObjectName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "LookupMetadata",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"ObjectType\"\n      ,\"WatermarkValue\"\n      ,\"WatermarkValue_01\"\n      ,\"StorageAccountName\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "df_gold_transaction",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "LookupNewWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupOldWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupNewWaterMark_01Activity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupOldWaterMark_01Activity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_fact_Banking_Account_Balance",
+								"type": "DataFlowReference",
+								"parameters": {
+									"IncrementalFromDateDPAccountStatistics": {
+										"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
+										"type": "Expression"
+									},
+									"IncrementalToDateDPAccountStatistics": {
+										"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'",
+										"type": "Expression"
+									},
+									"IncrementalFromDateLNAccountStatistics": {
+										"value": "'@{activity('LookupOldWaterMark_01Activity').output.firstRow.WatermarkValue_01}'",
+										"type": "Expression"
+									},
+									"IncrementalToDateLNAccountStatistics": {
+										"value": "'@{activity('LookupNewWaterMark_01Activity').output.firstRow.WatermarkValue_01}'",
+										"type": "Expression"
+									}
+								},
+								"datasetParameters": {
+									"sourceDPAccountStatistics": {},
+									"sourceLNAccountStatistics": {},
+									"sourceDIMDate": {},
+									"sourceDIMAccount": {},
+									"sourceDIMCustomer": {},
+									"sourceDIMBranch": {},
+									"sourceDIMProduct": {},
+									"sourceDIMEmployee": {},
+									"sourceDIMCurrency": {},
+									"sinkFACTBankAccountBalance": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 32,
+								"computeType": "MemoryOptimized"
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "LookupNewWaterMark_01Activity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupMetadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n max(\"TSInserted\") WatermarkValue_01 \nFROM \"dbo\".\"Loan_Transaction\"",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_SynapseSqlTable_bwk_edas",
+								"type": "DatasetReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('silver','_','phoenix_bwk')",
+										"type": "Expression"
+									},
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupOldWaterMark_01Activity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupMetadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue_01\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectName\" = '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ObjectType": {
+						"type": "string",
+						"defaultValue": "Fact"
+					},
+					"ObjectName": {
+						"type": "string",
+						"defaultValue": "FACT_Banking_Account_Balance"
+					},
+					"ObjectLoadFlag": {
+						"type": "string",
+						"defaultValue": "1"
+					}
+				},
+				"folder": {
+					"name": "03_gold/fact"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_SynapseSqlTable_bwk_edas')]",
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_fact_Banking_Account_Balance')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/pl_FACT_Banking_Transactions_fact_gold')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
 			"properties": {
+				"description": "Phoenix BWK Transaction Loads",
 				"activities": [
 					{
-						"name": "df_fact_Banking_Transaction",
-						"type": "ExecuteDataFlow",
+						"name": "LookupNewWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupMetadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n max(\"TSInserted\") WatermarkValue \nFROM \"dbo\".\"Deposit_Transaction\"",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_SynapseSqlTable_bwk_edas",
+								"type": "DatasetReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('silver','_','phoenix_bwk')",
+										"type": "Expression"
+									},
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupOldWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupMetadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectName\" = '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "ScriptUpdateWatermark",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_gold_transaction",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"DBName": "AdfMetastoreDb",
+								"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "UPDATE \"gold\".\"TblLoadDimensionalModel\"\nSET\n      \"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n      ,\"WatermarkValue_01\" = '@{activity('LookupNewWaterMark_01Activity').output.firstRow.WatermarkValue_01}'\n      ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = '@{activity('LookupMetadata').output.firstRow.RowID}')",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "ScriptCreateServerlessViewsGold",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_gold_transaction",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+								"DBName": {
+									"value": "@concat('gold')",
+									"type": "Expression"
+								}
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "CREATE OR ALTER VIEW [dbo].[@{activity('LookupMetadata').output.firstRow.ObjectName}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://@{activity('LookupMetadata').output.firstRow.StorageAccountName}.dfs.core.windows.net/gold/@{activity('LookupMetadata').output.firstRow.ObjectName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "LookupMetadata",
+						"type": "Lookup",
 						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"ObjectType\"\n      ,\"WatermarkValue\"\n      ,\"WatermarkValue_01\"\n      ,\"StorageAccountName\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "df_gold_transaction",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "LookupNewWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupOldWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupNewWaterMark_01Activity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupOldWaterMark_01Activity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"policy": {
 							"timeout": "0.12:00:00",
 							"retry": 0,
@@ -11131,7 +11692,24 @@
 							"dataflow": {
 								"referenceName": "df_fact_Banking_Transaction",
 								"type": "DataFlowReference",
-								"parameters": {},
+								"parameters": {
+									"IncrementalFromDateDPTransaction": {
+										"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
+										"type": "Expression"
+									},
+									"IncrementalToDateDPTransaction": {
+										"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'",
+										"type": "Expression"
+									},
+									"IncrementalFromDateLNTransaction": {
+										"value": "'@{activity('LookupOldWaterMark_01Activity').output.firstRow.WatermarkValue_01}'",
+										"type": "Expression"
+									},
+									"IncrementalToDateLNTransaction": {
+										"value": "'@{activity('LookupNewWaterMark_01Activity').output.firstRow.WatermarkValue_01}'",
+										"type": "Expression"
+									}
+								},
 								"datasetParameters": {
 									"sourceDPTransaction": {},
 									"sourceChannelTransaction": {},
@@ -11156,10 +11734,107 @@
 							},
 							"traceLevel": "Fine"
 						}
+					},
+					{
+						"name": "LookupNewWaterMark_01Activity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupMetadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n max(\"TSInserted\") WatermarkValue_01 \nFROM \"dbo\".\"Loan_Transaction\"",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_SynapseSqlTable_bwk_edas",
+								"type": "DatasetReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('silver','_','phoenix_bwk')",
+										"type": "Expression"
+									},
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupOldWaterMark_01Activity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupMetadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue_01\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectName\" = '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
 					}
 				],
 				"policy": {
 					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ObjectType": {
+						"type": "string",
+						"defaultValue": "Fact"
+					},
+					"ObjectName": {
+						"type": "string",
+						"defaultValue": "FACT_Banking_Transaction"
+					},
+					"ObjectLoadFlag": {
+						"type": "string",
+						"defaultValue": "1"
+					}
 				},
 				"folder": {
 					"name": "03_gold/fact"
@@ -11167,6 +11842,10 @@
 				"annotations": []
 			},
 			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_SynapseSqlTable_bwk_edas')]",
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_fact_Banking_Transaction')]"
 			]
 		},
@@ -128789,6 +129468,692 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/df_fact_Banking_Account_Balance')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "03_gold/fact"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceDPAccountStatistics"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceLNAccountStatistics"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceDIMDate"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceDIMAccount"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceDIMCustomer"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceDIMBranch"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceDIMProduct"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceDIMEmployee"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceDIMCurrency"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sinkFACTBankAccountBalance"
+						}
+					],
+					"transformations": [
+						{
+							"name": "selectDIMDate"
+						},
+						{
+							"name": "selectDIMAccount"
+						},
+						{
+							"name": "selectLNAccountStatistics"
+						},
+						{
+							"name": "selectDPAccountStatistics"
+						},
+						{
+							"name": "unionAccountStatistics"
+						},
+						{
+							"name": "selectDIMCustomer"
+						},
+						{
+							"name": "LKPDIMAccount"
+						},
+						{
+							"name": "lookupDIMCustomer"
+						},
+						{
+							"name": "selectDIMBranch"
+						},
+						{
+							"name": "LKPDIMBranch"
+						},
+						{
+							"name": "selectDIMProduct"
+						},
+						{
+							"name": "LKPDIMProduct"
+						},
+						{
+							"name": "selectDIMEmployee"
+						},
+						{
+							"name": "LKKRSMDIMEmployee"
+						},
+						{
+							"name": "selectBankAccountBalanceColumns"
+						},
+						{
+							"name": "LKPDIMDate"
+						},
+						{
+							"name": "selectDIMCurrency"
+						},
+						{
+							"name": "LKPDIMCurrency"
+						},
+						{
+							"name": "FilterforDeltaDPAccountStatistics"
+						},
+						{
+							"name": "FilterforDeltaLNAccountStatistics"
+						}
+					],
+					"scriptLines": [
+						"parameters{",
+						"     IncrementalFromDateDPAccountStatistics as string ('1900-01-01T00:00:00.000Z'),",
+						"     IncrementalToDateDPAccountStatistics as string ('2999-12-31T00:00:00.000Z'),",
+						"     IncrementalFromDateLNAccountStatistics as string ('1900-01-01T00:00:00.000Z'),",
+						"     IncrementalToDateLNAccountStatistics as string ('2999-12-31T00:00:00.000Z')",
+						"}",
+						"source(output(",
+						"          Account_Number as long,",
+						"          Account_Type as string,",
+						"          Employee_ID as integer,",
+						"          Account_Create_Date as date,",
+						"          Account_Effective_Date as date,",
+						"          Status as string,",
+						"          Branch_Number as integer,",
+						"          RSM_ID as integer,",
+						"          Super_Employee_ID as integer,",
+						"          Deposit_Type as string,",
+						"          Stops as string,",
+						"          Customer_Number as integer,",
+						"          Last_Deposit_Date as date,",
+						"          Current_Balance as decimal(21,2),",
+						"          Charge_Amount_YTD as decimal(21,2),",
+						"          Accrued_Debit as decimal(21,2),",
+						"          Accrued_Credit_Today as decimal(21,2),",
+						"          Accrued_MTD as decimal(21,2),",
+						"          Accrued_Credit_Interest_YTD as decimal(21,2),",
+						"          Current_Balance_Begin as decimal(21,2),",
+						"          Current_Balance_Yesterday as decimal(21,2),",
+						"          Hold_Balance as decimal(21,2),",
+						"          Closed_Date as date,",
+						"          Dormant_Date as date,",
+						"          Overdraft_Date as date,",
+						"          Zero_Date as date,",
+						"          Overdraft_Option as string,",
+						"          Overdraft_Limit as decimal(21,2),",
+						"          Term as integer,",
+						"          Quarter_End_Balance as decimal(21,2),",
+						"          Update_Date as date,",
+						"          Currency_ID as integer,",
+						"          Collateral_Count as integer,",
+						"          Last_Overdraft_Review_Date as date,",
+						"          Last_Overdraft_Adjustment_Date as date,",
+						"          Overdraft_Adjustment_Origin as integer,",
+						"          Overdraft_Adjustment_Origin_Branch as integer,",
+						"          Overdraft_Adjustment_RSM as string,",
+						"          Amount_Debit as decimal(21,2),",
+						"          Amount_Credit as decimal(21,2),",
+						"          SourceSystemName as string,",
+						"          Transaction_Date as date,",
+						"          TSInserted as timestamp,",
+						"          ChangeHash as string,",
+						"          TablePrimaryKey as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: true,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'phoenix_bwk/dbo/Deposit_Account_Statistics') ~> sourceDPAccountStatistics",
+						"source(output(",
+						"          Account_Number as long,",
+						"          Account_Type as string,",
+						"          Employee_ID as integer,",
+						"          Account_Create_Date as date,",
+						"          Account_Effective_Date as date,",
+						"          Status as string,",
+						"          Branch_Number as integer,",
+						"          RSM_ID as integer,",
+						"          Super_Employee_ID as integer,",
+						"          Deposit_Type as string,",
+						"          Stops as string,",
+						"          Customer_Number as integer,",
+						"          Last_Deposit_Date as date,",
+						"          Current_Balance as decimal(21,2),",
+						"          Charge_Amount_YTD as decimal(21,2),",
+						"          Accrued_Debit as decimal(21,2),",
+						"          Accrued_Credit_Today as decimal(21,2),",
+						"          Accrued_MTD as decimal(21,2),",
+						"          Accrued_Credit_Interest_YTD as decimal(21,2),",
+						"          Current_Balance_Begin as decimal(21,2),",
+						"          Current_Balance_Yesterday as decimal(21,2),",
+						"          Hold_Balance as decimal(21,2),",
+						"          Closed_Date as date,",
+						"          Dormant_Date as date,",
+						"          Overdraft_Date as date,",
+						"          Zero_Date as date,",
+						"          Overdraft_Option as string,",
+						"          Overdraft_Limit as decimal(21,2),",
+						"          Term as integer,",
+						"          Quarter_End_Balance as decimal(21,2),",
+						"          Update_Date as date,",
+						"          Currency_ID as integer,",
+						"          Collateral_Count as integer,",
+						"          Last_Overdraft_Review_Date as date,",
+						"          Last_Overdraft_Adjustment_Date as date,",
+						"          Overdraft_Adjustment_Origin as integer,",
+						"          Overdraft_Adjustment_Origin_Branch as integer,",
+						"          Overdraft_Adjustment_RSM as string,",
+						"          Amount_Debit as decimal(21,2),",
+						"          Amount_Credit as decimal(21,2),",
+						"          SourceSystemName as string,",
+						"          Transaction_Date as date,",
+						"          TSInserted as timestamp,",
+						"          ChangeHash as string,",
+						"          TablePrimaryKey as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'phoenix_bwk/dbo/Deposit_Account_Statistics') ~> sourceLNAccountStatistics",
+						"source(output(",
+						"          Date_SKey as long,",
+						"          Full_Date as date,",
+						"          Date_Text as string,",
+						"          Simple_Date as string,",
+						"          Day_Number_Of_Month as integer,",
+						"          Day_Number_Of_Week as integer,",
+						"          Day_Number_Of_Year as integer,",
+						"          English_Day_Name_Of_Week as string,",
+						"          Number_Of_Days_In_Month as integer,",
+						"          Week_Number_Of_Year as integer,",
+						"          Calendar_Week_Key as string,",
+						"          Calendar_Week as string,",
+						"          Calendar_Week_Desc as string,",
+						"          English_Month_Name as string,",
+						"          English_Month_Name_Short as string,",
+						"          Month_Number_Of_Year as integer,",
+						"          Calendar_Month_Key as string,",
+						"          Month_Name as string,",
+						"          Last_Day_Current_Month as date,",
+						"          First_Day_Current_Month as date,",
+						"          Calendar_Quarter_Key as string,",
+						"          Calendar_Quarter as integer,",
+						"          Calendar_Quarter_Desc as string,",
+						"          Calendar_Quarter_Of_Year as string,",
+						"          Calendar_Semester_Key as string,",
+						"          Calendar_Semester as integer,",
+						"          Calendar_Semester_Desc as string,",
+						"          Calendar_Semester_Of_Year as string,",
+						"          Calendar_Year as integer,",
+						"          Calendar_Year_Desc as string,",
+						"          First_Day_Of_Month_Indicator as integer,",
+						"          Last_Day_Of_Month_Indicator as integer,",
+						"          Fiscal_Month_Number_Of_Year as integer,",
+						"          Fiscal_Year as integer,",
+						"          Fiscal_Year_Desc as string,",
+						"          Fiscal_Semester as integer,",
+						"          Fiscal_Semester_Key as integer,",
+						"          Fiscal_Semester_Desc as string,",
+						"          Fiscal_Semester_Of_Year as string,",
+						"          Fiscal_Quarter as integer,",
+						"          Fiscal_Quarter_Key as integer,",
+						"          Fiscal_Quarter_Desc as string,",
+						"          Fiscal_Quarter_Of_Year as string,",
+						"          Record_Start_Date as date,",
+						"          Record_End_Date as date,",
+						"          Record_IsCurrent_Flag as string,",
+						"          BusinessPrimaryKey as string,",
+						"          ChangeHash as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: 'DIM_Date') ~> sourceDIMDate",
+						"source(output(",
+						"          Account_SKey as long,",
+						"          Account_Number as long,",
+						"          Account_Type as string,",
+						"          Account_Type_Description as string,",
+						"          Deposit_Loan_Indicator as string,",
+						"          Account_Name as string,",
+						"          Account_Title_1 as string,",
+						"          Account_Title_2 as string,",
+						"          Account_Description as string,",
+						"          Account_Effective_Date as date,",
+						"          Account_Create_Date_Time as timestamp,",
+						"          Account_Closed_Date as date,",
+						"          Account_Dormant_Date as date,",
+						"          Account_Update_Date as date,",
+						"          Account_Contract_Date as date,",
+						"          Account_Status as string,",
+						"          Account_Branch_Number as integer,",
+						"          Account_Class_Code as integer,",
+						"          Account_Class_Description as string,",
+						"          Account_Currency_ISO_Code as string,",
+						"          Account_Currency_Description as string,",
+						"          Customer_Number as integer,",
+						"          Charge_Alternate_Account_Number as string,",
+						"          Relationship_Service_Manager_ID as integer,",
+						"          Overdraft_Limit as decimal(21,2),",
+						"          Account_SIC as integer,",
+						"          Account_SIC_Description as string,",
+						"          Account_Collateral_Type_Description as string,",
+						"          Opening_Reason_Description as string,",
+						"          Opening_Reason_Type as string,",
+						"          Opening_Reason_Account_Purpose as string,",
+						"          Closing_Reason_ID as integer,",
+						"          Account_Term as integer,",
+						"          ChangeHash as string,",
+						"          BusinessPrimaryKey as string,",
+						"          Record_Start_Date as date,",
+						"          Record_End_Date as date,",
+						"          Record_IsCurrent_Flag as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: 'DIM_Account') ~> sourceDIMAccount",
+						"source(output(",
+						"          Customer_SKey as long,",
+						"          Customer_Number as integer,",
+						"          Customer_Full_Name as string,",
+						"          Customer_Last_Name as string,",
+						"          Customer_First_Name as string,",
+						"          Customer_Title as string,",
+						"          Customer_Status as string,",
+						"          Branch_Number as integer,",
+						"          Customer_Type as string,",
+						"          RSM_Employee_ID as integer,",
+						"          Customer_ISO_Gender_Code as integer,",
+						"          Customer_Gender as string,",
+						"          Customer_Birth_Date as date,",
+						"          Customer_Primary_Address as string,",
+						"          Customer_Primary_Address_City as string,",
+						"          Customer_Primary_Address_Postal_Code as string,",
+						"          Customer_Primary_Address_Region as string,",
+						"          Customer_Primary_Address_Territory as string,",
+						"          Customer_Primary_Address_Country_Code as string,",
+						"          Customer_Business_Address as string,",
+						"          Customer_Business_Address_City as string,",
+						"          Customer_Business_Address_Postal_Code as string,",
+						"          Customer_Business_Address_Region as string,",
+						"          Customer_Business_Address_Territory as string,",
+						"          Customer_Business_Address_Country_Code as string,",
+						"          Customer_Residential_Address as string,",
+						"          Customer_Residential_Address_City as string,",
+						"          Customer_Residential_Address_Postal_Code as string,",
+						"          Customer_Residential_Address_Region as string,",
+						"          Customer_Residential_Address_Territory as string,",
+						"          Customer_Residential_Address_Country_Code as string,",
+						"          Customer_Primary_Phone_Number_1 as string,",
+						"          Customer_Primary_Phone_Number_2 as string,",
+						"          Customer_Primary_Phone_Number_3 as string,",
+						"          Customer_Business_Phone_Number_1 as string,",
+						"          Customer_Business_Phone_Number_2 as string,",
+						"          Customer_Business_Phone_Number_3 as string,",
+						"          Customer_Residential_Phone_Number_1 as string,",
+						"          Customer_Residential_Phone_Number_2 as string,",
+						"          Customer_Residential_Phone_Number_3 as string,",
+						"          Customer_Marital_Status as string,",
+						"          Customer_Education_Description as string,",
+						"          Customer_Employement_Description as string,",
+						"          Customer_Employement_Type as string,",
+						"          Customer_Class_Code as integer,",
+						"          Customer_Class_Description as string,",
+						"          Customer_Class_Rank as integer,",
+						"          Customer_Restriction_Level as integer,",
+						"          Customer_Restriction_Description as string,",
+						"          Customer_Effective_Date as date,",
+						"          Customer_Closed_Date as date,",
+						"          Customer_Deceased_Date as date,",
+						"          Customer_Identification_Type as string,",
+						"          Customer_ID_Number as string,",
+						"          Customer_Risk_Reason as string,",
+						"          Customer_SIC_Code as integer,",
+						"          Customer_SIC_Description as string,",
+						"          Record_Start_Date as date,",
+						"          Record_End_Date as date,",
+						"          Record_IsCurrent_Flag as string,",
+						"          BusinessPrimaryKey as string,",
+						"          ChangeHash as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: 'DIM_Customer') ~> sourceDIMCustomer",
+						"source(output(",
+						"          Branch_SKey as long,",
+						"          Branch_Number as integer,",
+						"          Branch_Name as string,",
+						"          Branch_Short_Name as string,",
+						"          Branch_Status as string,",
+						"          Effective_Date as date,",
+						"          Address_Line_1 as string,",
+						"          Address_Line_2 as string,",
+						"          Address_Line_3 as string,",
+						"          Branch_City as string,",
+						"          Branch_Region as string,",
+						"          Routing_Number as string,",
+						"          Record_Start_Date as date,",
+						"          Record_End_Date as date,",
+						"          Record_IsCurrent_Flag as string,",
+						"          BusinessPrimaryKey as string,",
+						"          ChangeHash as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: 'DIM_Branch') ~> sourceDIMBranch",
+						"source(output(",
+						"          Product_SKey as long,",
+						"          Product_Number as string,",
+						"          Account_Type as string,",
+						"          Account_Type_Description as string,",
+						"          Account_Type_Status as string,",
+						"          Deposit_Loan_Indicator as string,",
+						"          Class_Code as integer,",
+						"          Class_Description as string,",
+						"          Class_Status as string,",
+						"          Product_Term as integer,",
+						"          Product_Waive_Indicator as string,",
+						"          Currency_ISO_Code as string,",
+						"          Record_Start_Date as date,",
+						"          Record_End_Date as date,",
+						"          Record_IsCurrent_Flag as string,",
+						"          BusinessPrimaryKey as string,",
+						"          ChangeHash as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: 'DIM_Product') ~> sourceDIMProduct",
+						"source(output(",
+						"          Employee_SKey as long,",
+						"          Employee_ID as integer,",
+						"          Employee_Name as string,",
+						"          Employee_Branch_Number as integer,",
+						"          Employee_User_Name as string,",
+						"          Employee_Type as string,",
+						"          Employee_Gender as string,",
+						"          Employee_Class_Code as integer,",
+						"          Employee_Class_Description as string,",
+						"          Employee_Restriction_ID as integer,",
+						"          Employee_Restriction_Description as string,",
+						"          Employee_Country_Code as string,",
+						"          Employee_Status as string,",
+						"          Supervisor_Indicator as string,",
+						"          Record_Start_Date as date,",
+						"          Record_End_Date as date,",
+						"          Record_IsCurrent_Flag as string,",
+						"          BusinessPrimaryKey as string,",
+						"          ChangeHash as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: 'DIM_Employee') ~> sourceDIMEmployee",
+						"source(output(",
+						"          Currency_SKey as long,",
+						"          Currency_ISO_Code as string,",
+						"          Currency_Symbol as string,",
+						"          Currency_Description as string,",
+						"          Currency_ID as integer,",
+						"          Record_Start_Date as date,",
+						"          Record_End_Date as date,",
+						"          Record_IsCurrent_Flag as string,",
+						"          BusinessPrimaryKey as string,",
+						"          ChangeHash as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: 'DIM_Currency') ~> sourceDIMCurrency",
+						"sourceDIMDate select(mapColumn(",
+						"          Date_SKey,",
+						"          Full_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDIMDate",
+						"sourceDIMAccount select(mapColumn(",
+						"          Account_SKey,",
+						"          Account_Number,",
+						"          Account_Type,",
+						"          Customer_Number,",
+						"          Relationship_Service_Manager_ID,",
+						"          Account_Class_Code,",
+						"          Account_Branch_Number,",
+						"          Record_Start_Date,",
+						"          Record_End_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDIMAccount",
+						"FilterforDeltaLNAccountStatistics select(mapColumn(",
+						"          Account_Number,",
+						"          Account_Type,",
+						"          Transaction_Date,",
+						"          Currency_ID,",
+						"          Current_Balance",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectLNAccountStatistics",
+						"FilterforDeltaDPAccountStatistics select(mapColumn(",
+						"          Account_Number,",
+						"          Account_Type,",
+						"          Transaction_Date,",
+						"          Currency_ID,",
+						"          Current_Balance",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDPAccountStatistics",
+						"selectDPAccountStatistics, selectLNAccountStatistics union(byName: true)~> unionAccountStatistics",
+						"sourceDIMCustomer select(mapColumn(",
+						"          Customer_SKey,",
+						"          Customer_Number,",
+						"          Record_Start_Date,",
+						"          Record_End_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDIMCustomer",
+						"unionAccountStatistics, selectDIMAccount lookup(unionAccountStatistics@Account_Number == selectDIMAccount@Account_Number",
+						"     && unionAccountStatistics@Account_Type == selectDIMAccount@Account_Type",
+						"     && Transaction_Date >= Record_Start_Date",
+						"     && Transaction_Date <= Record_End_Date,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'right')~> LKPDIMAccount",
+						"LKPDIMAccount, selectDIMCustomer lookup(selectDIMAccount@Customer_Number == selectDIMCustomer@Customer_Number",
+						"     && Transaction_Date >= selectDIMCustomer@Record_Start_Date",
+						"     && Transaction_Date <= selectDIMCustomer@Record_End_Date,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'right')~> lookupDIMCustomer",
+						"sourceDIMBranch select(mapColumn(",
+						"          Branch_SKey,",
+						"          Branch_Number,",
+						"          Record_Start_Date,",
+						"          Record_End_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDIMBranch",
+						"LKPDIMDate, selectDIMBranch lookup(Account_Branch_Number == Branch_Number",
+						"     && Transaction_Date >= selectDIMBranch@Record_Start_Date",
+						"     && Transaction_Date <= selectDIMBranch@Record_End_Date,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'right')~> LKPDIMBranch",
+						"sourceDIMProduct select(mapColumn(",
+						"          Product_SKey,",
+						"          Account_Type,",
+						"          Class_Code,",
+						"          Record_Start_Date,",
+						"          Record_End_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDIMProduct",
+						"LKPDIMBranch, selectDIMProduct lookup(selectDIMAccount@Account_Type == selectDIMProduct@Account_Type",
+						"     && Account_Class_Code == Class_Code",
+						"     && Transaction_Date >= selectDIMProduct@Record_Start_Date",
+						"     && Transaction_Date <= selectDIMProduct@Record_End_Date,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'right')~> LKPDIMProduct",
+						"sourceDIMEmployee select(mapColumn(",
+						"          Employee_SKey,",
+						"          Employee_ID,",
+						"          Record_Start_Date,",
+						"          Record_End_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDIMEmployee",
+						"LKPDIMProduct, selectDIMEmployee lookup(Relationship_Service_Manager_ID == Employee_ID",
+						"     && Transaction_Date >= selectDIMEmployee@Record_Start_Date",
+						"     && Transaction_Date <= selectDIMEmployee@Record_End_Date,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'right')~> LKKRSMDIMEmployee",
+						"LKPDIMCurrency select(mapColumn(",
+						"          Date_SKey,",
+						"          Account_Branch_SKey = Branch_SKey,",
+						"          Balance_Currency_SKey = Currency_SKey,",
+						"          Account_Balance = Current_Balance,",
+						"          Account_SKey,",
+						"          Customer_SKey,",
+						"          Product_SKey,",
+						"          RSMEmployee_SKey = Employee_SKey",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectBankAccountBalanceColumns",
+						"lookupDIMCustomer, selectDIMDate lookup(Transaction_Date == Full_Date,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'right')~> LKPDIMDate",
+						"sourceDIMCurrency select(mapColumn(",
+						"          Currency_SKey,",
+						"          Currency_ID,",
+						"          Record_Start_Date,",
+						"          Record_End_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDIMCurrency",
+						"LKKRSMDIMEmployee, selectDIMCurrency lookup(unionAccountStatistics@Currency_ID == selectDIMCurrency@Currency_ID",
+						"     && Transaction_Date >= selectDIMCurrency@Record_Start_Date",
+						"     && Transaction_Date <= selectDIMCurrency@Record_End_Date,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'right')~> LKPDIMCurrency",
+						"sourceDPAccountStatistics filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateDPAccountStatistics),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateDPAccountStatistics),19),'T',' ')) ~> FilterforDeltaDPAccountStatistics",
+						"sourceLNAccountStatistics filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateLNAccountStatistics),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateLNAccountStatistics),19),'T',' ')) ~> FilterforDeltaLNAccountStatistics",
+						"selectBankAccountBalanceColumns sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: 'FACT_Banking_Account_Balance',",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     upsertable: false,",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> sinkFACTBankAccountBalance"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/df_fact_Banking_Transaction')]",
 			"type": "Microsoft.Synapse/workspaces/dataflows",
 			"apiVersion": "2019-06-01-preview",
@@ -128960,7 +130325,7 @@
 							"name": "LKPDIMReversal"
 						},
 						{
-							"name": "LKPDIMTransactionChargeType"
+							"name": "LKPDIMTransactionType"
 						},
 						{
 							"name": "selectDIMRSMEmployee"
@@ -128994,9 +130359,24 @@
 						},
 						{
 							"name": "dcHandleSKeyNULLValues"
+						},
+						{
+							"name": "DCBankingTransactionAugment"
+						},
+						{
+							"name": "FilterforDeltaDPTransaction"
+						},
+						{
+							"name": "FilterforDeltaLNTransaction"
 						}
 					],
 					"scriptLines": [
+						"parameters{",
+						"     IncrementalFromDateDPTransaction as string ('1900-01-01T00:00:00.000Z'),",
+						"     IncrementalToDateDPTransaction as string ('2999-12-31T00:00:00.000Z'),",
+						"     IncrementalFromDateLNTransaction as string ('1900-01-01T00:00:00.000Z'),",
+						"     IncrementalToDateLNTransaction as string ('2999-12-31T00:00:00.000Z')",
+						"}",
 						"source(output(",
 						"          Account_Number as long,",
 						"          Account_Type as string,",
@@ -129456,20 +130836,16 @@
 						"     fileSystem: 'gold',",
 						"     folderPath: 'DIM_Reversal') ~> sourceDIMReversal",
 						"source(output(",
-						"          Transaction_Charge_Type_SKey as long,",
-						"          Transaction_Charge_Type_Code as integer,",
-						"          Transaction_Charge_Type_Description as string,",
-						"          Transaction_Charge_Type_Action_Type as string,",
-						"          Transaction_Charge_Type_Status as string,",
-						"          Transaction_Charge_Type_Create_Date_Time as date,",
-						"          Transaction_Charge_Type_Effective_Date as date,",
-						"          Transaction_Charge_Type_Is_Teller as string,",
-						"          Transaction_Charge_Type_Debit_Credit as integer,",
-						"          Transaction_Charge_Type_Charge_Period as string,",
-						"          Transaction_Charge_Type_Charge_Type as string,",
-						"          Transaction_Charge_Type_Module_Type as string,",
-						"          Transaction_Charge_Type_State_Tax as string,",
-						"          Transaction_Charge_Type_Triggered as string,",
+						"          Transaction_Type_SKey as long,",
+						"          Transaction_Code as integer,",
+						"          Transaction_Type_Description as string,",
+						"          Transaction_Debit_Credit_Indicator as string,",
+						"          Transaction_Type as string,",
+						"          Is_Teller_Transaction as string,",
+						"          Charge_Type as string,",
+						"          Charge_Value as decimal(21,2),",
+						"          Charge_Period as string,",
+						"          Charge_Module_Type as string,",
 						"          Record_Start_Date as date,",
 						"          Record_End_Date as date,",
 						"          Record_IsCurrent_Flag as string,",
@@ -129481,7 +130857,7 @@
 						"     ignoreNoFilesFound: false,",
 						"     format: 'delta',",
 						"     fileSystem: 'gold',",
-						"     folderPath: 'DIM_Transaction_Charge_Type') ~> sourceDIMTransactionType",
+						"     folderPath: 'DIM_Transaction_Type') ~> sourceDIMTransactionType",
 						"source(output(",
 						"          Employee_SKey as long,",
 						"          Employee_ID as integer,",
@@ -129568,7 +130944,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectDIMAccount",
-						"sourceLNTransaction select(mapColumn(",
+						"FilterforDeltaLNTransaction select(mapColumn(",
 						"          Account_Number,",
 						"          Account_Type,",
 						"          Transaction_Effective_Date = Effective_Date,",
@@ -129584,7 +130960,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectLNTransactions",
-						"sourceDPTransaction select(mapColumn(",
+						"FilterforDeltaDPTransaction select(mapColumn(",
 						"          Account_Number,",
 						"          Account_Type,",
 						"          Transaction_Effective_Date = Effective_Date,",
@@ -129675,8 +131051,9 @@
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectDIMReversal",
 						"sourceDIMTransactionType select(mapColumn(",
-						"          Transaction_Charge_Type_SKey,",
-						"          Transaction_Charge_Type_Code,",
+						"          Transaction_Type_SKey,",
+						"          Transaction_Code,",
+						"          Transaction_Debit_Credit_Indicator,",
 						"          Record_Start_Date,",
 						"          Record_End_Date",
 						"     ),",
@@ -129688,12 +131065,12 @@
 						"     multiple: false,",
 						"     pickup: 'any',",
 						"     broadcast: 'right')~> LKPDIMReversal",
-						"LKPDIMReversal, selectDIMTransactionChargeType lookup(Transaction_Code == Transaction_Charge_Type_Code",
+						"LKPDIMReversal, selectDIMTransactionChargeType lookup(UnionAllTransaction@Transaction_Code == selectDIMTransactionChargeType@Transaction_Code",
 						"     && Transaction_Effective_Date >= selectDIMTransactionChargeType@Record_Start_Date",
 						"     && Transaction_Effective_Date <= selectDIMTransactionChargeType@Record_End_Date,",
 						"     multiple: false,",
 						"     pickup: 'any',",
-						"     broadcast: 'both')~> LKPDIMTransactionChargeType",
+						"     broadcast: 'both')~> LKPDIMTransactionType",
 						"sourceDIMEmployee select(mapColumn(",
 						"          RSM_Employee_SKey = Employee_SKey,",
 						"          RSM_Employee_ID = Employee_ID,",
@@ -129702,7 +131079,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectDIMRSMEmployee",
-						"LKPDIMTransactionChargeType, selectDIMRSMEmployee lookup(Relationship_Service_Manager_ID == RSM_Employee_ID",
+						"LKPDIMTransactionType, selectDIMRSMEmployee lookup(Relationship_Service_Manager_ID == RSM_Employee_ID",
 						"     && Transaction_Effective_Date >= selectDIMRSMEmployee@Record_Start_Date",
 						"     && Transaction_Effective_Date <= selectDIMRSMEmployee@Record_End_Date,",
 						"     multiple: false,",
@@ -129728,7 +131105,7 @@
 						"     multiple: false,",
 						"     pickup: 'any',",
 						"     broadcast: 'right')~> LKPDIMOriginChannel",
-						"LKPDIMOriginChannel select(mapColumn(",
+						"DCBankingTransactionAugment select(mapColumn(",
 						"          Transaction_Pt_ID = UnionAllTransaction@Pt_ID,",
 						"          Effective_Date_SKey,",
 						"          Transaction_Reversal_Date_SKey,",
@@ -129738,7 +131115,7 @@
 						"          Product_SKey,",
 						"          Channel_Service_Type_SKey,",
 						"          Reversal_SKey,",
-						"          Transaction_Charge_Type_SKey,",
+						"          Transaction_Type_SKey,",
 						"          RSM_Employee_SKey,",
 						"          Channel_SKey,",
 						"          Orininal_Channel_SKey = Original_Channel_SKey,",
@@ -129769,6 +131146,14 @@
 						"     pickup: 'any',",
 						"     broadcast: 'auto')~> LKPDIMReversalDate",
 						"selectNeededColumns derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> dcHandleSKeyNULLValues",
+						"LKPDIMOriginChannel derive(Transaction_Amount = case\r",
+						"(\r",
+						"    Transaction_Debit_Credit_Indicator == 'Cr', Transaction_Amount * -1,\r",
+						"    Transaction_Debit_Credit_Indicator == 'Dr', Transaction_Amount,\r",
+						"    Transaction_Amount\r",
+						")) ~> DCBankingTransactionAugment",
+						"sourceDPTransaction filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateDPTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateDPTransaction),19),'T',' ')) ~> FilterforDeltaDPTransaction",
+						"sourceLNTransaction filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateLNTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateLNTransaction),19),'T',' ')) ~> FilterforDeltaLNTransaction",
 						"dcHandleSKeyNULLValues sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -180976,16 +182361,16 @@
 					"type": "BigDataPoolReference"
 				},
 				"sessionProperties": {
-					"driverMemory": "56g",
-					"driverCores": 8,
-					"executorMemory": "56g",
-					"executorCores": 8,
+					"driverMemory": "224g",
+					"driverCores": 32,
+					"executorMemory": "224g",
+					"executorCores": 32,
 					"numExecutors": 2,
 					"conf": {
 						"spark.dynamicAllocation.enabled": "false",
 						"spark.dynamicAllocation.minExecutors": "2",
 						"spark.dynamicAllocation.maxExecutors": "2",
-						"spark.autotune.trackingId": "eba3c796-d649-43b1-afff-cc32c84697f2"
+						"spark.autotune.trackingId": "64afdb36-e7e2-4624-a3ca-144d5ae8f002"
 					}
 				},
 				"metadata": {
@@ -180999,18 +182384,18 @@
 						"name": "sql"
 					},
 					"a365ComputeOptions": {
-						"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synspmedium001",
-						"name": "synspmedium001",
+						"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synspxlarge001",
+						"name": "synspxlarge001",
 						"type": "Spark",
-						"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synspmedium001",
+						"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synspxlarge001",
 						"auth": {
 							"type": "AAD",
 							"authResource": "https://dev.azuresynapse.net"
 						},
 						"sparkVersion": "3.4",
-						"nodeCount": 3,
-						"cores": 8,
-						"memory": 56
+						"nodeCount": 10,
+						"cores": 32,
+						"memory": 224
 					},
 					"sessionKeepAliveTimeout": 30
 				},
@@ -181103,7 +182488,7 @@
 							"DESCRIBE  delta.`abfss://silver@dlsbwkdlakerawencur001.dfs.core.windows.net/phoenix_bwk/dbo/Deposit_Transaction/`"
 						],
 						"outputs": [],
-						"execution_count": 2
+						"execution_count": 4
 					},
 					{
 						"cell_type": "code",
@@ -181114,7 +182499,69 @@
 							"WHERE TSInserted > '2025-03-05'"
 						],
 						"outputs": [],
+						"execution_count": 5
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"collapsed": false
+						},
+						"source": [
+							"SELECT\n",
+							"max(TSInserted)\n",
+							"FROM delta.`abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/phoenix_bwk/dbo/Deposit_Transaction/`"
+						],
+						"outputs": [],
 						"execution_count": null
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"collapsed": false
+						},
+						"source": [
+							"SELECT\n",
+							"to_timestamp(concat(date_format(TSInserted,'yyyy-MM-dd'),' 13:25:25')), to_timestamp('2025-03-05 13:25:25') AS test\n",
+							"FROM delta.`abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/phoenix_bwk/dbo/Deposit_Transaction/`\n",
+							"WHERE date_format(TSInserted,'yyyy-MM-dd') >= '2025-03-05'  limit 10"
+						],
+						"outputs": [],
+						"execution_count": null
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"collapsed": false
+						},
+						"source": [
+							"UPDATE delta.`abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/phoenix_bwk/dbo/Deposit_Transaction/`\n",
+							"SET TSInserted = to_timestamp('2025-03-05 13:25:25')\n",
+							"WHERE date_format(TSInserted,'yyyy-MM-dd') >= '2025-03-05'"
+						],
+						"outputs": [],
+						"execution_count": null
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"collapsed": false
+						},
+						"source": [
+							"OPTIMIZE  delta.`abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/phoenix_bwk/dbo/Deposit_Transaction/` ZORDER BY (Pt_ID);"
+						],
+						"outputs": [],
+						"execution_count": null
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"collapsed": false
+						},
+						"source": [
+							"VACUUM delta.`abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/phoenix_bwk/dbo/Deposit_Transaction/`"
+						],
+						"outputs": [],
+						"execution_count": 21
 					}
 				]
 			},
