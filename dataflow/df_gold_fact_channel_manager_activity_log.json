@@ -44,10 +44,10 @@
 					"name": "selectChannelManagerActivityLogColumns"
 				},
 				{
-					"name": "selectDimCustomerColumns"
+					"name": "selectDimCustomerFinalColumns"
 				},
 				{
-					"name": "select03ChannelManagerCustomerColumns"
+					"name": "selectChannelManagerRequiredColumns"
 				},
 				{
 					"name": "flagUniqueRows"
@@ -56,10 +56,7 @@
 					"name": "filterUnwantedRows"
 				},
 				{
-					"name": "selectChannelManagerCustomerColumns"
-				},
-				{
-					"name": "joinDimCustomer"
+					"name": "selectChannelManagerCustomerFinalColumns"
 				},
 				{
 					"name": "selectRequiredColumns"
@@ -77,13 +74,13 @@
 					"name": "extractCustomerNumber"
 				},
 				{
-					"name": "derivedColumn2"
+					"name": "lookupDimCustomer"
 				},
 				{
-					"name": "selectRequiredColumns1"
+					"name": "lookupChannelManagerCustomer"
 				},
 				{
-					"name": "lookup1"
+					"name": "select01RequiredColumns"
 				}
 			],
 			"scriptLines": [
@@ -218,50 +215,46 @@
 				"     skipDuplicateMapOutputs: true) ~> selectChannelManagerActivityLogColumns",
 				"sourceDimCustomer select(mapColumn(",
 				"          Customer_SKey,",
-				"          Customer_Number",
+				"          Customer_Number,",
+				"          Record_Start_Date,",
+				"          Record_End_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectDimCustomerColumns",
+				"     skipDuplicateMapOutputs: true) ~> selectDimCustomerFinalColumns",
 				"sourceChannelManagerCustomer select(mapColumn(",
 				"          Customer_ID,",
 				"          User_Name,",
 				"          Customer_Number,",
 				"          Created_Client,",
-				"          Created_Device",
+				"          Created_Device,",
+				"          Record_Effective_Date = RecordEffectiveDate",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select03ChannelManagerCustomerColumns",
-				"select03ChannelManagerCustomerColumns window(over(Customer_ID),",
-				"     asc(Customer_ID, true),",
+				"     skipDuplicateMapOutputs: true) ~> selectChannelManagerRequiredColumns",
+				"selectChannelManagerRequiredColumns window(over(Customer_Number),",
+				"     asc(Customer_Number, true),",
 				"     rowNumber = rowNumber()) ~> flagUniqueRows",
 				"flagUniqueRows filter(rowNumber == 1) ~> filterUnwantedRows",
 				"filterUnwantedRows select(mapColumn(",
-				"          Customer_ID,",
+				"          Channel_Manager_Customer_ID = Customer_ID,",
 				"          User_Name,",
 				"          Customer_Number,",
 				"          Created_Client,",
-				"          Created_Device",
+				"          Created_Device,",
+				"          Record_Effective_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectChannelManagerCustomerColumns",
-				"lookup1, selectDimCustomerColumns join(selectChannelManagerActivityLogColumns@Customer_Number == toInteger(selectDimCustomerColumns@Customer_Number),",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinDimCustomer",
-				"joinDimCustomer select(mapColumn(",
+				"     skipDuplicateMapOutputs: true) ~> selectChannelManagerCustomerFinalColumns",
+				"lookupChannelManagerCustomer select(mapColumn(",
 				"          Log_ID,",
 				"          Log_Creator_Username_ID,",
 				"          Log_Activity,",
-				"          Log_Detail = Customer_Number_Rim,",
 				"          Log_Timestamp,",
-				"          Customer_Number = selectChannelManagerActivityLogColumns@Customer_Number,",
-				"          Customer_SKey = selectDimCustomerColumns@Customer_SKey,",
-				"          Corporate_Customer_Number",
+				"          Customer_SKey",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectRequiredColumns",
-				"selectRequiredColumns, selectChannelManagerCustomerColumns join(Log_Creator_Username_ID == Customer_ID,",
+				"selectRequiredColumns, selectChannelManagerCustomerFinalColumns join(Log_Creator_Username_ID == Channel_Manager_Customer_ID,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -283,24 +276,37 @@
 				"          User_Name = iifNull(toString(byName('User_Name')), toString('Unknown'), toString(byName('User_Name'))),",
 				"          Created_Client = iifNull(toString(byName('Created_Client')), toString('Unknown'), toString(byName('Created_Client'))),",
 				"          Created_Device = iifNull(toString(byName('Created_Device')), toString('Unknown'), toString(byName('Created_Device')))) ~> derivedColumn1",
-				"selectChannelManagerActivityLogColumns derive(Customer_Number_Rim = regexExtract(Log_Detail, \"Rim : '(\\\\d+)'\", 1)\r",
+				"selectChannelManagerActivityLogColumns derive(Log_Create_Date = toDate(Log_Timestamp),",
+				"          Customer_Number = toLong(regexExtract(Log_Detail, \"(Rim : '|Rim Number : ')(\\\\d+)'\", 2))\r",
+				"\r",
 				",",
-				"          Customer_Number_Rim_Number = regexExtract(Log_Detail, \"Rim Number : '(\\\\d+)'\", 1)) ~> extractCustomerNumber",
-				"extractCustomerNumber derive(Customer_Number = toLong(concat((Customer_Number_Rim), Customer_Number_Rim_Number))) ~> derivedColumn2",
-				"derivedColumn2 select(mapColumn(",
+				"          Date_SKey = toInteger(toString(toDate(Log_Timestamp), 'yyyyMMdd'))) ~> extractCustomerNumber",
+				"extractCustomerNumber, selectDimCustomerFinalColumns lookup(extractCustomerNumber@Customer_Number == selectDimCustomerFinalColumns@Customer_Number",
+				"     && Log_Create_Date >= Record_Start_Date",
+				"     && Log_Create_Date <= Record_End_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'right')~> lookupDimCustomer",
+				"select01RequiredColumns, selectChannelManagerCustomerFinalColumns lookup(select01RequiredColumns@Customer_Number == selectChannelManagerCustomerFinalColumns@Customer_Number",
+				"     && Log_Create_Date >= Record_Effective_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'right')~> lookupChannelManagerCustomer",
+				"lookupDimCustomer select(mapColumn(",
 				"          Log_ID,",
 				"          Log_Creator_Username_ID,",
 				"          Log_Activity,",
 				"          Log_Detail,",
 				"          Log_Timestamp,",
-				"          Customer_Number",
+				"          Log_Create_Date,",
+				"          Customer_Number = extractCustomerNumber@Customer_Number,",
+				"          Customer_SKey,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Date_SKey",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectRequiredColumns1",
-				"selectRequiredColumns1, sourceDimCustomer lookup(selectRequiredColumns1@Customer_Number == sourceDimCustomer@Customer_Number,",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     broadcast: 'auto')~> lookup1",
+				"     skipDuplicateMapOutputs: true) ~> select01RequiredColumns",
 				"derivedColumn1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
