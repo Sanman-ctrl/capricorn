@@ -113,9 +113,6 @@
 					"name": "selectOffsetDIMProduct"
 				},
 				{
-					"name": "lookupFromAccountDIMProduct"
-				},
-				{
 					"name": "selectFromDIMProduct"
 				},
 				{
@@ -177,6 +174,9 @@
 				},
 				{
 					"name": "selectFinalColumns"
+				},
+				{
+					"name": "lookupFromDIMProduct"
 				}
 			],
 			"scriptLines": [
@@ -858,7 +858,7 @@
 				"     && Created_On <= Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
-				"     broadcast: 'both')~> lookupTransactDIMProduct",
+				"     broadcast: 'right')~> lookupTransactDIMProduct",
 				"sourceDIMProduct select(mapColumn(",
 				"          Product_SKey,",
 				"          Product_Number,",
@@ -956,7 +956,7 @@
 				"     && Created_On <= Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
-				"     broadcast: 'both')~> lookupOffsetDIMProduct",
+				"     broadcast: 'right')~> lookupOffsetDIMProduct",
 				"lookupOffsetDIMProduct select(mapColumn(",
 				"          Transaction_ID,",
 				"          Created_By,",
@@ -1037,15 +1037,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectOffsetDIMProduct",
-				"selectOffsetDIMProduct, selectDIMProduct lookup(From_Account_Deposit_Loan_Indicator == Deposit_Loan_Indicator",
-				"     && FromAccount_AccountType == Account_Type",
-				"     && From_Account_Account_Class_Code == Class_Code",
-				"     && FromAccount_Effective_Date >= Record_Start_Date",
-				"     && FromAccount_Effective_Date <= Record_End_Date,",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     broadcast: 'both')~> lookupFromAccountDIMProduct",
-				"lookupFromAccountDIMProduct select(mapColumn(",
+				"lookupFromDIMProduct select(mapColumn(",
 				"          Transaction_ID,",
 				"          Created_By,",
 				"          Created_On,",
@@ -1098,7 +1090,7 @@
 				"          Change_Hash,",
 				"          Table_Primary_Key,",
 				"          Business_Date,",
-				"          ChangeHash,",
+				"          ChangeHash = selectOffsetDIMProduct@ChangeHash,",
 				"          TablePrimaryKey,",
 				"          Transact_Account_SKey,",
 				"          Transact_Account_Type,",
@@ -1133,7 +1125,7 @@
 				"     && ToAccount_Effective_Date <= Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
-				"     broadcast: 'both')~> lookupToAccountDIMProduct",
+				"     broadcast: 'right')~> lookupToAccountDIMProduct",
 				"lookupToAccountDIMProduct select(mapColumn(",
 				"          each(match(/* All input columns */ true()),",
 				"               /* Input name */ $$ = $$)",
@@ -1242,7 +1234,7 @@
 				"     && Created_On <= Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
-				"     broadcast: 'both')~> lookupCurrency",
+				"     broadcast: 'right')~> lookupCurrency",
 				"sourceDimCurrency select(mapColumn(",
 				"          Currency_SKey,",
 				"          Currency_ISO_Code,",
@@ -1438,7 +1430,7 @@
 				"selectCountry, selectDIMDate lookup(Created_On == Full_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
-				"     broadcast: 'both')~> lookupCreateDate",
+				"     broadcast: 'right')~> lookupCreateDate",
 				"sourceDate select(mapColumn(",
 				"          Date_SKey,",
 				"          Full_Date",
@@ -1534,7 +1526,7 @@
 				"selectCreateDate, selectDIMDate lookup(FromAccount_Effective_Date == Full_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
-				"     broadcast: 'both')~> lookupFromAccountEffective",
+				"     broadcast: 'right')~> lookupFromAccountEffective",
 				"lookupFromAccountEffective select(mapColumn(",
 				"          Transaction_ID,",
 				"          Created_By,",
@@ -1625,7 +1617,7 @@
 				"selectFromAccountEffective, selectDIMDate lookup(ToAccount_Effective_Date == Full_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
-				"     broadcast: 'both')~> lookupToAccountDate",
+				"     broadcast: 'right')~> lookupToAccountDate",
 				"lookupToAccountDate select(mapColumn(",
 				"          Transaction_ID,",
 				"          Created_By,",
@@ -1783,6 +1775,14 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"selectOffsetDIMProduct, sourceDIMProduct lookup(From_Account_Deposit_Loan_Indicator == Deposit_Loan_Indicator",
+				"     && From_Account_Account_Type == Account_Type",
+				"     && From_Account_Account_Class_Code == Class_Code",
+				"     && FromAccount_Effective_Date >= Record_Start_Date",
+				"     && FromAccount_Effective_Date <= Record_End_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'right')~> lookupFromDIMProduct",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
