@@ -88,9 +88,18 @@
 				},
 				{
 					"name": "lookupDIMReversal"
+				},
+				{
+					"name": "FilterforDeltaPostilionTransaction"
 				}
 			],
 			"scriptLines": [
+				"parameters{",
+				"     IncrementalFromDatePostilionTransaction as string ('1900-01-01T00:00:00.000Z'),",
+				"     IncrementalToDatePostilionTransaction as string ('2999-12-31T00:00:00.000Z'),",
+				"     IncrementalFromDateLNTransaction as string ('1900-01-01T00:00:00.000Z'),",
+				"     IncrementalToDateLNTransaction as string ('2999-12-31T00:00:00.000Z')",
+				"}",
 				"source(output(",
 				"          Transaction_ID as long,",
 				"          Pos_Transaction_Customer_ID as long,",
@@ -374,7 +383,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMAccount",
-				"sourcePostilionTransaction select(mapColumn(",
+				"FilterforDeltaPostilionTransaction select(mapColumn(",
 				"          Transaction_ID,",
 				"          Transaction_Date = Transaction_Date_Time_Local,",
 				"          Transaction_Requested_Date = Transaction_Requested_Date_Time,",
@@ -506,6 +515,7 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'both')~> lookupDIMReversal",
+				"sourcePostilionTransaction filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDatePostilionTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDatePostilionTransaction),19),'T',' ')) ~> FilterforDeltaPostilionTransaction",
 				"selectFinalFactColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
