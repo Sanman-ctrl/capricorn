@@ -72,9 +72,16 @@
 				},
 				{
 					"name": "dcHandleNULLValues"
+				},
+				{
+					"name": "FilterforDeltaDPTransaction"
 				}
 			],
 			"scriptLines": [
+				"parameters{",
+				"     IncrementalFromDateCMActivityLog as string ('1900-01-01T00:00:00.000Z'),",
+				"     IncrementalToDateCMActivityLog as string ('2999-12-31T00:00:00.000Z')",
+				"}",
 				"source(output(",
 				"          Log_ID as long,",
 				"          Log_Creator_Username as string,",
@@ -195,7 +202,7 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: 'channel_manager/dbo/Channel_Manager_Customer') ~> sourceChannelManagerCustomer",
-				"sourceChannelManagerActivityLog select(mapColumn(",
+				"FilterforDeltaDPTransaction select(mapColumn(",
 				"          Log_ID,",
 				"          Log_Creator_Username_ID = Log_Creator_Username,",
 				"          Log_Activity,",
@@ -237,13 +244,9 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectChannelManagerCustomerFinalColumns",
 				"selectChannelManagerActivityLogColumns derive(Log_Create_Date = toDate(Log_Timestamp),",
-				"          Customer_Number = toInteger(regexExtract(Log_Detail, \"(Rim : '|Rim Number : ')(\\\\d+)'\", 2))\r",
-				"\r",
-				",",
+				"          Customer_Number = toInteger(regexExtract(Log_Detail, \"(Rim : '|Rim Number : ')(\\\\d+)'\", 2)),",
 				"          Date_SKey = toInteger(toString(toDate(Log_Timestamp), 'yyyyMMdd'))) ~> extractLogColumns",
-				"extractLogColumns, selectDimCustomerFinalColumns lookup(extractLogColumns@Customer_Number == selectDimCustomerFinalColumns@Customer_Number",
-				"     && Log_Create_Date >= Record_Start_Date",
-				"     && Log_Create_Date <= Record_End_Date,",
+				"extractLogColumns, selectDimCustomerFinalColumns lookup(extractLogColumns@Customer_Number == selectDimCustomerFinalColumns@Customer_Number,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> lookupDimCustomer",
@@ -266,6 +269,7 @@
 				"     broadcast: 'auto')~> lookupChannelManagerCustomer",
 				"select01RequiredColumns derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1))),",
 				"          each(match(type=='string'), $$ = coalesce($$,toString('N/A')))) ~> dcHandleNULLValues",
+				"sourceChannelManagerActivityLog filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateCMActivityLog),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateCMActivityLog),19),'T',' ')) ~> FilterforDeltaDPTransaction",
 				"dcHandleNULLValues sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
