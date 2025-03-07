@@ -1,0 +1,201 @@
+{
+	"name": "df_dim_description",
+	"properties": {
+		"folder": {
+			"name": "03_gold/dimension"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourcePhoenixDepositTransaction"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourceSKey"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SinkDimensionTable"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SinkFirstMember",
+					"description": "First -1 record"
+				}
+			],
+			"transformations": [
+				{
+					"name": "select01Columns"
+				},
+				{
+					"name": "selectFinalColumns",
+					"description": "This is to ensure that only the relevant columns are selected in the correct order."
+				},
+				{
+					"name": "derivedDummyColumn"
+				},
+				{
+					"name": "selectDefaultSkeyColumns"
+				},
+				{
+					"name": "MarkAsUpsert"
+				},
+				{
+					"name": "AGGRDescription"
+				},
+				{
+					"name": "DCHashDescription"
+				},
+				{
+					"name": "AlterRowForUpsert"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     DimensionName as string ('DIM_Description')",
+				"}",
+				"source(output(",
+				"          Account_Number as long,",
+				"          Account_Type as string,",
+				"          Effective_Date as date,",
+				"          Pt_ID as long,",
+				"          Create_Date as date,",
+				"          Employee_ID as integer,",
+				"          Transaction_Code as integer,",
+				"          Amount as decimal(21,2),",
+				"          Origin_ID as integer,",
+				"          Reversal_Indicator as integer,",
+				"          Charge_Code as integer,",
+				"          Local_Tax_Amount as decimal(21,2),",
+				"          Number_Rolled_CC as integer,",
+				"          Parent_Pt_ID as integer,",
+				"          Reversal_Date as date,",
+				"          Reversal_Pt_ID as integer,",
+				"          State_Tax_Amount as decimal(21,2),",
+				"          Super_Employee_ID as integer,",
+				"          Transferring_Account_Number as long,",
+				"          Transferring_Account_Type as string,",
+				"          Origin_Tracer_Number as string,",
+				"          ATM_Location as string,",
+				"          Transaction_Description as string,",
+				"          Posting_Code as integer,",
+				"          Origin_Branch_Number as integer,",
+				"          Posting_Date_Time as timestamp,",
+				"          Value_Date as date,",
+				"          Pin_Entered as string,",
+				"          Local_Equivalent_Amount as decimal(21,2),",
+				"          Sell_Exch_Rate_Type as string,",
+				"          Sell_T_Rate_Type as string,",
+				"          Exchange_Amount as decimal(21,2),",
+				"          Exchange_Currency_ID as integer,",
+				"          Xp_Pt_ID as long,",
+				"          Original_Origin_ID as integer,",
+				"          Transaction_Set_ID as integer,",
+				"          External_ID as integer,",
+				"          Remittance_ID as integer,",
+				"          Remittance_Transaction_ID as integer,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'phoenix_bwk/dbo/Loan_Transaction') ~> SourcePhoenixDepositTransaction",
+				"source(useSchema: false,",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delimited',",
+				"     fileSystem: 'silver',",
+				"     columnDelimiter: ',',",
+				"     escapeChar: '\\\\',",
+				"     quoteChar: '\\\"',",
+				"     columnNamesAsHeader: true,",
+				"     wildcardPaths:['Global/dbo/SurrogateKey.csv']) ~> SourceSKey",
+				"SourcePhoenixDepositTransaction select(mapColumn(",
+				"          Description = Transaction_Description",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select01Columns",
+				"DCHashDescription select(mapColumn(",
+				"          Description_Skey,",
+				"          Description",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"SourceSKey derive(Description_Skey = toString(byName('SKey')),",
+				"          Description = 'No Description Assigned') ~> derivedDummyColumn",
+				"derivedDummyColumn select(mapColumn(",
+				"          each(match(!in(['SKey'],name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectDefaultSkeyColumns",
+				"selectDefaultSkeyColumns alterRow(upsertIf(true())) ~> MarkAsUpsert",
+				"select01Columns aggregate(groupBy(Description),",
+				"     Count = count()) ~> AGGRDescription",
+				"AGGRDescription derive(Description_Skey = sha2(256,Description)) ~> DCHashDescription",
+				"selectFinalColumns alterRow(upsertIf(true())) ~> AlterRowForUpsert",
+				"AlterRowForUpsert sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: ($DimensionName),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: false,",
+				"     upsertable: true,",
+				"     keys:['Description_Skey'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     saveOrder: 1) ~> SinkDimensionTable",
+				"MarkAsUpsert sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: ($DimensionName),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: false,",
+				"     upsertable: true,",
+				"     keys:['Description_Skey'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     saveOrder: 2) ~> SinkFirstMember"
+			]
+		}
+	}
+}
