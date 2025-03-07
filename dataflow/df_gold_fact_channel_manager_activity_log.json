@@ -59,7 +59,7 @@
 					"name": "selectChannelManagerCustomerFinalColumns"
 				},
 				{
-					"name": "extractLogColumns"
+					"name": "extractActivityLogExtraColumns"
 				},
 				{
 					"name": "lookupDimCustomer"
@@ -207,7 +207,8 @@
 				"          Log_Creator_Username_ID = Log_Creator_Username,",
 				"          Log_Activity,",
 				"          Log_Detail,",
-				"          Log_Timestamp",
+				"          Log_Timestamp,",
+				"          Log_Create_Date = Timestamp",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectChannelManagerActivityLogColumns",
@@ -243,10 +244,11 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectChannelManagerCustomerFinalColumns",
-				"selectChannelManagerActivityLogColumns derive(Log_Create_Date = toDate(Log_Timestamp),",
-				"          Customer_Number = toInteger(regexExtract(Log_Detail, \"(Rim : '|Rim Number : ')(\\\\d+)'\", 2)),",
-				"          Date_SKey = toInteger(toString(toDate(Log_Timestamp), 'yyyyMMdd'))) ~> extractLogColumns",
-				"extractLogColumns, selectDimCustomerFinalColumns lookup(extractLogColumns@Customer_Number == selectDimCustomerFinalColumns@Customer_Number,",
+				"selectChannelManagerActivityLogColumns derive(Customer_Number = toInteger(regexExtract(Log_Detail, \"(Rim : '|Rim Number : ')(\\\\d+)'\", 2)),",
+				"          Date_SKey = toInteger(toString(toDate(Log_Timestamp), 'yyyyMMdd'))) ~> extractActivityLogExtraColumns",
+				"extractActivityLogExtraColumns, selectDimCustomerFinalColumns lookup(extractActivityLogExtraColumns@Customer_Number == selectDimCustomerFinalColumns@Customer_Number",
+				"     && Log_Create_Date >= Record_Start_Date",
+				"     && Log_Create_Date <= Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> lookupDimCustomer",
@@ -263,7 +265,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01RequiredColumns",
-				"lookupDimCustomer, selectChannelManagerCustomerFinalColumns lookup(extractLogColumns@Customer_Number == toInteger(selectChannelManagerCustomerFinalColumns@Customer_Number),",
+				"lookupDimCustomer, selectChannelManagerCustomerFinalColumns lookup(extractActivityLogExtraColumns@Customer_Number == toInteger(selectChannelManagerCustomerFinalColumns@Customer_Number),",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'auto')~> lookupChannelManagerCustomer",
