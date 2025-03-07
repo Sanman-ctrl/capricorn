@@ -167,9 +167,21 @@
 				},
 				{
 					"name": "joinGlobalCollateralDeposit"
+				},
+				{
+					"name": "FilterDepositAccountCollateral"
+				},
+				{
+					"name": "FilterLoanAccountCollateral"
 				}
 			],
 			"scriptLines": [
+				"parameters{",
+				"     IncrementalFromDateLoanAccountCollateral as string ('1900-01-01T00:00:00.000Z'),",
+				"     IncrementalToDateLoanAccountCollateral as string ('2999-12-31T00:00:00.000Z'),",
+				"     IncrementalFromDateDepositAccountCollateral as string ('1900-01-01T00:00:00.000Z'),",
+				"     IncrementalToDateDepositAccountCollateral as string ('2999-12-31T00:00:00.000Z')",
+				"}",
 				"source(output(",
 				"          Account_Number as long,",
 				"          Account_Type as string,",
@@ -563,7 +575,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMAccount",
-				"sourceDepositCollateral select(mapColumn(",
+				"FilterDepositAccountCollateral select(mapColumn(",
 				"          Account_Number,",
 				"          Customer_Number,",
 				"          Pt_ID,",
@@ -581,7 +593,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDepositCollateral",
-				"sourceLoanCollateral select(mapColumn(",
+				"FilterLoanAccountCollateral select(mapColumn(",
 				"          Account_Number,",
 				"          Customer_Number,",
 				"          Financial_Statement_Item_ID = Fin_Statement_Item_ID,",
@@ -936,6 +948,10 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinGlobalCollateralDeposit",
+				"sourceDepositCollateral filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateDepositAccountCollateral),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateDepositAccountCollateral),19),'T',' ')",
+				") ~> FilterDepositAccountCollateral",
+				"sourceLoanCollateral filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateLoanAccountCollateral),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateLoanAccountCollateral),19),'T',' ')",
+				") ~> FilterLoanAccountCollateral",
 				"selectFinal sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
