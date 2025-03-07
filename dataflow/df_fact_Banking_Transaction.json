@@ -211,6 +211,9 @@
 				},
 				{
 					"name": "FilterforDeltaLNTransaction"
+				},
+				{
+					"name": "DCFactAugmentation"
 				}
 			],
 			"scriptLines": [
@@ -949,7 +952,7 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKPDIMOriginChannel",
-				"DCBankingTransactionAugment select(mapColumn(",
+				"DCFactAugmentation select(mapColumn(",
 				"          Transaction_Pt_ID = UnionAllTransaction@Pt_ID,",
 				"          Effective_Date_SKey,",
 				"          Transaction_Reversal_Date_SKey,",
@@ -963,7 +966,8 @@
 				"          RSM_Employee_SKey,",
 				"          Channel_SKey,",
 				"          Orininal_Channel_SKey = Original_Channel_SKey,",
-				"          Transaction_Amount",
+				"          Transaction_Amount,",
+				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectNeededColumns",
@@ -998,6 +1002,7 @@
 				")) ~> DCBankingTransactionAugment",
 				"sourceDPTransaction filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateDPTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateDPTransaction),19),'T',' ')) ~> FilterforDeltaDPTransaction",
 				"sourceLNTransaction filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateLNTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateLNTransaction),19),'T',' ')) ~> FilterforDeltaLNTransaction",
+				"DCBankingTransactionAugment derive(TSInserted = currentUTC()) ~> DCFactAugmentation",
 				"dcHandleSKeyNULLValues sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
