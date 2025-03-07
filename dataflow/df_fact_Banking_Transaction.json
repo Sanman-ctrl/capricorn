@@ -236,6 +236,9 @@
 				},
 				{
 					"name": "LKPDIMCurrencyTransaction"
+				},
+				{
+					"name": "LKPDIMCurrencyLocal"
 				}
 			],
 			"scriptLines": [
@@ -1015,7 +1018,7 @@
 				"          Transaction_Amount,",
 				"          Transaction_Currency_ID = UnionAllTransaction@Transaction_Currency_ID,",
 				"          Local_Transaction_Amount,",
-				"          Local_Currency_ID,",
+				"          Local_Currency_ID = UnionAllTransaction@Local_Currency_ID,",
 				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
@@ -1043,7 +1046,7 @@
 				"     pickup: 'any',",
 				"     broadcast: 'auto')~> LKPDIMReversalDate",
 				"selectNeededColumns derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> dcHandleSKeyNULLValues",
-				"LKPDIMCurrencyTransaction derive(Transaction_Amount = case\r",
+				"LKPDIMCurrencyLocal derive(Transaction_Amount = case\r",
 				"(\r",
 				"    Transaction_Debit_Credit_Indicator == 'Cr', Transaction_Amount * -1,\r",
 				"    Transaction_Debit_Credit_Indicator == 'Dr', Transaction_Amount,\r",
@@ -1076,6 +1079,12 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKPDIMCurrencyTransaction",
+				"LKPDIMCurrencyTransaction, selectDIMCurrencyLocal lookup(UnionAllTransaction@Local_Currency_ID == selectDIMCurrencyLocal@Local_Currency_ID",
+				"     && Transaction_Effective_Date >= selectDIMCurrencyLocal@Record_Start_Date",
+				"     && Transaction_Effective_Date == selectDIMCurrencyLocal@Record_End_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> LKPDIMCurrencyLocal",
 				"dcHandleSKeyNULLValues sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
