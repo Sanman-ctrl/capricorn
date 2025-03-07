@@ -8991,6 +8991,59 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/pl_DIM_Description_dimension_gold')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "df_dim_description",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_dim_description",
+								"type": "DataFlowReference",
+								"parameters": {
+									"DimensionName": "'DIM_Description'"
+								},
+								"datasetParameters": {
+									"SourcePhoenixDepositTransaction": {},
+									"SourceSKey": {},
+									"SinkDimensionTable": {},
+									"SinkFirstMember": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 8,
+								"computeType": "General"
+							},
+							"traceLevel": "Fine"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "03_gold/dimension"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/dataflows/df_dim_description')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/pl_DIM_Product_dimension_gold')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
@@ -11077,7 +11130,7 @@
 							"source": {
 								"type": "SqlDWSource",
 								"sqlReaderQuery": {
-									"value": "SELECT\n max(\"TSInserted\") WatermarkValue \nFROM \"dbo\".\"Deposit_Transaction\"",
+									"value": "SELECT\n max(\"TSInserted\") WatermarkValue \nFROM \"dbo\".\"Deposit_Account_Statistics\"",
 									"type": "Expression"
 								},
 								"queryTimeout": "02:00:00",
@@ -11309,6 +11362,10 @@
 									"IncrementalToDateLNAccountStatistics": {
 										"value": "'@{activity('LookupNewWaterMark_01Activity').output.firstRow.WatermarkValue_01}'",
 										"type": "Expression"
+									},
+									"ObjectName": {
+										"value": "'@{activity('LookupMetadata').output.firstRow.ObjectName}'",
+										"type": "Expression"
 									}
 								},
 								"datasetParameters": {
@@ -11355,7 +11412,7 @@
 							"source": {
 								"type": "SqlDWSource",
 								"sqlReaderQuery": {
-									"value": "SELECT\n max(\"TSInserted\") WatermarkValue_01 \nFROM \"dbo\".\"Loan_Transaction\"",
+									"value": "SELECT\n max(\"TSInserted\") WatermarkValue_01 \nFROM \"dbo\".\"Loan_Account_Statistics\"",
 									"type": "Expression"
 								},
 								"queryTimeout": "02:00:00",
@@ -11708,6 +11765,10 @@
 									"IncrementalToDateLNTransaction": {
 										"value": "'@{activity('LookupNewWaterMark_01Activity').output.firstRow.WatermarkValue_01}'",
 										"type": "Expression"
+									},
+									"ObjectName": {
+										"value": "'@{activity('LookupMetadata').output.firstRow.ObjectName}'",
+										"type": "Expression"
 									}
 								},
 								"datasetParameters": {
@@ -11724,6 +11785,7 @@
 									"sourceDIMTransactionType": {},
 									"sourceDIMEmployee": {},
 									"sourceDIMChannel": {},
+									"sourceDIMCurrency": {},
 									"SinkFactBankingTransaction": {}
 								}
 							},
@@ -11829,7 +11891,7 @@
 					},
 					"ObjectName": {
 						"type": "string",
-						"defaultValue": "FACT_Banking_Transaction"
+						"defaultValue": "FACT_Banking_Transaction_02"
 					},
 					"ObjectLoadFlag": {
 						"type": "string",
@@ -115452,6 +115514,212 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/df_dim_description')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "03_gold/dimension"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourcePhoenixDepositTransaction"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourceSKey"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SinkDimensionTable"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SinkFirstMember",
+							"description": "First -1 record"
+						}
+					],
+					"transformations": [
+						{
+							"name": "select01Columns"
+						},
+						{
+							"name": "selectFinalColumns",
+							"description": "This is to ensure that only the relevant columns are selected in the correct order."
+						},
+						{
+							"name": "derivedDummyColumn"
+						},
+						{
+							"name": "selectDefaultSkeyColumns"
+						},
+						{
+							"name": "MarkAsUpsert"
+						},
+						{
+							"name": "AGGRDescription"
+						},
+						{
+							"name": "DCHashDescription"
+						},
+						{
+							"name": "AlterRowForUpsert"
+						}
+					],
+					"scriptLines": [
+						"parameters{",
+						"     DimensionName as string ('DIM_Description')",
+						"}",
+						"source(output(",
+						"          Account_Number as long,",
+						"          Account_Type as string,",
+						"          Effective_Date as date,",
+						"          Pt_ID as long,",
+						"          Create_Date as date,",
+						"          Employee_ID as integer,",
+						"          Transaction_Code as integer,",
+						"          Amount as decimal(21,2),",
+						"          Origin_ID as integer,",
+						"          Reversal_Indicator as integer,",
+						"          Charge_Code as integer,",
+						"          Local_Tax_Amount as decimal(21,2),",
+						"          Number_Rolled_CC as integer,",
+						"          Parent_Pt_ID as integer,",
+						"          Reversal_Date as date,",
+						"          Reversal_Pt_ID as integer,",
+						"          State_Tax_Amount as decimal(21,2),",
+						"          Super_Employee_ID as integer,",
+						"          Transferring_Account_Number as long,",
+						"          Transferring_Account_Type as string,",
+						"          Origin_Tracer_Number as string,",
+						"          ATM_Location as string,",
+						"          Transaction_Description as string,",
+						"          Posting_Code as integer,",
+						"          Origin_Branch_Number as integer,",
+						"          Posting_Date_Time as timestamp,",
+						"          Value_Date as date,",
+						"          Pin_Entered as string,",
+						"          Local_Equivalent_Amount as decimal(21,2),",
+						"          Sell_Exch_Rate_Type as string,",
+						"          Sell_T_Rate_Type as string,",
+						"          Exchange_Amount as decimal(21,2),",
+						"          Exchange_Currency_ID as integer,",
+						"          Xp_Pt_ID as long,",
+						"          Original_Origin_ID as integer,",
+						"          Transaction_Set_ID as integer,",
+						"          External_ID as integer,",
+						"          Remittance_ID as integer,",
+						"          Remittance_Transaction_ID as integer,",
+						"          SourceSystemName as string,",
+						"          TSInserted as timestamp,",
+						"          ChangeHash as string,",
+						"          TablePrimaryKey as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'phoenix_bwk/dbo/Loan_Transaction') ~> SourcePhoenixDepositTransaction",
+						"source(useSchema: false,",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delimited',",
+						"     fileSystem: 'silver',",
+						"     columnDelimiter: ',',",
+						"     escapeChar: '\\\\',",
+						"     quoteChar: '\\\"',",
+						"     columnNamesAsHeader: true,",
+						"     wildcardPaths:['Global/dbo/SurrogateKey.csv']) ~> SourceSKey",
+						"SourcePhoenixDepositTransaction select(mapColumn(",
+						"          Description = Transaction_Description",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select01Columns",
+						"DCHashDescription select(mapColumn(",
+						"          Description_Skey,",
+						"          Description",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+						"SourceSKey derive(Description_Skey = toString(byName('SKey')),",
+						"          Description = 'No Description Assigned') ~> derivedDummyColumn",
+						"derivedDummyColumn select(mapColumn(",
+						"          each(match(!in(['SKey'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDefaultSkeyColumns",
+						"selectDefaultSkeyColumns alterRow(upsertIf(true())) ~> MarkAsUpsert",
+						"select01Columns aggregate(groupBy(Description),",
+						"     Count = count()) ~> AGGRDescription",
+						"AGGRDescription derive(Description_Skey = sha2(256,Description)) ~> DCHashDescription",
+						"selectFinalColumns alterRow(upsertIf(true())) ~> AlterRowForUpsert",
+						"AlterRowForUpsert sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ($DimensionName),",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: false,",
+						"     updateable: false,",
+						"     upsertable: true,",
+						"     keys:['Description_Skey'],",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true,",
+						"     saveOrder: 1) ~> SinkDimensionTable",
+						"MarkAsUpsert sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ($DimensionName),",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: false,",
+						"     updateable: false,",
+						"     upsertable: true,",
+						"     keys:['Description_Skey'],",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true,",
+						"     saveOrder: 2) ~> SinkFirstMember"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/df_dim_employee_gold')]",
 			"type": "Microsoft.Synapse/workspaces/dataflows",
 			"apiVersion": "2019-06-01-preview",
@@ -129611,6 +129879,12 @@
 						},
 						{
 							"name": "FilterforDeltaLNAccountStatistics"
+						},
+						{
+							"name": "DCFactAugmentation"
+						},
+						{
+							"name": "dcHandleSKeyNULLValues"
 						}
 					],
 					"scriptLines": [
@@ -129618,7 +129892,8 @@
 						"     IncrementalFromDateDPAccountStatistics as string ('1900-01-01T00:00:00.000Z'),",
 						"     IncrementalToDateDPAccountStatistics as string ('2999-12-31T00:00:00.000Z'),",
 						"     IncrementalFromDateLNAccountStatistics as string ('1900-01-01T00:00:00.000Z'),",
-						"     IncrementalToDateLNAccountStatistics as string ('2999-12-31T00:00:00.000Z')",
+						"     IncrementalToDateLNAccountStatistics as string ('2999-12-31T00:00:00.000Z'),",
+						"     ObjectName as string ('FACT_Banking_Account_Balance')",
 						"}",
 						"source(output(",
 						"          Account_Number as long,",
@@ -130096,7 +130371,7 @@
 						"     multiple: false,",
 						"     pickup: 'any',",
 						"     broadcast: 'right')~> LKKRSMDIMEmployee",
-						"LKPDIMCurrency select(mapColumn(",
+						"DCFactAugmentation select(mapColumn(",
 						"          Date_SKey,",
 						"          Account_SKey,",
 						"          Customer_SKey,",
@@ -130104,7 +130379,8 @@
 						"          RSMEmployee_SKey = Employee_SKey,",
 						"          Account_Branch_SKey = Branch_SKey,",
 						"          Balance_Currency_SKey = Currency_SKey,",
-						"          Account_Balance = Current_Balance",
+						"          Account_Balance = Current_Balance,",
+						"          TSInserted",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectBankAccountBalanceColumns",
@@ -130128,11 +130404,13 @@
 						"     broadcast: 'right')~> LKPDIMCurrency",
 						"sourceDPAccountStatistics filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateDPAccountStatistics),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateDPAccountStatistics),19),'T',' ')) ~> FilterforDeltaDPAccountStatistics",
 						"sourceLNAccountStatistics filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateLNAccountStatistics),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateLNAccountStatistics),19),'T',' ')) ~> FilterforDeltaLNAccountStatistics",
-						"selectBankAccountBalanceColumns sink(allowSchemaDrift: true,",
+						"LKPDIMCurrency derive(TSInserted = currentUTC()) ~> DCFactAugmentation",
+						"selectBankAccountBalanceColumns derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> dcHandleSKeyNULLValues",
+						"dcHandleSKeyNULLValues sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
 						"     fileSystem: 'gold',",
-						"     folderPath: 'FACT_Banking_Account_Balance',",
+						"     folderPath: ($ObjectName),",
 						"     mergeSchema: true,",
 						"     autoCompact: true,",
 						"     optimizedWrite: true,",
@@ -130255,6 +130533,13 @@
 								"type": "LinkedServiceReference"
 							},
 							"name": "sourceDIMChannel"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceDIMCurrency"
 						}
 					],
 					"sinks": [
@@ -130368,6 +130653,27 @@
 						},
 						{
 							"name": "FilterforDeltaLNTransaction"
+						},
+						{
+							"name": "DCFactAugmentation"
+						},
+						{
+							"name": "DCLNTransactionAugmentation"
+						},
+						{
+							"name": "DCDPTransactionAugmentation"
+						},
+						{
+							"name": "selectDIMCurrencyTransaction"
+						},
+						{
+							"name": "selectDIMCurrencyLocal"
+						},
+						{
+							"name": "LKPDIMCurrencyTransaction"
+						},
+						{
+							"name": "LKPDIMCurrencyLocal"
 						}
 					],
 					"scriptLines": [
@@ -130375,7 +130681,8 @@
 						"     IncrementalFromDateDPTransaction as string ('1900-01-01T00:00:00.000Z'),",
 						"     IncrementalToDateDPTransaction as string ('2999-12-31T00:00:00.000Z'),",
 						"     IncrementalFromDateLNTransaction as string ('1900-01-01T00:00:00.000Z'),",
-						"     IncrementalToDateLNTransaction as string ('2999-12-31T00:00:00.000Z')",
+						"     IncrementalToDateLNTransaction as string ('2999-12-31T00:00:00.000Z'),",
+						"     ObjectName as string ('FACT_Banking_Transaction')",
 						"}",
 						"source(output(",
 						"          Account_Number as long,",
@@ -130901,6 +131208,24 @@
 						"     format: 'delta',",
 						"     fileSystem: 'gold',",
 						"     folderPath: 'DIM_Channel') ~> sourceDIMChannel",
+						"source(output(",
+						"          Currency_SKey as long,",
+						"          Currency_ISO_Code as string,",
+						"          Currency_Symbol as string,",
+						"          Currency_Description as string,",
+						"          Currency_ID as integer,",
+						"          Record_Start_Date as date,",
+						"          Record_End_Date as date,",
+						"          Record_IsCurrent_Flag as string,",
+						"          BusinessPrimaryKey as string,",
+						"          ChangeHash as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: 'DIM_Currency') ~> sourceDIMCurrency",
 						"sourceDIMChannelServiceType select(mapColumn(",
 						"          Channel_Service_Type_SKey,",
 						"          Channel_Service_ID,",
@@ -130944,35 +131269,45 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectDIMAccount",
-						"FilterforDeltaLNTransaction select(mapColumn(",
+						"DCLNTransactionAugmentation select(mapColumn(",
 						"          Account_Number,",
 						"          Account_Type,",
 						"          Transaction_Effective_Date = Effective_Date,",
 						"          Pt_ID,",
+						"          Reversal_Pt_ID,",
 						"          Transaction_Code,",
 						"          Transaction_Amount = Amount,",
+						"          Transaction_Currency_ID = Exchange_Currency_ID,",
+						"          Local_Transaction_Amount = Local_Equivalent_Amount,",
+						"          Local_Currency_ID,",
 						"          Origin_ID,",
 						"          Reversal_Indicator,",
 						"          Transaction_Reversal_Date = Reversal_Date,",
 						"          Origin_Branch_Number,",
 						"          Xp_Pt_ID,",
-						"          Original_Origin_ID",
+						"          Original_Origin_ID,",
+						"          Transaction_Description",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectLNTransactions",
-						"FilterforDeltaDPTransaction select(mapColumn(",
+						"DCDPTransactionAugmentation select(mapColumn(",
 						"          Account_Number,",
 						"          Account_Type,",
 						"          Transaction_Effective_Date = Effective_Date,",
 						"          Pt_ID,",
+						"          Reversal_Pt_ID,",
 						"          Transaction_Code,",
 						"          Transaction_Amount = Amount,",
+						"          Transaction_Currency_ID = Exchange_Currency_ID,",
+						"          Local_Transaction_Amount = Local_Equivalent_Amount,",
+						"          Local_Currency_ID,",
 						"          Origin_ID,",
 						"          Reversal_Indicator,",
 						"          Transaction_Reversal_Date = Reversal_Date,",
 						"          Origin_Branch_Number,",
 						"          Xp_Pt_ID,",
-						"          Original_Origin_ID",
+						"          Original_Origin_ID,",
+						"          Transaction_Description",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> SelectDPTransaction",
@@ -131105,8 +131440,9 @@
 						"     multiple: false,",
 						"     pickup: 'any',",
 						"     broadcast: 'right')~> LKPDIMOriginChannel",
-						"DCBankingTransactionAugment select(mapColumn(",
+						"DCFactAugmentation select(mapColumn(",
 						"          Transaction_Pt_ID = UnionAllTransaction@Pt_ID,",
+						"          Transaction_Reversal_Pt_ID = Reversal_Pt_ID,",
 						"          Effective_Date_SKey,",
 						"          Transaction_Reversal_Date_SKey,",
 						"          Account_SKey,",
@@ -131119,7 +131455,12 @@
 						"          RSM_Employee_SKey,",
 						"          Channel_SKey,",
 						"          Orininal_Channel_SKey = Original_Channel_SKey,",
-						"          Transaction_Amount",
+						"          Transaction_Description_SKey,",
+						"          Transaction_Amount,",
+						"          Transaction_Currency_SKey,",
+						"          Local_Transaction_Amount,",
+						"          Local_Currency_SKey,",
+						"          TSInserted",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectNeededColumns",
@@ -131146,19 +131487,61 @@
 						"     pickup: 'any',",
 						"     broadcast: 'auto')~> LKPDIMReversalDate",
 						"selectNeededColumns derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> dcHandleSKeyNULLValues",
-						"LKPDIMOriginChannel derive(Transaction_Amount = case\r",
+						"LKPDIMCurrencyLocal derive(Transaction_Amount = case\r",
 						"(\r",
+						"    Transaction_Debit_Credit_Indicator == 'Cr' && Reversal_Indicator == 2, Transaction_Amount,\r",
+						"    Transaction_Debit_Credit_Indicator == 'Dr' && Reversal_Indicator == 2, Transaction_Amount * -1,\r",
 						"    Transaction_Debit_Credit_Indicator == 'Cr', Transaction_Amount * -1,\r",
 						"    Transaction_Debit_Credit_Indicator == 'Dr', Transaction_Amount,\r",
 						"    Transaction_Amount\r",
+						"),",
+						"          Local_Transaction_Amount = case\r",
+						"(\r",
+						"    Transaction_Debit_Credit_Indicator == 'Cr' && Reversal_Indicator == 2, Local_Transaction_Amount,\r",
+						"    Transaction_Debit_Credit_Indicator == 'Dr' && Reversal_Indicator == 2, Local_Transaction_Amount * -1,\r",
+						"    Transaction_Debit_Credit_Indicator == 'Cr', Local_Transaction_Amount * -1,\r",
+						"    Transaction_Debit_Credit_Indicator == 'Dr', Local_Transaction_Amount,\r",
+						"    Local_Transaction_Amount\r",
 						")) ~> DCBankingTransactionAugment",
 						"sourceDPTransaction filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateDPTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateDPTransaction),19),'T',' ')) ~> FilterforDeltaDPTransaction",
 						"sourceLNTransaction filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateLNTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateLNTransaction),19),'T',' ')) ~> FilterforDeltaLNTransaction",
+						"DCBankingTransactionAugment derive(TSInserted = currentUTC(),",
+						"          Transaction_Description_SKey = sha2(256,Transaction_Description)) ~> DCFactAugmentation",
+						"FilterforDeltaLNTransaction derive(Local_Currency_ID = 21) ~> DCLNTransactionAugmentation",
+						"FilterforDeltaDPTransaction derive(Local_Currency_ID = 21) ~> DCDPTransactionAugmentation",
+						"sourceDIMCurrency select(mapColumn(",
+						"          Transaction_Currency_SKey = Currency_SKey,",
+						"          Transaction_Currency_ID = Currency_ID,",
+						"          Record_Start_Date,",
+						"          Record_End_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDIMCurrencyTransaction",
+						"sourceDIMCurrency select(mapColumn(",
+						"          Local_Currency_SKey = Currency_SKey,",
+						"          Local_Currency_ID = Currency_ID,",
+						"          Record_Start_Date,",
+						"          Record_End_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDIMCurrencyLocal",
+						"LKPDIMOriginChannel, selectDIMCurrencyTransaction lookup(UnionAllTransaction@Transaction_Currency_ID == selectDIMCurrencyTransaction@Transaction_Currency_ID",
+						"     && Transaction_Effective_Date >= selectDIMCurrencyTransaction@Record_Start_Date",
+						"     && Transaction_Effective_Date <= selectDIMCurrencyTransaction@Record_End_Date,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'right')~> LKPDIMCurrencyTransaction",
+						"LKPDIMCurrencyTransaction, selectDIMCurrencyLocal lookup(UnionAllTransaction@Local_Currency_ID == selectDIMCurrencyLocal@Local_Currency_ID",
+						"     && Transaction_Effective_Date >= selectDIMCurrencyLocal@Record_Start_Date",
+						"     && Transaction_Effective_Date <= selectDIMCurrencyLocal@Record_End_Date,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'right')~> LKPDIMCurrencyLocal",
 						"dcHandleSKeyNULLValues sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
 						"     fileSystem: 'gold',",
-						"     folderPath: 'FACT_Banking_Transaction',",
+						"     folderPath: ($ObjectName),",
 						"     mergeSchema: true,",
 						"     autoCompact: true,",
 						"     optimizedWrite: true,",
