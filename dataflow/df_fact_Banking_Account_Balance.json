@@ -140,6 +140,12 @@
 				},
 				{
 					"name": "FilterforDeltaLNAccountStatistics"
+				},
+				{
+					"name": "DCFactAugmentation"
+				},
+				{
+					"name": "dcHandleSKeyNULLValues"
 				}
 			],
 			"scriptLines": [
@@ -147,7 +153,8 @@
 				"     IncrementalFromDateDPAccountStatistics as string ('1900-01-01T00:00:00.000Z'),",
 				"     IncrementalToDateDPAccountStatistics as string ('2999-12-31T00:00:00.000Z'),",
 				"     IncrementalFromDateLNAccountStatistics as string ('1900-01-01T00:00:00.000Z'),",
-				"     IncrementalToDateLNAccountStatistics as string ('2999-12-31T00:00:00.000Z')",
+				"     IncrementalToDateLNAccountStatistics as string ('2999-12-31T00:00:00.000Z'),",
+				"     ObjectName as string ('FACT_Banking_Account_Balance')",
 				"}",
 				"source(output(",
 				"          Account_Number as long,",
@@ -625,15 +632,16 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKKRSMDIMEmployee",
-				"LKPDIMCurrency select(mapColumn(",
+				"DCFactAugmentation select(mapColumn(",
 				"          Date_SKey,",
-				"          Account_Branch_SKey = Branch_SKey,",
-				"          Balance_Currency_SKey = Currency_SKey,",
-				"          Account_Balance = Current_Balance,",
 				"          Account_SKey,",
 				"          Customer_SKey,",
 				"          Product_SKey,",
-				"          RSMEmployee_SKey = Employee_SKey",
+				"          RSMEmployee_SKey = Employee_SKey,",
+				"          Account_Branch_SKey = Branch_SKey,",
+				"          Balance_Currency_SKey = Currency_SKey,",
+				"          Account_Balance = Current_Balance,",
+				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectBankAccountBalanceColumns",
@@ -657,11 +665,13 @@
 				"     broadcast: 'right')~> LKPDIMCurrency",
 				"sourceDPAccountStatistics filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateDPAccountStatistics),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateDPAccountStatistics),19),'T',' ')) ~> FilterforDeltaDPAccountStatistics",
 				"sourceLNAccountStatistics filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateLNAccountStatistics),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateLNAccountStatistics),19),'T',' ')) ~> FilterforDeltaLNAccountStatistics",
-				"selectBankAccountBalanceColumns sink(allowSchemaDrift: true,",
+				"LKPDIMCurrency derive(TSInserted = currentUTC()) ~> DCFactAugmentation",
+				"selectBankAccountBalanceColumns derive(each(match(type == 'long'), $$ = coalesce($$,toLong(-1)))) ~> dcHandleSKeyNULLValues",
+				"dcHandleSKeyNULLValues sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
-				"     folderPath: 'FACT_Banking_Account_Balance',",
+				"     folderPath: ($ObjectName),",
 				"     mergeSchema: true,",
 				"     autoCompact: true,",
 				"     optimizedWrite: true,",
