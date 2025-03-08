@@ -11786,7 +11786,8 @@
 									"sourceDIMEmployee": {},
 									"sourceDIMChannel": {},
 									"sourceDIMCurrency": {},
-									"SinkFactBankingTransaction": {}
+									"SinkFactBankingTransaction": {},
+									"SinkDIMDescription": {}
 								}
 							},
 							"staging": {},
@@ -130549,6 +130550,13 @@
 								"type": "LinkedServiceReference"
 							},
 							"name": "SinkFactBankingTransaction"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SinkDIMDescription"
 						}
 					],
 					"transformations": [
@@ -130655,15 +130663,6 @@
 							"name": "FilterforDeltaLNTransaction"
 						},
 						{
-							"name": "DCFactAugmentation"
-						},
-						{
-							"name": "DCLNTransactionAugmentation"
-						},
-						{
-							"name": "DCDPTransactionAugmentation"
-						},
-						{
 							"name": "selectDIMCurrencyTransaction"
 						},
 						{
@@ -130674,6 +130673,21 @@
 						},
 						{
 							"name": "LKPDIMCurrencyLocal"
+						},
+						{
+							"name": "selectDescription"
+						},
+						{
+							"name": "AGGRDescription"
+						},
+						{
+							"name": "DCHashDescription"
+						},
+						{
+							"name": "AlterDescriptionRowForUpsert"
+						},
+						{
+							"name": "selectDIMDescriptionColumns"
 						}
 					],
 					"scriptLines": [
@@ -131269,7 +131283,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectDIMAccount",
-						"DCLNTransactionAugmentation select(mapColumn(",
+						"FilterforDeltaLNTransaction select(mapColumn(",
 						"          Account_Number,",
 						"          Account_Type,",
 						"          Transaction_Effective_Date = Effective_Date,",
@@ -131279,7 +131293,6 @@
 						"          Transaction_Amount = Amount,",
 						"          Transaction_Currency_ID = Exchange_Currency_ID,",
 						"          Local_Transaction_Amount = Local_Equivalent_Amount,",
-						"          Local_Currency_ID,",
 						"          Origin_ID,",
 						"          Reversal_Indicator,",
 						"          Transaction_Reversal_Date = Reversal_Date,",
@@ -131290,7 +131303,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectLNTransactions",
-						"DCDPTransactionAugmentation select(mapColumn(",
+						"FilterforDeltaDPTransaction select(mapColumn(",
 						"          Account_Number,",
 						"          Account_Type,",
 						"          Transaction_Effective_Date = Effective_Date,",
@@ -131300,7 +131313,6 @@
 						"          Transaction_Amount = Amount,",
 						"          Transaction_Currency_ID = Exchange_Currency_ID,",
 						"          Local_Transaction_Amount = Local_Equivalent_Amount,",
-						"          Local_Currency_ID,",
 						"          Origin_ID,",
 						"          Reversal_Indicator,",
 						"          Transaction_Reversal_Date = Reversal_Date,",
@@ -131353,6 +131365,7 @@
 						"          Account_Type,",
 						"          Deposit_Loan_Indicator,",
 						"          Class_Code,",
+						"          Currency_ISO_Code,",
 						"          Record_Start_Date,",
 						"          Record_End_Date",
 						"     ),",
@@ -131369,7 +131382,7 @@
 						"     joinType:'left',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
-						"     broadcast: 'auto')~> JoinChannelTransaction",
+						"     broadcast: 'right')~> JoinChannelTransaction",
 						"JoinChannelTransaction, selectDIMChannelServiceType lookup(selectChannelTransaction@Channel_Service_ID == selectDIMChannelServiceType@Channel_Service_ID",
 						"     && selectChannelTransaction@Service_Type_ID == selectDIMChannelServiceType@Service_Type_ID",
 						"     && Transaction_Effective_Date >= selectDIMChannelServiceType@Record_Start_Date",
@@ -131405,7 +131418,7 @@
 						"     && Transaction_Effective_Date <= selectDIMTransactionChargeType@Record_End_Date,",
 						"     multiple: false,",
 						"     pickup: 'any',",
-						"     broadcast: 'both')~> LKPDIMTransactionType",
+						"     broadcast: 'right')~> LKPDIMTransactionType",
 						"sourceDIMEmployee select(mapColumn(",
 						"          RSM_Employee_SKey = Employee_SKey,",
 						"          RSM_Employee_ID = Employee_ID,",
@@ -131440,7 +131453,7 @@
 						"     multiple: false,",
 						"     pickup: 'any',",
 						"     broadcast: 'right')~> LKPDIMOriginChannel",
-						"DCFactAugmentation select(mapColumn(",
+						"DCBankingTransactionAugment select(mapColumn(",
 						"          Transaction_Pt_ID = UnionAllTransaction@Pt_ID,",
 						"          Transaction_Reversal_Pt_ID = Reversal_Pt_ID,",
 						"          Effective_Date_SKey,",
@@ -131456,6 +131469,7 @@
 						"          Channel_SKey,",
 						"          Orininal_Channel_SKey = Original_Channel_SKey,",
 						"          Transaction_Description_SKey,",
+						"          Transaction_Debit_Credit_Indicator,",
 						"          Transaction_Amount,",
 						"          Transaction_Currency_SKey,",
 						"          Local_Transaction_Amount,",
@@ -131485,7 +131499,7 @@
 						"LKPDIMEffectiveDate, selectDIMReversalDate lookup(Transaction_Reversal_Date == Transaction_Reversal_Full_Date,",
 						"     multiple: false,",
 						"     pickup: 'any',",
-						"     broadcast: 'auto')~> LKPDIMReversalDate",
+						"     broadcast: 'right')~> LKPDIMReversalDate",
 						"selectNeededColumns derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> dcHandleSKeyNULLValues",
 						"LKPDIMCurrencyLocal derive(Transaction_Amount = case\r",
 						"(\r",
@@ -131502,15 +131516,20 @@
 						"    Transaction_Debit_Credit_Indicator == 'Cr', Local_Transaction_Amount * -1,\r",
 						"    Transaction_Debit_Credit_Indicator == 'Dr', Local_Transaction_Amount,\r",
 						"    Local_Transaction_Amount\r",
-						")) ~> DCBankingTransactionAugment",
+						"),",
+						"          Transaction_Debit_Credit_Indicator = case\r",
+						"(\r",
+						"    Transaction_Debit_Credit_Indicator == 'Cr' && Reversal_Indicator == 2, 'Dr',\r",
+						"    Transaction_Debit_Credit_Indicator == 'Dr' && Reversal_Indicator == 2, 'Cr',\r",
+						"    Transaction_Debit_Credit_Indicator\r",
+						"),",
+						"          TSInserted = currentUTC(),",
+						"          Transaction_Description_SKey = sha2(256,Transaction_Description)) ~> DCBankingTransactionAugment",
 						"sourceDPTransaction filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateDPTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateDPTransaction),19),'T',' ')) ~> FilterforDeltaDPTransaction",
 						"sourceLNTransaction filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateLNTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateLNTransaction),19),'T',' ')) ~> FilterforDeltaLNTransaction",
-						"DCBankingTransactionAugment derive(TSInserted = currentUTC(),",
-						"          Transaction_Description_SKey = sha2(256,Transaction_Description)) ~> DCFactAugmentation",
-						"FilterforDeltaLNTransaction derive(Local_Currency_ID = 21) ~> DCLNTransactionAugmentation",
-						"FilterforDeltaDPTransaction derive(Local_Currency_ID = 21) ~> DCDPTransactionAugmentation",
 						"sourceDIMCurrency select(mapColumn(",
 						"          Transaction_Currency_SKey = Currency_SKey,",
+						"          Currency_ISO_Code,",
 						"          Transaction_Currency_ID = Currency_ID,",
 						"          Record_Start_Date,",
 						"          Record_End_Date",
@@ -131519,6 +131538,7 @@
 						"     skipDuplicateMapOutputs: true) ~> selectDIMCurrencyTransaction",
 						"sourceDIMCurrency select(mapColumn(",
 						"          Local_Currency_SKey = Currency_SKey,",
+						"          Currency_ISO_Code,",
 						"          Local_Currency_ID = Currency_ID,",
 						"          Record_Start_Date,",
 						"          Record_End_Date",
@@ -131531,12 +131551,27 @@
 						"     multiple: false,",
 						"     pickup: 'any',",
 						"     broadcast: 'right')~> LKPDIMCurrencyTransaction",
-						"LKPDIMCurrencyTransaction, selectDIMCurrencyLocal lookup(UnionAllTransaction@Local_Currency_ID == selectDIMCurrencyLocal@Local_Currency_ID",
+						"LKPDIMCurrencyTransaction, selectDIMCurrencyLocal lookup(selectDIMProduct@Currency_ISO_Code == selectDIMCurrencyLocal@Currency_ISO_Code",
 						"     && Transaction_Effective_Date >= selectDIMCurrencyLocal@Record_Start_Date",
 						"     && Transaction_Effective_Date <= selectDIMCurrencyLocal@Record_End_Date,",
 						"     multiple: false,",
 						"     pickup: 'any',",
 						"     broadcast: 'right')~> LKPDIMCurrencyLocal",
+						"UnionAllTransaction select(mapColumn(",
+						"          Description = Transaction_Description",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDescription",
+						"selectDescription aggregate(groupBy(Description),",
+						"     Count = count()) ~> AGGRDescription",
+						"AGGRDescription derive(Description_Skey = sha2(256,Description)) ~> DCHashDescription",
+						"selectDIMDescriptionColumns alterRow(upsertIf(true())) ~> AlterDescriptionRowForUpsert",
+						"DCHashDescription select(mapColumn(",
+						"          Description_Skey,",
+						"          Description",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDIMDescriptionColumns",
 						"dcHandleSKeyNULLValues sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -131554,7 +131589,26 @@
 						"     preCommands: [],",
 						"     postCommands: [],",
 						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> SinkFactBankingTransaction"
+						"     skipDuplicateMapOutputs: true) ~> SinkFactBankingTransaction",
+						"AlterDescriptionRowForUpsert sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: 'DIM_Description',",
+						"     mergeSchema: false,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: false,",
+						"     updateable: false,",
+						"     upsertable: true,",
+						"     keys:['Description_Skey'],",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> SinkDIMDescription"
 					]
 				}
 			},
