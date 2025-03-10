@@ -149,6 +149,12 @@
 				},
 				{
 					"name": "FilterForAccountActiveRecord"
+				},
+				{
+					"name": "SelectAccountActiveRecord"
+				},
+				{
+					"name": "DCAccountActiveRecordAugment"
 				}
 			],
 			"scriptLines": [
@@ -646,6 +652,21 @@
 				"LKPDIMCurrency derive(TSInserted = currentUTC()) ~> DCFactAugmentation",
 				"selectBankAccountBalanceColumns derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> dcHandleSKeyNULLValues",
 				"sourceDIMAccount filter(Record_IsCurrent_Flag == 'Y') ~> FilterForAccountActiveRecord",
+				"FilterForAccountActiveRecord select(mapColumn(",
+				"          Account_Number,",
+				"          Account_Type,",
+				"          Account_Effective_Date,",
+				"          Account_Closed_Date,",
+				"          Account_Dormant_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> SelectAccountActiveRecord",
+				"SelectAccountActiveRecord derive(Account_Closed_Date_test = case\r",
+				"(\r",
+				"    Account_Dormant_Date == toDate('1900-01-01') && Account_Closed_Date == toDate('1900-01-01'), toDate(2999-12-31),\r",
+				"    Account_Dormant_Date < Account_Effective_Date, Account_Dormant_Date,\r",
+				"    Account_Closed_Date\r",
+				")) ~> DCAccountActiveRecordAugment",
 				"dcHandleSKeyNULLValues sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
