@@ -131,6 +131,12 @@
 				},
 				{
 					"name": "setRecordIsCurrentFlag"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "select2"
 				}
 			],
 			"scriptLines": [
@@ -246,7 +252,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> SelectAccountRelationship02Columns",
 				" filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter02ForDate",
-				"AddDimensionColumns select(mapColumn(",
+				"select1 select(mapColumn(",
 				"          TablePrimaryKey,",
 				"          RecordStartDate,",
 				"          RecordEndDate,",
@@ -258,10 +264,29 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
-				"ChannelManagerDerivedColumn01ForWindowFunction filter(toInteger(byName('Customer_Number')) == 13330130) ~> filter1",
+				"select2 filter(toInteger(byName('Customer_Number')) == 13330130) ~> filter1",
 				"filter1 window(over(TablePrimaryKey),",
 				"     asc(TablePrimaryKey, true),",
 				"     Record_IsCurrent_Flag = iif(toDate(byName('RecordEffectiveDate')) == max(toDate(byName('RecordEffectiveDate'))), \"Y\", \"N\")) ~> setRecordIsCurrentFlag",
+				"AddDimensionColumns select(mapColumn(",
+				"          TablePrimaryKey,",
+				"          RecordStartDate,",
+				"          Record_IsCurrent_Flag,",
+				"          RecordEndDate,",
+				"          ChangeHash,",
+				"          BusinessPrimaryKey,",
+				"          Channel_Manager_Customer_SKey,",
+				"          MaxSurrogateKey",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"ChannelManagerDerivedColumn01ForWindowFunction select(mapColumn(",
+				"          TablePrimaryKey,",
+				"          RecordStartDate,",
+				"          each(match(in($SourceColumn01ToSelect,name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select2",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
