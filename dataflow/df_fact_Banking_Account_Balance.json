@@ -158,6 +158,18 @@
 				},
 				{
 					"name": "filterDateRange"
+				},
+				{
+					"name": "SortDate"
+				},
+				{
+					"name": "filterTest"
+				},
+				{
+					"name": "JoinCrossDateAccount"
+				},
+				{
+					"name": "select1"
 				}
 			],
 			"scriptLines": [
@@ -664,13 +676,27 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> SelectAccountActiveRecord",
-				"SelectAccountActiveRecord derive(Account_Closed_Date_New = case\r",
+				"filterTest derive(Account_Closed_Date_New = case\r",
 				"(\r",
 				"    Account_Closed_Date == toDate('1900-01-01') && Account_Dormant_Date == toDate('1900-01-01'), toDate('2999-12-31'),\r",
 				"    Account_Dormant_Date != toDate('1900-01-01') && Account_Dormant_Date < Account_Closed_Date, Account_Dormant_Date,\r",
 				"    Account_Closed_Date\r",
 				")) ~> DCAccountActiveRecordAugment",
-				"selectDIMDate filter(between(Full_Date, toDate(2024-03-01), currentDate())) ~> filterDateRange",
+				"selectDIMDate filter(between(Full_Date, toDate('2024-02-29'), currentDate())) ~> filterDateRange",
+				"filterDateRange sort(asc(Date_SKey, true)) ~> SortDate",
+				"SelectAccountActiveRecord filter(Account_Number == 1000308902) ~> filterTest",
+				"SortDate, DCAccountActiveRecordAugment join(Account_Closed_Date_New > Full_Date,",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> JoinCrossDateAccount",
+				"JoinCrossDateAccount select(mapColumn(",
+				"          Full_Date,",
+				"          Account_Number,",
+				"          Account_Type",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
 				"dcHandleSKeyNULLValues sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
