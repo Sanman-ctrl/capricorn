@@ -21,13 +21,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sourceDimCustomer"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "sourceChannelManagerCustomer"
 				}
 			],
 			"sinks": [
@@ -54,18 +47,6 @@
 					"name": "selectDimCustomerFinalColumns"
 				},
 				{
-					"name": "selectChannelManagerRequiredColumns"
-				},
-				{
-					"name": "flagUniqueRows"
-				},
-				{
-					"name": "filterUnwantedRows"
-				},
-				{
-					"name": "selectChannelManagerCustomerFinalColumns"
-				},
-				{
 					"name": "extractActivityLogExtraColumns"
 				},
 				{
@@ -73,9 +54,6 @@
 				},
 				{
 					"name": "select01RequiredColumns"
-				},
-				{
-					"name": "lookupChannelManagerCustomer"
 				},
 				{
 					"name": "dcHandleNULLValues"
@@ -100,9 +78,6 @@
 				},
 				{
 					"name": "AlterRow1"
-				},
-				{
-					"name": "join1"
 				},
 				{
 					"name": "filter1"
@@ -209,33 +184,6 @@
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
 				"     folderPath: 'DIM_Customer') ~> sourceDimCustomer",
-				"source(output(",
-				"          Customer_ID as string,",
-				"          Created_By as string,",
-				"          Created_On_Date as date,",
-				"          Modified_By as string,",
-				"          Modified_On_Date as date,",
-				"          User_Name as string,",
-				"          Customer_Number as long,",
-				"          Created_Client as string,",
-				"          Created_Device as string,",
-				"          Created_Session_ID as string,",
-				"          Modified_Session_Id as string,",
-				"          Facial_Biometric_Eenrolled_Date as date,",
-				"          Identity_Document_Upload_Date as date,",
-				"          Bank_Entity_Number as integer,",
-				"          SourceSystemName as string,",
-				"          TSInserted as timestamp,",
-				"          ChangeHash as string,",
-				"          TablePrimaryKey as string,",
-				"          RecordEffectiveDate as date",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'silver',",
-				"     folderPath: 'channel_manager/dbo/Channel_Manager_Customer') ~> sourceChannelManagerCustomer",
 				"FilterforDeltaDPTransaction select(mapColumn(",
 				"          Log_ID,",
 				"          Log_Creator_Username_ID = Log_Creator_Username,",
@@ -254,59 +202,28 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDimCustomerFinalColumns",
-				"sourceChannelManagerCustomer select(mapColumn(",
-				"          Customer_ID,",
-				"          User_Name,",
-				"          Customer_Number,",
-				"          Created_Client,",
-				"          Created_Device,",
-				"          Record_Effective_Date = RecordEffectiveDate",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectChannelManagerRequiredColumns",
-				"selectChannelManagerRequiredColumns window(over(Customer_Number),",
-				"     asc(Customer_Number, true),",
-				"     rowNumber = rowNumber()) ~> flagUniqueRows",
-				"flagUniqueRows filter(rowNumber == 1) ~> filterUnwantedRows",
-				"filterUnwantedRows select(mapColumn(",
-				"          Channel_Manager_Customer_ID = Customer_ID,",
-				"          User_Name,",
-				"          Customer_Number,",
-				"          Created_Client,",
-				"          Created_Device,",
-				"          Record_Effective_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectChannelManagerCustomerFinalColumns",
 				"selectChannelManagerActivityLogColumns derive(Customer_Number = toInteger(regexExtract(Log_Detail, \"(Rim : '|Rim Number : ')(\\\\d+)'\", 2)),",
 				"          Date_SKey = toInteger(toString(toDate(Log_Timestamp), 'yyyyMMdd'))) ~> extractActivityLogExtraColumns",
-				"join1, selectDimCustomerFinalColumns lookup(extractActivityLogExtraColumns@Customer_Number == selectDimCustomerFinalColumns@Customer_Number",
-				"     && Log_Create_Date >= selectDimCustomerFinalColumns@Record_Start_Date",
-				"     && Log_Create_Date <= selectDimCustomerFinalColumns@Record_End_Date,",
+				"filter1, selectDimCustomerFinalColumns lookup(extractActivityLogExtraColumns@Customer_Number == selectDimCustomerFinalColumns@Customer_Number",
+				"     && Log_Create_Date >= Record_Start_Date",
+				"     && Log_Create_Date <= Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> lookupDimCustomer",
 				"derivedColumn1 select(mapColumn(",
 				"          Log_ID,",
-				"          Channel_Manager_Customer_ID,",
-				"          Customer_SKey = selectDimCustomerFinalColumns@Customer_SKey,",
+				"          Customer_SKey,",
 				"          Date_SKey,",
 				"          Log_Timestamp,",
 				"          Log_Activity,",
-				"          Log_Description_SKey,",
-				"          Created_Device,",
-				"          Created_Client",
+				"          Log_Description_SKey",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01RequiredColumns",
-				"lookupDimCustomer, selectChannelManagerCustomerFinalColumns lookup(extractActivityLogExtraColumns@Customer_Number == toInteger(selectChannelManagerCustomerFinalColumns@Customer_Number),",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     broadcast: 'auto')~> lookupChannelManagerCustomer",
 				"select01RequiredColumns derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1))),",
 				"          each(match(type=='string'), $$ = coalesce($$,toString('N/A')))) ~> dcHandleNULLValues",
 				"sourceChannelManagerActivityLog filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateCMActivityLog),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateCMActivityLog),19),'T',' ')) ~> FilterforDeltaDPTransaction",
-				"lookupChannelManagerCustomer derive(Log_Description_SKey = sha2(256, Log_Detail) ) ~> derivedColumn1",
+				"lookupDimCustomer derive(Log_Description_SKey = sha2(256, Log_Detail) ) ~> derivedColumn1",
 				"derivedColumn2 select(mapColumn(",
 				"          Descption_SKey,",
 				"          Description",
@@ -322,13 +239,6 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
 				"select1 alterRow(upsertIf(true())) ~> AlterRow1",
-				"filter1, selectDimCustomerFinalColumns join(extractActivityLogExtraColumns@Customer_Number == selectDimCustomerFinalColumns@Customer_Number",
-				"     && Log_Create_Date >= toDate(byName('Record_Start_Date'))",
-				"     && Log_Create_Date <= toDate(byName('Record_End_Date')),",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'both')~> join1",
 				"extractActivityLogExtraColumns filter(toInteger(byName('Customer_Number')) == 12956416) ~> filter1",
 				"sourceDimCustomer filter(Customer_Number == 12956416) ~> filter2",
 				"dcHandleNULLValues sink(allowSchemaDrift: true,",
