@@ -62,7 +62,7 @@
 					"name": "FilterforDeltaDPTransaction"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "deriveDescriptionSKeySelect01"
 				},
 				{
 					"name": "selectRequiredColumns"
@@ -71,13 +71,16 @@
 					"name": "aggregate1"
 				},
 				{
-					"name": "derivedColumn2"
+					"name": "deriveDescriptionSKeySelect02"
 				},
 				{
 					"name": "select2"
 				},
 				{
 					"name": "AlterRow1"
+				},
+				{
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
@@ -178,7 +181,7 @@
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
 				"     folderPath: 'DIM_Customer') ~> sourceDimCustomer",
-				"FilterforDeltaDPTransaction select(mapColumn(",
+				"filter1 select(mapColumn(",
 				"          Log_ID,",
 				"          Log_Creator_Username_ID = Log_Creator_Username,",
 				"          Log_Activity,",
@@ -207,7 +210,7 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> lookupDimCustomer",
-				"derivedColumn1 select(mapColumn(",
+				"deriveDescriptionSKeySelect01 select(mapColumn(",
 				"          Log_ID,",
 				"          Customer_SKey,",
 				"          Date_SKey,",
@@ -221,8 +224,8 @@
 				"select01RequiredColumns derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1))),",
 				"          each(match(type=='string'), $$ = coalesce($$,toString('N/A')))) ~> HandleNULLValues",
 				"sourceChannelManagerActivityLog filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateCMActivityLog),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateCMActivityLog),19),'T',' ')) ~> FilterforDeltaDPTransaction",
-				"lookupDimCustomer derive(Log_Description_SKey = sha2(256, Log_Detail) ) ~> derivedColumn1",
-				"derivedColumn2 select(mapColumn(",
+				"lookupDimCustomer derive(Log_Description_SKey = sha2(256, Log_Detail) ) ~> deriveDescriptionSKeySelect01",
+				"deriveDescriptionSKeySelect02 select(mapColumn(",
 				"          Description_SKey,",
 				"          Description",
 				"     ),",
@@ -230,13 +233,14 @@
 				"     skipDuplicateMapOutputs: true) ~> selectRequiredColumns",
 				"select2 aggregate(groupBy(Description),",
 				"     Count = count()) ~> aggregate1",
-				"aggregate1 derive(Description_SKey = sha2(256,Description) ) ~> derivedColumn2",
+				"aggregate1 derive(Description_SKey = sha2(256,Description) ) ~> deriveDescriptionSKeySelect02",
 				"selectChannelManagerActivityLogColumns select(mapColumn(",
 				"          Description = Log_Detail",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
 				"selectRequiredColumns alterRow(upsertIf(true())) ~> AlterRow1",
+				"FilterforDeltaDPTransaction filter(Customer_Number == 14010281) ~> filter1",
 				"HandleNULLValues sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
