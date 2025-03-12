@@ -36,7 +36,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "dimDescription"
 				}
 			],
 			"transformations": [
@@ -56,7 +56,7 @@
 					"name": "select01RequiredColumns"
 				},
 				{
-					"name": "dcHandleNULLValues"
+					"name": "HandleNULLValues"
 				},
 				{
 					"name": "FilterforDeltaDPTransaction"
@@ -65,7 +65,7 @@
 					"name": "derivedColumn1"
 				},
 				{
-					"name": "select1"
+					"name": "selectRequiredColumns"
 				},
 				{
 					"name": "aggregate1"
@@ -219,25 +219,25 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01RequiredColumns",
 				"select01RequiredColumns derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1))),",
-				"          each(match(type=='string'), $$ = coalesce($$,toString('N/A')))) ~> dcHandleNULLValues",
+				"          each(match(type=='string'), $$ = coalesce($$,toString('N/A')))) ~> HandleNULLValues",
 				"sourceChannelManagerActivityLog filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateCMActivityLog),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateCMActivityLog),19),'T',' ')) ~> FilterforDeltaDPTransaction",
 				"lookupDimCustomer derive(Log_Description_SKey = sha2(256, Log_Detail) ) ~> derivedColumn1",
 				"derivedColumn2 select(mapColumn(",
-				"          Descption_SKey,",
+				"          Description_SKey,",
 				"          Description",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
+				"     skipDuplicateMapOutputs: true) ~> selectRequiredColumns",
 				"select2 aggregate(groupBy(Description),",
 				"     Count = count()) ~> aggregate1",
-				"aggregate1 derive(Descption_SKey = sha2(256,Description) ) ~> derivedColumn2",
+				"aggregate1 derive(Description_SKey = sha2(256,Description) ) ~> derivedColumn2",
 				"selectChannelManagerActivityLogColumns select(mapColumn(",
 				"          Description = Log_Detail",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select2",
-				"select1 alterRow(upsertIf(true())) ~> AlterRow1",
-				"dcHandleNULLValues sink(allowSchemaDrift: true,",
+				"selectRequiredColumns alterRow(upsertIf(true())) ~> AlterRow1",
+				"HandleNULLValues sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
@@ -273,7 +273,11 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"     skipDuplicateMapOutputs: true,",
+				"     mapColumn(",
+				"          Description_SKey,",
+				"          Description",
+				"     )) ~> dimDescription"
 			]
 		}
 	}
