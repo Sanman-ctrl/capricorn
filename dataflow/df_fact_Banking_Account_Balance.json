@@ -157,31 +157,13 @@
 					"name": "DCAccountActiveRecordAugment"
 				},
 				{
-					"name": "filterDateRange"
-				},
-				{
-					"name": "SortDate"
-				},
-				{
 					"name": "filterTestforOneAccount"
-				},
-				{
-					"name": "JoinCrossDateAccount"
-				},
-				{
-					"name": "selectAccountDates"
 				},
 				{
 					"name": "filterLNAccountTest"
 				},
 				{
 					"name": "filterDPAccountTest"
-				},
-				{
-					"name": "joinAllDatesInRange"
-				},
-				{
-					"name": "window1"
 				}
 			],
 			"scriptLines": [
@@ -577,7 +559,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMCustomer",
-				"window1, selectDIMAccount lookup(DIM_Account_Number == selectDIMAccount@Account_Number",
+				"unionAccountStatistics, selectDIMAccount lookup(DIM_Account_Number == selectDIMAccount@Account_Number",
 				"     && DIM_Account_Type == selectDIMAccount@Account_Type",
 				"     && selectAccountDates@Transaction_Date >= Record_Start_Date",
 				"     && selectAccountDates@Transaction_Date <= Record_End_Date,",
@@ -686,34 +668,9 @@
 				"    Account_Dormant_Date != toDate('1900-01-01') && Account_Dormant_Date < Account_Closed_Date, Account_Dormant_Date,\r",
 				"    Account_Closed_Date\r",
 				")) ~> DCAccountActiveRecordAugment",
-				"selectDIMDate filter(between(Full_Date, toDate('2024-02-29'), currentDate())) ~> filterDateRange",
-				"filterDateRange sort(asc(Date_SKey, true)) ~> SortDate",
 				"SelectAccountActiveRecord filter(Account_Number == 1000308902) ~> filterTestforOneAccount",
-				"SortDate, DCAccountActiveRecordAugment join(Account_Closed_Date_New > Full_Date,",
-				"     joinType:'cross',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> JoinCrossDateAccount",
-				"JoinCrossDateAccount select(mapColumn(",
-				"          Transaction_Date = Full_Date,",
-				"          DIM_Account_Number = Account_Number,",
-				"          DIM_Account_Type = Account_Type",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectAccountDates",
 				"FilterforDeltaLNAccountStatistics filter(1 == 0) ~> filterLNAccountTest",
 				"FilterforDeltaDPAccountStatistics filter(Account_Number == 1000308902) ~> filterDPAccountTest",
-				"unionAccountStatistics, selectAccountDates join(unionAccountStatistics@Transaction_Date == selectAccountDates@Transaction_Date,",
-				"     joinType:'right',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinAllDatesInRange",
-				"joinAllDatesInRange window(over(DIM_Account_Number,",
-				"          DIM_Account_Type),",
-				"     asc(selectAccountDates@Transaction_Date, true),",
-				"     New_Account_Balance = lead(Current_Balance)\r",
-				"\r",
-				") ~> window1",
 				"dcHandleSKeyNULLValues sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
