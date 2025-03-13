@@ -4,20 +4,20 @@
 		"nbformat": 4,
 		"nbformat_minor": 2,
 		"bigDataPool": {
-			"referenceName": "synspxlarge001",
+			"referenceName": "synspmedium001",
 			"type": "BigDataPoolReference"
 		},
 		"sessionProperties": {
-			"driverMemory": "224g",
-			"driverCores": 32,
-			"executorMemory": "224g",
-			"executorCores": 32,
+			"driverMemory": "56g",
+			"driverCores": 8,
+			"executorMemory": "56g",
+			"executorCores": 8,
 			"numExecutors": 2,
 			"conf": {
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "64afdb36-e7e2-4624-a3ca-144d5ae8f002"
+				"spark.autotune.trackingId": "c18c0e3f-3117-412a-8c79-1c23da98aad3"
 			}
 		},
 		"metadata": {
@@ -31,18 +31,18 @@
 				"name": "sql"
 			},
 			"a365ComputeOptions": {
-				"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synspxlarge001",
-				"name": "synspxlarge001",
+				"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synspmedium001",
+				"name": "synspmedium001",
 				"type": "Spark",
-				"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synspxlarge001",
+				"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synspmedium001",
 				"auth": {
 					"type": "AAD",
 					"authResource": "https://dev.azuresynapse.net"
 				},
 				"sparkVersion": "3.4",
-				"nodeCount": 10,
-				"cores": 32,
-				"memory": 224,
+				"nodeCount": 3,
+				"cores": 8,
+				"memory": 56,
 				"automaticScaleJobs": false
 			},
 			"sessionKeepAliveTimeout": 30
@@ -185,7 +185,11 @@
 					"collapsed": false
 				},
 				"source": [
-					"OPTIMIZE  delta.`abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/phoenix_bwk/dbo/Deposit_Transaction/` ZORDER BY (Pt_ID);"
+					"SELECT\n",
+					"Effective_Date_SKey, to_timestamp(concat(cast(Effective_Date_SKey AS string),' 13:25:25'), 'yyyyMMdd HH:mm:ss')\n",
+					"FROM delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/FACT_Banking_Transaction/` limit 10\n",
+					"\n",
+					""
 				],
 				"execution_count": null
 			},
@@ -195,9 +199,65 @@
 					"collapsed": false
 				},
 				"source": [
-					"VACUUM delta.`abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/phoenix_bwk/dbo/Deposit_Transaction/`"
+					"UPDATE delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/FACT_Banking_Transaction/`\n",
+					"SET TSInserted = to_timestamp(concat(cast(Effective_Date_SKey AS string),' 13:25:25'), 'yyyyMMdd HH:mm:ss')"
 				],
-				"execution_count": 21
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"collapsed": false
+				},
+				"source": [
+					"UPDATE delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/FACT_Banking_Transaction/`\n",
+					"SET TSInserted = to_timestamp('2025-03-05 13:25:25')\n",
+					"WHERE Effective_Date_SKey >= 20250305"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"collapsed": false
+				},
+				"source": [
+					"SELECT\n",
+					"*\n",
+					"FROM delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/FACT_Banking_Transaction/`\n",
+					"WHERE Effective_Date_SKey >= 20250305"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"collapsed": false
+				},
+				"source": [
+					"DESCRIBE delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/FACT_Banking_Transaction/`"
+				],
+				"execution_count": 15
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"collapsed": false
+				},
+				"source": [
+					"OPTIMIZE  delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/FACT_Banking_Transaction/` ZORDER BY (TSInserted, Transaction_Pt_ID);"
+				],
+				"execution_count": 16
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"collapsed": false
+				},
+				"source": [
+					"VACUUM delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/FACT_Banking_Transaction/`"
+				],
+				"execution_count": 17
 			}
 		]
 	}
