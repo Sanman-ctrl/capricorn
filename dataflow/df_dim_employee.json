@@ -170,6 +170,9 @@
 				{
 					"name": "FilterRelationshipServiceManagerClass04ForDate",
 					"description": "Filtering rows using expressions on columns 'RecordStartDate, RecordEndDate'"
+				},
+				{
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
@@ -219,7 +222,7 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: ('phoenix_bwk/dbo/Global_Relationship_Service_Manager_Class')) ~> SourcePhoenixBwkRelationshipServiceManagerClass",
-				"SourcePhoenixbwkGlobalRelationshipServiceManager derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+				"filter1 derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> derivedColumn01ForWindowFunction",
 				"derivedColumn01ForWindowFunction window(over(TablePrimaryKey),",
 				"     asc(RecordEffectiveDate, true),",
@@ -238,7 +241,8 @@
 				"NewAndUpdatedRows keyGenerate(output(Employee_SKey as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> AddSKey",
-				"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
+				"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y' &&\r",
+				"toInteger(byName('Employee_ID')) == 5789) ~> FilterForActive",
 				"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName($SurrogateKey)))) ~> GetMaxSurrogateKey",
 				"joinCustomerRestriction derive(ChangeHash = sha2(256, toString(columns())),",
 				"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
@@ -372,6 +376,7 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinCustomerRestriction",
 				"WindowRelationshipServiceManagerClass04SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> FilterRelationshipServiceManagerClass04ForDate",
+				"SourcePhoenixbwkGlobalRelationshipServiceManager filter(toInteger(byName('Employee_ID')) == 5789) ~> filter1",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
