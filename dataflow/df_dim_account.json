@@ -322,9 +322,6 @@
 					"name": "LNAccountStatisticsColumns"
 				},
 				{
-					"name": "DCLNAccountStatisticsAugmentation"
-				},
-				{
 					"name": "unionAccountStatistics"
 				},
 				{
@@ -332,9 +329,6 @@
 				},
 				{
 					"name": "JoinAccountStatistics"
-				},
-				{
-					"name": "DCDPAccountStatisticsAugmentation"
 				}
 			],
 			"scriptLines": [
@@ -1104,7 +1098,7 @@
 				"          RecordEndDate = coalesce(addDays(lead(Transaction_Date),-1),toDate('2999-12-31'))) ~> LNAccountStatisticsSCD",
 				"DPAccountStatisticsSCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> DPAccountStatisticsForDate",
 				"LNAccountStatisticsSCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> LNAccountStatisticsForDate",
-				"DCDPAccountStatisticsAugmentation select(mapColumn(",
+				"DPAccountStatisticsForDate select(mapColumn(",
 				"          Account_Number,",
 				"          Account_Type,",
 				"          Closed_Date = Account_Closed_Date,",
@@ -1114,7 +1108,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> DPAccountStatisticsColumns",
-				"DCLNAccountStatisticsAugmentation select(mapColumn(",
+				"LNAccountStatisticsForDate select(mapColumn(",
 				"          Account_Number,",
 				"          Account_Type,",
 				"          Closed_Date = Account_Closed_Date,",
@@ -1124,16 +1118,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> LNAccountStatisticsColumns",
-				"LNAccountStatisticsForDate derive(Dormant_Date = toDate('1900-01-01'),",
-				"          Update_Date = toDate('1900-01-01')) ~> DCLNAccountStatisticsAugmentation",
 				"DPAccountStatisticsColumns, LNAccountStatisticsColumns union(byName: true)~> unionAccountStatistics",
 				"unionAccountStatistics select(mapColumn(",
 				"          Account_Number,",
 				"          Account_Type,",
 				"          Account_Closed_Date = Closed_Date,",
-				"          Account_Dormant_Date = Dormant_Date,",
-				"          Update_Date,",
-				"          Contract_Date",
+				"          Account_Dormant_Date = Dormant_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> AccountStatisticsColumns",
@@ -1143,7 +1133,6 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> JoinAccountStatistics",
-				"DPAccountStatisticsForDate derive(Contract_Date = toDate('1900-01-01')) ~> DCDPAccountStatisticsAugmentation",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
