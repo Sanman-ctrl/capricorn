@@ -56,7 +56,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "sinkFactCustomerAudit"
 				}
 			],
 			"transformations": [
@@ -100,7 +100,7 @@
 					"name": "lookupDIMEmployee"
 				},
 				{
-					"name": "selectColumnsNeeded10"
+					"name": "selectFinalColumns"
 				},
 				{
 					"name": "filterRMACCT"
@@ -431,7 +431,10 @@
 				"          Account_Number,",
 				"          dcCusromer_No,",
 				"          Customer_SKey,",
-				"          Customer_Number",
+				"          Customer_Number,",
+				"          TSInserted,",
+				"          Create_Time_SKey,",
+				"          Create_Date_SKey",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectNeededColumns",
@@ -456,7 +459,10 @@
 				"          dcCusromer_No,",
 				"          Customer_SKey,",
 				"          Customer_Number,",
-				"          Date_SKey",
+				"          Date_SKey,",
+				"          Create_Time_SKey,",
+				"          Create_Date_SKey,",
+				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectNeededColums3",
@@ -491,7 +497,10 @@
 				"          Customer_SKey,",
 				"          Customer_Number,",
 				"          Date_SKey,",
-				"          Branch_SKey",
+				"          Branch_SKey,",
+				"          Create_Time_SKey,",
+				"          Create_Date_SKey,",
+				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectNeededColumns4",
@@ -510,23 +519,29 @@
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> lookupDIMEmployee",
 				"lookupDIMEmployee select(mapColumn(",
-				"          Create_Date_Time,",
+				"          Create_Date_SKey,",
+				"          Create_Time_Skey = Create_Time_SKey,",
 				"          Employee_SKey,",
+				"          Effective_Date_SKey = Date_SKey,",
+				"          Branch_SKey,",
+				"          Customer_SKey,",
 				"          Prev_Value,",
 				"          New_Value,",
 				"          Actual_Prev_Value,",
 				"          Actual_New_Value,",
-				"          Effective_Date_SKey = Date_SKey,",
-				"          Branch_SKey,",
-				"          Customer_SKey",
+				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectColumnsNeeded10",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
 				"sourceGlobalAudit filter(Table_Name=='RM_ACCT'\r",
 				"&&\r",
 				"left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateCustomerAudit),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateCustomerAudit),19),'T',' ')) ~> filterRMACCT",
-				"selectGlobalAudit derive(dcCusromer_No = toLong(substring(regexReplace(Description, '[^0-9]', ''),1,8))) ~> dcCustomerNo",
-				"selectColumnsNeeded10 sink(allowSchemaDrift: true,",
+				"selectGlobalAudit derive(dcCusromer_No = toLong(substring(regexReplace(Description, '[^0-9]', ''),1,8)),",
+				"          Create_Date_SKey = toInteger(toString(toDate(Create_Date_Time), 'yyyyMMdd')),",
+				"          Create_Time_SKey = toInteger(toString(toTimestamp(byName('Create_Date_Time')), 'HHmmss'))\r",
+				",",
+				"          TSInserted = currentTimestamp()) ~> dcCustomerNo",
+				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
@@ -543,7 +558,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"     skipDuplicateMapOutputs: true) ~> sinkFactCustomerAudit"
 			]
 		}
 	}
