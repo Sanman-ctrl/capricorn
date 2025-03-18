@@ -56,7 +56,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "sinkFactTransactionEverest"
 				}
 			],
 			"transformations": [
@@ -91,19 +91,19 @@
 					"name": "lookupDIMAccountTo"
 				},
 				{
-					"name": "select1"
+					"name": "selectNeededColumns3"
 				},
 				{
 					"name": "lookupDIMCustomerFrom"
 				},
 				{
-					"name": "select2"
+					"name": "selectNeededColumns4"
 				},
 				{
 					"name": "lookupDIMCustomerTo"
 				},
 				{
-					"name": "select3"
+					"name": "selectFinalColumns"
 				},
 				{
 					"name": "FilterforDeltaEverestTransactions"
@@ -433,7 +433,8 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> lookupDIMAccountFROMAccount",
-				"selectEverestTransaction derive(RSP_Date = toDate(RSP_Date_Time)) ~> dcRSPDate",
+				"selectEverestTransaction derive(RSP_Date = toDate(RSP_Date_Time),",
+				"          RSP_Date_SKey = toInteger(toString(toDate(RSP_Date_Time), 'yyyyMMdd'))) ~> dcRSPDate",
 				"lookupDIMAccountFROMAccount select(mapColumn(",
 				"          Log_ID,",
 				"          Transaction_Type,",
@@ -454,7 +455,8 @@
 				"          From_Account_SKey = Account_SKey,",
 				"          From_Account_Deposit_Loan_Indicator = Account_Deposit_Loan_Indicator,",
 				"          From_Customer_Number = Customer_Number,",
-				"          To_Relationship_Service_Manager_ID = Relationship_Service_Manager_ID",
+				"          To_Relationship_Service_Manager_ID = Relationship_Service_Manager_ID,",
+				"          RSP_Date_SKey",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectNeededColumns2",
@@ -487,11 +489,12 @@
 				"          To_To_Relationship_Service_Manager_ID = To_Relationship_Service_Manager_ID,",
 				"          To_Account_SKey = Account_SKey,",
 				"          To_Customer_Number = Customer_Number,",
-				"          To_Relationship_Service_Manager_ID = Relationship_Service_Manager_ID",
+				"          To_Relationship_Service_Manager_ID = Relationship_Service_Manager_ID,",
+				"          RSP_Date_SKey",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"select1, selectDIMCustomer lookup(From_Customer_Number == Customer_Number",
+				"     skipDuplicateMapOutputs: true) ~> selectNeededColumns3",
+				"selectNeededColumns3, selectDIMCustomer lookup(From_Customer_Number == Customer_Number",
 				"     && RSP_Date >= Record_Start_Date",
 				"     && RSP_Date <= Record_End_Date,",
 				"     multiple: false,",
@@ -521,33 +524,33 @@
 				"          To_Account_SKey,",
 				"          To_Customer_Number,",
 				"          To_Relationship_Service_Manager_ID,",
-				"          From_Customer_SKey = Customer_SKey",
+				"          From_Customer_SKey = Customer_SKey,",
+				"          RSP_Date_SKey",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select2",
-				"select2, selectDIMCustomer lookup(To_Customer_Number == Customer_Number",
+				"     skipDuplicateMapOutputs: true) ~> selectNeededColumns4",
+				"selectNeededColumns4, selectDIMCustomer lookup(To_Customer_Number == Customer_Number",
 				"     && RSP_Date >= Record_Start_Date",
 				"     && RSP_Date <= Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> lookupDIMCustomerTo",
 				"lookupDIMCustomerTo select(mapColumn(",
-				"          Log_ID,",
-				"          Transaction_Type,",
 				"          From_Account_SKey,",
 				"          From_Customer_SKey,",
 				"          To_Account_SKey,",
 				"          To_Customer_SKey = Customer_SKey,",
+				"          RSP_Date_SKey,",
 				"          Transaction_Amount,",
-				"          RSP_Date_Time,",
+				"          Log_ID,",
+				"          Transaction_Type,",
 				"          RSP_Code,",
-				"          TSInserted,",
-				"          RSP_Date",
+				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select3",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
 				"sourceEverestTransaction filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateEverestTransactions),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateEverestTransactions),19),'T',' ')) ~> FilterforDeltaEverestTransactions",
-				"select3 sink(allowSchemaDrift: true,",
+				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
@@ -564,7 +567,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"     skipDuplicateMapOutputs: true) ~> sinkFactTransactionEverest"
 			]
 		}
 	}
