@@ -17,7 +17,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "860ca2a8-5b2b-405d-a9a7-e36198dbc3c8"
+				"spark.autotune.trackingId": "a6affbb7-75f2-451e-9e7d-62b2e4784ac4"
 			}
 		},
 		"metadata": {
@@ -117,7 +117,7 @@
 					"spark.sql(\"\"\"\n",
 					"CREATE TABLE IF NOT EXISTS load_metrics_testing \n",
 					"(\n",
-					"      Id INT\n",
+					"      Id INT \n",
 					"    , Comparison_Level STRING\n",
 					"    , System_Name STRING\n",
 					"    , Source STRING\n",
@@ -132,7 +132,7 @@
 					")\n",
 					"\"\"\")"
 				],
-				"execution_count": 22
+				"execution_count": 31
 			},
 			{
 				"cell_type": "markdown",
@@ -144,7 +144,7 @@
 					}
 				},
 				"source": [
-					"##### **Copy Bronze and Silver Table Names Into Variables and Create a Data Frame as a Temporary SQLTable**"
+					"##### **Copy Bronze and Silver Table Names Into Variables and Create a Data Frame as a Temporary SQL Table**"
 				]
 			},
 			{
@@ -207,25 +207,92 @@
 					"source_table_row_count_df = spark.sql(\"SELECT COUNT(DISTINCT TablePrimaryKey) as source_record_count FROM df_source\")\n",
 					"target_table_row_count_df = spark.sql(\"SELECT COUNT(DISTINCT TablePrimaryKey) as target_record_count FROM df_target\")\n",
 					"\n",
-					"#System name for both bronze and silver table\n",
-					"source_system_name_df = spark.sql(\"SELECT SourceSystemName FROM df_source LIMIT 1\")\n",
+					"#System name for silver\n",
 					"target_system_name_df = spark.sql(\"SELECT SourceSystemName FROM df_target LIMIT 1\")\n",
 					"\n",
 					"#Extracts values from a Data Frame into variables\n",
 					"source_table_row_count = source_table_row_count_df.collect()[0][0] #Extracts count as integer\n",
 					"target_table_row_count = target_table_row_count_df.collect()[0][0] #Extracts count as integer\n",
 					"\n",
-					"source_system_name = source_system_name_df.collect()[0][0]\n",
 					"target_system_name = target_system_name_df.collect()[0][0]\n",
 					"\n",
 					"#Get the record difference\n",
 					"record_difference = source_table_row_count - target_table_row_count\n",
 					"\n",
+					"#Comparison_Level\n",
+					"comparison_level = 'Silver To Bronze'\n",
+					"\n",
+					"#Source and Target\n",
+					"source = 'bronze'\n",
+					"target = 'silver'\n",
+					"\n",
+					"#Source Database\n",
+					"source_databae = 'phoenix_bwk'      # source database will come from a parameter from the pipeline. This is for testing purposes\n",
+					"target_database = 'phoenix_bwk'     # target database will come from a parameter from the pipeline. This is for testing purposes\n",
+					"\n",
 					"status = \"Records Match\" if record_difference > 0 else \"Records Don't Match\"\n",
 					"\n",
 					"print(source_system_name)"
 				],
-				"execution_count": 18
+				"execution_count": 33
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"##### **Insert Data Into A Table**"
+				]
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					"\n",
+					"sql = f\"\"\" \n",
+					"    INSERT INTO dbo.load_metrics_testing \n",
+					"    (\n",
+					"          Id \n",
+					"        , Comparison_Level\n",
+					"        , System_Name\n",
+					"        , Source\n",
+					"        , Target\n",
+					"        , Source_Database_Name\n",
+					"        , Target_Database_Name\n",
+					"        , Source_Record_Count\n",
+					"        , Target_Record_Count\n",
+					"        , Record_Difference\n",
+					"        , Record_Status\n",
+					"        , Refresh_Date_Time\n",
+					"    )\n",
+					"\n",
+					"    VALUES \n",
+					"    (\n",
+					"          1                             AS Id\n",
+					"        , {comparison_level}            AS Comparison_Level\n",
+					"        , {target_system_name}          AS System_Name\n",
+					"        , {source}                      AS Source_System\n",
+					"        , {target}                      AS Destination_System\n",
+					"        , {source_table_row_count}      AS Source_Record_Count\n",
+					"        , {target_table_row_count}      AS Target_Record_Count\n",
+					"        \n",
+					"        , {record_difference}\n",
+					"        , {status}                      AS Record_Status\n",
+					"        , GETDATE()                     AS Refresh_Date_Time\n",
+					"    )\n",
+					"\"\"\""
+				],
+				"execution_count": 35
 			},
 			{
 				"cell_type": "code",
@@ -236,14 +303,6 @@
 					"    print(\"dbutils is not available in this environment\")"
 				],
 				"execution_count": 12
-			},
-			{
-				"cell_type": "code",
-				"source": [
-					"spark.sql(\"DROP TABLE IF EXISTS dbo.load_metrics_testing\"\n",
-					"    )"
-				],
-				"execution_count": 20
 			}
 		]
 	}
