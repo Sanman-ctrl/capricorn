@@ -17,7 +17,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "be07f34b-d182-4678-96ed-044043749de9"
+				"spark.autotune.trackingId": "34ecac9d-3a7b-40e5-b5c2-84100a22d9f3"
 			}
 		},
 		"metadata": {
@@ -87,7 +87,7 @@
 				"source": [
 					"spark.sql(\"USE spark_load_metrics\")"
 				],
-				"execution_count": 3
+				"execution_count": 50
 			},
 			{
 				"cell_type": "markdown",
@@ -117,7 +117,7 @@
 					"spark.sql(\"\"\"\n",
 					"CREATE TABLE IF NOT EXISTS load_metrics_testing \n",
 					"(\n",
-					"      Id INT \n",
+					"      Id INT NOT NULL \n",
 					"    , Comparison_Level STRING\n",
 					"    , System_Name STRING\n",
 					"    , Source STRING\n",
@@ -132,7 +132,7 @@
 					")\n",
 					"\"\"\")"
 				],
-				"execution_count": 31
+				"execution_count": 83
 			},
 			{
 				"cell_type": "markdown",
@@ -214,7 +214,7 @@
 					"source_table_row_count = source_table_row_count_df.collect()[0][0] #Extracts count as integer\n",
 					"target_table_row_count = target_table_row_count_df.collect()[0][0] #Extracts count as integer\n",
 					"\n",
-					"target_system_name = target_system_name_df.collect()[0][0]\n",
+					"system_name = target_system_name_df.collect()[0][0]\n",
 					"\n",
 					"#Get the record difference\n",
 					"record_difference = source_table_row_count - target_table_row_count\n",
@@ -226,15 +226,18 @@
 					"source = 'bronze'\n",
 					"target = 'silver'\n",
 					"\n",
+					"#Get ID\n",
+					"Id = int(\"1\")\n",
+					"\n",
 					"#Source Database\n",
 					"source_databae = 'phoenix_bwk'      # source database will come from a parameter from the pipeline. This is for testing purposes\n",
 					"target_database = 'phoenix_bwk'     # target database will come from a parameter from the pipeline. This is for testing purposes\n",
 					"\n",
-					"status = \"Records Match\" if record_difference > 0 else \"Records Don't Match\"\n",
+					"status = \"Records Match\" if record_difference == 0 else \"Records Dont Match\"\n",
 					"\n",
 					"print(comparison_level)"
 				],
-				"execution_count": 40
+				"execution_count": 81
 			},
 			{
 				"cell_type": "markdown",
@@ -260,45 +263,67 @@
 					"%%pyspark\n",
 					"\n",
 					"query = f\"\"\" \n",
-					"    INSERT INTO dbo.load_metrics_testing \n",
-					"    (\n",
-					"          Id \n",
-					"        , Comparison_Level\n",
-					"        , System_Name\n",
-					"        , Source\n",
-					"        , Target\n",
-					"        , Source_Database_Name\n",
-					"        , Target_Database_Name\n",
-					"        , Source_Record_Count\n",
-					"        , Target_Record_Count\n",
-					"        , Record_Difference\n",
-					"        , Record_Status\n",
-					"        , Refresh_Date_Time\n",
-					"    )\n",
-					"\n",
-					"    VALUES \n",
-					"    (\n",
-					"          1\n",
-					"        , {comparison_level}\n",
-					"        , {target_system_name}\n",
-					"        , {source}\n",
-					"        , {target}\n",
-					"\n",
-					"        , {source_databae}\n",
-					"        , {target_database}\n",
-					"\n",
-					"        , {source_table_row_count}\n",
-					"        , {target_table_row_count}\n",
-					"        \n",
-					"        , {record_difference}\n",
-					"        , {status}\n",
-					"        , GETDATE()\n",
-					"    )\n",
+					"INSERT INTO load_metrics_testing \n",
+					"(\n",
+					"      Id\n",
+					"    , Comparison_Level\n",
+					"    , System_Name\n",
+					"    , Source\n",
+					"    , Target\n",
+					"    , Source_Database_Name\n",
+					"    , Target_Database_Name\n",
+					"    , Source_Record_Count\n",
+					"    , Target_Record_Count\n",
+					"    , Record_Difference\n",
+					"    , Record_Status\n",
+					"    , Refresh_Date_Time\n",
+					")\n",
+					"VALUES \n",
+					"(\n",
+					"        {Id}\n",
+					"    , '{comparison_level}'\n",
+					"    , '{system_name}'\n",
+					"    , '{source}'\n",
+					"    , '{target}'\n",
+					"    , '{source_databae}'\n",
+					"    , '{target_database}'\n",
+					"    ,  {source_table_row_count}\n",
+					"    ,  {target_table_row_count}\n",
+					"    ,  {record_difference}\n",
+					"    , '{status}'\n",
+					"    , current_timestamp()\n",
+					");\n",
 					"\"\"\"\n",
 					"\n",
 					"spark.sql(query)"
 				],
-				"execution_count": 39
+				"execution_count": 84
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%pyspark\n",
+					"\n",
+					"df = spark.sql(\"SELECT * FROM load_metrics_testing\")\n",
+					"\n",
+					"df_pandas = df.toPandas()\n",
+					"\n",
+					"display(df_pandas)"
+				],
+				"execution_count": 85
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"spark.sql(\"DROP TABLE load_metrics_testing\")"
+				],
+				"execution_count": 82
 			},
 			{
 				"cell_type": "code",
