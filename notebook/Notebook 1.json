@@ -17,7 +17,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "34ecac9d-3a7b-40e5-b5c2-84100a22d9f3"
+				"spark.autotune.trackingId": "eb74fc43-2dcb-46e6-ae59-7285c95bdab5"
 			}
 		},
 		"metadata": {
@@ -84,10 +84,17 @@
 			},
 			{
 				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
 				"source": [
-					"spark.sql(\"USE spark_load_metrics\")"
+					"%%pyspark\n",
+					"\n",
+					"spark.catalog.setCurrentDatabase(\"spark_load_metrics\")"
 				],
-				"execution_count": 50
+				"execution_count": 95
 			},
 			{
 				"cell_type": "markdown",
@@ -132,7 +139,7 @@
 					")\n",
 					"\"\"\")"
 				],
-				"execution_count": 83
+				"execution_count": 115
 			},
 			{
 				"cell_type": "markdown",
@@ -230,14 +237,14 @@
 					"Id = int(\"1\")\n",
 					"\n",
 					"#Source Database\n",
-					"source_databae = 'phoenix_bwk'      # source database will come from a parameter from the pipeline. This is for testing purposes\n",
-					"target_database = 'phoenix_bwk'     # target database will come from a parameter from the pipeline. This is for testing purposes\n",
+					"source_database = 'bronze_phoenix_bwk'      # source database will come from a parameter from the pipeline. This is for testing purposes\n",
+					"target_database = 'silver_phoenix_bwk'     # target database will come from a parameter from the pipeline. This is for testing purposes\n",
 					"\n",
 					"status = \"Records Match\" if record_difference == 0 else \"Records Dont Match\"\n",
 					"\n",
-					"print(comparison_level)"
+					"print(target_database)"
 				],
-				"execution_count": 81
+				"execution_count": 107
 			},
 			{
 				"cell_type": "markdown",
@@ -297,7 +304,54 @@
 					"\n",
 					"spark.sql(query)"
 				],
-				"execution_count": 84
+				"execution_count": 111
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"print(\"Schema before casting:\")\n",
+					"df.printSchema()"
+				],
+				"execution_count": 117
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					"\n",
+					"from datetime import datetime\n",
+					"from pyspark.sql.functions import col \n",
+					"\n",
+					"df =df.withColumn(\"Id\", col(\"Id\").cast(\"int\"))\n",
+					"\n",
+					"data = [(Id, comparison_level, system_name, source, target, source_database, target_database, source_table_row_count, target_table_row_count, record_difference, status, datetime.now())]\n",
+					"\n",
+					"columns = [\"Id\", \"Comparison_Level\", \"System_Name\", \"Source\", \"Target\", \"Source_Database_Name\", \"Target_Database_Name\", \"Source_Record_Count\", \"Target_Record_Count\", \"Record_Difference\", \"Record_Status\", \"Refresh_Date_Time\"]\n",
+					"\n",
+					"df = spark.createDataFrame(data, columns)\n",
+					"\n",
+					"df.write.mode(\"append\").insertInto(\"load_metrics_testing\")\n",
+					""
+				],
+				"execution_count": 116
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"test_data = [(1, \"Silver to Bronze\", \"phoenix_bwk\", \"bronze\", \"silver\", \"phoenix_bwk\", \"phoenix_bwk\", 3633366, 3633366, 0, \"Records Dont Match\", datetime.now())]\n",
+					"\n",
+					"columns = [\"Id\", \"Comparison_Level\", \"System_Name\", \"Source\", \"Target\", \"Source_Database_Name\", \"Target_Database_Name\", \"Source_Record_Count\", \"Target_Record_Count\", \"Record_Difference\", \"Record_Status\", \"Refresh_Date_Time\"]\n",
+					"\n",
+					"df = spark.createDataFrame(test_data, columns)\n",
+					"\n",
+					"df.write.mode(\"append\").insertInto(\"load_metrics_testing\")"
+				],
+				"execution_count": 119
 			},
 			{
 				"cell_type": "code",
@@ -316,14 +370,14 @@
 					"\n",
 					"display(df_pandas)"
 				],
-				"execution_count": 85
+				"execution_count": 114
 			},
 			{
 				"cell_type": "code",
 				"source": [
 					"spark.sql(\"DROP TABLE load_metrics_testing\")"
 				],
-				"execution_count": 82
+				"execution_count": 113
 			},
 			{
 				"cell_type": "code",
