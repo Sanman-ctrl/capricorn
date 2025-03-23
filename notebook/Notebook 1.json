@@ -17,7 +17,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "361db302-8af6-4a30-8faa-647cb3d4581f"
+				"spark.autotune.trackingId": "860ca2a8-5b2b-405d-a9a7-e36198dbc3c8"
 			}
 		},
 		"metadata": {
@@ -87,7 +87,7 @@
 				"source": [
 					"spark.sql(\"USE spark_load_metrics\")"
 				],
-				"execution_count": 4
+				"execution_count": 3
 			},
 			{
 				"cell_type": "markdown",
@@ -106,12 +106,20 @@
 			},
 			{
 				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "scala"
+					}
+				},
 				"source": [
+					"%%spark\n",
+					"\n",
 					"spark.sql(\"\"\"\n",
 					"CREATE TABLE IF NOT EXISTS load_metrics_testing \n",
 					"(\n",
-					"      Comparison_Level STRING\n",
-					"    , Source_System_Name STRING\n",
+					"      Id INT\n",
+					"    , Comparison_Level STRING\n",
+					"    , System_Name STRING\n",
 					"    , Source STRING\n",
 					"    , Target STRING\n",
 					"    , Source_Database_Name STRING\n",
@@ -124,7 +132,7 @@
 					")\n",
 					"\"\"\")"
 				],
-				"execution_count": 6
+				"execution_count": 22
 			},
 			{
 				"cell_type": "markdown",
@@ -165,9 +173,11 @@
 					"df_target = spark.read.load('abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/phoenix_bwk/dbo/Account_Charge/', format='delta')\n",
 					"\n",
 					"df_source.createOrReplaceTempView(\"df_source\")  #df_bronze will be a variable that is passed from the pipleine\n",
-					"df_target.createOrReplaceTempView(\"df_target\") #df_silver will be a variable that is passed from the pipeline"
+					"df_target.createOrReplaceTempView(\"df_target\") #df_silver will be a variable that is passed from the pipeline\n",
+					"\n",
+					"display(df_target)"
 				],
-				"execution_count": 61
+				"execution_count": null
 			},
 			{
 				"cell_type": "markdown",
@@ -193,20 +203,47 @@
 				"source": [
 					"%%pyspark\n",
 					"\n",
-					"# Get record counts from the source and target tables\n",
-					"source_table_row_count = spark.sql(\"SELECT COUNT(DISTINCT TablePrimaryKey) as source_record_count FROM df_source\")\n",
-					"target_table_row_count = spark.sql(\"SELECT COUNT(DISTINCT TablePrimaryKey) as target_record_count FROM df_target\")\n",
+					"#Record count for both bronze and silver\n",
+					"source_table_row_count_df = spark.sql(\"SELECT COUNT(DISTINCT TablePrimaryKey) as source_record_count FROM df_source\")\n",
+					"target_table_row_count_df = spark.sql(\"SELECT COUNT(DISTINCT TablePrimaryKey) as target_record_count FROM df_target\")\n",
+					"\n",
+					"#System name for both bronze and silver table\n",
+					"source_system_name_df = spark.sql(\"SELECT SourceSystemName FROM df_source LIMIT 1\")\n",
+					"target_system_name_df = spark.sql(\"SELECT SourceSystemName FROM df_target LIMIT 1\")\n",
+					"\n",
+					"#Extracts values from a Data Frame into variables\n",
+					"source_table_row_count = source_table_row_count_df.collect()[0][0] #Extracts count as integer\n",
+					"target_table_row_count = target_table_row_count_df.collect()[0][0] #Extracts count as integer\n",
+					"\n",
+					"source_system_name = source_system_name_df.collect()[0][0]\n",
+					"target_system_name = target_system_name_df.collect()[0][0]\n",
 					"\n",
 					"#Get the record difference\n",
 					"record_difference = source_table_row_count - target_table_row_count\n",
 					"\n",
 					"status = \"Records Match\" if record_difference > 0 else \"Records Don't Match\"\n",
 					"\n",
-					"print(status)\n",
-					"\n",
-					"#display(source_table_row_count)"
+					"print(source_system_name)"
 				],
-				"execution_count": 69
+				"execution_count": 18
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"try:\n",
+					"    print(dbutils)\n",
+					"except NameError:\n",
+					"    print(\"dbutils is not available in this environment\")"
+				],
+				"execution_count": 12
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"spark.sql(\"DROP TABLE IF EXISTS dbo.load_metrics_testing\"\n",
+					"    )"
+				],
+				"execution_count": 20
 			}
 		]
 	}
