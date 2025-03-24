@@ -122,12 +122,15 @@
 				},
 				{
 					"name": "selectFinalColumns"
+				},
+				{
+					"name": "dcHandleSKeyNULLValues"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
 				"     LoadDate as string ('2013-01-01T00:00:00Z'),",
-				"     SourceColumn01ToSelect as string[] (['User_Device_Id','User_Id','Device_Id','Effective_Date','Device_Status','Device_DeLinked_Date_Time','Device_Linked_Date_Time','Last_Login_Date_Time','Device_Type','Device','Manufacturer','Device_Model','Device_Name','Device_Platform','Device_Version','Primary_Device','Last_Logon_Location_Coordinates','Registration_Description_Type','Registration_Id','Tags']),",
+				"     SourceColumn01ToSelect as string[] (['User_Device_Id','User_Id','Device_Id','RecorcEffectiveDate','Device_Status','Device_DeLinked_Date_Time','Device_Linked_Date_Time','Last_Login_Date_Time','Device_Type','Device','Manufacturer','Device_Model','Device_Name','Device_Platform','Device_Version','Primary_Device','Last_Logon_Location_Coordinates','Registration_Description_Type','Registration_Id','Tags']),",
 				"     BusinessKey as string ('User_Device_Id'),",
 				"     SurrogateKey as string ('User_Device_SKey'),",
 				"     DimensionName as string ('DIM_User_Device'),",
@@ -188,12 +191,13 @@
 				"SourceCapricornAuthUserDevices derive(RecordStartDate = toDate(byName('Device_Linked_Date_Time')),",
 				"          Device_Status = toString(iif(Device_Status, 'Active', 'In Active')),",
 				"          Primary_Device = toString(iif(Primary_Device, 'Yes', 'No')),",
-				"          Customer_Number = substring(split(Tags, ';')[2], 9, length(split(Tags, ';')[2]) - 8)) ~> UserDeviceDerivedColumn01ForWindowFunction",
-				"UserDeviceDerivedColumn01ForWindowFunction window(over(TablePrimaryKey),",
+				"          Customer_Number = toLong(substring(split(Tags, ';')[2], 9, length(split(Tags, ';')[2]) - 8))) ~> UserDeviceDerivedColumn01ForWindowFunction",
+				"dcHandleSKeyNULLValues window(over(TablePrimaryKey),",
 				"     desc(RecordEffectiveDate, true),",
 				"     RecordEndDate = coalesce(iif(toString(byName('Device_Status')) == 'Active', toDate('2999-12-31'), addDays(lead(RecordEffectiveDate),-1)), toDate(byName('RecordEffectiveDate')))) ~> UserDevicewindow01SCD",
 				"UserDevicewindow01SCD select(mapColumn(",
-				"          each(match(in($SourceColumn01ToSelect,name)))",
+				"          each(match(in($SourceColumn01ToSelect,name))),",
+				"          Customer_Number",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> SelectUserDevice01Columns",
@@ -287,6 +291,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"UserDeviceDerivedColumn01ForWindowFunction derive(each(match(type == 'long'), $$ = coalesce($$, toLong(-1)))) ~> dcHandleSKeyNULLValues",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
