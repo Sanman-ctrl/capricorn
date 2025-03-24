@@ -105,6 +105,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sourceDIMCurrency"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sourceSalaryIndicator"
 				}
 			],
 			"sinks": [
@@ -252,6 +259,12 @@
 				},
 				{
 					"name": "selectDIMDescriptionColumns"
+				},
+				{
+					"name": "selectSalaryIndicator"
+				},
+				{
+					"name": "joinSalaryIndicator"
 				}
 			],
 			"scriptLines": [
@@ -804,6 +817,21 @@
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
 				"     folderPath: 'DIM_Currency') ~> sourceDIMCurrency",
+				"source(output(",
+				"          Pt_ID as long,",
+				"          IsSalary_Probability as decimal(21,3),",
+				"          Dataset_Type as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'ml_predictions/dbo/Salary_Indicator') ~> sourceSalaryIndicator",
 				"sourceDIMChannelServiceType select(mapColumn(",
 				"          Channel_Service_Type_SKey,",
 				"          Channel_Service_ID,",
@@ -1032,13 +1060,15 @@
 				"          Transaction_Type_SKey,",
 				"          RSM_Employee_SKey,",
 				"          Channel_SKey,",
-				"          Orininal_Channel_SKey = Original_Channel_SKey,",
+				"          Original_Channel_SKey,",
 				"          Transaction_Description_SKey,",
 				"          Transaction_Debit_Credit_Indicator,",
 				"          Transaction_Amount,",
 				"          Transaction_Currency_SKey,",
 				"          Local_Transaction_Amount,",
 				"          Local_Currency_SKey,",
+				"          Local_Equivalent_Amount,",
+				"          IsSalary_Probability,",
 				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
@@ -1066,7 +1096,7 @@
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKPDIMReversalDate",
 				"selectNeededColumns derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> dcHandleSKeyNULLValues",
-				"LKPDIMCurrencyLocal derive(Transaction_Amount = case\r",
+				"joinSalaryIndicator derive(Transaction_Amount = case\r",
 				"(\r",
 				"    Transaction_Debit_Credit_Indicator == 'Cr' && Reversal_Indicator == 1, Transaction_Amount,\r",
 				"    Transaction_Debit_Credit_Indicator == 'Dr' && Reversal_Indicator == 1, Transaction_Amount * -1,\r",
@@ -1082,6 +1112,7 @@
 				"    Transaction_Debit_Credit_Indicator == 'Dr', Local_Transaction_Amount,\r",
 				"    Local_Transaction_Amount\r",
 				"),",
+				"          Local_Equivalent_Amount = Local_Transaction_Amount,",
 				"          Transaction_Debit_Credit_Indicator = case\r",
 				"(\r",
 				"    Transaction_Debit_Credit_Indicator == 'Cr' && Reversal_Indicator == 1, 'Dr',\r",
@@ -1089,7 +1120,17 @@
 				"    Transaction_Debit_Credit_Indicator\r",
 				"),",
 				"          TSInserted = currentUTC(),",
-				"          Transaction_Description_SKey = sha2(256,Transaction_Description)) ~> DCBankingTransactionAugment",
+				"          Transaction_Description_SKey = sha2(256,Transaction_Description),",
+				"          IsSalary_Probability = case\r",
+				"(\r",
+				"    IsSalary_Probability == 1, 'Very High',\r",
+				"    between(IsSalary_Probability,0.800,0.999), 'High',\r",
+				"    between(IsSalary_Probability,0.600,0.799), 'Medium',\r",
+				"    between(IsSalary_Probability,0.400,0.599), 'Low',\r",
+				"    between(IsSalary_Probability,0.100,0.399), 'Very Low',\r",
+				"    IsSalary_Probability == 0, 'Not a Salary',\r",
+				"   'Not Determined'\r",
+				")) ~> DCBankingTransactionAugment",
 				"sourceDPTransaction filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateDPTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateDPTransaction),19),'T',' ')) ~> FilterforDeltaDPTransaction",
 				"sourceLNTransaction filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateLNTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateLNTransaction),19),'T',' ')) ~> FilterforDeltaLNTransaction",
 				"sourceDIMCurrency select(mapColumn(",
@@ -1137,6 +1178,17 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMDescriptionColumns",
+				"sourceSalaryIndicator select(mapColumn(",
+				"          Pt_ID,",
+				"          IsSalary_Probability",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectSalaryIndicator",
+				"LKPDIMCurrencyLocal, selectSalaryIndicator join(UnionAllTransaction@Pt_ID == selectSalaryIndicator@Pt_ID,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinSalaryIndicator",
 				"dcHandleSKeyNULLValues sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
