@@ -97,7 +97,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "source1"
+					"name": "SourcePhoenixbwkReason"
 				}
 			],
 			"sinks": [
@@ -324,6 +324,9 @@
 				},
 				{
 					"name": "LKPAccountDates"
+				},
+				{
+					"name": "ReasonSCD"
 				}
 			],
 			"scriptLines": [
@@ -703,12 +706,27 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: 'phoenix_bwk/dbo/Loan_Account_Dates') ~> SourcePhoenixbwkLNAccountDates",
-				"source(allowSchemaDrift: true,",
+				"source(output(",
+				"          Reason_ID as integer,",
+				"          Effective_Date as date,",
+				"          Reason_Status as string,",
+				"          Employee_ID as integer,",
+				"          Create_Date_Time as timestamp,",
+				"          Reason_Description as string,",
+				"          Reason_Type as string,",
+				"          Account_Purpose as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
-				"     folderPath: 'phoenix_bwk/dbo/Reason') ~> source1",
+				"     folderPath: 'phoenix_bwk/dbo/Reason') ~> SourcePhoenixbwkReason",
 				"SourcePhoenixbwkDPAccount window(over(TablePrimaryKey),",
 				"     asc(RecordEffectiveDate, true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
@@ -1055,6 +1073,10 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKPAccountDates",
+				"SourcePhoenixbwkReason window(over(TablePrimaryKey),",
+				"     asc(RecordEffectiveDate, true),",
+				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> ReasonSCD",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
