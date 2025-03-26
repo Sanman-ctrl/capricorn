@@ -1,5 +1,5 @@
 {
-	"name": "df_fact_Banking_Account_Balance_retired",
+	"name": "df_FACT_Banking_Account_Balance_fact_gold",
 	"properties": {
 		"folder": {
 			"name": "03_gold/fact"
@@ -146,42 +146,6 @@
 				},
 				{
 					"name": "dcHandleSKeyNULLValues"
-				},
-				{
-					"name": "FilterForAccountActiveRecord"
-				},
-				{
-					"name": "SelectAccountActiveRecord"
-				},
-				{
-					"name": "DCAccountActiveRecordAugment"
-				},
-				{
-					"name": "filterDateRange"
-				},
-				{
-					"name": "SortDate"
-				},
-				{
-					"name": "filterTestforOneAccount"
-				},
-				{
-					"name": "JoinCrossDateAccount"
-				},
-				{
-					"name": "selectAccountDates"
-				},
-				{
-					"name": "filterLNAccountTest"
-				},
-				{
-					"name": "filterDPAccountTest"
-				},
-				{
-					"name": "joinAllDatesInRange"
-				},
-				{
-					"name": "window1"
 				}
 			],
 			"scriptLines": [
@@ -550,7 +514,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMAccount",
-				"filterLNAccountTest select(mapColumn(",
+				"FilterforDeltaLNAccountStatistics select(mapColumn(",
 				"          Account_Number,",
 				"          Account_Type,",
 				"          Transaction_Date,",
@@ -559,7 +523,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectLNAccountStatistics",
-				"filterDPAccountTest select(mapColumn(",
+				"FilterforDeltaDPAccountStatistics select(mapColumn(",
 				"          Account_Number,",
 				"          Account_Type,",
 				"          Transaction_Date,",
@@ -577,16 +541,16 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMCustomer",
-				"window1, selectDIMAccount lookup(DIM_Account_Number == selectDIMAccount@Account_Number",
-				"     && DIM_Account_Type == selectDIMAccount@Account_Type",
-				"     && selectAccountDates@Transaction_Date >= Record_Start_Date",
-				"     && selectAccountDates@Transaction_Date <= Record_End_Date,",
+				"unionAccountStatistics, selectDIMAccount lookup(unionAccountStatistics@Account_Number == selectDIMAccount@Account_Number",
+				"     && unionAccountStatistics@Account_Type == selectDIMAccount@Account_Type",
+				"     && Transaction_Date >= Record_Start_Date",
+				"     && Transaction_Date <= Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKPDIMAccount",
 				"LKPDIMAccount, selectDIMCustomer lookup(selectDIMAccount@Customer_Number == selectDIMCustomer@Customer_Number",
-				"     && selectAccountDates@Transaction_Date >= selectDIMCustomer@Record_Start_Date",
-				"     && selectAccountDates@Transaction_Date <= selectDIMCustomer@Record_End_Date,",
+				"     && Transaction_Date >= selectDIMCustomer@Record_Start_Date",
+				"     && Transaction_Date <= selectDIMCustomer@Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> lookupDIMCustomer",
@@ -599,8 +563,8 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMBranch",
 				"LKPDIMDate, selectDIMBranch lookup(Account_Branch_Number == Branch_Number",
-				"     && selectAccountDates@Transaction_Date >= selectDIMBranch@Record_Start_Date",
-				"     && selectAccountDates@Transaction_Date <= selectDIMBranch@Record_End_Date,",
+				"     && Transaction_Date >= selectDIMBranch@Record_Start_Date",
+				"     && Transaction_Date <= selectDIMBranch@Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKPDIMBranch",
@@ -615,8 +579,8 @@
 				"     skipDuplicateMapOutputs: true) ~> selectDIMProduct",
 				"LKPDIMBranch, selectDIMProduct lookup(selectDIMAccount@Account_Type == selectDIMProduct@Account_Type",
 				"     && Account_Class_Code == Class_Code",
-				"     && selectAccountDates@Transaction_Date >= selectDIMProduct@Record_Start_Date",
-				"     && selectAccountDates@Transaction_Date <= selectDIMProduct@Record_End_Date,",
+				"     && Transaction_Date >= selectDIMProduct@Record_Start_Date",
+				"     && Transaction_Date <= selectDIMProduct@Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKPDIMProduct",
@@ -629,8 +593,8 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMEmployee",
 				"LKPDIMProduct, selectDIMEmployee lookup(Relationship_Service_Manager_ID == Employee_ID",
-				"     && selectAccountDates@Transaction_Date >= selectDIMEmployee@Record_Start_Date",
-				"     && selectAccountDates@Transaction_Date <= selectDIMEmployee@Record_End_Date,",
+				"     && Transaction_Date >= selectDIMEmployee@Record_Start_Date",
+				"     && Transaction_Date <= selectDIMEmployee@Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKKRSMDIMEmployee",
@@ -643,12 +607,11 @@
 				"          Account_Branch_SKey = Branch_SKey,",
 				"          Balance_Currency_SKey = Currency_SKey,",
 				"          Account_Balance = Current_Balance,",
-				"          New_Account_Balance,",
 				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectBankAccountBalanceColumns",
-				"lookupDIMCustomer, selectDIMDate lookup(selectAccountDates@Transaction_Date == Full_Date,",
+				"lookupDIMCustomer, selectDIMDate lookup(Transaction_Date == Full_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKPDIMDate",
@@ -661,8 +624,8 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMCurrency",
 				"LKKRSMDIMEmployee, selectDIMCurrency lookup(unionAccountStatistics@Currency_ID == selectDIMCurrency@Currency_ID",
-				"     && selectAccountDates@Transaction_Date >= selectDIMCurrency@Record_Start_Date",
-				"     && selectAccountDates@Transaction_Date <= selectDIMCurrency@Record_End_Date,",
+				"     && Transaction_Date >= selectDIMCurrency@Record_Start_Date",
+				"     && Transaction_Date <= selectDIMCurrency@Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKPDIMCurrency",
@@ -670,48 +633,6 @@
 				"sourceLNAccountStatistics filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateLNAccountStatistics),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateLNAccountStatistics),19),'T',' ')) ~> FilterforDeltaLNAccountStatistics",
 				"LKPDIMCurrency derive(TSInserted = currentUTC()) ~> DCFactAugmentation",
 				"selectBankAccountBalanceColumns derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> dcHandleSKeyNULLValues",
-				"sourceDIMAccount filter(Record_IsCurrent_Flag == 'Y') ~> FilterForAccountActiveRecord",
-				"FilterForAccountActiveRecord select(mapColumn(",
-				"          Account_Number,",
-				"          Account_Type,",
-				"          Account_Effective_Date,",
-				"          Account_Closed_Date,",
-				"          Account_Dormant_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> SelectAccountActiveRecord",
-				"filterTestforOneAccount derive(Account_Closed_Date_New = case\r",
-				"(\r",
-				"    Account_Closed_Date == toDate('1900-01-01') && Account_Dormant_Date == toDate('1900-01-01'), toDate('2999-12-31'),\r",
-				"    Account_Dormant_Date != toDate('1900-01-01') && Account_Dormant_Date < Account_Closed_Date, Account_Dormant_Date,\r",
-				"    Account_Closed_Date\r",
-				")) ~> DCAccountActiveRecordAugment",
-				"selectDIMDate filter(between(Full_Date, toDate('2024-02-29'), currentDate())) ~> filterDateRange",
-				"filterDateRange sort(asc(Date_SKey, true)) ~> SortDate",
-				"SelectAccountActiveRecord filter(Account_Number == 1000308902) ~> filterTestforOneAccount",
-				"SortDate, DCAccountActiveRecordAugment join(Account_Closed_Date_New > Full_Date,",
-				"     joinType:'cross',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> JoinCrossDateAccount",
-				"JoinCrossDateAccount select(mapColumn(",
-				"          Transaction_Date = Full_Date,",
-				"          DIM_Account_Number = Account_Number,",
-				"          DIM_Account_Type = Account_Type",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectAccountDates",
-				"FilterforDeltaLNAccountStatistics filter(1 == 0) ~> filterLNAccountTest",
-				"FilterforDeltaDPAccountStatistics filter(Account_Number == 1000308902) ~> filterDPAccountTest",
-				"unionAccountStatistics, selectAccountDates join(unionAccountStatistics@Transaction_Date == selectAccountDates@Transaction_Date,",
-				"     joinType:'right',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinAllDatesInRange",
-				"joinAllDatesInRange window(over(DIM_Account_Number,",
-				"          DIM_Account_Type),",
-				"     asc(selectAccountDates@Transaction_Date, true),",
-				"     New_Account_Balance = lead(Current_Balance)) ~> window1",
 				"dcHandleSKeyNULLValues sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
