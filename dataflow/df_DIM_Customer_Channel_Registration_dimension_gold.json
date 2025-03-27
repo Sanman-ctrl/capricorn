@@ -148,14 +148,14 @@
 					"name": "UnionAllData"
 				},
 				{
-					"name": "SelectGA30GeneralLedgerAccount03Columns"
+					"name": "SelectChannelManagerLogColumns"
 				},
 				{
-					"name": "DerivedGA30GeneralLedgerAccount03ForWindowFunction",
+					"name": "DerivedChannelManagerLogForWindowFunction",
 					"description": "Creating/updating the columns 'TablePrimaryKey, RecordEffectiveDate, GL30_Account_Number','GL30_Account_Description'"
 				},
 				{
-					"name": "WindowGA30GeneralLedgerAccount03SCD"
+					"name": "WindowChannelManagerLogSCD"
 				},
 				{
 					"name": "FilterGA30GeneralLedgerAccount03ForDate"
@@ -180,7 +180,7 @@
 					"description": "Filtering rows using expressions on columns 'RecordStartDate, RecordEndDate'"
 				},
 				{
-					"name": "FilterGA30GeneralLedgerAccount03ForLevel"
+					"name": "FilterChannelManagerLog"
 				},
 				{
 					"name": "DerivedGA20GeneralLedgerAccount02ForWindowFunction",
@@ -224,14 +224,14 @@
 			"scriptLines": [
 				"parameters{",
 				"     LoadDate as string ('2025-01-31T00:00:00Z'),",
-				"     SourceColumn01ToSelect as string[] (['General_Ledger_Account_Number','General_Ledger_Account_Type','General_Ledger_Account_ID','Segment_ID','Total_Indicator','Debit_Credit_Indicator','Balance_Type','General_Ledger_Account_Description','Ledger_Number','Ledger_Type','Total_Account_Number','General_Ledger_Account_Status','Position','Branch_Number']),",
-				"     BusinessKey as string ('General_Ledger_Account_Number,General_Ledger_Account_Type'),",
-				"     SurrogateKey as string ('General_Ledger_Account_SKey'),",
-				"     DimensionName as string ('DIM_General_Ledger_Account'),",
+				"     SourceColumn01ToSelect as string[] (['default']),",
+				"     BusinessKey as string ('Customer_Number,Registered_Channel'),",
+				"     SurrogateKey as string ('Customer_SKey'),",
+				"     DimensionName as string ('DIM_Customer_Channel_Registration'),",
 				"     SCD1Columns as string[] (['default']),",
-				"     SourceColumn02ToSelect as string[] (['General_Ledger_Account_Number','Level_Number','General_Ledger_Account_Description','GL20_Account_Number','GL20_Account_Description']),",
-				"     SourceColumn03ToSelect as string[] (['General_Ledger_Account_Number','Level_Number','General_Ledger_Account_Description','GL30_Account_Number','GL30_Account_Description']),",
-				"     SourceColumn04ToSelect as string[] (['General_Ledger_Account_Number','Level_Number','General_Ledger_Account_Description','GL10_Account_Number','GL10_Account_Description'])",
+				"     SourceColumn02ToSelect as string[] (['default']),",
+				"     SourceColumn03ToSelect as string[] (['default']),",
+				"     SourceColumn04ToSelect as string[] (['default'])",
 				"}",
 				"source(allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -497,18 +497,18 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
 				"MarkAsInsert, DropUnwantedColumns union(byName: true)~> UnionAllData",
-				"FilterGA30GeneralLedgerAccount03ForLevel select(mapColumn(",
+				"FilterChannelManagerLog select(mapColumn(",
 				"          each(match(in($SourceColumn03ToSelect,name)))",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> SelectGA30GeneralLedgerAccount03Columns",
+				"     skipDuplicateMapOutputs: true) ~> SelectChannelManagerLogColumns",
 				"SourceChannelManagerLog derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
-				"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> DerivedGA30GeneralLedgerAccount03ForWindowFunction",
-				"DerivedGA30GeneralLedgerAccount03ForWindowFunction window(over(TablePrimaryKey),",
+				"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> DerivedChannelManagerLogForWindowFunction",
+				"DerivedChannelManagerLogForWindowFunction window(over(TablePrimaryKey),",
 				"     asc(RecordEffectiveDate, true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
-				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> WindowGA30GeneralLedgerAccount03SCD",
-				"WindowGA30GeneralLedgerAccount03SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> FilterGA30GeneralLedgerAccount03ForDate",
+				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> WindowChannelManagerLogSCD",
+				"WindowChannelManagerLogSCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> FilterGA30GeneralLedgerAccount03ForDate",
 				"unionLoanTransactions select(mapColumn(",
 				"          Account_Number,",
 				"          Effective_Date = Effective_Date_Min,",
@@ -528,13 +528,13 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinGA10GeneralLedgerAccount",
-				"joinGA10GeneralLedgerAccount, SelectGA30GeneralLedgerAccount03Columns join(left(toString(byName('General_Ledger_Account_Number','SelectGeneralLedgerAccount01Columns')),13) == toString(byName('General_Ledger_Account_Number','SelectGA30GeneralLedgerAccount03Columns')),",
+				"joinGA10GeneralLedgerAccount, SelectChannelManagerLogColumns join(left(toString(byName('General_Ledger_Account_Number','SelectGeneralLedgerAccount01Columns')),13) == toString(byName('General_Ledger_Account_Number','SelectGA30GeneralLedgerAccount03Columns')),",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinGA30GeneralLedgerAccount",
 				"WindowLoanTransactionSCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> FilterLoanTransactionForDate",
-				"FilterGA30GeneralLedgerAccount03ForDate filter(toString(byName('Level_Number')) == '30') ~> FilterGA30GeneralLedgerAccount03ForLevel",
+				"FilterGA30GeneralLedgerAccount03ForDate filter(toString(byName('Level_Number')) == '30') ~> FilterChannelManagerLog",
 				"SourcePhoenixBwkGA20GeneralLedgerAccount derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate')),",
 				"          GL20_Account_Number = substring(toString(byName('General_Ledger_Account_Number')),9,2),",
