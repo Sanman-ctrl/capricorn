@@ -42,7 +42,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "SourcePhoenixBwkDebitOrdersLoanTransaction"
+					"name": "SourcePhoenixBwkLoanTransaction"
 				},
 				{
 					"linkedService": {
@@ -164,10 +164,10 @@
 					"name": "SelectGA10GeneralLedgerAccount04Columns"
 				},
 				{
-					"name": "DerivedGA10GeneralLedgerAccount04ForWindowFunction"
+					"name": "DerivedLoanTransactionForWindowFunction"
 				},
 				{
-					"name": "WindowGA10GeneralLedgerAccount04SCD"
+					"name": "WindowLoanTransactionSCD"
 				},
 				{
 					"name": "joinGA10GeneralLedgerAccount"
@@ -176,14 +176,11 @@
 					"name": "joinGA30GeneralLedgerAccount"
 				},
 				{
-					"name": "FilterGA10GeneralLedgerAccount04ForDate",
+					"name": "FilterLoanTransactionForDate",
 					"description": "Filtering rows using expressions on columns 'RecordStartDate, RecordEndDate'"
 				},
 				{
 					"name": "FilterGA30GeneralLedgerAccount03ForLevel"
-				},
-				{
-					"name": "FilterGA10GeneralLedgerAccount04ForLevel"
 				},
 				{
 					"name": "DerivedGA20GeneralLedgerAccount02ForWindowFunction",
@@ -206,7 +203,10 @@
 					"name": "joinGA20GeneralLedgerAccount"
 				},
 				{
-					"name": "split1"
+					"name": "splitTransactions"
+				},
+				{
+					"name": "unionLoanTransactions"
 				}
 			],
 			"scriptLines": [
@@ -353,7 +353,7 @@
 				"     ignoreNoFilesFound: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
-				"     folderPath: ('phoenix_bwk/dbo/Deposit_Transaction')) ~> SourcePhoenixBwkDebitOrdersLoanTransaction",
+				"     folderPath: ('phoenix_bwk/dbo/Deposit_Transaction')) ~> SourcePhoenixBwkLoanTransaction",
 				"source(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: false,",
@@ -497,17 +497,17 @@
 				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
 				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> WindowGA30GeneralLedgerAccount03SCD",
 				"WindowGA30GeneralLedgerAccount03SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> FilterGA30GeneralLedgerAccount03ForDate",
-				"FilterGA10GeneralLedgerAccount04ForLevel select(mapColumn(",
+				"unionLoanTransactions select(mapColumn(",
 				"          each(match(in($SourceColumn04ToSelect,name)))",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> SelectGA10GeneralLedgerAccount04Columns",
-				"SourcePhoenixBwkDebitOrdersLoanTransaction derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
-				"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> DerivedGA10GeneralLedgerAccount04ForWindowFunction",
-				"DerivedGA10GeneralLedgerAccount04ForWindowFunction window(over(TablePrimaryKey),",
+				"SourcePhoenixBwkLoanTransaction derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+				"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> DerivedLoanTransactionForWindowFunction",
+				"DerivedLoanTransactionForWindowFunction window(over(TablePrimaryKey),",
 				"     asc(RecordEffectiveDate, true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
-				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> WindowGA10GeneralLedgerAccount04SCD",
+				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> WindowLoanTransactionSCD",
 				"SelectGeneralLedgerAccount01Columns, SelectGA10GeneralLedgerAccount04Columns join(left(toString(byName('General_Ledger_Account_Number','SelectGeneralLedgerAccount01Columns')),8) == toString(byName('General_Ledger_Account_Number','SelectGA10GeneralLedgerAccount04Columns')),",
 				"     joinType:'left',",
 				"     matchType:'exact',",
@@ -518,9 +518,8 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinGA30GeneralLedgerAccount",
-				"WindowGA10GeneralLedgerAccount04SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> FilterGA10GeneralLedgerAccount04ForDate",
+				"WindowLoanTransactionSCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> FilterLoanTransactionForDate",
 				"FilterGA30GeneralLedgerAccount03ForDate filter(toString(byName('Level_Number')) == '30') ~> FilterGA30GeneralLedgerAccount03ForLevel",
-				"split1@DebitOrdersLoanTransaction filter(toString(byName('Level_Number')) == '10') ~> FilterGA10GeneralLedgerAccount04ForLevel",
 				"SourcePhoenixBwkGA20GeneralLedgerAccount derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate')),",
 				"          GL20_Account_Number = substring(toString(byName('General_Ledger_Account_Number')),9,2),",
@@ -541,8 +540,11 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinGA20GeneralLedgerAccount",
-				"FilterGA10GeneralLedgerAccount04ForDate split(in([686,687,854,890],Transaction_Code),",
-				"     disjoint: false) ~> split1@(DebitOrdersLoanTransaction, test)",
+				"FilterLoanTransactionForDate split(in([686,687,854,890],Transaction_Code),",
+				"     in([104,105,109,113,114,115,151,153,158,160,174,175,676,680,681,682,754,755,895],Transaction_Code),",
+				"     in([815,856,858,857,863,869],Transaction_Code),",
+				"     disjoint: false) ~> splitTransactions@(DebitOrdersLoanTransaction, AtmLoanTransaction, CardLoanTransaction, UnwantedRecords)",
+				"splitTransactions@DebitOrdersLoanTransaction, splitTransactions@AtmLoanTransaction, splitTransactions@CardLoanTransaction union(byName: true)~> unionLoanTransactions",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
