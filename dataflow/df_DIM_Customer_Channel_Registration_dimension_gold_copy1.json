@@ -219,6 +219,18 @@
 				},
 				{
 					"name": "join1"
+				},
+				{
+					"name": "filter1"
+				},
+				{
+					"name": "split1"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "filter2"
 				}
 			],
 			"scriptLines": [
@@ -450,7 +462,7 @@
 				"     stepValue: 1L) ~> AddSKey",
 				"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
 				"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName($SurrogateKey)))) ~> GetMaxSurrogateKey",
-				"join1 derive(ChangeHash = sha2(256, toString(columns())),",
+				"filter1 derive(ChangeHash = sha2(256, toString(columns())),",
 				"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
 				"AddHashInput, FilterForActive exists(BusinessPrimaryKey == toString(byName('BusinessPrimaryKey','FilterForActive'))",
 				"&& ChangeHash == toString(byName('ChangeHash','FilterForActive')),",
@@ -608,6 +620,14 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> join1",
+				"split1@NewRecords filter(ERROR_FUNCTION('isNull(toLong(byName(__SINGLE_QUOTE__Customer_Number__SINGLE_QUOTE__,__SINGLE_QUOTE__ExistingDimensionTable__SINGLE_QUOTE__))) =__SINGLE_QUOTE__false__SINGLE_QUOTE__')) ~> filter1",
+				"filter2 split(\r",
+				"isNull(Customer_Number)\r",
+				"\r",
+				",",
+				"     disjoint: false) ~> split1@(NewRecords, ExistingRecords)",
+				"join1 derive(Load = iifNull(Customer_Number, 0, 1)) ~> derivedColumn1",
+				"derivedColumn1 filter(Load == 0) ~> filter2",
 				"MarkAsInsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
