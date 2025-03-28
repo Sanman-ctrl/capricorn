@@ -216,9 +216,6 @@
 				},
 				{
 					"name": "derivedColumn1"
-				},
-				{
-					"name": "filter2"
 				}
 			],
 			"scriptLines": [
@@ -450,7 +447,7 @@
 				"     stepValue: 1L) ~> AddSKey",
 				"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
 				"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName($SurrogateKey)))) ~> GetMaxSurrogateKey",
-				"filter2 derive(ChangeHash = sha2(256, toString(columns())),",
+				"derivedColumn1 derive(ChangeHash = sha2(256, toString(columns())),",
 				"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
 				"FilterForActive, AddHashInput exists(toString(byName('BusinessPrimaryKey', 'FilterForActive')) == BusinessPrimaryKey,",
 				"     negate:false,",
@@ -523,7 +520,7 @@
 				"     skipDuplicateMapOutputs: true) ~> SelectChannelManagerLogColumns",
 				"SourceChannelManagerLog derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate')),",
-				"          Customer_Number = ERROR_FUNCTION('')) ~> DerivedChannelManagerLogForWindowFunction",
+				"          Channel_Customer_Number = toInteger(regexExtract(Log_Detail, \"(Rim : '|Rim Number : ')(\\\\d+)'\", 2))) ~> DerivedChannelManagerLogForWindowFunction",
 				"DerivedChannelManagerLogForWindowFunction window(over(TablePrimaryKey),",
 				"     asc(RecordEffectiveDate, true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
@@ -606,7 +603,6 @@
 				"     broadcast: 'auto')~> join1",
 				"join1 derive(Load = iifNull(Customer_Number, 0, 1),",
 				"          Record_IsCurrent_Flag1 = 'Y') ~> derivedColumn1",
-				"derivedColumn1 filter(Load == 1) ~> filter2",
 				"MarkAsInsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
