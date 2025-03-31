@@ -7541,7 +7541,10 @@
 											"referenceName": "df_DIM_Account_Relationship_dimension_gold",
 											"type": "DataFlowReference",
 											"parameters": {
-												"LoadDate": "'2025-01-31T00:00:00Z'",
+												"LoadDate": {
+													"value": "'@{item().TheDay}'",
+													"type": "Expression"
+												},
 												"SourceColumn01ToSelect": {
 													"value": "@activity('LookupMetadata').output.firstRow.SourceColumn01ToSelect",
 													"type": "Expression"
@@ -7558,7 +7561,10 @@
 													"value": "'@{activity('LookupMetadata').output.firstRow.ObjectName}'",
 													"type": "Expression"
 												},
-												"SCD1Columns": "['default']",
+												"SCD1Columns": {
+													"value": "@activity('LookupMetadata').output.firstRow.SCD1Columns",
+													"type": "Expression"
+												},
 												"SourceColumn02ToSelect": "['Account_Relationship','Relationship_ID']"
 											},
 											"datasetParameters": {
@@ -13084,12 +13090,30 @@
 											"referenceName": "df_DIM_User_Device_dimension_gold",
 											"type": "DataFlowReference",
 											"parameters": {
-												"LoadDate": "'2013-01-01T00:00:00Z'",
-												"SourceColumn01ToSelect": "['User_Device_Id','User_Id','Device_Id','RecordEffectiveDate','Device_Status','Device_DeLinked_Date_Time','Device_Linked_Date_Time','Last_Login_Date_Time','Device_Type','Device','Manufacturer','Device_Model','Device_Name','Device_Platform','Device_Version','Primary_Device','Last_Logon_Location_Coordinates','Registration_Description_Type','Registration_Id','Tags']",
-												"BusinessKey": "'User_Device_Id'",
-												"SurrogateKey": "'User_Device_SKey'",
-												"DimensionName": "'DIM_User_Device'",
-												"SCD1Columns": "['default']"
+												"LoadDate": {
+													"value": "'@{item().TheDay}'",
+													"type": "Expression"
+												},
+												"SourceColumn01ToSelect": {
+													"value": "@activity('LookupMetadata').output.firstRow.SourceColumn01ToSelect",
+													"type": "Expression"
+												},
+												"BusinessKey": {
+													"value": "'@{activity('LookupMetadata').output.firstRow.BusinessKey}'",
+													"type": "Expression"
+												},
+												"SurrogateKey": {
+													"value": "'@{activity('LookupMetadata').output.firstRow.SurrogateKey}'",
+													"type": "Expression"
+												},
+												"DimensionName": {
+													"value": "'@{activity('LookupMetadata').output.firstRow.ObjectName}'",
+													"type": "Expression"
+												},
+												"SCD1Columns": {
+													"value": "@activity('LookupMetadata').output.firstRow.SCD1Columns",
+													"type": "Expression"
+												}
 											},
 											"datasetParameters": {
 												"SourceCapricornAuthUserDevices": {},
@@ -73753,7 +73777,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> SelectAccountRelationship01Columns",
-						"joinCheckForBusinessKeyExistance derive(Record_IsCurrent_Flag = iif(toString(byName('Account_Relationship_Status')) == 'Active', 'Y', 'N'),",
+						"joinCheckForBusinessKeyExistance derive(Record_IsCurrent_Flag = 'Y',",
 						"          Account_Relationship_SKey = iif(isNull(MaxSurrogateKey),toLong(byName($SurrogateKey)),toLong(byName($SurrogateKey))+MaxSurrogateKey),",
 						"          Record_Start_Date = iifNull(toDate(byName('Effective_Date')), toDate('1900-01-01'), toDate(byName('Effective_Date'))),",
 						"          Record_End_Date = iif(toString(byName('Account_Relationship_Status')) == 'Active', toDate('2999-12-31'), toDate(byName('Effective_Date')))) ~> AddDimensionColumns",
@@ -73783,7 +73807,6 @@
 						"          Account_Number = toString(-2),",
 						"          Account_Type = 'No Account Type Assigned',",
 						"          Customer_Number = toInteger(-2),",
-						"          Effective_Date = toDate('1900-01-01'),",
 						"          Account_Relationship_Status = 'Active',",
 						"          Account_Relationship_ID = toInteger(-2),",
 						"          Account_Relationship = 'No Account Relationship Assigned',",
@@ -73840,22 +73863,20 @@
 						"     pickup: 'any',",
 						"     broadcast: 'auto')~> AddAccountRelationshipMap02Table",
 						"AddDimensionColumns select(mapColumn(",
-						"          Account_Relationship_SKey,",
-						"          Record_Start_Date,",
-						"          Record_End_Date,",
-						"          Record_IsCurrent_Flag,",
-						"          ChangeHash,",
-						"          BusinessPrimaryKey,",
+						"          each(match(in(['Account_Relationship_SKey'],name))),",
 						"          each(match(in(['Account_Number'],name))),",
 						"          each(match(in(['Account_Type'],name))),",
 						"          each(match(in(['Customer_Number'],name))),",
-						"          each(match(in(['Effective_Date'],name))),",
 						"          each(match(in(['Account_Relationship_Status'],name))),",
 						"          each(match(in(['Account_Relationship_ID'],name))),",
 						"          each(match(in(['Account_Relationship'],name))),",
 						"          each(match(in(['Signatory_Indicator'],name))),",
 						"          each(match(in(['Portfolio_Indicator'],name))),",
-						"          each(match(in($SourceColumn01ToSelect,name)))",
+						"          each(match(in(['Record_Start_Date'],name))),",
+						"          each(match(in(['Record_End_Date'],name))),",
+						"          each(match(in(['Record_IsCurrent_Flag'],name))),",
+						"          each(match(in(['BusinessPrimaryKey'],name))),",
+						"          each(match(in(['ChangeHash'],name)))",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
@@ -73866,7 +73887,7 @@
 						"     format: 'delta',",
 						"     fileSystem: 'gold',",
 						"     folderPath: ($DimensionName),",
-						"     mergeSchema: true,",
+						"     mergeSchema: false,",
 						"     autoCompact: true,",
 						"     optimizedWrite: true,",
 						"     vacuum: 0,",
@@ -83060,7 +83081,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> SelectUserDevice01Columns",
-						"joinCheckForBusinessKeyExistance derive(Record_IsCurrent_Flag = iif(toString(byName('Device_Status')) == 'Active', 'Y', 'N'),",
+						"joinCheckForBusinessKeyExistance derive(Record_IsCurrent_Flag = 'Y',",
 						"          User_Device_SKey = iif(isNull(MaxSurrogateKey),toLong(byName($SurrogateKey)),toLong(byName($SurrogateKey))+MaxSurrogateKey),",
 						"          Record_Start_Date = iifNull(toDate(byName('RecordEffectiveDate')), toDate('1900-01-01'), toDate(byName('RecordEffectiveDate'))),",
 						"          Record_End_Date = iif(toString(byName('Device_Status')) == 'Active', toDate('2999-12-31'), toDate(byName('RecordEffectiveDate')))) ~> AddDimensionColumns",
@@ -83091,6 +83112,7 @@
 						"          User_Id = 'N/A',",
 						"          Device_Id = 'N/A',",
 						"          Device_Status = 'N/A',",
+						"          Customer_Number = toLong(-2),",
 						"          Device_DeLinked_Date_Time = toTimestamp('1900-01-01 00:00:00', 'yyyy-MM-dd HH:mm:ss'),",
 						"          Device_Linked_Date_Time = toTimestamp('1900-01-01 00:00:00', 'yyyy-MM-dd HH:mm:ss'),",
 						"          Device_Type = 'N/A',",
@@ -83106,8 +83128,6 @@
 						"          Registration_Description_Type = 'N/A',",
 						"          Registration_Id = 'N/A',",
 						"          Tags = 'N/A',",
-						"          RecordEffectiveDate = toDate('1900-01-01'),",
-						"          Customer_Number = toLong(-2),",
 						"          Record_Start_Date = toDate('1900-01-01'),",
 						"          Record_End_Date = toDate('2999-12-31'),",
 						"          Record_IsCurrent_Flag = 'Y',",
@@ -83143,17 +83163,12 @@
 						"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
 						"MarkAsInsert, DropUnwantedColumns union(byName: true)~> UnionAllData",
 						"AddDimensionColumns select(mapColumn(",
-						"          User_Device_SKey,",
-						"          Customer_Number,",
-						"          Record_Start_Date,",
-						"          Record_End_Date,",
-						"          Record_IsCurrent_Flag,",
-						"          ChangeHash,",
-						"          BusinessPrimaryKey,",
+						"          each(match(in(['User_Device_SKey'],name))),",
 						"          each(match(in(['User_Device_Id'],name))),",
 						"          each(match(in(['User_Id'],name))),",
 						"          each(match(in(['Device_Id'],name))),",
 						"          each(match(in(['Device_Status'],name))),",
+						"          each(match(in(['Customer_Number'],name))),",
 						"          each(match(in(['Device_DeLinked_Date_Time'],name))),",
 						"          each(match(in(['Device_Linked_Date_Time'],name))),",
 						"          each(match(in(['Device_Type'],name))),",
@@ -83169,7 +83184,11 @@
 						"          each(match(in(['Registration_Description_Type'],name))),",
 						"          each(match(in(['Registration_Id'],name))),",
 						"          each(match(in(['Tags'],name))),",
-						"          each(match(in(['RecordEffectiveDate'],name)))",
+						"          each(match(in(['Record_Start_Date'],name))),",
+						"          each(match(in(['Record_End_Date'],name))),",
+						"          each(match(in(['Record_IsCurrent_Flag'],name))),",
+						"          each(match(in(['ChangeHash'],name))),",
+						"          each(match(in(['BusinessPrimaryKey'],name)))",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
