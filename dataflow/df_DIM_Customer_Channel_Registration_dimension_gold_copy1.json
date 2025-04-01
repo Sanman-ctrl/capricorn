@@ -179,9 +179,6 @@
 					"name": "SelectGA20GeneralLedgerAccount02Columns"
 				},
 				{
-					"name": "windowGetMinDepositTransactionEffectiveDates"
-				},
-				{
 					"name": "splitDepositTransactions"
 				},
 				{
@@ -212,13 +209,13 @@
 					"name": "selectDepositTransactionColumns"
 				},
 				{
-					"name": "join1"
+					"name": "joinDimCustomer"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "derivedLoadAuditIndicator"
 				},
 				{
-					"name": "filter1"
+					"name": "filterNewDimensionRecords"
 				},
 				{
 					"name": "NewAndUpdatedRows",
@@ -228,16 +225,28 @@
 					"name": "filter2"
 				},
 				{
-					"name": "window1"
+					"name": "windowRankEffectiveDate"
 				},
 				{
 					"name": "select1"
 				},
 				{
-					"name": "window2"
+					"name": "windowRankByDate"
 				},
 				{
-					"name": "select2"
+					"name": "SourcePhoenixbwk01DepositTransactions"
+				},
+				{
+					"name": "filterTransactionCodes"
+				},
+				{
+					"name": "windowRankByPtID"
+				},
+				{
+					"name": "filterFirstRecords"
+				},
+				{
+					"name": "filterDistinctDimensionRecords"
 				}
 			],
 			"scriptLines": [
@@ -444,7 +453,7 @@
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
 				"     folderPath: 'DIM_Customer') ~> sourceDIMCustomer",
-				"window2 derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+				"filterFirstRecords derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> DerivedDepositTransactionForWindowFunction",
 				"DerivedDepositTransactionForWindowFunction window(over(TablePrimaryKey),",
 				"     asc(RecordEffectiveDate, true),",
@@ -468,7 +477,7 @@
 				"     stepValue: 1L) ~> AddSKey",
 				"filter2 filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
 				"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName($SurrogateKey)))) ~> GetMaxSurrogateKey",
-				"window1 derive(ChangeHash = sha2(256, toString(columns())),",
+				"filterDistinctDimensionRecords derive(ChangeHash = sha2(256, toString(columns())),",
 				"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
 				"FilterForActive, AddHashInput exists(toString(byName('BusinessPrimaryKey', 'FilterForActive')) == BusinessPrimaryKey,",
 				"     negate:false,",
@@ -561,11 +570,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> SelectGA20GeneralLedgerAccount02Columns",
-				"SelectDepositTransaction01Columns window(over(Account_Number,",
-				"          Transaction_Code),",
-				"     asc(Effective_Date, true),",
-				"     Min_Effective_Date = min(Effective_Date)) ~> windowGetMinDepositTransactionEffectiveDates",
-				"windowGetMinDepositTransactionEffectiveDates split(in([686,687,854,890],Transaction_Code),",
+				"SelectDepositTransaction01Columns split(in([686,687,854,890],Transaction_Code),",
 				"     in([815,856,858,857,863,869],Transaction_Code),",
 				"     in([104,105,109,113,114,115,151,153,158,160,174,175,676,680,681,682,754,755,895],Transaction_Code),",
 				"     disjoint: false) ~> splitDepositTransactions@(DebitOrdersDepositTransaction, CardDepositTransaction, AtmDepositTransaction, UnwantedDepositTransactionRecords)",
@@ -591,22 +596,22 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMCustomer",
 				"unionDepositTransaction, selectDIMAccount lookup(unionDepositTransaction@Account_Number == selectDIMAccount@Account_Number",
-				"     && Min_Effective_Date >= Record_Start_Date",
-				"     && Min_Effective_Date <= Record_End_Date,",
+				"     && Effective_Date >= Record_Start_Date",
+				"     && Effective_Date <= Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> lookupDIMAccount",
 				"lookupDIMAccount, selectDIMCustomer lookup(Account_Customer_Number == Customer_Number",
-				"     && Min_Effective_Date >= selectDIMCustomer@Record_Start_Date",
-				"     && Min_Effective_Date <= selectDIMCustomer@Record_End_Date,",
+				"     && Effective_Date >= selectDIMCustomer@Record_Start_Date",
+				"     && Effective_Date <= selectDIMCustomer@Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> lookupDIMCustomer",
 				"AddHashInput select(mapColumn(",
-				"          Min_Effective_Date = Min_Effective_Date2,",
+				"          Customer_SKey = Customer_SKey1,",
+				"          Customer_Number,",
 				"          Registered_Channel,",
-				"          Customer_SKey1,",
-				"          Account_Customer_Number,",
+				"          Registered_Date = Effective_Date,",
 				"          Record_Start_Date,",
 				"          Record_End_Date,",
 				"          ChangeHash,",
@@ -619,38 +624,35 @@
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> join1",
-				"join1 derive(Load = iif(isNull(toString(Customer_Number)), 0, 1),",
+				"     broadcast: 'auto')~> joinDimCustomer",
+				"joinDimCustomer derive(Load = iif(isNull(toString(Customer_Number)), 0, 1),",
 				"          Record_IsCurrent_Flag1 = 'Y',",
 				"          Record_Start_Date = '1900-01-01',",
-				"          Record_End_Date = '2999-12-31') ~> derivedColumn1",
-				"derivedColumn1 filter(Load==0) ~> filter1",
+				"          Record_End_Date = '2999-12-31') ~> derivedLoadAuditIndicator",
+				"derivedLoadAuditIndicator filter(Load==0) ~> filterNewDimensionRecords",
 				"selectDepositTransactionColumns, FilterForActive exists(BusinessPrimaryKey == toString(byName('BusinessPrimaryKey','FilterForActive')),",
 				"     negate:true,",
 				"     broadcast: 'auto')~> NewAndUpdatedRows",
 				"ExistingDimensionTable filter(toString(byName('Customer_Number'))=='12061655') ~> filter2",
-				"select1 window(over(Account_Customer_Number,",
+				"select1 window(over(Account_Customer_Number = Customer_Number,",
 				"          Registered_Channel2 = Registered_Channel),",
-				"     asc(Min_Effective_Date, true),",
-				"     Min_Effective_Date2 = min(Min_Effective_Date)) ~> window1",
-				"filter1 select(mapColumn(",
-				"          Min_Effective_Date,",
+				"     asc(Effective_Date, true),",
+				"     Rank_Effective_Date = rank()) ~> windowRankEffectiveDate",
+				"filterNewDimensionRecords select(mapColumn(",
+				"          Effective_Date,",
 				"          Registered_Channel,",
-				"          Account_Customer_Number,",
+				"          Customer_Number = Account_Customer_Number,",
 				"          Record_Start_Date,",
 				"          Record_End_Date,",
 				"          Customer_SKey1,",
-				"          Record_IsCurrent_Flag1,",
-				"          Load",
+				"          Record_IsCurrent_Flag1",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
-				"select2 window(over(Account_Number,",
+				"filterTransactionCodes window(over(Account_Number,",
 				"          Transaction_Code),",
 				"     asc(Effective_Date, true),",
-				"     Rank = rank(),",
-				"          MinDate = min(Effective_Date),",
-				"          Pt_ID = min(Pt_ID)) ~> window2",
+				"     Rank_Date_Order = rank()) ~> windowRankByDate",
 				"SourcePhoenixbwkDepositTransactions select(mapColumn(",
 				"          Account_Number,",
 				"          Account_Type,",
@@ -662,7 +664,14 @@
 				"          Pt_ID",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select2",
+				"     skipDuplicateMapOutputs: true) ~> SourcePhoenixbwk01DepositTransactions",
+				"SourcePhoenixbwk01DepositTransactions filter(in([686,687,854,890,815,856,858,857,863,869,104,105,109,113,114,115,151,153,158,160,174,175,676,680,681,682,754,755,895],Transaction_Code)) ~> filterTransactionCodes",
+				"windowRankByDate window(over(Account_Number,",
+				"          Transaction_Code),",
+				"     asc(Pt_ID, true),",
+				"     Rank_Pt_ID = rank()) ~> windowRankByPtID",
+				"windowRankByPtID filter(Rank_Date_Order ==1 && Rank_Pt_ID ==1) ~> filterFirstRecords",
+				"windowRankEffectiveDate filter(Rank_Effective_Date==1) ~> filterDistinctDimensionRecords",
 				"MarkAsInsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
