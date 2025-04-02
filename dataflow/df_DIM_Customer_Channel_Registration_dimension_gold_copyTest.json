@@ -209,7 +209,7 @@
 					"name": "selectDepositTransactionColumns"
 				},
 				{
-					"name": "joinDimCustomer"
+					"name": "joinDimCustomerChannelRegistration"
 				},
 				{
 					"name": "derivedLoadAuditIndicator"
@@ -247,6 +247,9 @@
 				},
 				{
 					"name": "derivedColumn1"
+				},
+				{
+					"name": "select2"
 				}
 			],
 			"scriptLines": [
@@ -316,7 +319,18 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: ('phoenix_bwk/dbo/Deposit_Transaction')) ~> SourcePhoenixbwkDepositTransactions",
-				"source(allowSchemaDrift: true,",
+				"source(output(",
+				"          Customer_SKey as long,",
+				"          Customer_Number as integer,",
+				"          Registered_Channel as string,",
+				"          Registered_Date as date,",
+				"          Record_Start_Date as date,",
+				"          Record_End_Date as date,",
+				"          Record_IsCurrent_Flag as string,",
+				"          BusinessPrimaryKey as string,",
+				"          ChangeHash as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
@@ -484,7 +498,7 @@
 				"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName($SurrogateKey)))) ~> GetMaxSurrogateKey",
 				"filterDistinctDimensionRecords derive(ChangeHash = sha2(256, toString(columns())),",
 				"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
-				"FilterForActive, AddHashInput exists(toString(byName('BusinessPrimaryKey', 'FilterForActive')) == BusinessPrimaryKey,",
+				"FilterForActive, AddHashInput exists(toString(byName('BusinessPrimaryKey', 'FilterForActive')) == AddHashInput@BusinessPrimaryKey,",
 				"     negate:false,",
 				"     broadcast: 'auto')~> FilterForUpdatedValues",
 				"AddSKey, GetMaxSurrogateKey join(toLong(byName($SurrogateKey)) == MaxSurrogateKey || true(),",
@@ -527,7 +541,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinCheckForBusinessKeyExistance",
-				"FilterForActive select(mapColumn(",
+				"select2 select(mapColumn(",
 				"          each(match(in(['BusinessPrimaryKey'],name)),",
 				"               concat('Existing_',$$) = $$)",
 				"     ),",
@@ -622,17 +636,17 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDepositTransactionColumns",
 				"lookupDIMCustomer, ExistingDimensionTable join(Account_Customer_Number == toLong(byName('Customer_Number','ExistingDimensionTable'))",
-				"     && Registered_Channel == toString(byName('Registered_Channel')),",
+				"     && unionDepositTransaction@Registered_Channel == toString(byName('Registered_Channel')),",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinDimCustomer",
-				"joinDimCustomer derive(Load = iif(isNull(toString(Customer_Number)), 0, 1),",
+				"     broadcast: 'auto')~> joinDimCustomerChannelRegistration",
+				"joinDimCustomerChannelRegistration derive(Load = iif(isNull(toString(selectDIMCustomer@Customer_Number)), 0, 1),",
 				"          Record_IsCurrent_Flag1 = 'Y',",
 				"          Record_Start_Date = toDate('1900-01-01'),",
 				"          Record_End_Date = toDate('2999-12-31')) ~> derivedLoadAuditIndicator",
 				"derivedLoadAuditIndicator filter(Load==0) ~> filterNewDimensionRecords",
-				"selectDepositTransactionColumns, FilterForActive exists(BusinessPrimaryKey == toString(byName('BusinessPrimaryKey','FilterForActive')),",
+				"selectDepositTransactionColumns, FilterForActive exists(selectDepositTransactionColumns@BusinessPrimaryKey == toString(byName('BusinessPrimaryKey','FilterForActive')),",
 				"     negate:true,",
 				"     broadcast: 'auto')~> NewAndUpdatedRows",
 				"select1 window(over(Account_Customer_Number = Customer_Number,",
@@ -641,7 +655,7 @@
 				"     Rank_Effective_Date = rank()) ~> windowRankEffectiveDate",
 				"filterNewDimensionRecords select(mapColumn(",
 				"          Effective_Date,",
-				"          Registered_Channel,",
+				"          Registered_Channel = unionDepositTransaction@Registered_Channel,",
 				"          Customer_Number = Account_Customer_Number,",
 				"          Record_Start_Date,",
 				"          Record_End_Date,",
@@ -675,6 +689,12 @@
 				"windowRankEffectiveDate filter(Rank_Effective_Date==1) ~> filterDistinctDimensionRecords",
 				"WindowDepositTransactionSCD derive(Fromdate = $IncrementalFromDateRegistration,",
 				"          ToDate = $IncrementalToDateRegistration) ~> derivedColumn1",
+				"FilterForActive select(mapColumn(",
+				"          each(match(ERROR_FUNCTION('')),",
+				"               ERROR_FUNCTION('') = $$)",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select2",
 				"MarkAsInsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
