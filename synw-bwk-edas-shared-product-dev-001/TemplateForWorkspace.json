@@ -10810,74 +10810,6 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('workspaceName'), '/pl_DIM_Customer_dimension_paul_test_gold')]",
-			"type": "Microsoft.Synapse/workspaces/pipelines",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {
-				"activities": [
-					{
-						"name": "Data flow1",
-						"type": "ExecuteDataFlow",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"dataflow": {
-								"referenceName": "df_DIM_Customer_dimension_gold",
-								"type": "DataFlowReference",
-								"parameters": {
-									"LoadDate": "'2024-04-01T00:00:00Z'",
-									"BusinessKey": "'Customer_Number'",
-									"SurrogateKey": "'Customer_SKey'",
-									"DimensionName": "'DIM_Customer_03'",
-									"SCD1Columns": "['default']"
-								},
-								"datasetParameters": {
-									"SourcePhoenixCustomer": {},
-									"ExistingDimensionTable": {},
-									"SourceSKey": {},
-									"SourcePhoenixCustomerAddress": {},
-									"SourceISO5218Codes": {},
-									"SourcePhoenixCustomerClass": {},
-									"SourcePhoenixCustomerRestriction": {},
-									"SourcePhoenixCustomerIIDType": {},
-									"SourcePhoenixSIC": {},
-									"SourcePhoenixCustomerPersonalInformation": {},
-									"SourcePhoenixCustomerEducation": {},
-									"SourcePhoenixCustomerEmployement": {},
-									"SourcePhoenixCustomerTitle": {},
-									"SinkDimensionTable": {},
-									"SinkFirstMember": {}
-								}
-							},
-							"staging": {},
-							"compute": {
-								"coreCount": 16,
-								"computeType": "General"
-							},
-							"traceLevel": "Fine"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "03_gold/dimension"
-				},
-				"annotations": []
-			},
-			"dependsOn": [
-				"[concat(variables('workspaceId'), '/dataflows/df_DIM_Customer_dimension_gold')]"
-			]
-		},
-		{
 			"name": "[concat(parameters('workspaceName'), '/pl_DIM_Date_dimension_gold')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
@@ -78096,14 +78028,18 @@
 						},
 						{
 							"name": "SelectRemoveDuplicateColumns"
+						},
+						{
+							"name": "selectBusinessPrimaryKeyOnly",
+							"description": "This is very important to calculate the Record_Start_Date in AddDimensionColumns and set it to 1900-01-01 if the BusinessParimaryKey does not exist. Do NOT delete it."
 						}
 					],
 					"scriptLines": [
 						"parameters{",
-						"     LoadDate as string ('2024-02-29T00:00:00Z'),",
+						"     LoadDate as string ('2024-03-20T00:00:00Z'),",
 						"     BusinessKey as string ('Customer_Number'),",
 						"     SurrogateKey as string ('Customer_SKey'),",
-						"     DimensionName as string ('DIM_Customer_03'),",
+						"     DimensionName as string ('DIM_Customer_04'),",
 						"     SCD1Columns as string[] (['default'])",
 						"}",
 						"source(output(",
@@ -78607,7 +78543,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectDefaultSkeyColumns",
-						"JoinWithMaxSurrogateKey, FilterForActive join(toString(byName('BusinessPrimaryKey','JoinWithMaxSurrogateKey')) == toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly')),",
+						"JoinWithMaxSurrogateKey, selectBusinessPrimaryKeyOnly join(toString(byName('BusinessPrimaryKey','JoinWithMaxSurrogateKey')) == toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly')),",
 						"     joinType:'left',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
@@ -78923,6 +78859,12 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> SelectRemoveDuplicateColumns",
+						"FilterForActive select(mapColumn(",
+						"          each(match(in(['BusinessPrimaryKey'],name)),",
+						"               concat('Existing_',$$) = $$)",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectBusinessPrimaryKeyOnly",
 						"UnionAllData sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
