@@ -29,6 +29,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "SourceSKey"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourceChannelManagerCustomer"
 				}
 			],
 			"sinks": [
@@ -133,10 +140,16 @@
 					"name": "UniqueUserDeviceWindow"
 				},
 				{
-					"name": "SelectFirstRequiredColumns"
+					"name": "select01RequiredFields"
 				},
 				{
 					"name": "FilterByRowID"
+				},
+				{
+					"name": "select02RequiredFields"
+				},
+				{
+					"name": "lookupChannelManagerCustomer"
 				}
 			],
 			"scriptLines": [
@@ -200,19 +213,44 @@
 				"     quoteChar: '\\\"',",
 				"     columnNamesAsHeader: true,",
 				"     wildcardPaths:['Global/dbo/SurrogateKey.csv']) ~> SourceSKey",
-				"FilterByRowID derive(Device_Status = toString(iif(Device_Status, 'Active', 'In Active')),",
+				"source(output(",
+				"          Customer_ID as string,",
+				"          Created_By as string,",
+				"          Created_On_Date as date,",
+				"          Modified_By as string,",
+				"          Modified_On_Date as date,",
+				"          User_Name as string,",
+				"          Customer_Number as long,",
+				"          Created_Client as string,",
+				"          Created_Device as string,",
+				"          Created_Session_ID as string,",
+				"          Modified_Session_ID as string,",
+				"          Facial_Biometric_Enrolled_Date as date,",
+				"          Identity_Document_Upload_Date as date,",
+				"          Bank_Entity_Number as integer,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'channel_manager/dbo/Channel_Manager_Customer') ~> SourceChannelManagerCustomer",
+				"lookupChannelManagerCustomer derive(Device_Status = toString(iif(Device_Status, 'Active', 'In Active')),",
 				"          Primary_Device = toString(iif(Primary_Device, 'Yes', 'No')),",
-				"          Customer_Number = toLong(substring(split(Tags, ';')[2], 9, length(split(Tags, ';')[2]) - 8)),",
 				"          Device_Model = toString(byName('Model')),",
 				"          Device_Version = toString(byName('Version')),",
 				"          Device_Platform = toString(byName('Platform')),",
 				"          Device_Name = toString(byName('Name')),",
 				"          Record_Start_Date = toDate(byName(\"RecordEffectiveDate\"))) ~> UserDeviceDerivedColumn01ForWindowFunction",
-				"dcHandleSKeyNULLValues window(over(TablePrimaryKey),",
-				"     desc(RecordEffectiveDate, true),",
-				"     RecordEndDate = coalesce(iif(toString(byName('Device_Status')) == 'Active', toDate('2999-12-31'), addDays(lead(RecordEffectiveDate),-1)), toDate(byName('RecordEffectiveDate')))) ~> UserDevicewindow01SCD",
+				"dcHandleSKeyNULLValues window(over(select01RequiredFields@TablePrimaryKey),",
+				"     desc(select01RequiredFields@RecordEffectiveDate, true),",
+				"     RecordEndDate = coalesce(iif(toString(byName('Device_Status')) == 'Active', toDate('2999-12-31'), addDays(lead(select01RequiredFields@RecordEffectiveDate),-1)), toDate(byName('RecordEffectiveDate')))) ~> UserDevicewindow01SCD",
 				"UserDevicewindow01SCD select(mapColumn(",
-				"          Customer_Number,",
 				"          each(match(in($SourceColumn01ToSelect,name)))",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
@@ -326,7 +364,7 @@
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
 				"UserDeviceDerivedColumn01ForWindowFunction derive(each(match(type=='long'), $$ = coalesce($$, toLong(-1)))) ~> dcHandleSKeyNULLValues",
 				"SourceCapricornAuthUserDevices filter(User_Device_Id == 100007) ~> FilterOnDeviceID",
-				"SelectFirstRequiredColumns window(over(User_Device_Id,",
+				"select01RequiredFields window(over(User_Device_Id,",
 				"          User_Id,",
 				"          Registration_Id),",
 				"     desc(RecordEffectiveDate, true),",
@@ -356,8 +394,18 @@
 				"          RecordEffectiveDate",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> SelectFirstRequiredColumns",
+				"     skipDuplicateMapOutputs: true) ~> select01RequiredFields",
 				"UniqueUserDeviceWindow filter(RowID == 1) ~> FilterByRowID",
+				"SourceChannelManagerCustomer select(mapColumn(",
+				"          Customer_ID,",
+				"          Customer_Number",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select02RequiredFields",
+				"FilterByRowID, SourceChannelManagerCustomer lookup(User_Id == Customer_ID,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> lookupChannelManagerCustomer",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
