@@ -135,9 +135,6 @@
 					"name": "selectFinalColumns"
 				},
 				{
-					"name": "FilterOnDeviceID"
-				},
-				{
 					"name": "UniqueUserDeviceWindow"
 				},
 				{
@@ -163,6 +160,9 @@
 				},
 				{
 					"name": "window01SCD"
+				},
+				{
+					"name": "Filter01ForDate"
 				}
 			],
 			"scriptLines": [
@@ -444,11 +444,10 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
-				"SourceCapricornAuthUserDevices filter(User_Device_Id == 100007) ~> FilterOnDeviceID",
 				"select01RequiredColumns01 window(over(User_Device_Id),",
 				"     desc(RecordEffectiveDate, true),",
 				"     RowID = rowNumber()) ~> UniqueUserDeviceWindow",
-				"FilterOnDeviceID select(mapColumn(",
+				"SourceCapricornAuthUserDevices select(mapColumn(",
 				"          User_Device_Id,",
 				"          User_Id,",
 				"          Device_Id,",
@@ -481,7 +480,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select02ChannelManagerCustomerFinalColumns",
-				"window01SCD, select02ChannelManagerCustomerFinalColumns lookup(User_Id == Customer_ID,",
+				"Filter01ForDate, select02ChannelManagerCustomerFinalColumns lookup(User_Id == Customer_ID,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'auto')~> lookupChannelManagerCustomer",
@@ -530,6 +529,7 @@
 				"     asc(RecordEffectiveDate, true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
 				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> window01SCD",
+				"window01SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter01ForDate",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
