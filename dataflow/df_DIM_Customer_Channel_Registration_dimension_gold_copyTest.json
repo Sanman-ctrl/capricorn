@@ -256,6 +256,18 @@
 				},
 				{
 					"name": "filterNullKeyRecords"
+				},
+				{
+					"name": "lookup1"
+				},
+				{
+					"name": "join1"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "union1"
 				}
 			],
 			"scriptLines": [
@@ -582,10 +594,16 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
-				"aggregateChannelManagerLogRecords select(mapColumn(",
-				"          Customer_Number,",
-				"          Registered_Channel,",
-				"          Registered_Date",
+				"derivedColumn1 select(mapColumn(",
+				"          Customer_SKey = Customer_SKey1,",
+				"          Customer_Number = aggregateChannelManagerLogRecords@Customer_Number,",
+				"          Registered_Channel = aggregateChannelManagerLogRecords@Registered_Channel,",
+				"          Registered_Date = aggregateChannelManagerLogRecords@Registered_Date,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_IsCurrent_Flag,",
+				"          BusinessPrimaryKey,",
+				"          ChangeHash",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> SelectChannelManagerLogColumns",
@@ -735,7 +753,25 @@
 				"FilterChannelManagerLogForDate aggregate(groupBy(Customer_Number,",
 				"          Registered_Channel),",
 				"     Registered_Date = min(Registered_Date)) ~> aggregateChannelManagerLogRecords",
-				"selectFinalColumns filter(isNull(Customer_SKey) == false()) ~> filterNullKeyRecords",
+				"union1 filter(isNull(Customer_SKey) == false()) ~> filterNullKeyRecords",
+				"aggregateChannelManagerLogRecords, selectDIMCustomer lookup(aggregateChannelManagerLogRecords@Customer_Number == selectDIMCustomer@Customer_Number",
+				"     && Registered_Date >= Record_Start_Date",
+				"     && Registered_Date <= Record_End_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'right')~> lookup1",
+				"lookup1, ExistingDimensionTable join(aggregateChannelManagerLogRecords@Customer_Number == ExistingDimensionTable@Customer_Number",
+				"     && aggregateChannelManagerLogRecords@Registered_Channel == ExistingDimensionTable@Registered_Channel,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"join1 derive(ChangeHash = sha2(256, toString(columns())),",
+				"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,',')))),",
+				"          Record_IsCurrent_Flag = 'Y',",
+				"          Record_Start_Date = toDate('1900-01-01'),",
+				"          Record_End_Date = toDate('2999-12-31')) ~> derivedColumn1",
+				"selectFinalColumns, SelectChannelManagerLogColumns union(byName: true)~> union1",
 				"MarkAsInsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
