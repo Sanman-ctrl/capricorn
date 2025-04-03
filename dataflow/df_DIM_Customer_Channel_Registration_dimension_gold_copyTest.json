@@ -250,6 +250,12 @@
 				},
 				{
 					"name": "aggregateObtainDistinctRecords"
+				},
+				{
+					"name": "aggregate1"
+				},
+				{
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
@@ -570,13 +576,13 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSkey",
-				"selectFinalColumns alterRow(insertIf(true())) ~> MarkAsInsert",
+				"filter1 alterRow(insertIf(true())) ~> MarkAsInsert",
 				"MarkAsUpdate select(mapColumn(",
 				"          each(match(!in(['xxx'],name)))",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
-				"FilterChannelManagerLogForDate select(mapColumn(",
+				"aggregate1 select(mapColumn(",
 				"          Customer_Number,",
 				"          Registered_Channel,",
 				"          Registered_Date",
@@ -725,7 +731,11 @@
 				"          BusinessPrimaryKey,",
 				"          ChangeHash,",
 				"          Record_IsCurrent_Flag),",
-				"     Registered_Date = max(Registered_Date)) ~> aggregateObtainDistinctRecords",
+				"     Registered_Date = min(Registered_Date)) ~> aggregateObtainDistinctRecords",
+				"FilterChannelManagerLogForDate aggregate(groupBy(Customer_Number,",
+				"          Registered_Channel),",
+				"     Registered_Date = min(Registered_Date)) ~> aggregate1",
+				"selectFinalColumns filter(isNull(Customer_SKey) == false()) ~> filter1",
 				"MarkAsInsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
