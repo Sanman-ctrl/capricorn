@@ -185,7 +185,7 @@
 					"source": {
 						"type": "AzureSqlSource",
 						"sqlReaderQuery": {
-							"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"ObjectType\"\n      ,\"WatermarkValue\"\n      ,\"WatermarkValue_01\"\n      ,\"StorageAccountName\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+							"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"ObjectType\"\n      ,\"WatermarkValue\"\n      ,\"WatermarkValue_01\"\n      ,\"ComputeType\"\n      ,\"ComputeCoreCount\"\n      ,\"StorageAccountName\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
 							"type": "Expression"
 						},
 						"queryTimeout": "02:00:00",
@@ -243,20 +243,35 @@
 						"referenceName": "df_FACT_Banking_Transaction_fact_gold",
 						"type": "DataFlowReference",
 						"parameters": {
-							"IncrementalFromDateDPTransaction": "'1900-01-01T00:00:00.000Z'",
-							"IncrementalToDateDPTransaction": "'2999-12-31T00:00:00.000Z'",
-							"IncrementalFromDateLNTransaction": "'1900-01-01T00:00:00.000Z'",
-							"IncrementalToDateLNTransaction": "'2999-12-31T00:00:00.000Z'",
-							"ObjectName": "'FACT_Banking_Transaction'"
+							"IncrementalFromDateDPTransaction": {
+								"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
+								"type": "Expression"
+							},
+							"IncrementalToDateDPTransaction": {
+								"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'",
+								"type": "Expression"
+							},
+							"IncrementalFromDateLNTransaction": {
+								"value": "'@{activity('LookupOldWaterMark_01Activity').output.firstRow.WatermarkValue_01}'",
+								"type": "Expression"
+							},
+							"IncrementalToDateLNTransaction": {
+								"value": "'@{activity('LookupNewWaterMark_01Activity').output.firstRow.WatermarkValue_01}'",
+								"type": "Expression"
+							},
+							"ObjectName": {
+								"value": "'@{activity('LookupMetadata').output.firstRow.ObjectName}'",
+								"type": "Expression"
+							}
 						}
 					},
 					"compute": {
 						"coreCount": {
-							"value": "@pipeline().parameters.ComputeCoreCount",
+							"value": "@activity('LookupMetadata').output.firstRow.ComputeCoreCount",
 							"type": "Expression"
 						},
 						"computeType": {
-							"value": "@pipeline().parameters.ComputeType",
+							"value": "@activity('LookupMetadata').output.firstRow.ComputeType",
 							"type": "Expression"
 						}
 					},
@@ -360,14 +375,6 @@
 			"ObjectLoadFlag": {
 				"type": "string",
 				"defaultValue": "1"
-			},
-			"ComputeType": {
-				"type": "string",
-				"defaultValue": "MemoryOptimized"
-			},
-			"ComputeCoreCount": {
-				"type": "int",
-				"defaultValue": 16
 			}
 		},
 		"folder": {
