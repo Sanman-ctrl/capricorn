@@ -168,12 +168,6 @@
 					"name": "CustomerRelationshipCategory"
 				},
 				{
-					"name": "filter1"
-				},
-				{
-					"name": "filter2"
-				},
-				{
 					"name": "aggregate1"
 				},
 				{
@@ -187,7 +181,7 @@
 				"parameters{",
 				"     LoadDate as string ('2025-02-27T00:00:00Z'),",
 				"     SourceColumn01ToSelect as string[] (['Customer_Number','Related_Customer_Number','Effective_Date','Relationship_Status','Relationship_ID','Relationship','Related_Relationship_ID','Relationship_Type']),",
-				"     BusinessKey as string ('Customer_Number,Related_Customer_Number'),",
+				"     BusinessKey as string ('Customer_Number,Related_Customer_Number,Relationship_ID,Related_Relationship_ID'),",
 				"     SurrogateKey as string ('Customer_Relationship_SKey'),",
 				"     DimensionName as string ('DIM_Customer_Relationship'),",
 				"     SCD1Columns as string[] (['default']),",
@@ -218,23 +212,7 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: 'phoenix_bwk/dbo/Customer_Relationship') ~> SourcePhoenixbwkDepositCustomerRelationship",
-				"source(output(",
-				"          Customer_Relationship_SKey as long,",
-				"          Customer_Number as integer,",
-				"          Related_Customer_Number as integer,",
-				"          Effective_Date as date,",
-				"          Relationship_Status as string,",
-				"          Relationship_ID as integer,",
-				"          Relationship_Description as string,",
-				"          Related_Relationship_ID as integer,",
-				"          Related_Relationship_Type as string,",
-				"          Record_Start_Date as date,",
-				"          Record_End_Date as date,",
-				"          Record_IsCurrent_Flag as string,",
-				"          BusinessPrimaryKey as string,",
-				"          ChangeHash as string",
-				"     ),",
-				"     allowSchemaDrift: true,",
+				"source(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: true,",
 				"     format: 'delta',",
@@ -290,7 +268,7 @@
 				"NewAndUpdatedRows keyGenerate(output(Customer_Relationship_SKey as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> AddSKey",
-				"filter2 filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
+				"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
 				"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName($SurrogateKey)))) ~> GetMaxSurrogateKey",
 				"joinCustomerRelationshipCategoryRelated derive(ChangeHash = sha2(256, Customer_Number,Related_Customer_Number,Relationship_Status,concat('Relationship_ID','Related_Relationship_ID')),",
 				"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
@@ -411,9 +389,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> CustomerRelationshipCategory",
-				"SourcePhoenixbwkDepositCustomerRelationship filter(Customer_Number==15466039) ~> filter1",
-				"ExistingDimensionTable filter(Customer_Number==15466039) ~> filter2",
-				"filter1 aggregate(groupBy(Customer_Number,",
+				"SourcePhoenixbwkDepositCustomerRelationship aggregate(groupBy(Customer_Number,",
 				"          Related_Customer_Number,",
 				"          Effective_Date,",
 				"          Relationship_Status,",
