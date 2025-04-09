@@ -174,7 +174,25 @@
 					"name": "rankMaxTSInserted"
 				},
 				{
-					"name": "filter3"
+					"name": "filter1"
+				},
+				{
+					"name": "split1"
+				},
+				{
+					"name": "selectActive"
+				},
+				{
+					"name": "exists1"
+				},
+				{
+					"name": "selectClosedR"
+				},
+				{
+					"name": "union1"
+				},
+				{
+					"name": "selectExistsResults"
 				}
 			],
 			"scriptLines": [
@@ -241,7 +259,7 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: 'phoenix_bwk/dbo/Customer_Relationship_Category') ~> SourcePhoenixBwkCustomerRelationshipCategoryRelated",
-				"filter3 derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+				"union1 derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> derivedColumn01ForWindowFunction",
 				"derivedColumn01ForWindowFunction window(over(TablePrimaryKey),",
 				"     asc(RecordEffectiveDate, true),",
@@ -389,17 +407,57 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> CustomerRelationshipCategory",
-				"SourcePhoenixbwkDepositCustomerRelationship aggregate(groupBy(Customer_Number,",
+				"filter1 aggregate(groupBy(Customer_Number,",
 				"          Related_Customer_Number,",
 				"          Effective_Date,",
 				"          Relationship_Status,",
 				"          Relationship_ID,",
 				"          Related_Relationship_ID),",
 				"     MaxTSInserted = max(TSInserted)) ~> aggregate1",
-				"aggregate1 rank(desc(MaxTSInserted, true),",
+				"aggregate1 rank(asc(concat(toString(MaxTSInserted),Relationship_Status), true),",
 				"     caseInsensitive: true,",
 				"     output(MaxTSInserted as long)) ~> rankMaxTSInserted",
-				"rankMaxTSInserted filter(MaxTSInserted==1) ~> filter3",
+				"SourcePhoenixbwkDepositCustomerRelationship filter(Customer_Number==15323538) ~> filter1",
+				"rankMaxTSInserted split(MaxTSInserted==3,",
+				"     disjoint: false) ~> split1@(Closed, Active)",
+				"split1@Active select(mapColumn(",
+				"          Customer_Number,",
+				"          Related_Customer_Number,",
+				"          Effective_Date,",
+				"          Relationship_Status,",
+				"          Relationship_ID,",
+				"          Related_Relationship_ID,",
+				"          MaxTSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectActive",
+				"selectActive, selectClosedR exists(selectActive@Customer_Number == selectActive@Customer_Number",
+				"     && selectActive@Related_Customer_Number == selectActive@Related_Customer_Number,",
+				"     negate:true,",
+				"     broadcast: 'auto')~> exists1",
+				"split1@Closed select(mapColumn(",
+				"          Customer_Number,",
+				"          Related_Customer_Number,",
+				"          Effective_Date,",
+				"          Relationship_Status,",
+				"          Relationship_ID,",
+				"          Related_Relationship_ID,",
+				"          MaxTSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectClosedR",
+				"selectClosedR, selectExistsResults union(byName: true)~> union1",
+				"exists1 select(mapColumn(",
+				"          Customer_Number,",
+				"          Related_Customer_Number,",
+				"          Effective_Date,",
+				"          Relationship_Status,",
+				"          Relationship_ID,",
+				"          Related_Relationship_ID,",
+				"          MaxTSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectExistsResults",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
