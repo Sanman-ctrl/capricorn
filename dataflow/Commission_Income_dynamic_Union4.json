@@ -78,9 +78,6 @@
 					"name": "CalculateCommissionAmount"
 				},
 				{
-					"name": "filterBasedOnEffectiveDate"
-				},
-				{
 					"name": "joinFACTTransactionWithDimaccount"
 				},
 				{
@@ -97,6 +94,9 @@
 				},
 				{
 					"name": "CommissionAmountCalculation"
+				},
+				{
+					"name": "filterOnLoadDate"
 				}
 			],
 			"scriptLines": [
@@ -107,7 +107,7 @@
 				"     source03 as string ('dim_commission_rate'),",
 				"     source04 as string ('BRE/select_subquery_output'),",
 				"     LoadDate as string ('2024-02-29T00:00:00'),",
-				"     target as string ('Fact_Commission_Income_Dynamic_union1'),",
+				"     target as string ('BRE/Union4'),",
 				"     Benfit_Of_Funds_par as string ('case( (Deposit_Loan == \\'DP\\' && Average_Balance_Amount > 0) || ( Deposit_Loan  == \\'LN\\' && Average_Balance_Amount < 0), (Average_Balance_Amount * Fund_Transfer_Pricing_Rate / 365)* Month_Day_Number,toDecimal(0.0))'),",
 				"     Cost_Of_Funds_parameter as string ('case( (Deposit_Loan == \\'DP\\' && Average_Balance_Amount < 0) || (Deposit_Loan == \\'LN\\' && Average_Balance_Amount > 0), (Average_Balance_Amount * Fund_Transfer_Pricing_Rate / 365)* Month_Day_Number,toDecimal(0.0))'),",
 				"     Interest_Paid_NAD_Parameter as string ('case(Average_Balance_Amount != 0, (Interest_Earn_Amount * Average_Balance_Amount)/ Average_Balance_Amount, toDecimal(0) )'),",
@@ -243,7 +243,7 @@
 				"     compressionLevel: 'Fastest',",
 				"     fileSystem: ($srcLayer),",
 				"     folderPath: ($source04)) ~> sourceSubquery",
-				"source02dimaccount select(mapColumn(",
+				"filterOnLoadDate select(mapColumn(",
 				"          Account_Number,",
 				"          Account_Key,",
 				"          Deposit_Loan",
@@ -297,7 +297,6 @@
 				"selectandRenameColumns filter(((XP_Service_Identifier == 53 && XP_Service_Type_Number == 7) || (XP_Service_Identifier == 53 && iifNull(XP_Service_Type_Number,-2) == -2) || (XP_Service_Identifier == 1001 && XP_Service_Type_Number == -2) || (XP_Service_Identifier == 1015 && XP_Service_Type_Number == 4)) && Transaction_Code < 600) ~> filterOnServiceIdentifierAndTypeNumber",
 				"filterOnServiceIdentifierAndTypeNumber derive(Amount_Signed = (iifNull(case((Reversal_Code == 1 && debit_credit != 0) || (Reversal_Code != 1 && debit_credit == 0),(amount * -1),amount), 0)* 100 /toInteger($VAT_rate)),",
 				"          commissionType = 'MTC Contract') ~> CalculateCommissionAmount",
-				"CommissionAmountCalculation filter(between(Effective_Date, toDate('2024-01-01'), toDate('2024-01-31'))) ~> filterBasedOnEffectiveDate",
 				"source01FACTTransaction, select02RequiredColumns join(tranreceiver_Account_Key == select02RequiredColumns@Account_Key,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
@@ -334,13 +333,14 @@
 				"     broadcast: 'right')~> joinWithDimComissionRate",
 				"joinWithDimComissionRate filter(between(Effective_Date, Record_Start_Date, Record_End_Date) && between(Amount_Signed, Commission_Lower_Transaction_Value, Commission_Upper_Transaction_Value)) ~> filterOnAmountSigned",
 				"filterOnAmountSigned derive(Commission_Amount = (Amount_Signed * Commission_Rate) * -1) ~> CommissionAmountCalculation",
-				"filterBasedOnEffectiveDate sink(allowSchemaDrift: true,",
+				"source02dimaccount filter(Record_Start_Date<=toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && toDate($LoadDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') <= Record_End_Date) ~> filterOnLoadDate",
+				"CommissionAmountCalculation sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     compressionType: 'snappy',",
 				"     compressionLevel: 'Fastest',",
 				"     fileSystem: ($srcLayer),",
-				"     folderPath: ('BRE/Union4'),",
+				"     folderPath: ($target),",
 				"     deltaTruncate: true,",
 				"     mergeSchema: false,",
 				"     autoCompact: false,",

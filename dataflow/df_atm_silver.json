@@ -61,6 +61,12 @@
 				},
 				{
 					"name": "exists"
+				},
+				{
+					"name": "window01Unique"
+				},
+				{
+					"name": "filter01Unqiue"
 				}
 			],
 			"scriptLines": [
@@ -122,7 +128,7 @@
 				"selectFinalColumns derive(each(match(type=='string'), $$ = iif($$=='-' || length($$)==0,'N/A',$$)),",
 				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01 00:00:00.0000000'))),",
 				"          each(match(type=='integer'), $$ = coalesce($$,-2))) ~> dcHadnlingNullvalues",
-				"filter01ForDate select(mapColumn(",
+				"filter01Unqiue select(mapColumn(",
 				"          Terminal_Activity_Name,",
 				"          Retrieval_Reference_Number",
 				"     ),",
@@ -147,6 +153,10 @@
 				"     && derivedColumnMeta@ChangeHash == selectColumns@ChangeHash,",
 				"     negate:true,",
 				"     broadcast: 'auto')~> exists",
+				"filter01ForDate window(over(Retrieval_Reference_Number),",
+				"     desc(TSInserted, true),",
+				"     rnk = denseRank()) ~> window01Unique",
+				"window01Unique filter(rnk==1) ~> filter01Unqiue",
 				"exists sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",

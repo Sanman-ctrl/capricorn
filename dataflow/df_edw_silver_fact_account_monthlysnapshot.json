@@ -1,0 +1,78 @@
+{
+	"name": "df_edw_silver_fact_account_monthlysnapshot",
+	"properties": {
+		"folder": {
+			"name": "02_silver/edw/transaction"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "FactAccountMonthlySnapshotBronze"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sinkDelta"
+				}
+			],
+			"transformations": [
+				{
+					"name": "SelectRequiredColumns"
+				},
+				{
+					"name": "LastTwelveMonthsTransactions"
+				},
+				{
+					"name": "derivedColumnCast"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     ColumnsToExclude as string[] (['ChangeHash','TSInserted','TablePrimaryKey']),",
+				"     columnstoinclude_old as string[] (['Date_Key','Account_Key','Branch_Key','Customer_Key','Average_Balance','Credit_Total_Amt','Debit_Total_Amt','Current_Balance'])",
+				"}",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'bronze',",
+				"     folderPath: 'edw/EDW/FACT_Account_MonthlySnapshot') ~> FactAccountMonthlySnapshotBronze",
+				"LastTwelveMonthsTransactions select(mapColumn(",
+				"          each(match(!in($ColumnsToExclude,name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> SelectRequiredColumns",
+				"FactAccountMonthlySnapshotBronze filter(toDate(byName('Date_Key')) >= addMonths(currentDate(), -12)) ~> LastTwelveMonthsTransactions",
+				"SelectRequiredColumns derive(each(match(in(['Date_Key'],name)), replace($$,'_Key','SKey') = toInteger(toString($$,'yyyyMMdd')), replace($$,'Date_Key','MonthSKey') = toInteger(toString($$,'yyyyMM')))) ~> derivedColumnCast",
+				"derivedColumnCast sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'edw/EDW/FACT_Account_MonthlySnapshot',",
+				"     overwrite: true,",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sinkDelta"
+			]
+		}
+	}
+}

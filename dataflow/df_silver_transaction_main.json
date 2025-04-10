@@ -1,0 +1,200 @@
+{
+	"name": "df_silver_transaction_main",
+	"properties": {
+		"description": "Silver Main Generic Transaction Entity New",
+		"folder": {
+			"name": "02_silver/global/transaction"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_raw",
+						"type": "LinkedServiceReference"
+					},
+					"name": "Source01Bronze"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourceSQLColumnMapping"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sinkDelta"
+				},
+				{
+					"name": "CachedSinkColumnMapping"
+				}
+			],
+			"transformations": [
+				{
+					"name": "select01Columns"
+				},
+				{
+					"name": "derived01ColumnsCastOther"
+				},
+				{
+					"name": "derivedColumnMeta"
+				},
+				{
+					"name": "SelectColumnNameMapping"
+				},
+				{
+					"name": "derivedColumnHandleNULLS"
+				},
+				{
+					"name": "windowLastRecordSource01",
+					"description": "Rank Data to only display the last record for the day."
+				},
+				{
+					"name": "filter01LastRecordForDay",
+					"description": "Filtering rows for the last record for the day based on the Table Primary Key"
+				},
+				{
+					"name": "AlterRowForUpsert"
+				},
+				{
+					"name": "DerivedColumnNew",
+					"description": "Create Columns for the use of the next Window Function"
+				},
+				{
+					"name": "derived01ColumnsCastString",
+					"description": "First Trim Strings before casting any other Data Types"
+				},
+				{
+					"name": "filterForEntity"
+				},
+				{
+					"name": "FilterforDelta"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     SourceSystemName as string ('everest'),",
+				"     SourceSchemaName01 as string ('default'),",
+				"     SourceTableName01 as string ('everesttransactions'),",
+				"     EntityPrimaryKey as string ('Log_ID'),",
+				"     SourceColumnToSelect as string[] (['afterTranManager','amount','BankID','charge','from_Acctno','log_id','refno','rsp_code','rsp_datetime','SourceID','SourceSystemName','to_acctno','to_branchno','Tran_Type','transactionMedium']),",
+				"     SourceColumnCastToDate as string[] (['default']),",
+				"     SourceColumnCastToTimestamp as string[] (['rsp_datetime']),",
+				"     SourceColumnCastToLong as string[] (['from_Acctno','to_acctno']),",
+				"     TargetSchemaName as string ('dbo'),",
+				"     EntityName as string ('Transaction'),",
+				"     SourceColumnCastToDecimal21Two as string[] (['charge']),",
+				"     SourceColumnCastToInteger as string[] (['Tran_Type']),",
+				"     SourceColumnCastToString as string[] (['log_id','to_branchno','refno','rsp_code','BankID','transactionMedium','SourceID','SourceSystemName']),",
+				"     SourceColumnCastToDecimal21Three as string[] (['amount']),",
+				"     IncrementalFromDate as string ('1900-01-01T00:00:00.000Z'),",
+				"     IncrementalToDate as string ('2999-12-31T00:00:00.000Z'),",
+				"     SourceColumnCastToDecimal21Four as string[] (['default'])",
+				"}",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: 'bronze',",
+				"     folderPath: (concat($SourceSystemName, '/', $SourceSchemaName01, '/', $SourceTableName01))) ~> Source01Bronze",
+				"source(output(",
+				"          RowID as integer,",
+				"          SourceSystemName as string,",
+				"          EntityName as string,",
+				"          ColumnName as string,",
+				"          NewColumnName as string,",
+				"          ColumnOrdinalOrder as integer",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'table',",
+				"     store: 'sqlserver',",
+				"     schemaName: 'silver',",
+				"     tableName: 'ColumnMapping',",
+				"     isolationLevel: 'READ_UNCOMMITTED') ~> SourceSQLColumnMapping",
+				"filter01LastRecordForDay select(mapColumn(",
+				"          each(match(in($SourceColumnToSelect,name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select01Columns",
+				"derived01ColumnsCastString derive(each(match(in($SourceColumnCastToDate,name)), $$ = case\r",
+				"(\r",
+				"    toDate(toString($$)) < toDate('1900-01-01') || isNull(toString($$)),toDate('1900-01-01'),\r",
+				"    toDate(toString($$))\r",
+				")),",
+				"          each(match(in($SourceColumnCastToTimestamp,name)), $$ = case\r",
+				"(\r",
+				"    toTimestamp(toString($$)) < toTimestamp('1900-01-01 00:00:00') || isNull(toString($$)),toTimestamp('1900-01-01 00:00:00'),\r",
+				"    toTimestamp(toString($$))\r",
+				")),",
+				"          each(match(in($SourceColumnCastToLong,name)), $$ = toLong($$)),",
+				"          each(match(in($SourceColumnCastToInteger,name)), $$ = toInteger($$)),",
+				"          each(match(in($SourceColumnCastToDecimal21Two,name)), $$ = toDecimal($$,21,2)),",
+				"          each(match(in($SourceColumnCastToDecimal21Three,name)), $$ = toDecimal($$,21,3)),",
+				"          each(match(in($SourceColumnCastToDecimal21Four,name)), $$ = toDecimal($$,21,4)),",
+				"          each(match(in($SourceColumnCastToString,name)), $$ = trim(toString($$)))) ~> derived01ColumnsCastOther",
+				"derivedColumnHandleNULLS derive(TSInserted = currentUTC(),",
+				"          ChangeHash = sha2(256, toString(columns())),",
+				"          TablePrimaryKey = concatWS('_',toString(byNames(split($EntityPrimaryKey,','))))) ~> derivedColumnMeta",
+				"derived01ColumnsCastOther select(mapColumn(",
+				"          each(match(!isNull(CachedSinkColumnMapping#lookup(name).ColumnName)),",
+				"               CachedSinkColumnMapping#lookup($$).NewColumnName = $$)",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> SelectColumnNameMapping",
+				"SelectColumnNameMapping derive(each(match(type=='string'), $$ = case\r",
+				"(\r",
+				"    isNull($$), 'N/A'\r",
+				", toString($$) == '', 'N/A',\r",
+				"toString($$)\r",
+				")),",
+				"          each(match(type=='integer'||type=='long'), $$ = coalesce($$,-2)),",
+				"          each(match(type=='decimal(21, 6)'||type=='decimal(21, 2)'||type=='decimal(21, 3)'||type=='decimal(21, 4)'), $$ = coalesce($$,toDecimal(0))),",
+				"          each(match(type=='date'), $$ = coalesce($$,toDate('1900-01-01'))),",
+				"          each(match(type=='timestamp'), $$ = coalesce($$,toTimestamp('1900-01-01')))) ~> derivedColumnHandleNULLS",
+				"DerivedColumnNew window(over(TablePrimaryKey),",
+				"     desc(byName('TSInserted'), true),",
+				"     Rank = rank()) ~> windowLastRecordSource01",
+				"windowLastRecordSource01 filter(Rank == 1) ~> filter01LastRecordForDay",
+				"derivedColumnMeta alterRow(upsertIf(true())) ~> AlterRowForUpsert",
+				"FilterforDelta derive(TablePrimaryKey = toString(byName('TablePrimaryKey'))) ~> DerivedColumnNew",
+				"select01Columns derive(each(match(type=='string'), $$ = trim($$))) ~> derived01ColumnsCastString",
+				"SourceSQLColumnMapping filter(SourceSystemName == $SourceSystemName && EntityName == $EntityName) ~> filterForEntity",
+				"Source01Bronze filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDate),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDate),19),'T',' ')) ~> FilterforDelta",
+				"AlterRowForUpsert sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: (concat($SourceSystemName, '/', $TargetSchemaName, '/', $EntityName)),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: false,",
+				"     upsertable: true,",
+				"     keys:(split($EntityPrimaryKey,',')),",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sinkDelta",
+				"filterForEntity sink(validateSchema: false,",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     keys:['ColumnName'],",
+				"     store: 'cache',",
+				"     format: 'inline',",
+				"     output: false,",
+				"     saveOrder: 1) ~> CachedSinkColumnMapping"
+			]
+		}
+	}
+}

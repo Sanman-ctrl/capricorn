@@ -1,0 +1,538 @@
+{
+	"name": "df_DIM_Product_dimension_gold",
+	"properties": {
+		"description": "Dimension Product with the main source being Phoenix BWK",
+		"folder": {
+			"name": "03_gold/dimension"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourcePhoenixbwkDepositAccountClass",
+					"description": "Import data from ls_adls_bwk_dlake_encur from source system Phoenix - Currency"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "ExistingDimensionTable"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourceSKey"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourcePhoenixBwkLoanAccountClass"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourcePhoenixBwkAccountType"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourcePhoenixBwkCurrency"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SinkDimensionTable"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SinkFirstMember",
+					"description": "First -1 record"
+				}
+			],
+			"transformations": [
+				{
+					"name": "window01SCD"
+				},
+				{
+					"name": "Filter01ForDate"
+				},
+				{
+					"name": "DepositAccountClassColumns"
+				},
+				{
+					"name": "AddDimensionColumns",
+					"description": "Creating/updating the columns 'ChangeHash, BusinessPrimaryKey, Branch_SKey, MaxSurrogateKey, Record_Start_Date, Record_End_Date, Record_IsCurrent_Flag'.\n\nIt is important to change the Surrogate Key to the correct name for the Dimension."
+				},
+				{
+					"name": "AddSKey",
+					"description": "Adding new Surrogate Key starting from 1 with step 1. NB: Please update Key Column name below to the correct name for the SUrrogate Key Column."
+				},
+				{
+					"name": "FilterForActive"
+				},
+				{
+					"name": "GetMaxSurrogateKey"
+				},
+				{
+					"name": "AddHashInput"
+				},
+				{
+					"name": "NewAndUpdatedRows"
+				},
+				{
+					"name": "FilterForUpdatedValues",
+					"description": "Filtering rows which are matching based on the BusinessKey."
+				},
+				{
+					"name": "JoinWithMaxSurrogateKey"
+				},
+				{
+					"name": "selectFinalColumns",
+					"description": "This is to ensure that only the relevant columns are selected in the correct order."
+				},
+				{
+					"name": "UpdateObsolete"
+				},
+				{
+					"name": "MarkAsUpdate"
+				},
+				{
+					"name": "derivedDummyColumn"
+				},
+				{
+					"name": "selectDefaultSkeyColumns"
+				},
+				{
+					"name": "joinCheckForBusinessKeyExistance",
+					"description": "Check for the existence of the Business Key in the current dimension table. If it does not exist, the left outer join will return a NULL which can be used in the next transform to determine if the Record_Start_Date should be 1900-01-01."
+				},
+				{
+					"name": "MarkAsUpsert"
+				},
+				{
+					"name": "selectSkey"
+				},
+				{
+					"name": "MarkAsInsert"
+				},
+				{
+					"name": "DropUnwantedColumns"
+				},
+				{
+					"name": "UnionAllData"
+				},
+				{
+					"name": "LoanAccountClassColumns"
+				},
+				{
+					"name": "UnionSourceAllData"
+				},
+				{
+					"name": "AccountTypeColumns"
+				},
+				{
+					"name": "AccountTypeSCD"
+				},
+				{
+					"name": "AccountTypeForDate"
+				},
+				{
+					"name": "LoanAccountClassSCD"
+				},
+				{
+					"name": "LoanAccountClassForDate"
+				},
+				{
+					"name": "CurrencyColumns"
+				},
+				{
+					"name": "CurrencySCD"
+				},
+				{
+					"name": "CurrencyForDate"
+				},
+				{
+					"name": "LKPCurrency"
+				},
+				{
+					"name": "LKPAccountType"
+				},
+				{
+					"name": "SelectRemoveDuplicateColumns"
+				},
+				{
+					"name": "DCHandleNULLS"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     LoadDate as string ('2025-01-31T00:00:00Z'),",
+				"     BusinessKey as string ('Account_Type,Class_Code'),",
+				"     SurrogateKey as string ('Product_SKey'),",
+				"     DimensionName as string ('DIM_Product'),",
+				"     SCD1Columns as string[] (['default'])",
+				"}",
+				"source(output(",
+				"          Account_Type as string,",
+				"          Class_Code as integer,",
+				"          Effective_Date as date,",
+				"          Class_Status as string,",
+				"          Employee_ID as integer,",
+				"          Create_Date_Time as timestamp,",
+				"          Memo_Type as string,",
+				"          Analysis_Indicator as string,",
+				"          Close_At_Zero_Indicator as string,",
+				"          Deposit_Type as string,",
+				"          Number_Of_Signatures as integer,",
+				"          Public_Funds_Code as string,",
+				"          Statement_Cycle_Code as string,",
+				"          Product_Waive_Indicator as string,",
+				"          Minimum_Deposit_Amount as decimal(21,2),",
+				"          Minimum_Open_Deposit as decimal(21,2),",
+				"          Minimum_Withdrawel_Amount as decimal(21,2),",
+				"          Overdraft_Limit as decimal(21,2),",
+				"          Period as string,",
+				"          Product_Term as integer,",
+				"          Class_Description as string,",
+				"          Currency_ID as integer,",
+				"          Brokered_Deposit as string,",
+				"          Account_Recon_Indicator as string,",
+				"          Credit_As_Issue_Indicator as string,",
+				"          Adjustment_Overdraft_Limit_indicator as string,",
+				"          Credit_Card_Product_Indicator as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'phoenix_bwk/dbo/Deposit_Account_Class') ~> SourcePhoenixbwkDepositAccountClass",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: ($DimensionName)) ~> ExistingDimensionTable",
+				"source(useSchema: false,",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delimited',",
+				"     fileSystem: 'silver',",
+				"     columnDelimiter: ',',",
+				"     escapeChar: '\\\\',",
+				"     quoteChar: '\\\"',",
+				"     columnNamesAsHeader: true,",
+				"     wildcardPaths:['Global/dbo/SurrogateKey.csv']) ~> SourceSKey",
+				"source(output(",
+				"          Effective_Date as date,",
+				"          Class_Status as string,",
+				"          Employee_ID as integer,",
+				"          Create_Date_Time as timestamp,",
+				"          Pt_ID as long,",
+				"          Memo_Type as string,",
+				"          Defer_Late_Fees as string,",
+				"          Defer_Loan_Fees as string,",
+				"          Overdraft_Account_Number as long,",
+				"          Is_Statement_Required as string,",
+				"          Statement_Cycle_Code as string,",
+				"          Is_Student_Loan as string,",
+				"          Product_Waive_Indicator as string,",
+				"          Charge_Period as string,",
+				"          Product_Term as integer,",
+				"          Days_Assess_Late as integer,",
+				"          Payment_Method as string,",
+				"          Class_Description as string,",
+				"          Overdraft_Limit_Type as string,",
+				"          Overdraft_Limit_Amount as decimal(21,2),",
+				"          Currency_ID as integer,",
+				"          Short_Payment_Type as string,",
+				"          Rate_Charge_On_Due_Date as string,",
+				"          Payment_Type as string,",
+				"          Liability_Loan as string,",
+				"          Mixed_Payment_Types as string,",
+				"          Sovereign as string,",
+				"          Account_Type as string,",
+				"          Class_Code as integer,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'phoenix_bwk/dbo/Loan_Account_Class') ~> SourcePhoenixBwkLoanAccountClass",
+				"source(output(",
+				"          Account_Type as string,",
+				"          Effective_Date as date,",
+				"          Account_Type_Status as string,",
+				"          Employee_ID as integer,",
+				"          Create_Date_Time as timestamp,",
+				"          Deposit_Loan_Indicator as string,",
+				"          Account_Type_Description as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'phoenix_bwk/dbo/Account_Type') ~> SourcePhoenixBwkAccountType",
+				"source(output(",
+				"          Currency_ID as integer,",
+				"          Currency_ISO_Code as string,",
+				"          Currency_Symbol as string,",
+				"          Effective_Date as date,",
+				"          Currency_Status as string,",
+				"          Currency_Description as string,",
+				"          Employee_ID as integer,",
+				"          Create_Date_Time as timestamp,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'phoenix_bwk/dbo/Currency') ~> SourcePhoenixBwkCurrency",
+				"SourcePhoenixbwkDepositAccountClass window(over(TablePrimaryKey),",
+				"     asc(RecordEffectiveDate, true),",
+				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> window01SCD",
+				"window01SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter01ForDate",
+				"Filter01ForDate select(mapColumn(",
+				"          Class_Code,",
+				"          Account_Type,",
+				"          Class_Description,",
+				"          Currency_ID,",
+				"          Class_Status,",
+				"          Product_Term,",
+				"          Product_Waive_Indicator",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> DepositAccountClassColumns",
+				"joinCheckForBusinessKeyExistance derive(Record_Start_Date = iif(isNull(toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly'))),toDate('1900-01-01'),toDate($LoadDate)),",
+				"          Record_End_Date = toDate('2999-12-31'),",
+				"          Record_IsCurrent_Flag = 'Y',",
+				"          Currency_SKey = iif(isNull(MaxSurrogateKey),toLong(byName($SurrogateKey)),toLong(byName($SurrogateKey))+MaxSurrogateKey),",
+				"          Product_Number = concat(toString(byName('Deposit_Loan_Indicator')),toString(byName('Account_Type')),toString(byName('Class_Code')))) ~> AddDimensionColumns",
+				"NewAndUpdatedRows keyGenerate(output(Product_SKey as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> AddSKey",
+				"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
+				"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName($SurrogateKey)))) ~> GetMaxSurrogateKey",
+				"DCHandleNULLS derive(ChangeHash = sha2(256, toString(columns())),",
+				"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
+				"AddHashInput, FilterForActive exists(BusinessPrimaryKey == toString(byName('BusinessPrimaryKey','FilterForActive'))",
+				"&& ChangeHash == toString(byName('ChangeHash','FilterForActive')),",
+				"     negate:true,",
+				"     broadcast: 'auto')~> NewAndUpdatedRows",
+				"FilterForActive, NewAndUpdatedRows exists(toString(byName('BusinessPrimaryKey', 'FilterForActive')) == BusinessPrimaryKey,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> FilterForUpdatedValues",
+				"AddSKey, GetMaxSurrogateKey join(toLong(byName($SurrogateKey)) == MaxSurrogateKey || true(),",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> JoinWithMaxSurrogateKey",
+				"AddDimensionColumns select(mapColumn(",
+				"          each(match(in(['Product_SKey'],name))),",
+				"          each(match(in(['Product_Number'],name))),",
+				"          each(match(in(['Account_Type'],name))),",
+				"          each(match(in(['Account_Type_Description'],name))),",
+				"          each(match(in(['Account_Type_Status'],name))),",
+				"          each(match(in(['Deposit_Loan_Indicator'],name))),",
+				"          each(match(in(['Class_Code'],name))),",
+				"          each(match(in(['Class_Description'],name))),",
+				"          each(match(in(['Class_Status'],name))),",
+				"          each(match(in(['Product_Term'],name))),",
+				"          each(match(in(['Product_Waive_Indicator'],name))),",
+				"          each(match(in(['Currency_ISO_Code'],name))),",
+				"          each(match(in(['Record_Start_Date'],name))),",
+				"          each(match(in(['Record_End_Date'],name))),",
+				"          each(match(in(['Record_IsCurrent_Flag'],name))),",
+				"          each(match(in(['BusinessPrimaryKey'],name))),",
+				"          each(match(in(['ChangeHash'],name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"selectSkey derive(Record_End_Date = addDays(toDate($LoadDate),-1),",
+				"          Record_IsCurrent_Flag = 'N') ~> UpdateObsolete",
+				"UpdateObsolete alterRow(updateIf(true())) ~> MarkAsUpdate",
+				"SourceSKey derive(Product_SKey = toLong(byName('SKey')),",
+				"          Product_Number = '-1',",
+				"          Account_Type = '',",
+				"          Account_Type_Description = 'No Product Assigned',",
+				"          Account_Type_Status = 'Active',",
+				"          Deposit_Loan_Indicator = '',",
+				"          Class_Code = toInteger(-2),",
+				"          Class_Description = 'No Product Assigned',",
+				"          Class_Status = 'Active',",
+				"          Product_Term = -2,",
+				"          Product_Waive_Indicator = 'U',",
+				"          Currency_ISO_Code = '',",
+				"          Record_Start_Date = toDate('1900-01-01'),",
+				"          Record_End_Date = toDate('2999-12-31'),",
+				"          Record_IsCurrent_Flag = 'Y',",
+				"          BusinessPrimaryKey = ' ',",
+				"          ChangeHash = 'No Change Hash') ~> derivedDummyColumn",
+				"derivedDummyColumn select(mapColumn(",
+				"          each(match(!in(['SKey'],name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectDefaultSkeyColumns",
+				"JoinWithMaxSurrogateKey, FilterForActive join(toString(byName('BusinessPrimaryKey','JoinWithMaxSurrogateKey')) == toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly')),",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinCheckForBusinessKeyExistance",
+				"selectDefaultSkeyColumns alterRow(upsertIf(true())) ~> MarkAsUpsert",
+				"FilterForUpdatedValues select(mapColumn(",
+				"          each(match(!in(['xxx'],name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectSkey",
+				"selectFinalColumns alterRow(insertIf(true())) ~> MarkAsInsert",
+				"MarkAsUpdate select(mapColumn(",
+				"          each(match(!in(['xxx'],name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
+				"MarkAsInsert, DropUnwantedColumns union(byName: true)~> UnionAllData",
+				"LoanAccountClassForDate select(mapColumn(",
+				"          Class_Code,",
+				"          Class_Description,",
+				"          Account_Type,",
+				"          Currency_ID,",
+				"          Class_Status,",
+				"          Product_Term,",
+				"          Product_Waive_Indicator",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> LoanAccountClassColumns",
+				"DepositAccountClassColumns, LoanAccountClassColumns union(byName: true)~> UnionSourceAllData",
+				"AccountTypeForDate select(mapColumn(",
+				"          Account_Type,",
+				"          Account_Type_Status,",
+				"          Deposit_Loan_Indicator,",
+				"          Account_Type_Description",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> AccountTypeColumns",
+				"SourcePhoenixBwkAccountType window(over(TablePrimaryKey),",
+				"     asc(RecordEffectiveDate, true),",
+				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> AccountTypeSCD",
+				"AccountTypeSCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> AccountTypeForDate",
+				"SourcePhoenixBwkLoanAccountClass window(over(TablePrimaryKey),",
+				"     asc(RecordEffectiveDate, true),",
+				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> LoanAccountClassSCD",
+				"LoanAccountClassSCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> LoanAccountClassForDate",
+				"CurrencyForDate select(mapColumn(",
+				"          Currency_ID,",
+				"          Currency_ISO_Code",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> CurrencyColumns",
+				"SourcePhoenixBwkCurrency window(over(TablePrimaryKey),",
+				"     asc(RecordEffectiveDate, true),",
+				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> CurrencySCD",
+				"CurrencySCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> CurrencyForDate",
+				"UnionSourceAllData, CurrencyColumns lookup(UnionSourceAllData@Currency_ID == CurrencyColumns@Currency_ID,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'right')~> LKPCurrency",
+				"LKPCurrency, AccountTypeColumns lookup(UnionSourceAllData@Account_Type == AccountTypeColumns@Account_Type,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'right')~> LKPAccountType",
+				"LKPAccountType select(skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> SelectRemoveDuplicateColumns",
+				"SelectRemoveDuplicateColumns derive(each(match(type=='string'), $$ = case\r",
+				"(\r",
+				"    isNull($$), 'N/A'\r",
+				", toString($$) == '', 'N/A',\r",
+				"toString($$)\r",
+				"))) ~> DCHandleNULLS",
+				"UnionAllData sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: ($DimensionName),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: true,",
+				"     upsertable: false,",
+				"     keys:[($SurrogateKey)],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     saveOrder: 1) ~> SinkDimensionTable",
+				"MarkAsUpsert sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: ($DimensionName),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: false,",
+				"     upsertable: true,",
+				"     keys:[($SurrogateKey)],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     saveOrder: 2) ~> SinkFirstMember"
+			]
+		}
+	}
+}
