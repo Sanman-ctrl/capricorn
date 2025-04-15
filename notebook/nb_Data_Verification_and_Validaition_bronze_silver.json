@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "9cbf9171-3012-475e-973d-e85c909f5b32"
+				"spark.autotune.trackingId": "964045d7-cc59-4733-b7af-4568b051c5d0"
 			}
 		},
 		"metadata": {
@@ -177,7 +177,96 @@
 					"print(Record_Difference)\n",
 					"print (Record_Status)"
 				],
-				"execution_count": null
+				"execution_count": 27
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"##### **CREATE SOURCE DATA FRAME (FROM THE PIPELINE)**"
+				]
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark \n",
+					"\n",
+					"from pyspark.sql.functions import row_number, lit\n",
+					"from pyspark.sql.window import Window \n",
+					"\n",
+					"#Get maxmimum Row_ID from the table \n",
+					"\n",
+					"try:\n",
+					"    df = spark.sql(\"SELECT MAX(Row_ID) as Max_Row_ID FROM load_metrics_testing\")\n",
+					"\n",
+					"    max_row_id = df.collect()[0][\"Max_Row_ID\"]\n",
+					"\n",
+					"    if max_row_id is None:\n",
+					"        max_row_id = 0\n",
+					"except:\n",
+					"    max_row_id = 0\n",
+					"\n",
+					"#Create data frame and use it later in the **upsert**\n",
+					"\n",
+					"source_data = [\n",
+					"                (\n",
+					"                    '{Comparison_Level}',\n",
+					"                    '{System_Name}',\n",
+					"                    '{Source_Name}',\n",
+					"                    '{Target_Name}',\n",
+					"                    '{Object_Type}',\n",
+					"                    '{Object_Category}',\n",
+					"                    '{Source_Database_Name}', \n",
+					"                    '{Target_Database_Name}',\n",
+					"                    '{Source_Table_Name}',\n",
+					"                    '{Target_Table_Name}', \n",
+					"                    Source_Record_Count,\n",
+					"                    Target_Record_Count,\n",
+					"                    Record_Difference, \n",
+					"                    '{Record_Status}'\n",
+					"                )\n",
+					"              ]\n",
+					"\n",
+					"columns = [\n",
+					"                \"Comparison_Level\", \n",
+					"                \"System_Name\",\n",
+					"                \"Source_Name\",\n",
+					"                \"Target_Name\", \n",
+					"                \"Object_Type\",\n",
+					"                \"Object_Category\", \n",
+					"                \"Source_Database_Name\", \n",
+					"                \"Target_Database_Name\",\n",
+					"                \"Source_Table_Name\", \n",
+					"                \"Target_Table_Name\", \n",
+					"                \"Source_Record_Count\",\n",
+					"                \"Target_Record_Count\", \n",
+					"                \"Record_Difference\", \n",
+					"                \"Record_Status\"\n",
+					"         ]\n",
+					"\n",
+					"df = spark.createDataFrame(source_data,columns)\n",
+					"\n",
+					"#Add Row_ID and Timestamp\n",
+					"\n",
+					"WindowSpec = Windo.orderBy(lit(1))\n",
+					"\n",
+					"df_with_id = df.withColumn(\"Row_ID\", row_number().over(windowSpec) + max_row_id) \\\n",
+					"               .withColumn(\"Refresh_Date_Time\", current_timestamp())\n",
+					"\n",
+					"df_with_id.createOrReplaceTempView(\"source_view\")"
+				],
+				"execution_count": 28
 			},
 			{
 				"cell_type": "markdown",
@@ -191,14 +280,6 @@
 				"source": [
 					"##### **UPSERT DATA**"
 				]
-			},
-			{
-				"cell_type": "code",
-				"source": [
-					"df_renamed = df_reordered.withColumnRenamed(\"RowID\", \"Row_ID\")\n",
-					""
-				],
-				"execution_count": 21
 			},
 			{
 				"cell_type": "code",
@@ -220,24 +301,7 @@
 					"  try:\n",
 					"      query = f\"\"\"\n",
 					"      MERGE INTO load_metrics_testing AS target\n",
-					"      USING (SELECT\n",
-					"                , {Row_ID}                      AS Row_ID\n",
-					"                , '{Comparison_Level}'          AS Comparison_Level\n",
-					"                , '{System_Name}'               AS System_Name\n",
-					"                , '{Source_Name}'               AS Source_Name\n",
-					"                , '{Target_Name}'               AS Target_Name\n",
-					"                , '{Object_Type}'               AS Object_Type\n",
-					"                , '{Object_Category}'           AS Object_Category\n",
-					"                , '{Source_Database_Name}'      AS Source_Database_Name\n",
-					"                , '{Target_Database_Name}'      AS Target_Database_Name\n",
-					"                , '{Source_Table_Name}'         AS Source_Table_Name\n",
-					"                , '{Target_Table_Name}'         AS Target_Table_Name\n",
-					"                , {Source_Record_Count}         AS Source_Record_Count\n",
-					"                , {Target_Record_Count}         AS Target_Record_Count\n",
-					"                , {Record_Difference}           AS Record_Difference\n",
-					"                , '{Record_Status}'             AS Record_Status\n",
-					"                , current_timestamp()           AS Refresh_Date_Time\n",
-					"      ) AS source\n",
+					"      USING source_view AS source\n",
 					" \n",
 					"      ON target.Row_ID = source.Row_ID\n",
 					" \n",
