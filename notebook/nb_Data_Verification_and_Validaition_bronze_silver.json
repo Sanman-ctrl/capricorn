@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "bb85c342-9783-4d4e-9822-a693208e2597"
+				"spark.autotune.trackingId": "d1ff5b54-f396-425d-a77a-1eb28e41db79"
 			}
 		},
 		"metadata": {
@@ -257,7 +257,19 @@
 					"    df_existing[\"Target_Table_Name\"] == df_new[\"Target_Table_Name\"]\n",
 					"]\n",
 					"\n",
-					"df_joined = df_new.join(df_existing.select(\"Row_ID\", *columns), join_condition, how=\"left\")\n",
+					"for col_name in columns:\n",
+					"    df_joined = df_joined.withColumnRenamed(f\"{col_name}\", f\"{col_name}_new\")\n",
+					"\n",
+					"df_final = df_joined.withColumn(\n",
+					"    \"Row_ID\",\n",
+					"    when(col(\"Row_ID\").isNotNull(), col(\"Row_ID\"))\n",
+					"    .otherwise(row_number().over(windowSpec) + max_row_id)\n",
+					").withColumn(\"Refresh_Date_Time\", current_timestamp()) \\\n",
+					".selectExpr(\n",
+					"    \"Row_ID\",\n",
+					"    *[f\"`{col}_new` as `{col}`\" for col in columns],\n",
+					"    \"Refresh_Date_Time\"\n",
+					")\n",
 					"\n",
 					"# Get max existing Row_ID\n",
 					"max_row_id = df_existing.select(spark_max(\"Row_ID\").alias(\"Max_Row_ID\")).collect()[0][\"Max_Row_ID\"]\n",
