@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "578a425e-fc41-4df7-b7af-3c45f059efb7"
+				"spark.autotune.trackingId": "d245eeed-6d1f-4152-9574-f7253af4e9ff"
 			}
 		},
 		"metadata": {
@@ -176,124 +176,6 @@
 					"print(Comparison_Level)\n",
 					"print(Record_Difference)\n",
 					"print (Record_Status)"
-				],
-				"execution_count": null
-			},
-			{
-				"cell_type": "markdown",
-				"metadata": {
-					"nteract": {
-						"transient": {
-							"deleting": false
-						}
-					}
-				},
-				"source": [
-					"##### **CREATE SOURCE DATA FRAME (FROM THE PIPELINE)**"
-				]
-			},
-			{
-				"cell_type": "code",
-				"metadata": {
-					"microsoft": {
-						"language": "python"
-					}
-				},
-				"source": [
-					"%%pyspark\n",
-					"\n",
-					"from pyspark.sql.functions import when, row_number, lit, current_timestamp, col, max as spark_max\n",
-					"from pyspark.sql.window import Window\n",
-					"\n",
-					"# Create source DataFrame\n",
-					"source_data = [\n",
-					"    (\n",
-					"        Comparison_Level,\n",
-					"        System_Name,\n",
-					"        Source_Name,\n",
-					"        Target_Name,\n",
-					"        Object_Type,\n",
-					"        Object_Category,\n",
-					"        Source_Database_Name,\n",
-					"        Target_Database_Name,\n",
-					"        Source_Table_Name,\n",
-					"        Target_Table_Name,\n",
-					"        Source_Record_Count,\n",
-					"        Target_Record_Count,\n",
-					"        Record_Difference,\n",
-					"        Record_Status\n",
-					"    )\n",
-					"]\n",
-					"\n",
-					"columns = [\n",
-					"    \"Comparison_Level\",\n",
-					"    \"System_Name\",\n",
-					"    \"Source_Name\",\n",
-					"    \"Target_Name\",\n",
-					"    \"Object_Type\",\n",
-					"    \"Object_Category\",\n",
-					"    \"Source_Database_Name\",\n",
-					"    \"Target_Database_Name\",\n",
-					"    \"Source_Table_Name\",\n",
-					"    \"Target_Table_Name\",\n",
-					"    \"Source_Record_Count\",\n",
-					"    \"Target_Record_Count\",\n",
-					"    \"Record_Difference\",\n",
-					"    \"Record_Status\"\n",
-					"]\n",
-					"\n",
-					"df_new = spark.createDataFrame(source_data, columns)\n",
-					"\n",
-					"# Load existing data\n",
-					"df_existing = spark.table(\"load_metrics_testing\")\n",
-					"\n",
-					"# Define windowSpec for row numbering\n",
-					"windowSpec = Window.orderBy(lit(1))\n",
-					"\n",
-					"# Alias both DataFrames\n",
-					"df_existing_alias = df_existing.alias(\"existing\")\n",
-					"df_new_alias = df_new.alias(\"new\")\n",
-					"\n",
-					"# Define join condition\n",
-					"join_condition = [\n",
-					"    df_existing_alias[\"Comparison_Level\"] == df_new_alias[\"Comparison_Level\"],\n",
-					"    df_existing_alias[\"System_Name\"] == df_new_alias[\"System_Name\"],\n",
-					"    df_existing_alias[\"Source_Name\"] == df_new_alias[\"Source_Name\"],\n",
-					"    df_existing_alias[\"Target_Name\"] == df_new_alias[\"Target_Name\"],\n",
-					"    df_existing_alias[\"Source_Table_Name\"] == df_new_alias[\"Source_Table_Name\"],\n",
-					"    df_existing_alias[\"Target_Table_Name\"] == df_new_alias[\"Target_Table_Name\"]\n",
-					"]\n",
-					"\n",
-					"# Perform the join using aliases\n",
-					"df_joined = df_existing_alias.join(df_new_alias, join_condition, how='left')\n",
-					"\n",
-					"# Get max existing Row_ID\n",
-					"max_row_id = df_existing.select(spark_max(\"Row_ID\").alias(\"Max_Row_ID\")).collect()[0][\"Max_Row_ID\"]\n",
-					"if max_row_id is None:\n",
-					"    max_row_id = 0\n",
-					"\n",
-					"# Select and rename only the new (right side) columns\n",
-					"for col_name in columns:\n",
-					"    df_joined = df_joined.withColumn(f\"{col_name}_new\", col(f\"new.{col_name}\"))\n",
-					"\n",
-					"# Add Row_ID and Refresh Timestamp\n",
-					"df_final = df_joined.withColumn(\n",
-					"    \"Row_ID\",\n",
-					"    when(col(\"existing.Row_ID\").isNotNull(), col(\"existing.Row_ID\"))\n",
-					"    .otherwise(row_number().over(windowSpec) + max_row_id)\n",
-					").withColumn(\"Refresh_Date_Time\", current_timestamp()) \\\n",
-					".selectExpr(\n",
-					"    \"Row_ID\",\n",
-					"    *[f\"`{col}_new` as `{col}`\" for col in columns],\n",
-					"    \"Refresh_Date_Time\"\n",
-					")\n",
-					"\n",
-					"# Register view for upsert\n",
-					"df_final.createOrReplaceTempView(\"source_view\")\n",
-					"\n",
-					"df_sql = spark.sql(\"SELECT * FROM source_view\")\n",
-					"\n",
-					"display(df_sql)"
 				],
 				"execution_count": null
 			},
