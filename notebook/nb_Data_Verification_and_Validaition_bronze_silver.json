@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "af5f9a91-35c2-4969-aced-abd3ccd754ff"
+				"spark.autotune.trackingId": "8a0b3e35-207e-4f6e-a5cd-b1a7ca821771"
 			}
 		},
 		"metadata": {
@@ -77,76 +77,6 @@
 					"spark.catalog.setCurrentDatabase(\"spark_load_metrics\")"
 				],
 				"execution_count": 17
-			},
-			{
-				"cell_type": "code",
-				"metadata": {
-					"microsoft": {
-						"language": "python"
-					}
-				},
-				"source": [
-					"%%pyspark\n",
-					"\n",
-					"# df_reordered.write \\\n",
-					"#     .format(\"delta\") \\\n",
-					"#     .mode(\"overwrite\") \\\n",
-					"#     .option(\"overwriteSchema\", \"true\") \\\n",
-					"#     .saveAsTable(\"load_metrics_testing\")\n",
-					""
-				],
-				"execution_count": 19
-			},
-			{
-				"cell_type": "code",
-				"metadata": {
-					"microsoft": {
-						"language": "python"
-					}
-				},
-				"source": [
-					"%%pyspark\n",
-					"\n",
-					"#df = spark.read.format('delta').table(\"load_metrics_testing\")"
-				],
-				"execution_count": 11
-			},
-			{
-				"cell_type": "code",
-				"metadata": {
-					"microsoft": {
-						"language": "python"
-					}
-				},
-				"source": [
-					"%%pyspark \n",
-					"\n",
-					"# from pyspark.sql.functions import row_number, lit\n",
-					"# from pyspark.sql.window import Window\n",
-					"\n",
-					"# window_spec = Window.orderBy(lit(1)) \n",
-					"\n",
-					"# df_with_rowid = df.withColumn(\"RowID\", row_number().over(window_spec))"
-				],
-				"execution_count": 12
-			},
-			{
-				"cell_type": "code",
-				"source": [
-					"# The below moves the newly added column (RowID) to the first column\n",
-					"# columns = [\"RowID\"] + [col for col in df.columns]\n",
-					"# df_reordered = df_with_rowid.select(columns)\n",
-					""
-				],
-				"execution_count": 13
-			},
-			{
-				"cell_type": "code",
-				"source": [
-					"# df_reordered.write.format(\"delta\").mode(\"overwrite\").saveAsTable(\"load_metrics_testing\")\n",
-					""
-				],
-				"execution_count": 20
 			},
 			{
 				"cell_type": "markdown",
@@ -264,6 +194,14 @@
 			},
 			{
 				"cell_type": "code",
+				"source": [
+					"df_renamed = df_reordered.withColumnRenamed(\"RowID\", \"Row_ID\")\n",
+					""
+				],
+				"execution_count": 21
+			},
+			{
+				"cell_type": "code",
 				"metadata": {
 					"microsoft": {
 						"language": "python"
@@ -283,21 +221,22 @@
 					"      query = f\"\"\"\n",
 					"      MERGE INTO load_metrics_testing AS target\n",
 					"      USING (SELECT\n",
-					"              '{Comparison_Level}'          AS Comparison_Level\n",
-					"            , '{System_Name}'               AS System_Name\n",
-					"            , '{Source_Name}'               AS Source_Name\n",
-					"            , '{Target_Name}'               AS Target_Name\n",
-					"            , '{Object_Type}'               AS Object_Type\n",
-					"            , '{Object_Category}'           AS Object_Category\n",
-					"            , '{Source_Database_Name}'      AS Source_Database_Name\n",
-					"            , '{Target_Database_Name}'      AS Target_Database_Name\n",
-					"            , '{Source_Table_Name}'         AS Source_Table_Name\n",
-					"            , '{Target_Table_Name}'         AS Target_Table_Name\n",
-					"            , {Source_Record_Count}         AS Source_Record_Count\n",
-					"            , {Target_Record_Count}         AS Target_Record_Count\n",
-					"            , {Record_Difference}           AS Record_Difference\n",
-					"            , '{Record_Status}'             AS Record_Status\n",
-					"            , current_timestamp()           AS Refresh_Date_Time\n",
+					"                , {RowID}                       AS RowID\n",
+					"                , '{Comparison_Level}'          AS Comparison_Level\n",
+					"                , '{System_Name}'               AS System_Name\n",
+					"                , '{Source_Name}'               AS Source_Name\n",
+					"                , '{Target_Name}'               AS Target_Name\n",
+					"                , '{Object_Type}'               AS Object_Type\n",
+					"                , '{Object_Category}'           AS Object_Category\n",
+					"                , '{Source_Database_Name}'      AS Source_Database_Name\n",
+					"                , '{Target_Database_Name}'      AS Target_Database_Name\n",
+					"                , '{Source_Table_Name}'         AS Source_Table_Name\n",
+					"                , '{Target_Table_Name}'         AS Target_Table_Name\n",
+					"                , {Source_Record_Count}         AS Source_Record_Count\n",
+					"                , {Target_Record_Count}         AS Target_Record_Count\n",
+					"                , {Record_Difference}           AS Record_Difference\n",
+					"                , '{Record_Status}'             AS Record_Status\n",
+					"                , current_timestamp()           AS Refresh_Date_Time\n",
 					"      ) AS source\n",
 					" \n",
 					"      ON target.Comparison_Level = source.Comparison_Level\n",
