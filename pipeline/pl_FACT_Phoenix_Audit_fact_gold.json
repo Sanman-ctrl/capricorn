@@ -1,7 +1,7 @@
 {
-	"name": "pl_FACT_Channel_Manager_fact_gold",
+	"name": "pl_FACT_Phoenix_Audit_fact_gold",
 	"properties": {
-		"description": "Phoenix BWK Transaction Loads",
+		"description": "Phoenix BWK Audit Loads",
 		"activities": [
 			{
 				"name": "LookupNewWaterMarkActivity",
@@ -26,7 +26,7 @@
 					"source": {
 						"type": "SqlDWSource",
 						"sqlReaderQuery": {
-							"value": "SELECT\n max(\"TSInserted\") WatermarkValue \nFROM \"dbo\".\"Channel_Manager_Transaction\"",
+							"value": "SELECT\n max(\"TSInserted\") WatermarkValue \nFROM \"@{pipeline().parameters.SourceSchema}\".\"@{pipeline().parameters.SourceEntity}\"",
 							"type": "Expression"
 						},
 						"queryTimeout": "02:00:00",
@@ -38,7 +38,7 @@
 						"parameters": {
 							"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
 							"DBName": {
-								"value": "@concat('silver','_','channel_manager')\n\n",
+								"value": "@concat('silver','_','phoenix_bwk')",
 								"type": "Expression"
 							},
 							"SchemaName": "default",
@@ -118,7 +118,7 @@
 						{
 							"type": "NonQuery",
 							"text": {
-								"value": "UPDATE \"gold\".\"TblLoadDimensionalModel\"\nSET\n      \"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n      ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = '@{activity('LookupMetadata').output.firstRow.RowID}')",
+								"value": "UPDATE \"gold\".\"TblLoadDimensionalModel\"\nSET\n      \"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n      ,\"WatermarkValue_01\" = '@{activity('LookupNewWaterMark_01Activity').output.firstRow.WatermarkValue_01}'\n      ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = '@{activity('LookupMetadata').output.firstRow.RowID}')",
 								"type": "Expression"
 							}
 						}
@@ -185,7 +185,7 @@
 					"source": {
 						"type": "AzureSqlSource",
 						"sqlReaderQuery": {
-							"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"ObjectType\"\n      ,\"WatermarkValue\"\n      ,\"WatermarkValue_01\"\n      ,\"StorageAccountName\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+							"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"ObjectType\"\n      ,\"WatermarkValue\"\n      ,\"WatermarkValue_01\"\n      ,\"ComputeType\"\n      ,\"ComputeCoreCount\"\n      ,\"StorageAccountName\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
 							"type": "Expression"
 						},
 						"queryTimeout": "02:00:00",
@@ -203,7 +203,6 @@
 			},
 			{
 				"name": "df_gold_transaction",
-				"description": "N\\A",
 				"type": "ExecuteDataFlow",
 				"dependsOn": [
 					{
@@ -214,6 +213,18 @@
 					},
 					{
 						"activity": "LookupOldWaterMarkActivity",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "LookupNewWaterMark_01Activity",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "LookupOldWaterMark_01Activity",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -229,15 +240,23 @@
 				"userProperties": [],
 				"typeProperties": {
 					"dataflow": {
-						"referenceName": "df_FACT_Channel_Manager_Transaction_fact_gold",
+						"referenceName": "df_FACT_Phoenix_Audit_fact_gold",
 						"type": "DataFlowReference",
 						"parameters": {
-							"IncrementalFromDateChannelTransaction": {
+							"IncrementalFromDatePhoenixAudit": {
 								"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
 								"type": "Expression"
 							},
-							"IncrementalToDateChannelTransaction": {
+							"IncrementalToDatePhoenixAudit": {
 								"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'",
+								"type": "Expression"
+							},
+							"IncrementalFromDate": {
+								"value": "'@{activity('LookupOldWaterMark_01Activity').output.firstRow.WatermarkValue_01}'",
+								"type": "Expression"
+							},
+							"IncrementalToDate": {
+								"value": "'@{activity('LookupNewWaterMark_01Activity').output.firstRow.WatermarkValue_01}'",
 								"type": "Expression"
 							},
 							"ObjectName": {
@@ -247,10 +266,99 @@
 						}
 					},
 					"compute": {
-						"coreCount": 16,
-						"computeType": "General"
+						"coreCount": {
+							"value": "@activity('LookupMetadata').output.firstRow.ComputeCoreCount",
+							"type": "Expression"
+						},
+						"computeType": {
+							"value": "@activity('LookupMetadata').output.firstRow.ComputeType",
+							"type": "Expression"
+						}
 					},
 					"traceLevel": "Fine"
+				}
+			},
+			{
+				"name": "LookupNewWaterMark_01Activity",
+				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "LookupMetadata",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": {
+							"value": "SELECT\n '1900-01-01 00:00:00.0000000' WatermarkValue_01 ",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_SynapseSqlTable_bwk_edas",
+						"type": "DatasetReference",
+						"parameters": {
+							"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+							"DBName": {
+								"value": "@concat('silver','_','phoenix_bwk')",
+								"type": "Expression"
+							},
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					}
+				}
+			},
+			{
+				"name": "LookupOldWaterMark_01Activity",
+				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "LookupMetadata",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue_01\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectName\" = '@{pipeline().parameters.ObjectName}'",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					}
 				}
 			}
 		],
@@ -261,11 +369,27 @@
 			},
 			"ObjectName": {
 				"type": "string",
-				"defaultValue": "FACT_Transaction_Channel_Manager"
+				"defaultValue": "FACT_Phoenix_Audit"
 			},
 			"ObjectLoadFlag": {
 				"type": "string",
 				"defaultValue": "1"
+			},
+			"SourceSchema": {
+				"type": "string",
+				"defaultValue": "dbo"
+			},
+			"SourceEntity": {
+				"type": "string",
+				"defaultValue": "Global_Audit"
+			},
+			"SourceSchema_01": {
+				"type": "string",
+				"defaultValue": "dbo"
+			},
+			"SourceEntity_01": {
+				"type": "string",
+				"defaultValue": "N/A"
 			}
 		},
 		"folder": {
