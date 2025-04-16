@@ -1,0 +1,306 @@
+{
+	"name": "nb_Data_Verification_and_Validation_silver_gold",
+	"properties": {
+		"folder": {
+			"name": "Data_Verification_and_Validation"
+		},
+		"nbformat": 4,
+		"nbformat_minor": 2,
+		"bigDataPool": {
+			"referenceName": "synspmedium001",
+			"type": "BigDataPoolReference"
+		},
+		"sessionProperties": {
+			"driverMemory": "56g",
+			"driverCores": 8,
+			"executorMemory": "56g",
+			"executorCores": 8,
+			"numExecutors": 2,
+			"conf": {
+				"spark.dynamicAllocation.enabled": "false",
+				"spark.dynamicAllocation.minExecutors": "2",
+				"spark.dynamicAllocation.maxExecutors": "2",
+				"spark.autotune.trackingId": "c218c00f-e741-4a61-a373-99a0e0d0eb81"
+			}
+		},
+		"metadata": {
+			"saveOutput": true,
+			"enableDebugMode": false,
+			"kernelspec": {
+				"name": "synapse_pyspark",
+				"display_name": "Synapse PySpark"
+			},
+			"language_info": {
+				"name": "python"
+			},
+			"a365ComputeOptions": {
+				"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synspmedium001",
+				"name": "synspmedium001",
+				"type": "Spark",
+				"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synspmedium001",
+				"auth": {
+					"type": "AAD",
+					"authResource": "https://dev.azuresynapse.net"
+				},
+				"sparkVersion": "3.4",
+				"nodeCount": 3,
+				"cores": 8,
+				"memory": 56,
+				"automaticScaleJobs": false
+			},
+			"sessionKeepAliveTimeout": 30
+		},
+		"cells": [
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"##### **START THE SPARK SESSION AND USE THE \"spark_load_metrics\" DATABASE**"
+				]
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					" \n",
+					"spark.catalog.setCurrentDatabase(\"spark_load_metrics\")"
+				],
+				"execution_count": 1
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"##### **CREATE SOURCE (SILVER) DATA FRAME**"
+				]
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					" \n",
+					"Source_Record_Count = 0\n",
+					" \n",
+					"silver_entities = Source_Table_Name\n",
+					"silver_entities = silver_entities.split(',')\n",
+					" \n",
+					"for index, silver_entity in enumerate(silver_entities):\n",
+					"    df_source = spark.read.format('delta').load(f\"abfss://silver@{Storage_Account_Name}.dfs.core.windows.net/{System_Name}/{Source_Schema_Name}/{silver_entity}/\")\n",
+					"    df_source.createOrReplaceTempView(\"df_source\")\n",
+					" \n",
+					"    Source_Record_Count_df = spark.sql(\"SELECT COUNT(DISTINCT TablePrimaryKey) as source_table_record_count FROM df_source\")\n",
+					"    record_sum = Source_Record_Count_df.collect()[0][0]\n",
+					" \n",
+					"    Source_Record_Count = Source_Record_Count + record_sum\n",
+					" \n",
+					"    print(record_sum)\n",
+					"    print(silver_entity)"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"##### **CREATE TARGET (GOLD) DATA FRAME**"
+				]
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					" \n",
+					" \n",
+					"df_target = spark.read.format('delta').load(f\"abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/{Target_Table_Name}/\")\n",
+					"df_target.createOrReplaceTempView(\"df_target\")\n",
+					" \n",
+					"Target_Record_Count_df = spark.sql(\"SELECT COUNT(DISTINCT BusinessPrimaryKey) as target_table_records FROM df_target WHERE Record_IsCurrent_Flag = 'Y' AND BusinessPrimaryKey NOT IN ('-1','-2',' ')\")\n",
+					" \n",
+					"Target_Record_Count = Target_Record_Count_df.collect()[0][0]\n",
+					" \n",
+					"display(Target_Record_Count_df)"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"##### **SET OTHER VARIABLES**"
+				]
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					" \n",
+					"Record_Difference = abs(Source_Record_Count - Target_Record_Count)\n",
+					"Record_Status = \"Records Match\" if Record_Difference == 0 else \"Records Dont Match\"\n",
+					"Comparison_Level = 'silver to gold'\n",
+					" \n",
+					"print(Comparison_Level)"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"##### **UPSERT DATA**"
+				]
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					" \n",
+					"import time\n",
+					"from py4j.protocol import Py4JJavaError\n",
+					" \n",
+					"max_retries = 3\n",
+					"retry_delay = 10  #in seconds\n",
+					" \n",
+					"for attempt in range(max_retries):\n",
+					"  try:\n",
+					"      query = f\"\"\"\n",
+					"      MERGE INTO load_metrics_testing AS target\n",
+					"      USING (SELECT\n",
+					"              '{Comparison_Level}'          AS Comparison_Level\n",
+					"            , '{System_Name}'               AS System_Name\n",
+					"            , '{Source_Name}'               AS Source_Name\n",
+					"            , '{Target_Name}'               AS Target_Name\n",
+					"            , '{Object_Type}'               AS Object_Type\n",
+					"            , '{Object_Category}'           AS Object_Category\n",
+					"            , '{Source_Database_Name}'      AS Source_Database_Name\n",
+					"            , '{Target_Database_Name}'      AS Target_Database_Name\n",
+					"            , '{Source_Table_Name}'         AS Source_Table_Name\n",
+					"            , '{Target_Table_Name}'         AS Target_Table_Name\n",
+					"            , {Source_Record_Count}         AS Source_Record_Count\n",
+					"            , {Target_Record_Count}         AS Target_Record_Count\n",
+					"            , {Record_Difference}           AS Record_Difference\n",
+					"            , '{Record_Status}'             AS Record_Status\n",
+					"            , current_timestamp()           AS Refresh_Date_Time\n",
+					"      ) AS source\n",
+					" \n",
+					"      ON target.Comparison_Level = source.Comparison_Level\n",
+					"        AND target.Source_Table_Name = source.Source_Table_Name\n",
+					"        AND target.Target_Table_Name = source.Target_Table_Name\n",
+					" \n",
+					"      WHEN MATCHED THEN\n",
+					" \n",
+					"          UPDATE SET\n",
+					"              target.Source_Record_Count = source.Source_Record_Count\n",
+					"            , target.Target_Record_Count = source.Target_Record_Count\n",
+					"            , target.Record_Difference = source.Record_Difference\n",
+					"            , target.Record_Status = source.Record_Status\n",
+					"            , target.Refresh_Date_Time = source.Refresh_Date_Time\n",
+					" \n",
+					"      WHEN NOT MATCHED THEN\n",
+					"          INSERT (\n",
+					"              Comparison_Level\n",
+					"            , System_Name\n",
+					"            , Source_Name\n",
+					"            , Target_Name\n",
+					"            , Object_Type\n",
+					"            , Object_Category\n",
+					"            , Source_Database_Name\n",
+					"            , Target_Database_Name\n",
+					"            , Source_Table_Name\n",
+					"            , Target_Table_Name\n",
+					"            , Source_Record_Count\n",
+					"            , Target_Record_Count\n",
+					"            , Record_Difference\n",
+					"            , Record_Status\n",
+					"            , Refresh_Date_Time\n",
+					"          )\n",
+					"      VALUES (\n",
+					"              source.Comparison_Level\n",
+					"            , source.System_Name\n",
+					"            , source.Source_Name\n",
+					"            , source.Target_Name\n",
+					"            , source.Object_Type\n",
+					"            , source.Object_Category\n",
+					"            , source.Source_Database_Name\n",
+					"            , source.Target_Database_Name\n",
+					"            , source.Source_Table_Name\n",
+					"            , source.Target_Table_Name\n",
+					"            , source.Source_Record_Count\n",
+					"            , source.Target_Record_Count\n",
+					"            , source.Record_Difference\n",
+					"            , source.Record_Status\n",
+					"            , source.Refresh_Date_Time\n",
+					"        )\n",
+					"      \"\"\"\n",
+					"      spark.sql(query)\n",
+					"      break\n",
+					" \n",
+					"  except Exception as e:\n",
+					"    if \"ConcurrentAppendException\" in str(e):\n",
+					"            print(f\"Concurrent write detected. Retry {attempt + 1}/{max_retries} in {retry_delay}s...\")\n",
+					"            time.sleep(retry_delay)\n",
+					"    else:\n",
+					"        raise e\n",
+					"else:\n",
+					"    # This 'else' will run only if the for loop *didn't break* (i.e., failed after all retries)\n",
+					"    raise Exception(\"Merge failed after maximum retries.\")"
+				],
+				"execution_count": null
+			}
+		]
+	}
+}
