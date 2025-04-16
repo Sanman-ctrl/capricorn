@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "c218c00f-e741-4a61-a373-99a0e0d0eb81"
+				"spark.autotune.trackingId": "7a525ce3-6e28-4514-b5c6-a761c49ccc71"
 			}
 		},
 		"metadata": {
@@ -45,7 +45,8 @@
 				"sparkVersion": "3.4",
 				"nodeCount": 3,
 				"cores": 8,
-				"memory": 56
+				"memory": 56,
+				"automaticScaleJobs": false
 			},
 			"sessionKeepAliveTimeout": 30
 		},
@@ -75,7 +76,7 @@
 					" \n",
 					"spark.catalog.setCurrentDatabase(\"spark_load_metrics\")"
 				],
-				"execution_count": 1
+				"execution_count": 3
 			},
 			{
 				"cell_type": "markdown",
@@ -145,8 +146,21 @@
 					" \n",
 					"df_target = spark.read.format('delta').load(f\"abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/{Target_Table_Name}/\")\n",
 					"df_target.createOrReplaceTempView(\"df_target\")\n",
-					" \n",
-					"Target_Record_Count_df = spark.sql(\"SELECT COUNT(DISTINCT BusinessPrimaryKey) as target_table_records FROM df_target WHERE Record_IsCurrent_Flag = 'Y' AND BusinessPrimaryKey NOT IN ('-1','-2',' ')\")\n",
+					"\n",
+					"# Normalize the dimension name just in case as python is case sensitive\n",
+					"dimension_name = Target_Table_Name.upper().strip()\n",
+					"\n",
+					"# Eliminate GL accounts for DIM_Account_Relationship\n",
+					"if dimension_name == \"DIM_ACCOUNT_RELATIONSHIP\":\n",
+					"    Target_Record_Count_df = spark.sql(\"\"\"\n",
+					"    SELECT COUNT(DISTINCT BusinessPrimaryKey) as target_table_records\n",
+					"    FROM df_target\n",
+					"    WHERE Record_IsCurrent_Flag = 'Y'\n",
+					"        AND BusinessPrimaryKey NOT IN ('-1','-2',' ')\n",
+					"        AND Account_Number RLIKE '^[0-9]+$'\n",
+					"    \"\"\")\n",
+					"else:\n",
+					"    Target_Record_Count_df = spark.sql(\"SELECT COUNT(DISTINCT BusinessPrimaryKey) as target_table_records FROM df_target WHERE Record_IsCurrent_Flag = 'Y' AND BusinessPrimaryKey NOT IN ('-1','-2',' ')\")\n",
 					" \n",
 					"Target_Record_Count = Target_Record_Count_df.collect()[0][0]\n",
 					" \n",
