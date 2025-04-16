@@ -1,0 +1,188 @@
+{
+	"name": "pl_Data_Verification_and_Validation_silver_gold",
+	"properties": {
+		"activities": [
+			{
+				"name": "LookupDimensions",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "WITH CTE AS ( \n  SELECT \n        ObjectName\t\t\t\tAS Target_Table_Name\n     \n\t , CASE ObjectName\n           WHEN 'DIM_Branch' THEN 'Branch'\n           WHEN 'DIM_Currency' THEN 'Currency'\n           WHEN 'DIM_Channel' THEN 'Channel'\n           WHEN 'DIM_Country' THEN 'Country'\n           WHEN 'DIM_Date' THEN 'Date'\n           WHEN 'DIM_Channel_Service_Type' THEN 'Channel_Service_Type'\n           WHEN 'DIM_Time' THEN 'Time'\n           WHEN 'DIM_Card' THEN 'Card_Information'\n           WHEN 'DIM_User_Device' THEN 'User_Device'\n\t\t   WHEN 'DIM_Employee' THEN 'Global_Relationship_Service_Manager'\n\t\t   WHEN 'DIM_Customer_Device' THEN 'User_Device'\n\t\t   WHEN 'DIM_Transaction_Type' THEN 'Transaction_Type'\n       END AS SilverEntity\n\n\t , CASE ObjectName\n           WHEN 'DIM_Branch' THEN 'phoenix_bwk'\n           WHEN 'DIM_Currency' THEN 'phoenix_bwk'\n           WHEN 'DIM_Channel' THEN 'phoenix_bwk'\n           WHEN 'DIM_Country' THEN 'phoenix_bwk'\n           WHEN 'DIM_Date' THEN 'global'\n           WHEN 'DIM_Channel_Service_Type' THEN 'phoenix_bwk'\n           WHEN 'DIM_Time' THEN 'global'\n           WHEN 'DIM_Card' THEN 'post_util'\n\t\t   WHEN 'DIM_Employee' THEN 'phoenix_bwk'\n\t\t   WHEN 'DIM_Customer_Device' THEN 'capricorn_auth'\n\t\t   WHEN 'DIM_Transaction_Type' THEN 'phoenix_bwk'\n       END AS SystemName\n\n      , StorageAccountName\n\t  , ObjectType\n\t  , BusinessKey\t\t\t\n  FROM gold.TblLoadDimensionalModel\n  WHERE ObjectName IN ('DIM_Transaction_Type', 'DIM_Employee', 'DIM_Branch', 'DIM_Currency', 'DIM_Channel', 'DIM_Country', 'DIM_Date', 'DIM_Channel_Service_Type', 'DIM_Time', 'DIM_Card', 'DIM_Customer_Device')\n\n  UNION ALL\n\n  SELECT \n        ObjectName\t\t\t\tAS Target_Table_Name\n      \n\t  , CASE ObjectName\n\t\t   WHEN 'DIM_Transaction_Type' THEN 'Charge_Type'\n       END AS SilverEntity\n      \n\t  , CASE ObjectName\n\t\t\tWHEN 'DIM_Transaction_Type' THEN 'phoenix_bwk'\n\t\tEND AS SystemName\n\t  \n\t  , StorageAccountName\n\t  , ObjectType\n\t  , BusinessKey\t\t\t\n  FROM gold.TblLoadDimensionalModel\n  WHERE ObjectName IN ('DIM_Transaction_Type')\n\n\n)\n\nSELECT \n      c.Target_Table_Name\n\t, STRING_AGG(se.EntityName, ',')\t\tAS Source_Table_Name\n\t, c.StorageAccountName\t\t\t\t\tAS Storage_Account_Name\n\t, c.ObjectType\t\t\t\t\t\t\tAS Object_Type\n\t, se.EntityType\t\t\t\t\t\t\tAS Object_Category\n    , se.SourceSystemName\t\t\t\t\tAS System_Name\n    , se.TargetSchemaName\t\t\t\t\tAS Source_Schema_Name\n    , 'dbo'\t\t\t\t\t\t\t\t\tAS Target_Schema_Name\n    , 'silver'\t\t\t\t\t\t\t\tAS Source_Name\n    , 'gold'\t\t\t\t\t\t\t\tAS Target_Name\n\n\t, 'silver_' + se.SourceSystemName\t\tAS Source_Database_Name\n\t, 'gold'\t\t\t\t\t\t\t\tAS Target_Database_Name\n\n\t, c.BusinessKey\t\t\t\t\t\t\tAS Business_Primary_Key\t\t\t\n\nFROM silver.TblLoadEntity AS se\nINNER JOIN CTE AS c ON se.EntityName = c.SilverEntity AND se.SourceSystemName = c.SystemName \nGROUP BY c.Target_Table_Name\n\t   , c.StorageAccountName\t\n\t   , c.ObjectType\t\t\t\n\t   , se.EntityType\t\t\t\n\t   , se.SourceSystemName\t\n\t   , se.TargetSchemaName\t\n\t   , c.BusinessKey",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "ForEachDimension",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "LookupDimensions",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('LookupDimensions').output.value",
+						"type": "Expression"
+					},
+					"activities": [
+						{
+							"name": "silver_to_gold_verification",
+							"type": "SynapseNotebook",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"parameters": {
+									"Storage_Account_Name": {
+										"value": {
+											"value": "@item().Storage_Account_Name",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"System_Name": {
+										"value": {
+											"value": "@item().System_Name",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Source_Schema_Name": {
+										"value": {
+											"value": "@item().Source_Schema_Name",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Source_Table_Name": {
+										"value": {
+											"value": "@item().Source_Table_Name",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Target_Table_Name": {
+										"value": {
+											"value": "@item().Target_Table_Name\r\n",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Source_Database_Name": {
+										"value": {
+											"value": "@item().Source_Database_Name",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Target_Database_Name": {
+										"value": {
+											"value": "@item().Target_Database_Name",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Source_Name": {
+										"value": {
+											"value": "@item().Source_Name",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Target_Name": {
+										"value": {
+											"value": "@item().Target_Name",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Business_Primary_Key": {
+										"value": {
+											"value": "@item().Business_Primary_Key",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Object_Category": {
+										"value": {
+											"value": "@item().Object_Category",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Object_Type": {
+										"value": {
+											"value": "@item().Object_Category",
+											"type": "Expression"
+										},
+										"type": "string"
+									}
+								},
+								"snapshot": true,
+								"sparkPool": {
+									"referenceName": "synspsmall001",
+									"type": "BigDataPoolReference"
+								},
+								"executorSize": "Small",
+								"conf": {
+									"spark.dynamicAllocation.enabled": null,
+									"spark.dynamicAllocation.minExecutors": null,
+									"spark.dynamicAllocation.maxExecutors": null
+								},
+								"driverSize": "Small",
+								"numExecutors": null,
+								"authentication": {
+									"type": "MSI"
+								}
+							}
+						}
+					]
+				}
+			}
+		],
+		"parameters": {
+			"ObjectType": {
+				"type": "string",
+				"defaultValue": "Dimension"
+			}
+		},
+		"folder": {
+			"name": "Data_Verification_and_Validation"
+		},
+		"annotations": []
+	}
+}
