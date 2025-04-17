@@ -273,6 +273,12 @@
 				},
 				{
 					"name": "derivedCustomerAltenateRecords"
+				},
+				{
+					"name": "filter1"
+				},
+				{
+					"name": "filter2"
 				}
 			],
 			"scriptLines": [
@@ -617,7 +623,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
-				"derivedChannelManagerLogRecords select(mapColumn(",
+				"filter1 select(mapColumn(",
 				"          Customer_SKey = Customer_SKey1,",
 				"          Customer_Number = aggregateChannelManagerLogRecords@Customer_Number,",
 				"          Registered_Channel = aggregateChannelManagerLogRecords@Registered_Channel,",
@@ -652,7 +658,7 @@
 				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> windowCustomerAlternateSCD",
 				"windowCustomerAlternateSCD filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateEverest),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateEverest),19),'T',' ')\r",
 				"&& Customer_Number == 10621203) ~> FilterCustomerAlternateForDate",
-				"derivedCustomerAltenateRecords select(mapColumn(",
+				"filter2 select(mapColumn(",
 				"          Customer_SKey = Customer_SKey1,",
 				"          Customer_Number,",
 				"          Registered_Channel = aggregateCustomerAlternateRecords@Registered_Channel,",
@@ -799,12 +805,13 @@
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinDimCustomerChannelRegistrationCM",
+				"     broadcast: 'right')~> joinDimCustomerChannelRegistrationCM",
 				"joinDimCustomerChannelRegistrationCM derive(ChangeHash = sha2(256, toString(columns())),",
 				"          BusinessPrimaryKey = concat(toString(aggregateChannelManagerLogRecords@Customer_Number),'_',aggregateChannelManagerLogRecords@Registered_Channel),",
 				"          Record_IsCurrent_Flag = 'Y',",
 				"          Record_Start_Date = toDate('1900-01-01'),",
-				"          Record_End_Date = toDate('2999-12-31')) ~> derivedChannelManagerLogRecords",
+				"          Record_End_Date = toDate('2999-12-31'),",
+				"          Load = iif(isNull(toString(ExistingDimensionTable@Customer_Number)), 0, 1)) ~> derivedChannelManagerLogRecords",
 				"selectFinalColumns, SelectChannelManagerLogColumns, SelectCustomerAlternateColumns union(byName: true)~> unionAllCustomerRecords",
 				"FilterCustomerAlternateForDate aggregate(groupBy(Customer_Number,",
 				"          Registered_Channel),",
@@ -820,13 +827,16 @@
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinDimChannelManagerEverest",
+				"     broadcast: 'right')~> joinDimChannelManagerEverest",
 				"joinDimChannelManagerEverest derive(ChangeHash = sha2(256, toString(columns())),",
 				"          BusinessPrimaryKey = concat(toString(aggregateCustomerAlternateRecords@Customer_Number),'_',aggregateCustomerAlternateRecords@Registered_Channel),",
 				"          Record_IsCurrent_Flag = 'Y',",
 				"          Record_Start_Date = toDate('1900-01-01'),",
 				"          Record_End_Date = toDate('2999-12-31'),",
-				"          Customer_Number = toInteger(aggregateCustomerAlternateRecords@Customer_Number)) ~> derivedCustomerAltenateRecords",
+				"          Customer_Number = toInteger(aggregateCustomerAlternateRecords@Customer_Number),",
+				"          Load = iif(isNull(toString(ExistingDimensionTable@Customer_Number)), 0, 1)) ~> derivedCustomerAltenateRecords",
+				"derivedChannelManagerLogRecords filter(Load==0) ~> filter1",
+				"derivedCustomerAltenateRecords filter(Load==0) ~> filter2",
 				"filterNullKeyRecords sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
