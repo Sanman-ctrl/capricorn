@@ -279,6 +279,15 @@
 				},
 				{
 					"name": "filterNewDimensionRecordsEverest"
+				},
+				{
+					"name": "joinDimCustomerChannelRegistrationUnknown"
+				},
+				{
+					"name": "derivedLoadColumn"
+				},
+				{
+					"name": "filterNewDimensionRecordsUnknown"
 				}
 			],
 			"scriptLines": [
@@ -612,7 +621,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectBusinessPrimaryKeyOnly",
-				"selectDefaultSkeyColumns alterRow(upsertIf(true())) ~> MarkAsUpsert",
+				"filterNewDimensionRecordsUnknown alterRow(upsertIf(true())) ~> MarkAsUpsert",
 				"FilterForUpdatedValues select(mapColumn(",
 				"          each(match(!in(['xxx'],name)))",
 				"     ),",
@@ -837,6 +846,14 @@
 				"          Load = iif(isNull(toString(ExistingDimensionTable@Customer_Number)), 0, 1)) ~> derivedCustomerAltenateRecords",
 				"derivedChannelManagerLogRecords filter(Load==0) ~> filterNewDimensionRecordsCM",
 				"derivedCustomerAltenateRecords filter(Load==0) ~> filterNewDimensionRecordsEverest",
+				"selectDefaultSkeyColumns, ExistingDimensionTable join(selectDefaultSkeyColumns@Customer_Number == ExistingDimensionTable@Customer_Number",
+				"     && selectDefaultSkeyColumns@Registered_Channel == ExistingDimensionTable@Registered_Channel,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinDimCustomerChannelRegistrationUnknown",
+				"joinDimCustomerChannelRegistrationUnknown derive(Load = iif(isNull(toString(ExistingDimensionTable@Customer_Number)), 0, 1)) ~> derivedLoadColumn",
+				"derivedLoadColumn filter(Load==0) ~> filterNewDimensionRecordsUnknown",
 				"filterNullKeyRecords sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
