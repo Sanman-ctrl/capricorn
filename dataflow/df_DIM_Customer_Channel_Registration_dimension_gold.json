@@ -136,9 +136,6 @@
 					"name": "selectBusinessPrimaryKeyOnly"
 				},
 				{
-					"name": "MarkAsUpsert"
-				},
-				{
 					"name": "selectSkey"
 				},
 				{
@@ -273,6 +270,21 @@
 				},
 				{
 					"name": "derivedCustomerAltenateRecords"
+				},
+				{
+					"name": "filterNewDimensionRecordsCM"
+				},
+				{
+					"name": "filterNewDimensionRecordsEverest"
+				},
+				{
+					"name": "joinDimCustomerChannelRegistrationUnknown"
+				},
+				{
+					"name": "derivedLoadColumn"
+				},
+				{
+					"name": "filterNewDimensionRecordsUnknown"
 				}
 			],
 			"scriptLines": [
@@ -552,7 +564,8 @@
 				"NewAndUpdatedRows keyGenerate(output(Customer_SKey as long),",
 				"     startAt: 1L,",
 				"     stepValue: 1L) ~> AddSKey",
-				"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
+				"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y'\r",
+				") ~> FilterForActive",
 				"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName($SurrogateKey)))) ~> GetMaxSurrogateKey",
 				"filterDistinctDimensionRecords derive(ChangeHash = sha2(256, toString(columns())),",
 				"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
@@ -605,7 +618,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectBusinessPrimaryKeyOnly",
-				"selectDefaultSkeyColumns alterRow(upsertIf(true())) ~> MarkAsUpsert",
 				"FilterForUpdatedValues select(mapColumn(",
 				"          each(match(!in(['xxx'],name)))",
 				"     ),",
@@ -616,7 +628,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
-				"derivedChannelManagerLogRecords select(mapColumn(",
+				"filterNewDimensionRecordsCM select(mapColumn(",
 				"          Customer_SKey = Customer_SKey1,",
 				"          Customer_Number = aggregateChannelManagerLogRecords@Customer_Number,",
 				"          Registered_Channel = aggregateChannelManagerLogRecords@Registered_Channel,",
@@ -639,7 +651,8 @@
 				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
 				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> WindowChannelManagerLogSCD",
 				"WindowChannelManagerLogSCD filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateChannel),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateChannel),19),'T',' ')\r",
-				"&& Log_Activity =='User Registered') ~> FilterChannelManagerLogForDate",
+				"&& Log_Activity =='User Registered'\r",
+				") ~> FilterChannelManagerLogForDate",
 				"SourceEverestCustomerAlternate derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate')),",
 				"          Registered_Channel = 'USSD',",
@@ -648,8 +661,9 @@
 				"     asc(RecordEffectiveDate, true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
 				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> windowCustomerAlternateSCD",
-				"windowCustomerAlternateSCD filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateEverest),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateEverest),19),'T',' ')) ~> FilterCustomerAlternateForDate",
-				"derivedCustomerAltenateRecords select(mapColumn(",
+				"windowCustomerAlternateSCD filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateEverest),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateEverest),19),'T',' ')\r",
+				") ~> FilterCustomerAlternateForDate",
+				"filterNewDimensionRecordsEverest select(mapColumn(",
 				"          Customer_SKey = Customer_SKey1,",
 				"          Customer_Number,",
 				"          Registered_Channel = aggregateCustomerAlternateRecords@Registered_Channel,",
@@ -756,7 +770,8 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> SourcePhoenixbwk01DepositTransactions",
-				"SourcePhoenixbwk01DepositTransactions filter(in([686,687,854,890,815,856,858,857,863,869,104,105,109,113,114,115,151,153,158,160,174,175,676,680,681,682,754,755,895],Transaction_Code)) ~> filterTransactionCodes",
+				"SourcePhoenixbwk01DepositTransactions filter(in([686,687,854,890,815,856,858,857,863,869,104,105,109,113,114,115,151,153,158,160,174,175,676,680,681,682,754,755,895],Transaction_Code)\r",
+				") ~> filterTransactionCodes",
 				"windowRankByDate window(over(Account_Number,",
 				"          Transaction_Code),",
 				"     asc(Pt_ID, true),",
@@ -782,7 +797,8 @@
 				"FilterChannelManagerLogForDate aggregate(groupBy(Customer_Number,",
 				"          Registered_Channel),",
 				"     Registered_Date = min(Registered_Date)) ~> aggregateChannelManagerLogRecords",
-				"unionAllCustomerRecords filter(isNull(Customer_SKey) == false()) ~> filterNullKeyRecords",
+				"unionAllCustomerRecords filter(isNull(Customer_SKey) == false()",
+				") ~> filterNullKeyRecords",
 				"aggregateChannelManagerLogRecords, selectDIMCustomer lookup(aggregateChannelManagerLogRecords@Customer_Number == selectDIMCustomer@Customer_Number",
 				"     && Registered_Date >= Record_Start_Date",
 				"     && Registered_Date <= Record_End_Date,",
@@ -794,12 +810,13 @@
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinDimCustomerChannelRegistrationCM",
+				"     broadcast: 'right')~> joinDimCustomerChannelRegistrationCM",
 				"joinDimCustomerChannelRegistrationCM derive(ChangeHash = sha2(256, toString(columns())),",
 				"          BusinessPrimaryKey = concat(toString(aggregateChannelManagerLogRecords@Customer_Number),'_',aggregateChannelManagerLogRecords@Registered_Channel),",
 				"          Record_IsCurrent_Flag = 'Y',",
 				"          Record_Start_Date = toDate('1900-01-01'),",
-				"          Record_End_Date = toDate('2999-12-31')) ~> derivedChannelManagerLogRecords",
+				"          Record_End_Date = toDate('2999-12-31'),",
+				"          Load = iif(isNull(toString(ExistingDimensionTable@Customer_Number)), 0, 1)) ~> derivedChannelManagerLogRecords",
 				"selectFinalColumns, SelectChannelManagerLogColumns, SelectCustomerAlternateColumns union(byName: true)~> unionAllCustomerRecords",
 				"FilterCustomerAlternateForDate aggregate(groupBy(Customer_Number,",
 				"          Registered_Channel),",
@@ -815,13 +832,24 @@
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinDimChannelManagerEverest",
+				"     broadcast: 'right')~> joinDimChannelManagerEverest",
 				"joinDimChannelManagerEverest derive(ChangeHash = sha2(256, toString(columns())),",
 				"          BusinessPrimaryKey = concat(toString(aggregateCustomerAlternateRecords@Customer_Number),'_',aggregateCustomerAlternateRecords@Registered_Channel),",
 				"          Record_IsCurrent_Flag = 'Y',",
 				"          Record_Start_Date = toDate('1900-01-01'),",
 				"          Record_End_Date = toDate('2999-12-31'),",
-				"          Customer_Number = toInteger(aggregateCustomerAlternateRecords@Customer_Number)) ~> derivedCustomerAltenateRecords",
+				"          Customer_Number = toInteger(aggregateCustomerAlternateRecords@Customer_Number),",
+				"          Load = iif(isNull(toString(ExistingDimensionTable@Customer_Number)), 0, 1)) ~> derivedCustomerAltenateRecords",
+				"derivedChannelManagerLogRecords filter(Load==0) ~> filterNewDimensionRecordsCM",
+				"derivedCustomerAltenateRecords filter(Load==0) ~> filterNewDimensionRecordsEverest",
+				"selectDefaultSkeyColumns, ExistingDimensionTable join(selectDefaultSkeyColumns@Customer_Number == ExistingDimensionTable@Customer_Number",
+				"     && selectDefaultSkeyColumns@Registered_Channel == ExistingDimensionTable@Registered_Channel,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinDimCustomerChannelRegistrationUnknown",
+				"joinDimCustomerChannelRegistrationUnknown derive(Load = iif(isNull(toString(ExistingDimensionTable@Customer_Number)), 0, 1)) ~> derivedLoadColumn",
+				"derivedLoadColumn filter(Load==0) ~> filterNewDimensionRecordsUnknown",
 				"filterNullKeyRecords sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -842,7 +870,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
 				"     saveOrder: 0) ~> SinkDimensionTable",
-				"MarkAsUpsert sink(allowSchemaDrift: true,",
+				"filterNewDimensionRecordsUnknown sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
@@ -852,16 +880,27 @@
 				"     optimizedWrite: true,",
 				"     vacuum: 0,",
 				"     deletable: false,",
-				"     insertable: false,",
+				"     insertable: true,",
 				"     updateable: false,",
-				"     upsertable: true,",
+				"     upsertable: false,",
 				"     keys:[($SurrogateKey)],",
 				"     umask: 0022,",
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 1) ~> SinkFirstMember"
+				"     saveOrder: 1,",
+				"     mapColumn(",
+				"          Customer_SKey = selectDefaultSkeyColumns@Customer_SKey,",
+				"          Customer_Number = selectDefaultSkeyColumns@Customer_Number,",
+				"          Registered_Channel = selectDefaultSkeyColumns@Registered_Channel,",
+				"          Registered_Date = selectDefaultSkeyColumns@Registered_Date,",
+				"          Record_Start_Date = selectDefaultSkeyColumns@Record_Start_Date,",
+				"          Record_End_Date = selectDefaultSkeyColumns@Record_End_Date,",
+				"          Record_IsCurrent_Flag = selectDefaultSkeyColumns@Record_IsCurrent_Flag,",
+				"          BusinessPrimaryKey = selectDefaultSkeyColumns@BusinessPrimaryKey,",
+				"          ChangeHash = selectDefaultSkeyColumns@ChangeHash",
+				"     )) ~> SinkFirstMember"
 			]
 		}
 	}
