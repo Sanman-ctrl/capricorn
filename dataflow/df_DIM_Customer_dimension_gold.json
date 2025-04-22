@@ -114,6 +114,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "SourceEverestCustomer"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourcePostUtilCardBaseInformation"
 				}
 			],
 			"sinks": [
@@ -419,6 +426,9 @@
 				},
 				{
 					"name": "SelectEverestCustomerMSISDN"
+				},
+				{
+					"name": "PostUtilCardBaseInfoSCD"
 				}
 			],
 			"scriptLines": [
@@ -796,6 +806,35 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: 'everest/dbo/Customer') ~> SourceEverestCustomer",
+				"source(output(",
+				"          Issuer_Number as integer,",
+				"          Pan_Reference as string,",
+				"          Sequence_Number as string,",
+				"          Card_Program as string,",
+				"          Default_Account_Type as string,",
+				"          Default_Account_Number as long,",
+				"          Card_Status_ID as integer,",
+				"          Expiry_Period as string,",
+				"          Hold_RSP_Code as string,",
+				"          Issued_Date_Time as timestamp,",
+				"          Activated_Date_Time as timestamp,",
+				"          Expiry_Day as string,",
+				"          Expiry_Date_Time as timestamp,",
+				"          Customer_Number as integer,",
+				"          Mobile_Number as string,",
+				"          SMS_Notify_Indicator as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'post_util/dbo/Card_Base_Information') ~> SourcePostUtilCardBaseInformation",
 				"SourcePhoenixCustomer window(over(TablePrimaryKey),",
 				"     asc(RecordEffectiveDate, true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
@@ -1335,6 +1374,10 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> SelectEverestCustomerMSISDN",
+				"SourcePostUtilCardBaseInformation window(over(TablePrimaryKey),",
+				"     asc(RecordEffectiveDate, true),",
+				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> PostUtilCardBaseInfoSCD",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
