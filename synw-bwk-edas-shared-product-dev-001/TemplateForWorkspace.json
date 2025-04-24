@@ -89,6 +89,15 @@
 			"type": "object",
 			"defaultValue": {}
 		},
+		"pl_started_by_cutom_trigger_properties_0_typeProperties": {
+			"type": "int"
+		},
+		"pl_web_post_to_event_grid_properties_0_typeProperties": {
+			"type": "object",
+			"defaultValue": {
+				"Content-Type": "application/json"
+			}
+		},
 		"ls_AzureKeyVault_bwk_edas_properties_typeProperties_baseUrl": {
 			"type": "secureString",
 			"metadata": "Secure string for 'baseUrl' of 'ls_AzureKeyVault_bwk_edas'"
@@ -69603,6 +69612,33 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/pl_started_by_cutom_trigger')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Paul is testing the start of a pipeline with a custom event",
+				"activities": [
+					{
+						"name": "Wait1",
+						"type": "Wait",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"waitTimeInSeconds": "[parameters('pl_started_by_cutom_trigger_properties_0_typeProperties')]"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "03_gold/02_scheduling_old"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/pl_table_data_cleanup')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
@@ -70359,6 +70395,62 @@
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
 				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/pl_web_post_to_event_grid')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "POST to Event Grid Topic",
+						"type": "WebActivity",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": "[parameters('pl_web_post_to_event_grid_properties_0_typeProperties')]",
+							"url": "https://evgt-bwk-edas-adf-pipeline-dev-001.southafricanorth-1.eventgrid.azure.net/api/events",
+							"connectVia": {
+								"referenceName": "AutoResolveIntegrationRuntime",
+								"type": "IntegrationRuntimeReference"
+							},
+							"body": [
+								{
+									"id": "1",
+									"eventType": "ADF.Completed",
+									"subject": "StartCustomTrigger",
+									"eventTime": "@{utcNow()}",
+									"data": "",
+									"dataVersion": 1,
+									"metadataVersion": 1
+								}
+							],
+							"authentication": {
+								"type": "MSI",
+								"resource": "https://eventgrid.azure.net/"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "03_gold/02_scheduling_old"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/integrationRuntimes/AutoResolveIntegrationRuntime')]"
 			]
 		},
 		{
@@ -71801,6 +71893,37 @@
 				}
 			},
 			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/tr_custom_events_trigger_paul_test')]",
+			"type": "Microsoft.Synapse/workspaces/triggers",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Paul is testing for custom event triggers",
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "pl_started_by_cutom_trigger",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "CustomEventsTrigger",
+				"typeProperties": {
+					"subjectEndsWith": "",
+					"subjectBeginsWith": "StartCustomTrigger",
+					"scope": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-runtimes-dev-001/providers/Microsoft.EventGrid/topics/evgt-bwk-edas-adf-pipeline-dev-001",
+					"events": [
+						"ADF.Completed"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/pipelines/pl_started_by_cutom_trigger')]"
+			]
 		},
 		{
 			"name": "[concat(parameters('workspaceName'), '/tr_dw_daily_load')]",
