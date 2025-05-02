@@ -200,9 +200,6 @@
 					"name": "selectDIMReversalDate"
 				},
 				{
-					"name": "LKPDIMReversalDate"
-				},
-				{
 					"name": "dcHandleSKeyNULLValues"
 				},
 				{
@@ -910,7 +907,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMBranch",
-				"LKPDIMReversalDate, selectDIMBranch lookup(Origin_Branch_Number == Branch_Number",
+				"LKPDIMCustomer, selectDIMBranch lookup(Origin_Branch_Number == Branch_Number",
 				"     && Transaction_Effective_Date >= selectDIMBranch@Record_Start_Date",
 				"     && Transaction_Effective_Date <= selectDIMBranch@Record_End_Date,",
 				"     multiple: false,",
@@ -1000,7 +997,7 @@
 				"          Transaction_Pt_ID = UnionAllTransaction@Pt_ID,",
 				"          Transaction_Reversal_Pt_ID = Reversal_Pt_ID,",
 				"          Effective_Date_SKey,",
-				"          Transaction_Reversal_Date_SKey,",
+				"          Transaction_Reversal_Date_SKey = Reversal_Date_SKey,",
 				"          Account_SKey,",
 				"          Customer_SKey,",
 				"          Branch_SKey,",
@@ -1037,10 +1034,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMReversalDate",
-				"LKPDIMCustomer, selectDIMReversalDate lookup(Transaction_Reversal_Date == Transaction_Reversal_Full_Date,",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     broadcast: 'right')~> LKPDIMReversalDate",
 				"selectNeededColumns derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> dcHandleSKeyNULLValues",
 				"joinSalaryIndicator derive(Transaction_Amount = case\r",
 				"(\r",
@@ -1077,8 +1070,12 @@
 				"    IsSalary_Probability == 0, 'Not a Salary',\r",
 				"   'Not Determined'\r",
 				"),",
-				"          Effective_Date_SKey = 11,",
-				"          Create_Date_SKey = Create_Date) ~> DCBankingTransactionAugment",
+				"          Effective_Date_SKey = Transaction_Effective_Date,",
+				"          Reversal_Date_SKey = Transaction_Reversal_Date,",
+				"          Create_Date_SKey = Transaction_Create_Date,",
+				"          Posting_Date_Skey = Transaction_Posting_Date_Time,",
+				"          Posting_Time_Skey = Transaction_Posting_Date_Time,",
+				"          Value_Date_SKey = Transaction_Value_Date) ~> DCBankingTransactionAugment",
 				"sourceDPTransaction filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateDPTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateDPTransaction),19),'T',' ')) ~> FilterforDeltaDPTransaction",
 				"sourceLNTransaction filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateLNTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateLNTransaction),19),'T',' ')) ~> FilterforDeltaLNTransaction",
 				"sourceDIMCurrency select(mapColumn(",
