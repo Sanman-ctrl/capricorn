@@ -1,0 +1,240 @@
+{
+	"name": "nb_customer_relationship",
+	"properties": {
+		"folder": {
+			"name": "gold"
+		},
+		"nbformat": 4,
+		"nbformat_minor": 2,
+		"bigDataPool": {
+			"referenceName": "synspmedium001",
+			"type": "BigDataPoolReference"
+		},
+		"sessionProperties": {
+			"driverMemory": "56g",
+			"driverCores": 8,
+			"executorMemory": "56g",
+			"executorCores": 8,
+			"numExecutors": 2,
+			"conf": {
+				"spark.dynamicAllocation.enabled": "false",
+				"spark.dynamicAllocation.minExecutors": "2",
+				"spark.dynamicAllocation.maxExecutors": "2",
+				"spark.autotune.trackingId": "e80246b8-e0f8-4661-b655-de95a8db2210"
+			}
+		},
+		"metadata": {
+			"saveOutput": true,
+			"enableDebugMode": false,
+			"kernelspec": {
+				"name": "synapse_pyspark",
+				"display_name": "Synapse PySpark"
+			},
+			"language_info": {
+				"name": "python"
+			},
+			"a365ComputeOptions": {
+				"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synspmedium001",
+				"name": "synspmedium001",
+				"type": "Spark",
+				"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synspmedium001",
+				"auth": {
+					"type": "AAD",
+					"authResource": "https://dev.azuresynapse.net"
+				},
+				"sparkVersion": "3.4",
+				"nodeCount": 3,
+				"cores": 8,
+				"memory": 56,
+				"automaticScaleJobs": false
+			},
+			"sessionKeepAliveTimeout": 30
+		},
+		"cells": [
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					" \n",
+					"spark.catalog.setCurrentDatabase(\"spark_gold\")"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"##### **DIM_Customer and DIM_Customer_Relationship Data Frames**"
+				]
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"Generating additional customer relationship attributes."
+				]
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					},
+					"jupyter": {
+						"outputs_hidden": true
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%pyspark\n",
+					" \n",
+					"customer_relationship_df = spark.read.format('delta').load(f\"abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Customer_Relationship/\")\n",
+					"customer_df = spark.read.format('delta').load(f\"abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Customer/\")\n",
+					" \n",
+					" \n",
+					"## Create data frame (Temp Table)\n",
+					" \n",
+					"customer_relationship_df.createOrReplaceTempView(\"customer_relationship_df\")\n",
+					"customer_relationship = spark.sql(\"SELECT * FROM customer_relationship_df\")\n",
+					" \n",
+					"customer_df.createOrReplaceTempView(\"customer_df\")\n",
+					"customer = spark.sql(\"SELECT * FROM customer_df\")\n",
+					" \n",
+					"display(customer_relationship)"
+				],
+				"execution_count": 25
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"##### **Create temp table**"
+				]
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					""
+				]
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"##### **DIM_Customer and DIM_Customer_Relationship Data Frames**"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"jupyter": {
+						"outputs_hidden": true
+					},
+					"collapsed": false
+				},
+				"source": [
+					"customer_relationship_query = spark.sql(\"\"\"\n",
+					"select\n",
+					"\n",
+					"                                                Cust_Rel.Customer_Number,\n",
+					"\n",
+					"                                          'Parent-Child' AS Level_Type,\n",
+					"\n",
+					"                                            Cust_Rel.Relationship,\n",
+					"\n",
+					"                                                Cust_Rel.Related_Customer_Number\n",
+					"\n",
+					"                                    \n",
+					"\n",
+					"                                from customer_relationship_df AS Cust_Rel\n",
+					"                                    inner join customer_df AS Customer  on Customer.Customer_Number = Cust_Rel.Customer_Number\n",
+					"\t\t\t\t\t\t\t\t\tand Customer.Record_IsCurrent_Flag = 'Y' \n",
+					"                                    and Customer.Customer_Status <> 'Closed' and Cust_Rel.Relationship_Status <> 'Closed' and Cust_Rel.Relationship_Status <> 'Inactive'\t\t\t\n",
+					"\n",
+					"                      \n",
+					"\"\"\") \n",
+					"display(customer_relationship_query)"
+				],
+				"execution_count": 39
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%sql\n",
+					"/*CREATE DATABASE spark_gold*/"
+				],
+				"execution_count": 38
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					},
+					"jupyter": {
+						"outputs_hidden": true
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					" \n",
+					"spark.sql(\"\"\"\n",
+					"CREATE OR REPLACE TABLE load_customer_relationship_attributes (\n",
+					"    Customer_Number INT,\n",
+					"    Level_Type STRING,\n",
+					"    Relationship STRING,\n",
+					"    Related_Customer_Number STRING,\n",
+					"    Status STRING,\n",
+					"    Notebook_Refresh_Date_Time TIMESTAMP\n",
+					")\n",
+					"USING DELTA  -- Use DELTA format for internal table, or use PARQUET, ORC as required\n",
+					"\"\"\")"
+				],
+				"execution_count": 41
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"##spark.sql(\"drop table load_customer_relationship_attributes\")"
+				],
+				"execution_count": 42
+			}
+		]
+	}
+}
