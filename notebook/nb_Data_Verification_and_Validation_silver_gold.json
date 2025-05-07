@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "8a086eaf-8684-4344-8e58-77d0c7dc9ea4"
+				"spark.autotune.trackingId": "ed8de1e5-5af6-4ca9-93e8-25f6e2e1b2a1"
 			}
 		},
 		"metadata": {
@@ -76,7 +76,7 @@
 					" \n",
 					"spark.catalog.setCurrentDatabase(\"spark_load_metrics\")"
 				],
-				"execution_count": 1
+				"execution_count": 11
 			},
 			{
 				"cell_type": "markdown",
@@ -88,48 +88,94 @@
 					}
 				},
 				"source": [
-					"##### **CREATE SOURCE (SILVER) DATA FRAME - RETIRE**"
+					"##### **ADD NEW COLUMN TO EXISTING TABLE - LEAVE THIS FOR QA AS WELL**"
+				]
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					},
+					"jupyter": {
+						"outputs_hidden": true
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%sql\n",
+					"\n",
+					"ALTER TABLE load_metrics \n",
+					"ADD COLUMN Total_Source_Entity_Count Int "
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					" \n",
+					"# Load the table\n",
+					"df = spark.table(\"load_metrics\")\n",
+					" \n",
+					"# Drop the column\n",
+					"df_dropped = df.drop(\"Source_Entity_Name\")\n",
+					" \n",
+					"# Optionally overwrite the original table (only if you want to persist changes)\n",
+					"df_dropped.write.format(\"delta\").mode(\"overwrite\").saveAsTable(\"load_metrics\")"
+				],
+				"execution_count": 13
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"##### **COUNT UNIQUE SILVER ENTITIES**"
 				]
 			},
 			{
 				"cell_type": "code",
 				"source": [
-					"# %%pyspark\n",
+					"from pyspark.sql import functions as F\n",
 					"\n",
-					"#from pyspark.sql.utils import AnalysisException\n",
+					"# Load the table i.e. SELECT * FROM load_metrics\n",
+					"load_metrics_df = spark.table(\"load_metrics\")\n",
 					"\n",
-					"#try:\n",
-					"#    Source_Record_Count = 0\n",
-					"    \n",
-					"    #Silver-layer entities that are used in constructing each dimension table.\n",
-					"#    source_entities = Source_Table_Name.split(',')\n",
+					"# Filter for rows where Comparison_Level is 'Silver to Gold' i.e. SELECT * FROM load_metrics WHERE Comparison_Level = \"silver to gold\"\n",
+					"df_filtered = load_metrics_df.filter(F.col(\"Comparison_Level\") == \"silver to gold\")\n",
 					"\n",
-					"    #System name for each silver entity\n",
-					"#   source_system_names = System_Name.split(',')\n",
+					"# Split the source_table_name values by comma and explode to rows\n",
+					"df_split = df_filtered.withColumn(\"source_split\", F.explode(F.split(F.col(\"source_table_name\"), \",\")))\n",
 					"\n",
-					"    #Schema name for each silver entity\n",
-					"#    source_schema_names = Source_Schema_Name.split(',')\n",
-					"    \n",
-					"    # Loop through deduplicated pipeline values\n",
-					"#    for index, source_entity in enumerate(source_entities):\n",
-					"#        for inner_index, source_system_name in enumerate(source_system_names):\n",
-					"#            for deep_index, source_schema_name in enumerate(source_schema_names):\n",
-					"#                if index == inner_index == deep_index:\n",
-					"#                    df_source = spark.read.format('delta').load(f\"abfss://silver@{Storage_Account_Name}.dfs.core.windows.net/{source_system_name}/{source_schema_name}/{source_entity}/\")\n",
-					"#                    df_source.createOrReplaceTempView(\"df_source\")\n",
-					"    \n",
-					"#                    Source_Record_Count_df = spark.sql(\"SELECT COUNT(DISTINCT TablePrimaryKey) as source_table_record_count FROM df_source\")\n",
-					"#                    record_sum = Source_Record_Count_df.collect()[0][0]\n",
-					"    \n",
-					"#                    Source_Record_Count += record_sum\n",
+					"# Trim spaces and convert to lower case for uniqueness\n",
+					"df_trimmed = df_split.withColumn(\"source_clean\", F.lower(F.trim(F.col(\"source_split\"))))\n",
 					"\n",
-					"#except AnalysisException as e:\n",
-					"#    print(f\"Could not load Delta table from path: abfss://silver@{Storage_Account_Name}.dfs.core.windows.net/{source_system_name}/{source_schema_name}/{source_entity}/\")\n",
-					"#    print(f\"AnalysisException: {str(e)}\")\n",
-					"#    df_source = None\n",
-					""
+					"# Get distinct cleaned names\n",
+					"unique_names_df = df_trimmed.select(\"source_clean\").distinct()\n",
+					"\n",
+					"# Convert to Python list\n",
+					"unique_table_names = [row[\"source_clean\"] for row in unique_names_df.collect()]\n",
+					"\n",
+					"#counts the number of entities\n",
+					"unique_table_count = unique_names_df.count()\n",
+					"\n",
+					"print (f\"Number of unique entities from silver: {unique_table_count}\")\n",
+					"\n",
+					"# Show the result\n",
+					"# print(unique_table_names)"
 				],
-				"execution_count": null
+				"execution_count": 7
 			},
 			{
 				"cell_type": "markdown",
@@ -417,7 +463,7 @@
 					"                , '{Target_Database_Name}'      AS Target_Database_Name\n",
 					"                , '{Source_Table_Name}'         AS Source_Table_Name\n",
 					"                , '{Target_Table_Name}'         AS Target_Table_Name\n",
-					"                , {Source_Entity_Count}       AS Source_Entity_Count\n",
+					"                , {Source_Entity_Count}         AS Source_Entity_Count\n",
 					"                , {Source_Record_Count}         AS Source_Record_Count\n",
 					"                , {Target_Record_Count}         AS Target_Record_Count\n",
 					"                , {Record_Count_Difference}     AS Record_Count_Difference\n",
@@ -427,6 +473,7 @@
 					"                , current_timestamp()           AS Notebook_Refresh_Date_Time\n",
 					"                , '{Source_Load_Timestamp}'     AS Source_Load_Timestamp\n",
 					"                , '{Target_Load_Timestamp}'     AS Target_Load_Timestamp\n",
+					"                , {unique_table_count}          AS Total_Source_Entity_Count\n",
 					"      ) AS source\n",
 					" \n",
 					"      ON target.Comparison_Level = source.Comparison_Level\n",
@@ -454,6 +501,7 @@
 					"            , target.Target_Load_Status_Message = source.Target_Load_Status_Message\n",
 					"            , target.Notebook_Refresh_Date_Time = source.Notebook_Refresh_Date_Time\n",
 					"            , target.Source_Entity_Count = source.Source_Entity_Count\n",
+					"            , target.Total_Source_Entity_Count = source.Total_Source_Entity_Count\n",
 					" \n",
 					"      WHEN NOT MATCHED THEN\n",
 					"          INSERT (\n",
@@ -477,6 +525,7 @@
 					"            , Notebook_Refresh_Date_Time\n",
 					"            , Source_Load_Timestamp\n",
 					"            , Target_Load_Timestamp\n",
+					"            , Total_Source_Entity_Count\n",
 					"          )\n",
 					"      VALUES (\n",
 					"              source.Comparison_Level\n",
@@ -499,6 +548,7 @@
 					"            , source.Notebook_Refresh_Date_Time\n",
 					"            , source.Source_Load_Timestamp\n",
 					"            , source.Target_Load_Timestamp\n",
+					"            , source.Total_Source_Entity_Count\n",
 					"        )\n",
 					"      \"\"\"\n",
 					"      spark.sql(query)\n",
