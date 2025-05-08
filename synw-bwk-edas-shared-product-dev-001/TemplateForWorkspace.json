@@ -88816,6 +88816,9 @@
 						},
 						{
 							"name": "unionTransactionType"
+						},
+						{
+							"name": "AugmentAddColumns"
 						}
 					],
 					"scriptLines": [
@@ -88954,7 +88957,7 @@
 						"     stepValue: 1L) ~> AddSKey",
 						"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
 						"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName($SurrogateKey)))) ~> GetMaxSurrogateKey",
-						"unionTransactionType derive(ChangeHash = sha2(256, toString(columns())),",
+						"AugmentAddColumns derive(ChangeHash = sha2(256, toString(columns())),",
 						"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
 						"AddHashInput, FilterForActive exists(BusinessPrimaryKey == toString(byName('BusinessPrimaryKey','FilterForActive'))",
 						"&& ChangeHash == toString(byName('ChangeHash','FilterForActive')),",
@@ -88972,6 +88975,7 @@
 						"          Transaction_Type_SKey,",
 						"          Transaction_Code,",
 						"          Transaction_Type_Description,",
+						"          Transaction_Type_Category,",
 						"          Transaction_Debit_Credit_Indicator,",
 						"          Transaction_Type,",
 						"          Is_Teller_Transaction,",
@@ -88993,6 +88997,7 @@
 						"SourceSKey derive(Transaction_Type_SKey = toLong(byName('SKey')),",
 						"          Transaction_Code = toInteger(-2),",
 						"          Transaction_Type_Description = 'No Transaction Type Assigned',",
+						"          Transaction_Type_Category = 'No Transaction Type Assigned',",
 						"          Transaction_Debit_Credit_Indicator = 'No Transaction Type Assigned',",
 						"          Transaction_Type = 'No Transaction Type Assigned',",
 						"          Is_Teller_Transaction = 'No Transaction Type Assigned',",
@@ -89067,6 +89072,17 @@
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> ChargeTypeColumns",
 						"TransactionTypeColumns, ChargeTypeColumns union(byName: true)~> unionTransactionType",
+						"unionTransactionType derive(Transaction_Type_Category = case\r",
+						"    (\r",
+						"        Transaction_Code == 119, 'Branch Cash Deposit',\r",
+						"        Transaction_Code == 152, 'Branch Cash Withdrawal',\r",
+						"        Transaction_Code == 109, 'ATM Refund',\r",
+						"        Transaction_Code == 105, 'ATM Cash Deposit',\r",
+						"        Transaction_Code == 160, 'ATM Cash Withdrawal',\r",
+						"        Transaction_Code == 163, 'Transfer',\r",
+						"        Transaction_Code  > 600, 'Fees and Charges',\r",
+						"        'Other'\r",
+						"    )) ~> AugmentAddColumns",
 						"UnionAllData sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
