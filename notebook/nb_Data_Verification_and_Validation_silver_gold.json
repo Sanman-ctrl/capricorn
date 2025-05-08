@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "1dcebc3d-26c4-4863-9735-57c286aeb773"
+				"spark.autotune.trackingId": "d172b9df-eabc-44a2-98dc-07fae0bcc691"
 			}
 		},
 		"metadata": {
@@ -96,33 +96,64 @@
 				"source": [
 					"from pyspark.sql import functions as F\n",
 					"\n",
-					"# Load the table i.e. SELECT * FROM load_metrics\n",
-					"load_metrics_df = spark.table(\"load_metrics\")\n",
+					"# Load and filter the data\n",
+					"df_filtered = (\n",
+					"    spark.table(\"load_metrics\")\n",
+					"    .filter(F.col(\"Comparison_Level\") == \"silver to gold\")\n",
+					")\n",
 					"\n",
-					"# Filter for rows where Comparison_Level is 'Silver to Gold' i.e. SELECT * FROM load_metrics WHERE Comparison_Level = \"silver to gold\"\n",
-					"df_filtered = load_metrics_df.filter(F.col(\"Comparison_Level\") == \"silver to gold\")\n",
+					"# Split, trim, lowercase, and count distinct entities from silver\n",
+					"unique_table_count = (\n",
+					"    df_filtered\n",
+					"    .withColumn(\"source_clean\", F.explode(F.split(F.col(\"Source_Table_Name\"), \",\")))\n",
+					"    .withColumn(\"source_clean\", F.lower(F.trim(F.col(\"source_clean\"))))\n",
+					"    .select(\"source_clean\")\n",
+					"    .distinct()\n",
+					"    .count()\n",
+					")\n",
 					"\n",
-					"# Split the source_table_name values by comma and explode to rows\n",
-					"df_split = df_filtered.withColumn(\"source_split\", F.explode(F.split(F.col(\"source_table_name\"), \",\")))\n",
-					"\n",
-					"# Trim spaces and convert to lower case for uniqueness\n",
-					"df_trimmed = df_split.withColumn(\"source_clean\", F.lower(F.trim(F.col(\"source_split\"))))\n",
-					"\n",
-					"# Get distinct cleaned names\n",
-					"unique_names_df = df_trimmed.select(\"source_clean\").distinct()\n",
-					"\n",
-					"# Convert to Python list\n",
-					"unique_table_names = [row[\"source_clean\"] for row in unique_names_df.collect()]\n",
-					"\n",
-					"#counts the number of entities\n",
-					"unique_table_count = unique_names_df.count()\n",
-					"\n",
-					"print (f\"Number of unique entities from silver: {unique_table_count}\")\n",
-					"\n",
-					"# Show the result\n",
-					"# print(unique_table_names)"
+					"print(f\"Number of unique entities from silver: {unique_table_count}\")"
 				],
-				"execution_count": 7
+				"execution_count": 34
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"jupyter": {
+						"outputs_hidden": true
+					}
+				},
+				"source": [
+					"#from pyspark.sql import functions as F\n",
+					"\n",
+					"## Step 1: Load and filter\n",
+					"#df_filtered = (\n",
+					"#    spark.table(\"load_metrics\")\n",
+					"#    .filter(F.col(\"Comparison_Level\") == \"silver to gold\")\n",
+					"#)\n",
+					"\n",
+					"## Step 2: Split, clean, and get distinct values\n",
+					"#unique_names_df = (\n",
+					"#    df_filtered\n",
+					"#    .withColumn(\"source_split\", F.explode(F.split(F.col(\"Source_Table_Name\"), \",\")))\n",
+					"#    .withColumn(\"source_clean\", F.lower(F.trim(F.col(\"source_split\"))))\n",
+					"#   .select(\"source_clean\")\n",
+					"#    .distinct()\n",
+					"#)\n",
+					"\n",
+					"## Step 3: Collect to Python list\n",
+					"#unique_table_names = [row[\"source_clean\"] for row in unique_names_df.collect()]\n",
+					"\n",
+					"## Step 4: Loop over each name\n",
+					"#count = 0\n",
+					"#for name in unique_table_names:\n",
+					"#    count += 1\n",
+					"#    print(f\"{count}. {name}\")\n",
+					"\n",
+					"#print(f\"Total unique tables: {count}\")\n",
+					""
+				],
+				"execution_count": 35
 			},
 			{
 				"cell_type": "markdown",
