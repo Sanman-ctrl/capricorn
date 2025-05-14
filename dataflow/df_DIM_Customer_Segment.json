@@ -20,13 +20,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "ExistingDimensionTable"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "SourceSKey"
 				}
 			],
 			"sinks": [
@@ -36,14 +29,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "SinkDimensionTable"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "SinkFirstMember",
-					"description": "First -1 record"
 				}
 			],
 			"transformations": [
@@ -98,21 +83,11 @@
 					"name": "MarkAsUpdate"
 				},
 				{
-					"name": "derivedDummyColumn",
-					"description": "Creating/updating the columns 'Country_SKey, Country_Number, Country_Description, Country_Status, Effective_Date, Record_Start_Date, Record_End_Date, Record_IsCurrent_Flag, BusinessPrimaryKey, ChangeHash'"
-				},
-				{
-					"name": "selectDefaultSkeyColumns"
-				},
-				{
 					"name": "joinCheckForBusinessKeyExistance",
 					"description": "Check for the existence of the Business Key in the current dimension table. If it does not exist, the left outer join will return a NULL which can be used in the next transform to determine if the Record_Start_Date should be 1900-01-01."
 				},
 				{
 					"name": "selectBusinessPrimaryKeyOnly"
-				},
-				{
-					"name": "MarkAsUpsert"
 				},
 				{
 					"name": "selectSkey"
@@ -148,17 +123,6 @@
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
 				"     folderPath: ($DimensionName)) ~> ExistingDimensionTable",
-				"source(useSchema: false,",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: false,",
-				"     format: 'delimited',",
-				"     fileSystem: 'silver',",
-				"     columnDelimiter: ',',",
-				"     escapeChar: '\\\\',",
-				"     quoteChar: '\\\"',",
-				"     columnNamesAsHeader: true,",
-				"     wildcardPaths:['Global/dbo/SurrogateKey.csv']) ~> SourceSKey",
 				"SourcePhoenixbwkCustomerSegment derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
 				"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> derivedColumnForWindowFunction",
 				"derivedColumnForWindowFunction window(over(TablePrimaryKey),",
@@ -210,20 +174,6 @@
 				"selectSkey derive(Record_End_Date = addDays(toDate($LoadDate),-1),",
 				"          Record_IsCurrent_Flag = 'N') ~> UpdateObsolete",
 				"UpdateObsolete alterRow(updateIf(true())) ~> MarkAsUpdate",
-				"SourceSKey derive(Customer_Segment_SKey = toLong(byName('SKey')),",
-				"          Customer_Segment_Number = -2,",
-				"          Customer_Segment_Name = 'Unknown',",
-				"          Customer_Segment_Order = 100,",
-				"          Record_Start_Date = toDate('1900-01-01'),",
-				"          Record_End_Date = toDate('2999-12-31'),",
-				"          Record_IsCurrent_Flag = 'Y',",
-				"          BusinessPrimaryKey = '-2',",
-				"          ChangeHash = 'No Change Hash') ~> derivedDummyColumn",
-				"derivedDummyColumn select(mapColumn(",
-				"          each(match(!in(['SKey'],name)))",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectDefaultSkeyColumns",
 				"JoinWithMaxSurrogateKey, selectBusinessPrimaryKeyOnly join(toString(byName('BusinessPrimaryKey','JoinWithMaxSurrogateKey')) == toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly')),",
 				"     joinType:'left',",
 				"     matchType:'exact',",
@@ -235,7 +185,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectBusinessPrimaryKeyOnly",
-				"selectDefaultSkeyColumns alterRow(upsertIf(true())) ~> MarkAsUpsert",
 				"FilterForUpdatedValues select(mapColumn(",
 				"          each(match(!in(['xxx'],name)))",
 				"     ),",
@@ -267,27 +216,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 1) ~> SinkDimensionTable",
-				"MarkAsUpsert sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'gold',",
-				"     folderPath: ($DimensionName),",
-				"     mergeSchema: true,",
-				"     autoCompact: true,",
-				"     optimizedWrite: true,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: false,",
-				"     updateable: false,",
-				"     upsertable: true,",
-				"     keys:[($SurrogateKey)],",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 2) ~> SinkFirstMember"
+				"     saveOrder: 1) ~> SinkDimensionTable"
 			]
 		}
 	}
