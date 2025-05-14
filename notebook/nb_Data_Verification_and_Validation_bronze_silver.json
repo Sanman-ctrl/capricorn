@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "698ee51c-8486-444d-a64c-41ab5edceae5"
+				"spark.autotune.trackingId": "15a868e2-ca15-48e7-88d3-11307dd90a71"
 			}
 		},
 		"metadata": {
@@ -100,9 +100,9 @@
 					"except AnalysisException as e: # is raised when Spark cannot read the data due to issues like a missing path\n",
 					"    if \"Path does not exist\" in str(e):\n",
 					"        print(\"Path does not exist. Exiting notebook.\")\n",
-					"        dbutils.notebook.exit(\"Path does not exist\") # gracefully terminate the notebook and return a message\n",
+					"        raise Exception (\"Notebook exit: Source path for  does not exist.\") # This exception will be caught by Synapse and logged as a failure\n",
 					"    else:\n",
-					"        raise"
+					"        raise # Re-throw the original AnalysisException exception if it isn't the specific one to handle i.e. Path does not exist"
 				],
 				"execution_count": 34
 			},
@@ -122,11 +122,22 @@
 			{
 				"cell_type": "code",
 				"source": [
-					"df_target = spark.read.format('delta').load(f\"abfss://silver@{Target_Storage_Account_Name}.dfs.core.windows.net/{System_Name}/{Target_Schema_Name}/{Target_Table_Name}/\")\n",
-					"df_target.createOrReplaceTempView(\"df_target\")\n",
+					"from pyspark.sql.utils import AnalysisException\n",
+					"import sys \n",
 					"\n",
-					"Target_Record_Count_df = spark.sql(\"SELECT COUNT(DISTINCT TablePrimaryKey) as target_table_record_count FROM df_target\")\n",
-					"Target_Record_Count = Source_Record_Count_df.collect()[0][0]"
+					"try:\n",
+					"    df_target = spark.read.format('delta').load(f\"abfss://silver@{Target_Storage_Account_Name}.dfs.core.windows.net/{System_Name}/{Target_Schema_Name}/{Target_Table_Name}/\")\n",
+					"    df_target.createOrReplaceTempView(\"df_target\")\n",
+					"\n",
+					"    Target_Record_Count_df = spark.sql(\"SELECT COUNT(DISTINCT TablePrimaryKey) as target_table_record_count FROM df_target\")\n",
+					"    Target_Record_Count = Source_Record_Count_df.collect()[0][0]\n",
+					"\n",
+					"except AnalysisException as e: # is raised when Spark cannot read the data due to issues like a missing path\n",
+					"    if \"Path does not exist\" in str(e):\n",
+					"        print(\"Path does not exist. Exiting notebook.\")\n",
+					"        raise Exception (\"Notebook exit: Source path for  does not exist.\") # This exception will be caught by Synapse and logged as a failure\n",
+					"    else:\n",
+					"        raise # Re-throw the original AnalysisException exception if it isn't the specific one to handle i.e. Path does not exist"
 				],
 				"execution_count": null
 			},
@@ -209,7 +220,7 @@
 					"from py4j.protocol import Py4JJavaError\n",
 					" \n",
 					"max_retries = 3\n",
-					"retry_delay = 30 #in seconds\n",
+					"retry_delay = 20 #in seconds\n",
 					" \n",
 					"for attempt in range(max_retries):\n",
 					"  try:\n",
