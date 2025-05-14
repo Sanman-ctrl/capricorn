@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "ae5b6ce8-b60a-405a-9c42-1759e571037b"
+				"spark.autotune.trackingId": "1ad56fa7-d3ea-44a6-8c65-8dd418f5988c"
 			}
 		},
 		"metadata": {
@@ -69,7 +69,7 @@
 				"source": [
 					"spark.catalog.setCurrentDatabase(\"spark_load_metrics\")"
 				],
-				"execution_count": 21
+				"execution_count": 1
 			},
 			{
 				"cell_type": "markdown",
@@ -87,11 +87,22 @@
 			{
 				"cell_type": "code",
 				"source": [
-					"df_source = spark.read.format('delta').load(f\"abfss://bronze@{Source_Storage_Account_Name}.dfs.core.windows.net/{System_Name}/{Source_Schema_Name}/{Source_Table_Name}/\")\n",
-					"df_source.createOrReplaceTempView(\"df_source\")\n",
+					"from pyspark.sql.utils import AnalysisException\n",
+					"import sys\n",
 					"\n",
-					"Source_Record_Count_df = spark.sql(\"SELECT COUNT(DISTINCT TablePrimaryKey) as source_table_record_count FROM df_source\")\n",
-					"Source_Record_Count = Source_Record_Count_df.collect()[0][0]"
+					"try: \n",
+					"    df_source = spark.read.format('delta').load(f\"abfss://bronze@{Source_Storage_Account_Name}.dfs.core.windows.net/{System_Name}/{Source_Schema_Name}/{Source_Table_Name}/\")\n",
+					"    df_source.createOrReplaceTempView(\"df_source\")\n",
+					"\n",
+					"    Source_Record_Count_df = spark.sql(\"SELECT COUNT(DISTINCT TablePrimaryKey) as source_table_record_count FROM df_source\")\n",
+					"    Source_Record_Count = Source_Record_Count_df.collect()[0][0]\n",
+					"\n",
+					"except AnalysisException as e: # is raised when Spark cannot read the data due to issues like a missing path\n",
+					"    if \"Path does not exist\" in str(e):\n",
+					"        print(\"Path does not exist. Exiting notebook.\")\n",
+					"        dbutils.notebook.exit(\"Path does not exist\") # gracefully terminate the notebook and return a message\n",
+					"    else:\n",
+					"        raise"
 				],
 				"execution_count": 34
 			},
