@@ -122,6 +122,9 @@
 				{
 					"name": "selectBusinessPrimaryKeyOnly",
 					"description": "This is very important to calculate the Record_Start_Date in AddDimensionColumns and set it to 1900-01-01 if the BusinessParimaryKey does not exist. Do NOT delete it."
+				},
+				{
+					"name": "AugmentSelect01"
 				}
 			],
 			"scriptLines": [
@@ -186,7 +189,7 @@
 				"     stepValue: 1L) ~> AddSKey",
 				"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
 				"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName($SurrogateKey)))) ~> GetMaxSurrogateKey",
-				"select01Columns derive(ChangeHash = sha2(256, toString(columns())),",
+				"AugmentSelect01 derive(ChangeHash = sha2(256, toString(columns())),",
 				"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
 				"AddHashInput, FilterForActive exists(BusinessPrimaryKey == toString(byName('BusinessPrimaryKey','FilterForActive'))",
 				"&& ChangeHash == toString(byName('ChangeHash','FilterForActive')),",
@@ -275,6 +278,18 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectBusinessPrimaryKeyOnly",
+				"select01Columns derive(Transaction_Type_Description = case\r",
+				"(\r",
+				"    Transaction_Type_Code == '3303','Card Request',\r",
+				"    Transaction_Type_Code == '4002','Fraud Advice',\r",
+				"    Transaction_Type_Code == '6003','Check/cheque cash inquiry',\r",
+				"    Transaction_Type_Code == '6100','Check/cheque deposit with OCR entry',\r",
+				"    Transaction_Type_Code == '6101','Check/cheque deposit with manual entry',\r",
+				"    Transaction_Type_Code == '7055','Check/Cheque Representment',\r",
+				"    Transaction_Type_Code == '7107','Tax payment, commercial account owner',\r",
+				"    Transaction_Type_Code == '7108','Payroll payment, commercial account owner',\r",
+				"    Transaction_Type_Description\r",
+				")) ~> AugmentSelect01",
 				"UnionAllData sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
