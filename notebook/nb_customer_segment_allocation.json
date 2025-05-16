@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "20e73738-0c2e-4c0e-9ed4-3890086b0f35"
+				"spark.autotune.trackingId": "97154f43-d26a-44e8-be0e-207469db25c9"
 			}
 		},
 		"metadata": {
@@ -78,16 +78,16 @@
 				},
 				"source": [
 					"%%pyspark\n",
-					"df_Global_Account_Statistics_Monthly = spark.read.load('abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/phoenix_bwk/dbo/Global_Account_Statistics_Monthly/', format='delta')\n",
+					"df_Global_Account_Statistics_Monthly = spark.read.load(f'abfss://silver@{StorageAccountName}.dfs.core.windows.net/phoenix_bwk/dbo/Global_Account_Statistics_Monthly/', format='delta')\n",
 					"df_Global_Account_Statistics_Monthly.createOrReplaceTempView(\"Global_Account_Statistics_Monthly\")\n",
 					" \n",
-					"df_DIM_Customer = spark.read.load('abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Customer/', format='delta')\n",
+					"df_DIM_Customer = spark.read.load(f'abfss://gold@{StorageAccountName}.dfs.core.windows.net/DIM_Customer/', format='delta')\n",
 					"df_DIM_Customer.createOrReplaceTempView(\"DIM_Customer\")\n",
 					" \n",
-					"df_DIM_Account = spark.read.load('abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Account/', format='delta')\n",
+					"df_DIM_Account = spark.read.load(f'abfss://gold@{StorageAccountName}.dfs.core.windows.net/DIM_Account/', format='delta')\n",
 					"df_DIM_Account.createOrReplaceTempView(\"DIM_Account\")\n",
 					"\n",
-					"df_DIM_Employee = spark.read.load('abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Employee/', format='delta')\n",
+					"df_DIM_Employee = spark.read.load(f'abfss://gold@{StorageAccountName}.dfs.core.windows.net/DIM_Employee/', format='delta')\n",
 					"df_DIM_Employee.createOrReplaceTempView(\"DIM_Employee\")"
 				],
 				"execution_count": 8
@@ -116,7 +116,7 @@
 				"source": [
 					"%%sql\n",
 					"-- Create a view for CTE_Main\n",
-					"CREATE OR REPLACE TEMPORARY VIEW CTE_Main AS\n",
+					"CREATE OR REPLACE TEMPORARY VIEW View_Main AS\n",
 					"SELECT \n",
 					"    gam.Account_Number,\n",
 					"    gam.Account_type,\n",
@@ -186,7 +186,7 @@
 				},
 				"source": [
 					"%%sql\n",
-					"CREATE OR REPLACE TEMPORARY VIEW CTE_Final AS\n",
+					"CREATE OR REPLACE TEMPORARY VIEW View_Final AS\n",
 					"SELECT \n",
 					"    Customer_Number, \n",
 					"    Period_End_Date,\n",
@@ -262,7 +262,7 @@
 					"        ELSE 100 --'Unknown' -- Rule 100\n",
 					"    END AS Customer_Segment_Number,\n",
 					"    TSInserted\n",
-					"FROM CTE_Main"
+					"FROM View_Main"
 				],
 				"execution_count": 10
 			},
@@ -302,8 +302,8 @@
 				"source": [
 					"%%pyspark\n",
 					"\n",
-					"df_new = spark.sql(\"SELECT Customer_Number,Period_End_Date,Customer_Segment_Number,MAX(TSInserted) AS TSInserted FROM CTE_Final GROUP BY Customer_Number,Period_End_Date,Customer_Segment_Number\")\n",
-					"df_new.write.format(\"delta\").mode(\"overwrite\").save(\"abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/phoenix_bwk/dbo/Customer_Segment_Allocation/\")"
+					"df_new = spark.sql(\"SELECT Customer_Number,Period_End_Date,Customer_Segment_Number,MAX(TSInserted) AS TSInserted FROM View_Final GROUP BY Customer_Number,Period_End_Date,Customer_Segment_Number\")\n",
+					"df_new.write.format(\"delta\").mode(\"overwrite\").save(f\"abfss://silver@{StorageAccountName}.dfs.core.windows.net/phoenix_bwk/dbo/Customer_Segment_Allocation/\")"
 				],
 				"execution_count": 12
 			}
