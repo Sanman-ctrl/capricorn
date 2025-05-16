@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "dcba54e3-82fc-475d-96fb-cbcd031c2ef7"
+				"spark.autotune.trackingId": "20e73738-0c2e-4c0e-9ed4-3890086b0f35"
 			}
 		},
 		"metadata": {
@@ -67,7 +67,7 @@
 					" \n",
 					"print(\"hello\")"
 				],
-				"execution_count": 1
+				"execution_count": 7
 			},
 			{
 				"cell_type": "code",
@@ -90,7 +90,7 @@
 					"df_DIM_Employee = spark.read.load('abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Employee/', format='delta')\n",
 					"df_DIM_Employee.createOrReplaceTempView(\"DIM_Employee\")"
 				],
-				"execution_count": 2
+				"execution_count": 8
 			},
 			{
 				"cell_type": "markdown",
@@ -141,7 +141,8 @@
 					"        OR Customer_Full_Name LIKE '% t\\a%'\n",
 					"    THEN 'Personal (T/A)'\n",
 					"    ELSE Customer_Type\n",
-					"    END AS Type_Correction\n",
+					"    END AS Type_Correction,\n",
+					"    gam.TSInserted\n",
 					"FROM Global_Account_Statistics_Monthly AS gam\n",
 					"LEFT OUTER JOIN DIM_Account acc\n",
 					"    ON gam.Account_Number = acc.Account_Number\n",
@@ -157,7 +158,7 @@
 					"\n",
 					""
 				],
-				"execution_count": 3
+				"execution_count": 9
 			},
 			{
 				"cell_type": "markdown",
@@ -259,10 +260,11 @@
 					"        WHEN Type_Correction = 'Personal' AND Customer_Class_Code = 101 THEN 23 --'Retail Mass'-- Rule 23\n",
 					"        WHEN Type_Correction = 'Personal' AND Customer_Class_Code = 100 THEN 24 --'Informal (Personal)' -- Rule 24\n",
 					"        ELSE 100 --'Unknown' -- Rule 100\n",
-					"    END AS Customer_Segment_Number\n",
+					"    END AS Customer_Segment_Number,\n",
+					"    TSInserted\n",
 					"FROM CTE_Main"
 				],
-				"execution_count": 4
+				"execution_count": 10
 			},
 			{
 				"cell_type": "markdown",
@@ -300,10 +302,10 @@
 				"source": [
 					"%%pyspark\n",
 					"\n",
-					"df_new = spark.sql(\"SELECT Customer_Number,Period_End_Date,Customer_Segment_Number,current_timestamp() AS TSInserted FROM CTE_Final GROUP BY Customer_Number,Period_End_Date,Customer_Segment_Number\")\n",
+					"df_new = spark.sql(\"SELECT Customer_Number,Period_End_Date,Customer_Segment_Number,MAX(TSInserted) AS TSInserted FROM CTE_Final GROUP BY Customer_Number,Period_End_Date,Customer_Segment_Number\")\n",
 					"df_new.write.format(\"delta\").mode(\"overwrite\").save(\"abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/phoenix_bwk/dbo/Customer_Segment_Allocation/\")"
 				],
-				"execution_count": 6
+				"execution_count": 12
 			}
 		]
 	}
