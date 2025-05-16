@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "4d3c2853-71a3-4c29-b0bb-55e6592fb836"
+				"spark.autotune.trackingId": "b349c8b9-e70d-4068-ada2-017db4b46e5e"
 			}
 		},
 		"metadata": {
@@ -76,7 +76,7 @@
 					" \n",
 					"spark.catalog.setCurrentDatabase(\"spark_load_metrics\")"
 				],
-				"execution_count": 21
+				"execution_count": 1
 			},
 			{
 				"cell_type": "markdown",
@@ -329,6 +329,13 @@
 					"        if Target_Table_Name.lower() == \"fact_Transaction_account_collateral\":\n",
 					"            Target_Record_Count_df = spark.sql(\"SELECT COUNT(DISTINCT pt_ID) FROM df_target\")\n",
 					"        elif Target_Table_Name.lower() == \"fact_banking_account_balance\":\n",
+					"            \n",
+					"            # Create source data frame (DIM_Account) and join it with the fact table\n",
+					"            dimension_name = 'DIM_Account'\n",
+					"            path = f\"abfss://gold@{Storage_Account_Name}.dfs.core.windows.net/{source_system_name}/{source_schema_name}/{dimension_name}/\"\n",
+					"            dimension_df = spark.read.format('delta').load(path)\n",
+					"            dimension_df.createOrReplaceTempView(\"dimension_df\") # Create a temp table for DIM_Account\n",
+					"            \n",
 					"            Target_Record_Count_df = spark.sql(\"\"\"\n",
 					"            WITH CTE AS (\n",
 					"                SELECT\n",
@@ -337,8 +344,8 @@
 					"                        a.Account_Type, '_',\n",
 					"                        CAST(f.Date_SKey AS STRING)\n",
 					"                    ) AS Business_Primary_Key\n",
-					"                FROM FACT_Banking_Account_Balance f\n",
-					"                INNER JOIN DIM_Account a ON a.Account_SKey = f.Account_SKey\n",
+					"                FROM df_target f\n",
+					"                INNER JOIN dimension_df a ON a.Account_SKey = f.Account_SKey\n",
 					"            )\n",
 					"\n",
 					"            SELECT COUNT(DISTINCT Business_Primary_Key)\n",
