@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "1273eb81-c8e9-4ad0-82b9-26009212c8ca"
+				"spark.autotune.trackingId": "12bafe54-9fbd-47cd-9c88-5dcc8a0b59de"
 			}
 		},
 		"metadata": {
@@ -170,14 +170,7 @@
 			},
 			{
 				"cell_type": "code",
-				"metadata": {
-					"microsoft": {
-						"language": "python"
-					}
-				},
 				"source": [
-					"%%pyspark\n",
-					"\n",
 					"from pyspark.sql.utils import AnalysisException\n",
 					"\n",
 					"try:\n",
@@ -256,6 +249,10 @@
 					"            Source_Record_Count += record_sum\n",
 					"\n",
 					"            Source_Entity_Count += 1\n",
+					"\n",
+					"            print(f\"record_sum: {record_sum}\")\n",
+					"            print(f\"Source_Record_Count: {Source_Record_Count}\")\n",
+					"            print(f\"Source_Entity_Count: {Source_Entity_Count}\")\n",
 					"        \n",
 					"        except AnalysisException as e:\n",
 					"            print(f\"Could not load path: {path}\")\n",
@@ -274,12 +271,7 @@
 					"\n",
 					"except Exception as e:\n",
 					"    print(f\"Unexpected error: {str(e)}\")\n",
-					"    df_source = None\n",
-					"\n",
-					"print(Source_Record_Count)\n",
-					"print(source_entity.upper().strip())\n",
-					"print(f\"Source entity count: {Source_Entity_Count}\")\n",
-					""
+					"    df_source = None"
 				],
 				"execution_count": null
 			},
@@ -305,11 +297,14 @@
 					"    df_target = spark.read.format('delta').load(f\"abfss://gold@{Storage_Account_Name}.dfs.core.windows.net/{Target_Table_Name}/\")\n",
 					"    df_target.createOrReplaceTempView(\"df_target\")\n",
 					"\n",
+					"    target_table_name = Target_Table_Name.lower()\n",
+					"    object_type = Object_Type.lower()\n",
+					"\n",
 					"    # Prevents NameError if try block fails\n",
 					"    Target_Record_Count = None\n",
 					"    \n",
-					"    if Object_Type.lower() == \"dimension\":\n",
-					"        if Target_Table_Name.lower() == \"dim_account_relationship\":\n",
+					"    if object_type == \"dimension\":\n",
+					"        if target_table_name == \"dim_account_relationship\":\n",
 					"            Target_Record_Count_df = spark.sql(\"\"\"\n",
 					"            SELECT COUNT(DISTINCT BusinessPrimaryKey) as target_table_records\n",
 					"            FROM df_target\n",
@@ -319,10 +314,12 @@
 					"            \"\"\") # Eliminate GL accounts for DIM_Account_Relationship using regex on Account_Number\n",
 					"        else:\n",
 					"            Target_Record_Count_df = spark.sql(\"SELECT COUNT(DISTINCT BusinessPrimaryKey) as target_table_records FROM df_target WHERE TRIM(BusinessPrimaryKey) NOT IN ('-1','-2','')\")\n",
-					"    elif Object_Type.lower() == \"fact\":\n",
-					"        if Target_Table_Name.lower() == \"fact_Transaction_account_collateral\":\n",
-					"            Target_Record_Count_df = spark.sql(\"SELECT COUNT(DISTINCT pt_ID) FROM df_target\")\n",
-					"        elif Target_Table_Name.lower() == \"fact_banking_account_balance\":\n",
+					"    elif object_type == \"fact\":\n",
+					"        if target_table_name == \"fact_channel_manager_transaction\":\n",
+					"            Target_Record_Count_df = spark.sql(\"SELECT COUNT(DISTINCT Transaction_ID) FROM df_target\")\n",
+					"\n",
+					"        if target_table_name == \"fact_customer_risk_profile\":\n",
+					"            Target_Record_Count_df = spark.sql(\"SELECT COUNT(DISTINCT Transaction_ID) FROM df_target\")\n",
 					"            \n",
 					"            # Create source data frame (DIM_Account) and join it with the fact table\n",
 					"            dimension_name = 'DIM_Account'\n",
@@ -346,7 +343,7 @@
 					"            FROM CTE\n",
 					"            \"\"\")\n",
 					"        \n",
-					"        elif Target_Table_Name.lower() == \"fact_customer_risk_profile\":\n",
+					"        elif target_table_name == \"fact_customer_risk_profile\":\n",
 					"            Target_Record_Count_df = spark.sql(\"\"\"\n",
 					"            SELECT COUNT(DISTINCT Risk_Profile_Identifier)\n",
 					"            FROM df_target\n",
