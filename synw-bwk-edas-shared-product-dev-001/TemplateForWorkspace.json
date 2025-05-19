@@ -407,6 +407,18 @@
 			"type": "string",
 			"defaultValue": "synspmedium001"
 		},
+		"nb_customer_relationship_properties_bigDataPool_referenceName": {
+			"type": "string",
+			"defaultValue": "synspmedium001"
+		},
+		"nb_customer_segment_properties_bigDataPool_referenceName": {
+			"type": "string",
+			"defaultValue": "synspmedium001"
+		},
+		"nb_customer_segment_allocation_properties_bigDataPool_referenceName": {
+			"type": "string",
+			"defaultValue": "synspmedium001"
+		},
 		"nb_junk_dimensions_properties_bigDataPool_referenceName": {
 			"type": "string",
 			"defaultValue": "synspsmall001"
@@ -14279,6 +14291,532 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/pl_DIM_Customer_Segment_dimension_gold')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "LookupNewWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "nb_customer_segment",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n '1900-01-01 00:00:00.0000000' WatermarkValue ",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_SynapseSqlTable_bwk_edas",
+								"type": "DatasetReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('silver','_','phoenix_bwk')",
+										"type": "Expression"
+									},
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupOldWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "nb_customer_segment",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectName\" = '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "ScriptUpdateWatermark",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_DIM_Customer_Segment",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"DBName": "AdfMetastoreDb",
+								"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "UPDATE \"gold\".\"TblLoadDimensionalModel\"\nSET\n      \"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n      ,\"WatermarkValue_01\" = '@{activity('LookupNewWaterMark_01Activity').output.firstRow.WatermarkValue_01}'\n      ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = '@{activity('LookupMetadata').output.firstRow.RowID}')",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "ScriptCreateServerlessViewsGold",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_DIM_Customer_Segment",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+								"DBName": {
+									"value": "@concat('gold')",
+									"type": "Expression"
+								}
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "CREATE OR ALTER VIEW [dbo].[@{activity('LookupMetadata').output.firstRow.ObjectName}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://@{activity('LookupMetadata').output.firstRow.StorageAccountName}.dfs.core.windows.net/gold/@{activity('LookupMetadata').output.firstRow.ObjectName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "LookupMetadata",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"ObjectType\"\n      ,\"WatermarkValue\"\n      ,\"WatermarkValue_01\"\n      ,\"StorageAccountName\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "df_DIM_Customer_Segment",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "LookupNewWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupOldWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupNewWaterMark_01Activity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupOldWaterMark_01Activity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupNewWaterMark_02Activity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupOldWaterMark_02Activity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_DIM_Customer_Segment_dimension_gold",
+								"type": "DataFlowReference",
+								"parameters": {
+									"LoadDate": "'2024-08-07T00:00:00Z'",
+									"SourceColumn01ToSelect": "['Customer_Segment_Number','Customer_Segment_Name','Customer_Segment_Order']",
+									"BusinessKey": "'Customer_Segment_Number'",
+									"SurrogateKey": "'Customer_Segment_SKey'",
+									"DimensionName": "'DIM_Customer_Segment'",
+									"SCD1Columns": "['default']"
+								},
+								"datasetParameters": {
+									"SourcePhoenixbwkCustomerSegment": {},
+									"ExistingDimensionTable": {},
+									"SinkDimensionTable": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 8,
+								"computeType": "General"
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "LookupNewWaterMark_01Activity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "nb_customer_segment",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n '1900-01-01 00:00:00.0000000' WatermarkValue_01 \n\n\n",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_SynapseSqlTable_bwk_edas",
+								"type": "DatasetReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('silver','_','phoenix_bwk')\n\n",
+										"type": "Expression"
+									},
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupOldWaterMark_01Activity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "nb_customer_segment",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue_01\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectName\" = '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupNewWaterMark_02Activity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "nb_customer_segment",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n '1900-01-01 00:00:00.0000000' WatermarkValue_02",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_SynapseSqlTable_bwk_edas",
+								"type": "DatasetReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('silver','_','phoenix_bwk')",
+										"type": "Expression"
+									},
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupOldWaterMark_02Activity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "nb_customer_segment",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue_01\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectName\" = '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "nb_customer_segment",
+						"type": "SynapseNotebook",
+						"dependsOn": [
+							{
+								"activity": "LookupMetadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebook": {
+								"referenceName": "nb_customer_segment",
+								"type": "NotebookReference"
+							},
+							"parameters": {
+								"StorageAccountName": {
+									"value": {
+										"value": "@activity('LookupMetadata').output.firstRow.StorageAccountName\n",
+										"type": "Expression"
+									},
+									"type": "string"
+								}
+							},
+							"snapshot": true,
+							"sparkPool": {
+								"referenceName": "synspsmall001",
+								"type": "BigDataPoolReference"
+							},
+							"executorSize": "Small",
+							"conf": {
+								"spark.dynamicAllocation.enabled": null,
+								"spark.dynamicAllocation.minExecutors": null,
+								"spark.dynamicAllocation.maxExecutors": null
+							},
+							"driverSize": "Small",
+							"numExecutors": null
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ObjectType": {
+						"type": "string",
+						"defaultValue": "Dimension"
+					},
+					"ObjectName": {
+						"type": "string",
+						"defaultValue": "DIM_Customer_Segment"
+					},
+					"ObjectLoadFlag": {
+						"type": "string",
+						"defaultValue": "1"
+					}
+				},
+				"folder": {
+					"name": "03_gold/dimension"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_SynapseSqlTable_bwk_edas')]",
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_DIM_Customer_Segment_dimension_gold')]",
+				"[concat(variables('workspaceId'), '/notebooks/nb_customer_segment')]",
+				"[concat(variables('workspaceId'), '/bigDataPools/synspsmall001')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/pl_DIM_Customer_dimension_gold')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
@@ -20077,6 +20615,475 @@
 				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
 				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_FACT_Customer_Risk_Profile_fact_gold')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/pl_FACT_Customer_Segment_Allocation_fact_gold')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Customer Segments Allocation Loads",
+				"activities": [
+					{
+						"name": "LookupNewWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "nb_customer_segment_allocation",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n max(\"TSInserted\") WatermarkValue \nFROM \"@{pipeline().parameters.SourceSchema}\".\"@{pipeline().parameters.SourceEntity}\"",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_SynapseSqlTable_bwk_edas",
+								"type": "DatasetReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('silver','_','phoenix_bwk')",
+										"type": "Expression"
+									},
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupOldWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "nb_customer_segment_allocation",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectName\" = '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "ScriptUpdateWatermark",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_FACT_Customer_Segment_Allocation_fact_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"DBName": "AdfMetastoreDb",
+								"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "UPDATE \"gold\".\"TblLoadDimensionalModel\"\nSET\n      \"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n      ,\"WatermarkValue_01\" = '@{activity('LookupNewWaterMark_01Activity').output.firstRow.WatermarkValue_01}'\n      ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = '@{activity('LookupMetadata').output.firstRow.RowID}')",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "ScriptCreateServerlessViewsGold",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_FACT_Customer_Segment_Allocation_fact_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+								"DBName": {
+									"value": "@concat('gold')",
+									"type": "Expression"
+								}
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "CREATE OR ALTER VIEW [dbo].[@{activity('LookupMetadata').output.firstRow.ObjectName}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://@{activity('LookupMetadata').output.firstRow.StorageAccountName}.dfs.core.windows.net/gold/@{activity('LookupMetadata').output.firstRow.ObjectName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "LookupMetadata",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"ObjectType\"\n      ,\"WatermarkValue\"\n      ,\"WatermarkValue_01\"\n      ,\"ComputeType\"\n      ,\"ComputeCoreCount\"\n      ,\"StorageAccountName\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "df_FACT_Customer_Segment_Allocation_fact_gold",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "LookupNewWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupOldWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupNewWaterMark_01Activity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupOldWaterMark_01Activity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_FACT_Customer_Segment_Allocation_fact_gold",
+								"type": "DataFlowReference",
+								"parameters": {
+									"IncrementalFromDateCustomerSegmentAllocation": {
+										"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
+										"type": "Expression"
+									},
+									"IncrementalToDateCustomerSegmentAllocation": {
+										"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'",
+										"type": "Expression"
+									},
+									"IncrementalFromDate": {
+										"value": "'@{activity('LookupOldWaterMark_01Activity').output.firstRow.WatermarkValue_01}'",
+										"type": "Expression"
+									},
+									"IncrementalToDate": {
+										"value": "'@{activity('LookupNewWaterMark_01Activity').output.firstRow.WatermarkValue_01}'",
+										"type": "Expression"
+									},
+									"ObjectName": {
+										"value": "'@{activity('LookupMetadata').output.firstRow.ObjectName}'",
+										"type": "Expression"
+									}
+								},
+								"datasetParameters": {
+									"sourceCustomerSegmentAllocation": {},
+									"sourceDIMCustomer": {},
+									"sourceDIMCustomerSegment": {},
+									"sinkFACTCustomerSegmentAllocation": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": {
+									"value": "@activity('LookupMetadata').output.firstRow.ComputeCoreCount",
+									"type": "Expression"
+								},
+								"computeType": {
+									"value": "@activity('LookupMetadata').output.firstRow.ComputeType",
+									"type": "Expression"
+								}
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "LookupNewWaterMark_01Activity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "nb_customer_segment_allocation",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n '1900-01-01 00:00:00.0000000' WatermarkValue_01 ",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_SynapseSqlTable_bwk_edas",
+								"type": "DatasetReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('silver','_','phoenix_bwk')",
+										"type": "Expression"
+									},
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupOldWaterMark_01Activity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "nb_customer_segment_allocation",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue_01\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectName\" = '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "nb_customer_segment_allocation",
+						"type": "SynapseNotebook",
+						"dependsOn": [
+							{
+								"activity": "LookupMetadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebook": {
+								"referenceName": "nb_customer_segment_allocation",
+								"type": "NotebookReference"
+							},
+							"parameters": {
+								"StorageAccountName": {
+									"value": {
+										"value": "@activity('LookupMetadata').output.firstRow.StorageAccountName\n",
+										"type": "Expression"
+									},
+									"type": "string"
+								}
+							},
+							"snapshot": true,
+							"sparkPool": {
+								"referenceName": "synspsmall001",
+								"type": "BigDataPoolReference"
+							},
+							"executorSize": "Small",
+							"conf": {
+								"spark.dynamicAllocation.enabled": null,
+								"spark.dynamicAllocation.minExecutors": null,
+								"spark.dynamicAllocation.maxExecutors": null
+							},
+							"driverSize": "Small",
+							"numExecutors": null
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ObjectType": {
+						"type": "string",
+						"defaultValue": "Fact"
+					},
+					"ObjectName": {
+						"type": "string",
+						"defaultValue": "FACT_Customer_Segment_Allocation"
+					},
+					"ObjectLoadFlag": {
+						"type": "string",
+						"defaultValue": "1"
+					},
+					"SourceSchema": {
+						"type": "string",
+						"defaultValue": "dbo"
+					},
+					"SourceEntity": {
+						"type": "string",
+						"defaultValue": "Customer_Segment_Allocation"
+					},
+					"SourceSchema_01": {
+						"type": "string",
+						"defaultValue": "dbo"
+					},
+					"SourceEntity_01": {
+						"type": "string",
+						"defaultValue": "N/A"
+					}
+				},
+				"folder": {
+					"name": "03_gold/fact"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_SynapseSqlTable_bwk_edas')]",
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_FACT_Customer_Segment_Allocation_fact_gold')]",
+				"[concat(variables('workspaceId'), '/notebooks/nb_customer_segment_allocation')]",
+				"[concat(variables('workspaceId'), '/bigDataPools/synspsmall001')]"
 			]
 		},
 		{
@@ -84953,6 +85960,234 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/df_DIM_Customer_Segment_dimension_gold')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "03_gold/dimension"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourcePhoenixbwkCustomerSegment"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "ExistingDimensionTable"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SinkDimensionTable"
+						}
+					],
+					"transformations": [
+						{
+							"name": "derivedColumnForWindowFunction"
+						},
+						{
+							"name": "window01SCD"
+						},
+						{
+							"name": "Filter01ForDate",
+							"description": "Filtering rows using expressions on columns 'RecordStartDate, RecordEndDate'"
+						},
+						{
+							"name": "select01Columns"
+						},
+						{
+							"name": "AddDimensionColumns",
+							"description": "Creating/updating the columns 'ChangeHash, BusinessPrimaryKey, Branch_SKey, MaxSurrogateKey, Record_Start_Date, Record_End_Date, Record_IsCurrent_Flag'.\n\nIt is important to change the Surrogate Key to the correct name for the Dimension."
+						},
+						{
+							"name": "AddSKey",
+							"description": "Adding new Surrogate Key starting from 1 with step 1"
+						},
+						{
+							"name": "FilterForActive"
+						},
+						{
+							"name": "GetMaxSurrogateKey"
+						},
+						{
+							"name": "AddHashInput"
+						},
+						{
+							"name": "NewAndUpdatedRows"
+						},
+						{
+							"name": "FilterForUpdatedValues",
+							"description": "Filtering rows which are matching based on the BusinessKey."
+						},
+						{
+							"name": "JoinWithMaxSurrogateKey"
+						},
+						{
+							"name": "selectFinalColumns",
+							"description": "This is to ensure that only the relevant columns are selected in the correct order."
+						},
+						{
+							"name": "UpdateObsolete"
+						},
+						{
+							"name": "MarkAsUpdate"
+						},
+						{
+							"name": "joinCheckForBusinessKeyExistance",
+							"description": "Check for the existence of the Business Key in the current dimension table. If it does not exist, the left outer join will return a NULL which can be used in the next transform to determine if the Record_Start_Date should be 1900-01-01."
+						},
+						{
+							"name": "selectBusinessPrimaryKeyOnly"
+						},
+						{
+							"name": "selectSkey"
+						},
+						{
+							"name": "MarkAsInsert"
+						},
+						{
+							"name": "DropUnwantedColumns"
+						},
+						{
+							"name": "UnionAllData"
+						}
+					],
+					"scriptLines": [
+						"parameters{",
+						"     LoadDate as string ('2024-08-07T00:00:00Z'),",
+						"     SourceColumn01ToSelect as string[] (['Customer_Segment_Number','Customer_Segment_Name','Customer_Segment_Order']),",
+						"     BusinessKey as string ('Customer_Segment_Number'),",
+						"     SurrogateKey as string ('Customer_Segment_SKey'),",
+						"     DimensionName as string ('DIM_Customer_Segment'),",
+						"     SCD1Columns as string[] (['default'])",
+						"}",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: ('phoenix_bwk/dbo/Customer_Segment')) ~> SourcePhoenixbwkCustomerSegment",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ($DimensionName)) ~> ExistingDimensionTable",
+						"SourcePhoenixbwkCustomerSegment derive(TablePrimaryKey = toString(byName('TablePrimaryKey')),",
+						"          RecordEffectiveDate = toDate(byName('RecordEffectiveDate'))) ~> derivedColumnForWindowFunction",
+						"derivedColumnForWindowFunction window(over(TablePrimaryKey),",
+						"     asc(RecordEffectiveDate, true),",
+						"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+						"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> window01SCD",
+						"window01SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter01ForDate",
+						"Filter01ForDate select(mapColumn(",
+						"          each(match(in($SourceColumn01ToSelect,name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select01Columns",
+						"joinCheckForBusinessKeyExistance derive(Record_Start_Date = iif(isNull(toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly'))),toDate('1900-01-01'),toDate($LoadDate)),",
+						"          Record_End_Date = toDate('2999-12-31'),",
+						"          Record_IsCurrent_Flag = 'Y',",
+						"          Country_SKey = iif(isNull(MaxSurrogateKey),toLong(byName($SurrogateKey)),toLong(byName($SurrogateKey))+MaxSurrogateKey)) ~> AddDimensionColumns",
+						"NewAndUpdatedRows keyGenerate(output(Customer_Segment_SKey as long),",
+						"     startAt: 1L,",
+						"     stepValue: 1L) ~> AddSKey",
+						"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
+						"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName('Country_SKey')))) ~> GetMaxSurrogateKey",
+						"select01Columns derive(ChangeHash = sha2(256, toString(columns())),",
+						"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
+						"AddHashInput, FilterForActive exists(BusinessPrimaryKey == toString(byName('BusinessPrimaryKey','FilterForActive'))",
+						"&& ChangeHash == toString(byName('ChangeHash','FilterForActive')),",
+						"     negate:true,",
+						"     broadcast: 'auto')~> NewAndUpdatedRows",
+						"FilterForActive, NewAndUpdatedRows exists(toString(byName('BusinessPrimaryKey', 'FilterForActive')) == BusinessPrimaryKey,",
+						"     negate:false,",
+						"     broadcast: 'auto')~> FilterForUpdatedValues",
+						"AddSKey, GetMaxSurrogateKey join(toLong(byName($SurrogateKey)) == MaxSurrogateKey || true(),",
+						"     joinType:'cross',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> JoinWithMaxSurrogateKey",
+						"AddDimensionColumns select(mapColumn(",
+						"          each(match(in(['Customer_Segment_SKey'],name))),",
+						"          each(match(in(['Customer_Segment_Number'],name))),",
+						"          each(match(in(['Customer_Segment_Name'],name))),",
+						"          each(match(in(['Customer_Segment_Order'],name))),",
+						"          each(match(in(['Record_Start_Date'],name))),",
+						"          each(match(in(['Record_End_Date'],name))),",
+						"          each(match(in(['Record_IsCurrent_Flag'],name))),",
+						"          each(match(in(['BusinessPrimaryKey'],name))),",
+						"          each(match(in(['ChangeHash'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+						"selectSkey derive(Record_End_Date = addDays(toDate($LoadDate),-1),",
+						"          Record_IsCurrent_Flag = 'N') ~> UpdateObsolete",
+						"UpdateObsolete alterRow(updateIf(true())) ~> MarkAsUpdate",
+						"JoinWithMaxSurrogateKey, selectBusinessPrimaryKeyOnly join(toString(byName('BusinessPrimaryKey','JoinWithMaxSurrogateKey')) == toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly')),",
+						"     joinType:'left',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinCheckForBusinessKeyExistance",
+						"FilterForActive select(mapColumn(",
+						"          each(match(in(['BusinessPrimaryKey'],name)),",
+						"               concat('Existing_',$$) = $$)",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectBusinessPrimaryKeyOnly",
+						"FilterForUpdatedValues select(mapColumn(",
+						"          each(match(!in(['xxx'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectSkey",
+						"selectFinalColumns alterRow(insertIf(true())) ~> MarkAsInsert",
+						"MarkAsUpdate select(mapColumn(",
+						"          each(match(!in(['xxx'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
+						"MarkAsInsert, DropUnwantedColumns union(byName: true)~> UnionAllData",
+						"UnionAllData sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ($DimensionName),",
+						"     mergeSchema: false,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: true,",
+						"     upsertable: false,",
+						"     keys:[($SurrogateKey)],",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true,",
+						"     saveOrder: 1) ~> SinkDimensionTable"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/df_DIM_Customer_dimension_gold')]",
 			"type": "Microsoft.Synapse/workspaces/dataflows",
 			"apiVersion": "2019-06-01-preview",
@@ -94020,6 +95255,703 @@
 						"     postCommands: [],",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> sinkFactTransactionRiskProfile"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/df_FACT_Customer_Segment_Allocation_fact_gold')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "03_gold/fact"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceCustomerSegmentAllocation"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceDIMCustomer"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceDIMCustomerSegment"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sinkFACTCustomerSegmentAllocation"
+						}
+					],
+					"transformations": [
+						{
+							"name": "selectCustomerSegmentAllocation"
+						},
+						{
+							"name": "selectDIMCustomer"
+						},
+						{
+							"name": "lookupDIMCustomer"
+						},
+						{
+							"name": "selectDIMCustomerSegment"
+						},
+						{
+							"name": "selectFinalFactColumns"
+						},
+						{
+							"name": "derivedDateAndBusinessKeys"
+						},
+						{
+							"name": "derivedUnknownKeys"
+						},
+						{
+							"name": "lookupDIMCustomerSegment"
+						},
+						{
+							"name": "FilterforDeltaGlobalAccountStatisticsMonthly"
+						}
+					],
+					"scriptLines": [
+						"parameters{",
+						"     IncrementalFromDateCustomerSegmentAllocation as string ('2025-03-05T16:07:38.486'),",
+						"     IncrementalToDateCustomerSegmentAllocation as string ('2025-03-05T16:07:38.486'),",
+						"     IncrementalFromDate as string ('1900-01-01T00:00:00.000Z'),",
+						"     IncrementalToDate as string ('2999-12-31T00:00:00.000Z'),",
+						"     ObjectName as string ('FACT_Customer_Segment_Allocation')",
+						"}",
+						"source(output(",
+						"          Customer_Number as integer,",
+						"          Period_End_Date as date,",
+						"          Customer_Segment_Number as integer,",
+						"          TSInserted as timestamp",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: true,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: ('phoenix_bwk/dbo/Customer_Segment_Allocation')) ~> sourceCustomerSegmentAllocation",
+						"source(output(",
+						"          Customer_SKey as long,",
+						"          Customer_Number as integer,",
+						"          Customer_Full_Name as string,",
+						"          Customer_Last_Name as string,",
+						"          Customer_First_Name as string,",
+						"          Customer_Title as string,",
+						"          Customer_Status as string,",
+						"          Branch_Number as integer,",
+						"          Customer_Type as string,",
+						"          RSM_Employee_ID as integer,",
+						"          Customer_ISO_Gender_Code as integer,",
+						"          Customer_Gender as string,",
+						"          Customer_Birth_Date as date,",
+						"          Customer_Primary_Address as string,",
+						"          Customer_Primary_Address_City as string,",
+						"          Customer_Primary_Address_Postal_Code as string,",
+						"          Customer_Primary_Address_Region as string,",
+						"          Customer_Primary_Address_Territory as string,",
+						"          Customer_Primary_Address_Country_Code as string,",
+						"          Customer_Business_Address as string,",
+						"          Customer_Business_Address_City as string,",
+						"          Customer_Business_Address_Postal_Code as string,",
+						"          Customer_Business_Address_Region as string,",
+						"          Customer_Business_Address_Territory as string,",
+						"          Customer_Business_Address_Country_Code as string,",
+						"          Customer_Residential_Address as string,",
+						"          Customer_Residential_Address_City as string,",
+						"          Customer_Residential_Address_Postal_Code as string,",
+						"          Customer_Residential_Address_Region as string,",
+						"          Customer_Residential_Address_Territory as string,",
+						"          Customer_Residential_Address_Country_Code as string,",
+						"          Customer_Primary_Phone_Number_1 as string,",
+						"          Customer_Primary_Phone_Number_2 as string,",
+						"          Customer_Primary_Phone_Number_3 as string,",
+						"          Customer_Business_Phone_Number_1 as string,",
+						"          Customer_Business_Phone_Number_2 as string,",
+						"          Customer_Business_Phone_Number_3 as string,",
+						"          Customer_Residential_Phone_Number_1 as string,",
+						"          Customer_Residential_Phone_Number_2 as string,",
+						"          Customer_Residential_Phone_Number_3 as string,",
+						"          Customer_Marital_Status as string,",
+						"          Customer_Education_Description as string,",
+						"          Customer_Employement_Description as string,",
+						"          Customer_Employement_Type as string,",
+						"          Customer_Class_Code as integer,",
+						"          Customer_Class_Description as string,",
+						"          Customer_Class_Rank as integer,",
+						"          Customer_Restriction_Level as integer,",
+						"          Customer_Restriction_Description as string,",
+						"          Customer_Effective_Date as date,",
+						"          Customer_Closed_Date as date,",
+						"          Customer_Deceased_Date as date,",
+						"          Customer_Identification_Type as string,",
+						"          Customer_ID_Number as string,",
+						"          Customer_Risk_Reason as string,",
+						"          Customer_SIC_Code as integer,",
+						"          Customer_SIC_Description as string,",
+						"          Record_Start_Date as date,",
+						"          Record_End_Date as date,",
+						"          Record_IsCurrent_Flag as string,",
+						"          BusinessPrimaryKey as string,",
+						"          ChangeHash as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: 'DIM_Customer') ~> sourceDIMCustomer",
+						"source(output(",
+						"          Customer_Segment_SKey as long,",
+						"          Customer_Segment_Number as integer,",
+						"          Customer_Segment_Name as string,",
+						"          Customer_Segment_Order as integer,",
+						"          Record_Start_Date as date,",
+						"          Record_End_Date as date,",
+						"          Record_IsCurrent_Flag as string,",
+						"          BusinessPrimaryKey as string,",
+						"          ChangeHash as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: 'DIM_Customer_Segment') ~> sourceDIMCustomerSegment",
+						"FilterforDeltaGlobalAccountStatisticsMonthly select(mapColumn(",
+						"          Customer_Number,",
+						"          Period_End_Date,",
+						"          Customer_Segment_Number,",
+						"          TSInserted",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectCustomerSegmentAllocation",
+						"sourceDIMCustomer select(mapColumn(",
+						"          Customer_SKey,",
+						"          Customer_Number,",
+						"          Record_Start_Date,",
+						"          Record_End_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDIMCustomer",
+						"derivedDateAndBusinessKeys, selectDIMCustomer lookup(selectCustomerSegmentAllocation@Customer_Number == selectDIMCustomer@Customer_Number",
+						"     && Period_End_Date >= Record_Start_Date",
+						"     && Period_End_Date <= Record_End_Date,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'both')~> lookupDIMCustomer",
+						"sourceDIMCustomerSegment select(mapColumn(",
+						"          Customer_Segment_SKey,",
+						"          Customer_Segment_Number,",
+						"          Record_Start_Date,",
+						"          Record_End_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDIMCustomerSegment",
+						"derivedUnknownKeys select(mapColumn(",
+						"          Customer_SKey,",
+						"          Period_End_Date_SKey,",
+						"          Customer_Segment_SKey",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectFinalFactColumns",
+						"selectCustomerSegmentAllocation derive(Period_End_Date_SKey = toInteger(toString(Period_End_Date, 'yyyyMMdd')),",
+						"          TSInserted = currentTimestamp()) ~> derivedDateAndBusinessKeys",
+						"lookupDIMCustomerSegment derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> derivedUnknownKeys",
+						"lookupDIMCustomer, selectDIMCustomerSegment lookup(selectCustomerSegmentAllocation@Customer_Segment_Number == selectDIMCustomerSegment@Customer_Segment_Number",
+						"     && Period_End_Date >= selectDIMCustomerSegment@Record_Start_Date",
+						"     && Period_End_Date <= selectDIMCustomerSegment@Record_End_Date,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'both')~> lookupDIMCustomerSegment",
+						"sourceCustomerSegmentAllocation filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateCustomerSegmentAllocation),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateCustomerSegmentAllocation),19),'T',' ')) ~> FilterforDeltaGlobalAccountStatisticsMonthly",
+						"selectFinalFactColumns sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     input(",
+						"          Account_Number as long,",
+						"          Branch_Number as integer,",
+						"          Customer_Number as integer,",
+						"          Current_Balance as decimal(21,2),",
+						"          Currency_ID as integer,",
+						"          TSInserted as timestamp,",
+						"          Account_SKey as long,",
+						"          Account_Type as string,",
+						"          Account_Deposit_Loan_Indicator as string,",
+						"          Relationship_Service_Manager_ID as integer,",
+						"          Account_Class_Code as integer,",
+						"          Customer_SKey as long,",
+						"          Balance_Date_SKey as long,",
+						"          Branch_SKey as long,",
+						"          Product_SKey as long,",
+						"          Product_Number as string,",
+						"          RSM_Employee_SKey as long,",
+						"          Employee_ID as integer",
+						"     ),",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ('FACT_Customer_Segment_Allocation'),",
+						"     mergeSchema: false,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     upsertable: false,",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> sinkFACTCustomerSegmentAllocation"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/df_FACT_Customer_Segmentation_fact_gold')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "03_gold/fact"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceGlobalAccountStatisticsMonthly"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceDIMAccount"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceDIMCustomer"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceDIMProduct"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sinkFactAccountBalanceMonthlyCM"
+						}
+					],
+					"transformations": [
+						{
+							"name": "selectDIMAccount"
+						},
+						{
+							"name": "selectGlobalAccountStatisticsMonthly"
+						},
+						{
+							"name": "selectDIMCustomer"
+						},
+						{
+							"name": "lookupDIMAccount"
+						},
+						{
+							"name": "lookupDIMCustomer"
+						},
+						{
+							"name": "selectDIMProduct"
+						},
+						{
+							"name": "selectFinalFactColumns"
+						},
+						{
+							"name": "derivedDateAndBusinessKeys"
+						},
+						{
+							"name": "derivedUnknownKeys"
+						},
+						{
+							"name": "lookupDIMProduct"
+						},
+						{
+							"name": "FilterforDeltaGlobalAccountStatisticsMonthly"
+						}
+					],
+					"scriptLines": [
+						"parameters{",
+						"     IncrementalFromDateGlobalAccountStatisticsMonthly as string ('2025-03-05T16:07:38.486'),",
+						"     IncrementalToDateGlobalAccountStatisticsMonthly as string ('2025-03-05T16:07:38.486'),",
+						"     IncrementalFromDate as string ('1900-01-01T00:00:00.000Z'),",
+						"     IncrementalToDate as string ('2999-12-31T00:00:00.000Z'),",
+						"     ObjectName as string ('FACT_Account_Balance_Monthly')",
+						"}",
+						"source(output(",
+						"          Account_Type as string,",
+						"          Period_End_Date as date,",
+						"          Employee_ID as integer,",
+						"          Create_Date_Time as timestamp,",
+						"          Charge_Amount_GL_PTD as decimal(21,2),",
+						"          Charge_Costs_GL_PTD as decimal(21,2),",
+						"          Transaction_Code_Cost_GL_PTD as decimal(21,2),",
+						"          Average_Col_GL_PTD as decimal(21,2),",
+						"          Average_Cur_GL_PTD as decimal(21,2),",
+						"          Interest_Earned_GL_PTD as decimal(21,2),",
+						"          Interest_Expense_GL_PTD as decimal(21,2),",
+						"          Average_Rate as decimal(21,2),",
+						"          Deposit_Loan_Indicator as string,",
+						"          Class_Code as integer,",
+						"          Min_Balance_PTD as decimal(21,2),",
+						"          Max_Balance_PTD as decimal(21,2),",
+						"          Number_Of_Days_Credit_Balance as integer,",
+						"          Number_Of_Days_Debit_Balance as integer,",
+						"          Reserve_1_Amount as decimal(21,2),",
+						"          Reserve_2_Amount as decimal(21,2),",
+						"          Accrued_COF_Amount as decimal(21,2),",
+						"          Accrued_EarnedC_Amount as decimal(21,2),",
+						"          Accrued_EarnedD_Amount as decimal(21,2),",
+						"          Average_Weight_Rate as decimal(21,2),",
+						"          Account_Number as long,",
+						"          Pt_ID as long,",
+						"          Interest_Paid_GL_PTD as decimal(21,2),",
+						"          Interest_Charged_GL_PTD as decimal(21,2),",
+						"          Debit_Amount as decimal(21,2),",
+						"          Credit_Amount as decimal(21,2),",
+						"          Number_Of_Debits as integer,",
+						"          Number_Of_Credits as integer,",
+						"          TSInserted as timestamp,",
+						"          ChangeHash as string,",
+						"          TablePrimaryKey as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: true,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: ('phoenix_bwk/dbo/Global_Account_Statistics_Monthly'",
+						"",
+						")) ~> sourceGlobalAccountStatisticsMonthly",
+						"source(output(",
+						"          Account_SKey as long,",
+						"          Account_Number as long,",
+						"          Account_Title_1 as string,",
+						"          Account_Title_2 as string,",
+						"          Account_Description as string,",
+						"          Account_Status as string,",
+						"          Account_Effective_Date as date,",
+						"          Account_Type as string,",
+						"          Account_Type_Description as string,",
+						"          Account_Deposit_Loan_Indicator as string,",
+						"          Customer_Number as integer,",
+						"          Branch_Number as integer,",
+						"          Relationship_Service_Manager_ID as integer,",
+						"          Account_Class_Code as integer,",
+						"          Account_Class_Description as string,",
+						"          Account_Class_Rank as integer,",
+						"          Account_Restriction_Level as integer,",
+						"          Account_Restriction_Description as string,",
+						"          Account_SIC_Code as integer,",
+						"          Account_SIC_Description as string,",
+						"          Account_Open_Reason as string,",
+						"          Account_Open_Reason_Type as string,",
+						"          Account_Open_Account_Purpose as string,",
+						"          Account_Closing_Reason as string,",
+						"          Account_Closing_Reason_Type as string,",
+						"          Account_Closing_Account_Purpose as string,",
+						"          Collateral_Type as string,",
+						"          Record_Start_Date as date,",
+						"          Record_End_Date as date,",
+						"          Record_IsCurrent_Flag as string,",
+						"          BusinessPrimaryKey as string,",
+						"          ChangeHash as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: 'DIM_Account') ~> sourceDIMAccount",
+						"source(output(",
+						"          Customer_SKey as long,",
+						"          Customer_Number as integer,",
+						"          Customer_Full_Name as string,",
+						"          Customer_Last_Name as string,",
+						"          Customer_First_Name as string,",
+						"          Customer_Title as string,",
+						"          Customer_Status as string,",
+						"          Branch_Number as integer,",
+						"          Customer_Type as string,",
+						"          RSM_Employee_ID as integer,",
+						"          Customer_ISO_Gender_Code as integer,",
+						"          Customer_Gender as string,",
+						"          Customer_Birth_Date as date,",
+						"          Customer_Primary_Address as string,",
+						"          Customer_Primary_Address_City as string,",
+						"          Customer_Primary_Address_Postal_Code as string,",
+						"          Customer_Primary_Address_Region as string,",
+						"          Customer_Primary_Address_Territory as string,",
+						"          Customer_Primary_Address_Country_Code as string,",
+						"          Customer_Business_Address as string,",
+						"          Customer_Business_Address_City as string,",
+						"          Customer_Business_Address_Postal_Code as string,",
+						"          Customer_Business_Address_Region as string,",
+						"          Customer_Business_Address_Territory as string,",
+						"          Customer_Business_Address_Country_Code as string,",
+						"          Customer_Residential_Address as string,",
+						"          Customer_Residential_Address_City as string,",
+						"          Customer_Residential_Address_Postal_Code as string,",
+						"          Customer_Residential_Address_Region as string,",
+						"          Customer_Residential_Address_Territory as string,",
+						"          Customer_Residential_Address_Country_Code as string,",
+						"          Customer_Primary_Phone_Number_1 as string,",
+						"          Customer_Primary_Phone_Number_2 as string,",
+						"          Customer_Primary_Phone_Number_3 as string,",
+						"          Customer_Business_Phone_Number_1 as string,",
+						"          Customer_Business_Phone_Number_2 as string,",
+						"          Customer_Business_Phone_Number_3 as string,",
+						"          Customer_Residential_Phone_Number_1 as string,",
+						"          Customer_Residential_Phone_Number_2 as string,",
+						"          Customer_Residential_Phone_Number_3 as string,",
+						"          Customer_Marital_Status as string,",
+						"          Customer_Education_Description as string,",
+						"          Customer_Employement_Description as string,",
+						"          Customer_Employement_Type as string,",
+						"          Customer_Class_Code as integer,",
+						"          Customer_Class_Description as string,",
+						"          Customer_Class_Rank as integer,",
+						"          Customer_Restriction_Level as integer,",
+						"          Customer_Restriction_Description as string,",
+						"          Customer_Effective_Date as date,",
+						"          Customer_Closed_Date as date,",
+						"          Customer_Deceased_Date as date,",
+						"          Customer_Identification_Type as string,",
+						"          Customer_ID_Number as string,",
+						"          Customer_Risk_Reason as string,",
+						"          Customer_SIC_Code as integer,",
+						"          Customer_SIC_Description as string,",
+						"          Record_Start_Date as date,",
+						"          Record_End_Date as date,",
+						"          Record_IsCurrent_Flag as string,",
+						"          BusinessPrimaryKey as string,",
+						"          ChangeHash as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: 'DIM_Customer') ~> sourceDIMCustomer",
+						"source(output(",
+						"          Product_SKey as long,",
+						"          Product_Number as string,",
+						"          Account_Type as string,",
+						"          Account_Type_Description as string,",
+						"          Account_Type_Status as string,",
+						"          Deposit_Loan_Indicator as string,",
+						"          Class_Code as integer,",
+						"          Class_Description as string,",
+						"          Class_Status as string,",
+						"          Product_Term as integer,",
+						"          Product_Waive_Indicator as string,",
+						"          Currency_ISO_Code as string,",
+						"          Record_Start_Date as date,",
+						"          Record_End_Date as date,",
+						"          Record_IsCurrent_Flag as string,",
+						"          BusinessPrimaryKey as string,",
+						"          ChangeHash as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: 'DIM_Product') ~> sourceDIMProduct",
+						"sourceDIMAccount select(mapColumn(",
+						"          Account_SKey,",
+						"          Account_Number,",
+						"          Account_Type,",
+						"          Account_Deposit_Loan_Indicator,",
+						"          Customer_Number,",
+						"          Relationship_Service_Manager_ID,",
+						"          Account_Class_Code,",
+						"          Record_Start_Date,",
+						"          Record_End_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDIMAccount",
+						"FilterforDeltaGlobalAccountStatisticsMonthly select(mapColumn(",
+						"          Fact_Account_Number = Account_Number,",
+						"          Account_Type,",
+						"          Deposit_Loan_Indicator,",
+						"          Class_Code,",
+						"          Pt_ID,",
+						"          Period_End_Date,",
+						"          Create_Date_Time,",
+						"          Charge_Amount_GL_PTD,",
+						"          Charge_Costs_GL_PTD,",
+						"          Transaction_Code_Cost_GL_PTD,",
+						"          Average_Col_GL_PTD,",
+						"          Average_Cur_GL_PTD,",
+						"          Interest_Earned_GL_PTD,",
+						"          Interest_Expense_GL_PTD,",
+						"          Average_Rate,",
+						"          Min_Balance_PTD,",
+						"          Max_Balance_PTD,",
+						"          Number_Of_Days_Credit_Balance,",
+						"          Number_Of_Days_Debit_Balance,",
+						"          Reserve_1_Amount,",
+						"          Reserve_2_Amount,",
+						"          Accrued_COF_Amount,",
+						"          Accrued_EarnedC_Amount,",
+						"          Accrued_EarnedD_Amount,",
+						"          Average_Weight_Rate,",
+						"          Interest_Paid_GL_PTD,",
+						"          Interest_Charged_GL_PTD,",
+						"          Debit_Amount,",
+						"          Credit_Amount,",
+						"          Number_Of_Debits,",
+						"          Number_Of_Credits",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectGlobalAccountStatisticsMonthly",
+						"sourceDIMCustomer select(mapColumn(",
+						"          Customer_SKey,",
+						"          Customer_Number,",
+						"          Record_Start_Date,",
+						"          Record_End_Date,",
+						"          Customer_Branch_Number = Branch_Number,",
+						"          Customer_Class_Code,",
+						"          Customer_Type",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDIMCustomer",
+						"derivedDateAndBusinessKeys, selectDIMAccount lookup(Fact_Account_Number == Account_Number",
+						"     && selectGlobalAccountStatisticsMonthly@Account_Type == selectDIMAccount@Account_Type",
+						"     && Period_End_Date >= Record_Start_Date",
+						"     && Period_End_Date <= Record_End_Date,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'both')~> lookupDIMAccount",
+						"lookupDIMAccount, selectDIMCustomer lookup(selectDIMAccount@Customer_Number == selectDIMCustomer@Customer_Number",
+						"     && Period_End_Date >= selectDIMCustomer@Record_Start_Date",
+						"     && Period_End_Date <= selectDIMCustomer@Record_End_Date,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'both')~> lookupDIMCustomer",
+						"sourceDIMProduct select(mapColumn(",
+						"          Product_SKey,",
+						"          Product_Number,",
+						"          Record_Start_Date,",
+						"          Record_End_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDIMProduct",
+						"derivedUnknownKeys select(mapColumn(",
+						"          Account_SKey,",
+						"          Customer_SKey,",
+						"          Product_SKey,",
+						"          Period_End_Date_SKey,",
+						"          Average_Col_GL_PTD,",
+						"          Average_Cur_GL_PTD,",
+						"          Average_Rate,",
+						"          Min_Balance_PTD,",
+						"          Max_Balance_PTD,",
+						"          Debit_Amount,",
+						"          Credit_Amount,",
+						"          TSInserted,",
+						"          Customer_Class_Code,",
+						"          Customer_Branch_Number",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectFinalFactColumns",
+						"selectGlobalAccountStatisticsMonthly derive(Period_End_Date_SKey = toInteger(toString(Period_End_Date, 'yyyyMMdd')),",
+						"          Create_Date_SKey = toInteger(toString(toDate(Create_Date_Time), 'yyyyMMdd')),",
+						"          Product_Number = concat(toString(Deposit_Loan_Indicator),toString(Account_Type),toString(Class_Code)),",
+						"          TSInserted = currentTimestamp()) ~> derivedDateAndBusinessKeys",
+						"lookupDIMProduct derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> derivedUnknownKeys",
+						"lookupDIMCustomer, selectDIMProduct lookup(derivedDateAndBusinessKeys@Product_Number == selectDIMProduct@Product_Number",
+						"     && Period_End_Date >= selectDIMProduct@Record_Start_Date",
+						"     && Period_End_Date <= selectDIMProduct@Record_End_Date,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'both')~> lookupDIMProduct",
+						"sourceGlobalAccountStatisticsMonthly filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateGlobalAccountStatisticsMonthly),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateGlobalAccountStatisticsMonthly),19),'T',' ')) ~> FilterforDeltaGlobalAccountStatisticsMonthly",
+						"selectFinalFactColumns sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     input(",
+						"          Account_Number as long,",
+						"          Branch_Number as integer,",
+						"          Customer_Number as integer,",
+						"          Current_Balance as decimal(21,2),",
+						"          Currency_ID as integer,",
+						"          TSInserted as timestamp,",
+						"          Account_SKey as long,",
+						"          Account_Type as string,",
+						"          Account_Deposit_Loan_Indicator as string,",
+						"          Relationship_Service_Manager_ID as integer,",
+						"          Account_Class_Code as integer,",
+						"          Customer_SKey as long,",
+						"          Balance_Date_SKey as long,",
+						"          Branch_SKey as long,",
+						"          Product_SKey as long,",
+						"          Product_Number as string,",
+						"          RSM_Employee_SKey as long,",
+						"          Employee_ID as integer",
+						"     ),",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ('FACT_Account_Balance_Monthly_CM_Test'),",
+						"     mergeSchema: false,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     upsertable: false,",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> sinkFactAccountBalanceMonthlyCM"
 					]
 				}
 			},
@@ -200702,6 +202634,1472 @@
 						],
 						"outputs": [],
 						"execution_count": null
+					}
+				]
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/nb_customer_relationship')]",
+			"type": "Microsoft.Synapse/workspaces/notebooks",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "gold"
+				},
+				"nbformat": 4,
+				"nbformat_minor": 2,
+				"bigDataPool": {
+					"referenceName": "[parameters('nb_customer_relationship_properties_bigDataPool_referenceName')]",
+					"type": "BigDataPoolReference"
+				},
+				"sessionProperties": {
+					"driverMemory": "56g",
+					"driverCores": 8,
+					"executorMemory": "56g",
+					"executorCores": 8,
+					"numExecutors": 2,
+					"conf": {
+						"spark.dynamicAllocation.enabled": "false",
+						"spark.dynamicAllocation.minExecutors": "2",
+						"spark.dynamicAllocation.maxExecutors": "2",
+						"spark.autotune.trackingId": "6327f443-1373-48ef-a1c3-787b0d7968ff"
+					}
+				},
+				"metadata": {
+					"saveOutput": true,
+					"enableDebugMode": false,
+					"kernelspec": {
+						"name": "synapse_pyspark",
+						"display_name": "Synapse PySpark"
+					},
+					"language_info": {
+						"name": "python"
+					},
+					"a365ComputeOptions": {
+						"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synspmedium001",
+						"name": "synspmedium001",
+						"type": "Spark",
+						"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synspmedium001",
+						"auth": {
+							"type": "AAD",
+							"authResource": "https://dev.azuresynapse.net"
+						},
+						"sparkVersion": "3.4",
+						"nodeCount": 3,
+						"cores": 8,
+						"memory": 56
+					},
+					"sessionKeepAliveTimeout": 30
+				},
+				"cells": [
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "python"
+							}
+						},
+						"source": [
+							"%%pyspark\n",
+							" \n",
+							"spark.catalog.setCurrentDatabase(\"spark_gold\")"
+						],
+						"outputs": [],
+						"execution_count": 67
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"##### **DIM_Customer and DIM_Customer_Relationship Data Frames**"
+						]
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"Generating additional customer relationship attributes."
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "python"
+							},
+							"jupyter": {
+								"outputs_hidden": false
+							},
+							"collapsed": false
+						},
+						"source": [
+							"%%pyspark\n",
+							" \n",
+							"customer_relationship_df = spark.read.format('delta').load(f\"abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Customer_Relationship/\")\n",
+							"customer_df = spark.read.format('delta').load(f\"abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Customer/\")\n",
+							" \n",
+							" \n",
+							"## Create data frame (Temp Table)\n",
+							" \n",
+							"customer_relationship_df.createOrReplaceTempView(\"customer_relationship_df\")\n",
+							"customer_relationship = spark.sql(\"SELECT * FROM customer_relationship_df\")\n",
+							" \n",
+							"customer_df.createOrReplaceTempView(\"customer_df\")\n",
+							"customer = spark.sql(\"SELECT * FROM customer_df\")\n",
+							" \n",
+							"display(customer_relationship)"
+						],
+						"outputs": [],
+						"execution_count": 72
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"##### **Create temp table**"
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "python"
+							},
+							"jupyter": {
+								"source_hidden": true
+							},
+							"collapsed": false
+						},
+						"source": [
+							"%%pyspark\n",
+							"\n",
+							"import time\n",
+							"\n",
+							"\n",
+							"total_level= 4\n",
+							"\n",
+							"incr_count = 1\n",
+							"\n",
+							"incr_level= 1\n",
+							"\n",
+							"for x in range(total_level):\n",
+							"\n",
+							"    customer_relationship_query2 = spark.sql(f\"\"\"\n",
+							"\n",
+							"    insert into customer_relationship_attributes\n",
+							"    (  Level\n",
+							"    ,Customer_Number\n",
+							"    ,    Level_Type\n",
+							"        ,Relationship\n",
+							"        ,Related_Customer_Number\n",
+							"        ,Status\n",
+							"        ,Notebook_Refresh_Date_Time)\n",
+							"\n",
+							"    select {x+1} AS Level,\n",
+							"\n",
+							"            Cust_Rel.Customer_Number,\n",
+							"\n",
+							"            'Parent-Child' AS Level_Type,\n",
+							"\n",
+							"            Cust_Rel.Relationship,\n",
+							"\n",
+							"            Cust_Rel.Related_Customer_Number,\n",
+							"\n",
+							"            CASE WHEN Cust_Rel.Customer_Number =  Cust_Rel.Related_Customer_Number THEN 'Branched' ELSE '' END AS Status,\n",
+							"            current_timestamp()\n",
+							"\n",
+							"        from customer_relationship_df AS Cust_Rel \n",
+							"\n",
+							"            inner join customer_df  Customer  on Customer.Customer_Number = Cust_Rel.Customer_Number \n",
+							"            and Customer.Record_IsCurrent_Flag = 'Y' and Customer.Customer_Status <> 'Closed' and Cust_Rel.Relationship_Status <> 'Closed' and Cust_Rel.Relationship_Status <> 'Inactive'\n",
+							"\n",
+							"        where   Cust_Rel.Relationship not in ('iBank','Employee','Employer','Cell Banking')\n",
+							"        UNION ALL\n",
+							"\tselect  {x+1} AS Level,\n",
+							"\n",
+							"\t\tCust_Rel.Related_Customer_Number,\n",
+							"\n",
+							"\t\t'Child-Parent' AS Level_Type,\n",
+							"\n",
+							"\t\tCust_Rel.Relationship,\n",
+							"\n",
+							"\t\tCust_Rel.Customer_Number,\n",
+							"\tCASE WHEN Cust_Rel.Customer_Number =  Cust_Rel.Related_Customer_Number THEN 'Branched' ELSE '' END AS Status,\n",
+							"\t       current_timestamp()\n",
+							"\n",
+							"\tfrom customer_relationship_df Cust_Rel \n",
+							"\n",
+							"\t\tinner join customer_df  AS Customer  on Customer.Customer_Number = Cust_Rel.Customer_Number \n",
+							"\t\tand Customer.Record_IsCurrent_Flag ='Y' and Customer.Customer_Status <> 'Closed'\n",
+							"\n",
+							"\twhere Cust_Rel.Relationship not in ('iBank','Employee','Employer','Cell Banking')\n",
+							"\n",
+							"                        \n",
+							"    \"\"\") \n",
+							"    display(customer_relationship_query2) \n",
+							"    x += 1\n",
+							"\n",
+							""
+						],
+						"outputs": [],
+						"execution_count": 26
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							""
+						]
+					},
+					{
+						"cell_type": "code",
+						"source": [
+							"##### **DIM_Customer and DIM_Customer_Relationship Data Frames**"
+						],
+						"outputs": [],
+						"execution_count": null
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"jupyter": {
+								"outputs_hidden": true,
+								"source_hidden": true
+							},
+							"collapsed": false
+						},
+						"source": [
+							"customer_relationship_query = spark.sql(\"\"\"\n",
+							"select\n",
+							"\n",
+							"                                                Cust_Rel.Customer_Number,\n",
+							"\n",
+							"                                          'Parent-Child' AS Level_Type,\n",
+							"\n",
+							"                                            Cust_Rel.Relationship,\n",
+							"\n",
+							"                                                Cust_Rel.Related_Customer_Number\n",
+							"\n",
+							"                                    \n",
+							"\n",
+							"                                from customer_relationship_df AS Cust_Rel\n",
+							"                                    inner join customer_df AS Customer  on Customer.Customer_Number = Cust_Rel.Customer_Number\n",
+							"\t\t\t\t\t\t\t\t\tand Customer.Record_IsCurrent_Flag = 'Y' \n",
+							"                                    and Customer.Customer_Status <> 'Closed' and Cust_Rel.Relationship_Status <> 'Closed' and Cust_Rel.Relationship_Status <> 'Inactive'\t\t\t\n",
+							"\n",
+							"                      \n",
+							"\"\"\") \n",
+							"display(customer_relationship_query)"
+						],
+						"outputs": [],
+						"execution_count": 39
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "sparksql"
+							},
+							"collapsed": false
+						},
+						"source": [
+							"%%sql\n",
+							"/*CREATE DATABASE spark_gold*/"
+						],
+						"outputs": [],
+						"execution_count": 38
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "python"
+							},
+							"jupyter": {
+								"outputs_hidden": true
+							}
+						},
+						"source": [
+							"%%pyspark\n",
+							" \n",
+							"spark.sql(\"\"\"\n",
+							"CREATE OR REPLACE TABLE Customer_Relationship_Attributes (\n",
+							"    Customer_Number INT,\n",
+							"    Level INT,\n",
+							"    Level_Type STRING,\n",
+							"    Relationship STRING,\n",
+							"    Related_Customer_Number STRING,\n",
+							"    Status STRING,\n",
+							"    Notebook_Refresh_Date_Time TIMESTAMP\n",
+							")\n",
+							"USING DELTA  -- Use DELTA format for internal table, or use PARQUET, ORC as required\n",
+							"\"\"\")"
+						],
+						"outputs": [],
+						"execution_count": 84
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							""
+						]
+					},
+					{
+						"cell_type": "code",
+						"source": [
+							"##spark.sql(\"drop table load_customer_relationship_attributes\")"
+						],
+						"outputs": [],
+						"execution_count": 14
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "python"
+							},
+							"jupyter": {
+								"source_hidden": true
+							}
+						},
+						"source": [
+							"%%pyspark\n",
+							" \n",
+							"import time\n",
+							"from py4j.protocol import Py4JJavaError\n",
+							" \n",
+							"max_retries = 5\n",
+							"retry_delay = 15  #in seconds\n",
+							" \n",
+							"for attempt in range(max_retries):\n",
+							"  try:\n",
+							"      query = f\"\"\"\n",
+							"      MERGE INTO load_metrics AS target\n",
+							"      USING (SELECT\n",
+							"                  '{Comparison_Level}'          AS Comparison_Level\n",
+							"                , '{System_Name}'               AS System_Name\n",
+							"                , '{Source_Name}'               AS Source_Name\n",
+							"                , '{Target_Name}'               AS Target_Name\n",
+							"                , '{Object_Type}'               AS Object_Type\n",
+							"                , '{Object_Category}'           AS Object_Category\n",
+							"                , '{Source_Database_Name}'      AS Source_Database_Name\n",
+							"                , '{Target_Database_Name}'      AS Target_Database_Name\n",
+							"                , '{Source_Table_Name}'         AS Source_Table_Name\n",
+							"                , '{Target_Table_Name}'         AS Target_Table_Name\n",
+							"                , {Source_Entity_Count}         AS Source_Entity_Count\n",
+							"                , {Source_Record_Count}         AS Source_Record_Count\n",
+							"                , {Target_Record_Count}         AS Target_Record_Count\n",
+							"                , {Record_Count_Difference}     AS Record_Count_Difference\n",
+							"                , '{Record_Count_Status}'       AS Record_Count_Status\n",
+							"                , '{Source_Load_Status_Message}'  AS Source_Load_Status_Message\n",
+							"                , '{Target_Load_Status_Message}'  AS Target_Load_Status_Message\n",
+							"                , current_timestamp()           AS Notebook_Refresh_Date_Time\n",
+							"                , '{Source_Load_Timestamp}'     AS Source_Load_Timestamp\n",
+							"                , '{Target_Load_Timestamp}'     AS Target_Load_Timestamp\n",
+							"      ) AS source\n",
+							" \n",
+							"      ON target.Comparison_Level = source.Comparison_Level\n",
+							"            AND target.Source_Table_Name = source.Source_Table_Name\n",
+							"            AND target.Target_Table_Name = source.Target_Table_Name\n",
+							" \n",
+							"      WHEN MATCHED THEN\n",
+							" \n",
+							"          UPDATE SET\n",
+							"              target.Source_Record_Count = source.Source_Record_Count\n",
+							"            , target.Target_Record_Count = source.Target_Record_Count\n",
+							"            , target.Record_Count_Difference = source.Record_Count_Difference\n",
+							"            , target.Record_Count_Status = source.Record_Count_Status\n",
+							"            , target.Object_Category = source.Object_Category\n",
+							"            , target.Object_Type = source.Object_Type\n",
+							"            , target.Source_Database_Name = source.Source_Database_Name\n",
+							"            , target.Target_Database_Name = source.Target_Database_Name\n",
+							"            , target.Source_Table_Name = source.Source_Table_Name\n",
+							"            , target.Target_Table_Name = source.Target_Table_Name\n",
+							"            , target.System_Name = source.System_Name\n",
+							"            , target.Source_Name = source.Source_Name\n",
+							"            , target.Target_Name = source.Target_Name\n",
+							"            , target.Source_Load_Timestamp = source.Source_Load_Timestamp\n",
+							"            , target.Target_Load_Timestamp = source.Target_Load_Timestamp\n",
+							"            , target.Source_Load_Status_Message = source.Source_Load_Status_Message\n",
+							"            , target.Target_Load_Status_Message = source.Target_Load_Status_Message\n",
+							"            , target.Notebook_Refresh_Date_Time = source.Notebook_Refresh_Date_Time\n",
+							"            , target.Source_Entity_Count = source.Source_Entity_Count\n",
+							" \n",
+							"      WHEN NOT MATCHED THEN\n",
+							"          INSERT (\n",
+							"              Comparison_Level\n",
+							"            , System_Name\n",
+							"            , Source_Name\n",
+							"            , Target_Name\n",
+							"            , Object_Type\n",
+							"            , Object_Category\n",
+							"            , Source_Database_Name\n",
+							"            , Target_Database_Name\n",
+							"            , Source_Table_Name\n",
+							"            , Target_Table_Name\n",
+							"            , Source_Entity_Count\n",
+							"            , Source_Record_Count\n",
+							"            , Target_Record_Count\n",
+							"            , Record_Count_Difference\n",
+							"            , Record_Count_Status\n",
+							"            , Source_Load_Status_Message\n",
+							"            , Target_Load_Status_Message\n",
+							"            , Notebook_Refresh_Date_Time\n",
+							"            , Source_Load_Timestamp\n",
+							"            , Target_Load_Timestamp\n",
+							"          )\n",
+							"      VALUES (\n",
+							"              source.Comparison_Level\n",
+							"            , source.System_Name\n",
+							"            , source.Source_Name\n",
+							"            , source.Target_Name\n",
+							"            , source.Object_Type\n",
+							"            , source.Object_Category\n",
+							"            , source.Source_Database_Name\n",
+							"            , source.Target_Database_Name\n",
+							"            , source.Source_Table_Name\n",
+							"            , source.Target_Table_Name\n",
+							"            , Source_Entity_Count\n",
+							"            , source.Source_Record_Count\n",
+							"            , source.Target_Record_Count\n",
+							"            , source.Record_Count_Difference\n",
+							"            , source.Record_Count_Status\n",
+							"            , source.Source_Load_Status_Message\n",
+							"            , source.Target_Load_Status_Message\n",
+							"            , source.Notebook_Refresh_Date_Time\n",
+							"            , source.Source_Load_Timestamp\n",
+							"            , source.Target_Load_Timestamp\n",
+							"        )\n",
+							"      \"\"\"\n",
+							"      spark.sql(query)\n",
+							"      break\n",
+							" \n",
+							"  except Exception as e:\n",
+							"    if \"ConcurrentAppendException\" in str(e):\n",
+							"            print(f\"Concurrent write detected. Retry {attempt + 1}/{max_retries} in {retry_delay}s...\")\n",
+							"            time.sleep(retry_delay)\n",
+							"    else:\n",
+							"        raise e\n",
+							"else:\n",
+							"    # This 'else' will run only if the for loop *didn't break* (i.e., failed after all retries)\n",
+							"    raise Exception(\"Merge failed after maximum retries.\")"
+						],
+						"outputs": [],
+						"execution_count": null
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "python"
+							},
+							"collapsed": false
+						},
+						"source": [
+							"%%pyspark\n",
+							"\n",
+							"import time\n",
+							"\n",
+							"\n",
+							"total_level= 4\n",
+							"\n",
+							"incr_count = 1\n",
+							"\n",
+							"incr_level= 1\n",
+							"\n",
+							"for x in range(total_level):\n",
+							"\n",
+							"    customer_relationship_query2 = spark.sql(f\"\"\"\n",
+							"\n",
+							"    insert into customer_relationship_attributes\n",
+							"    (  Level\n",
+							"    ,Customer_Number\n",
+							"    ,    Level_Type\n",
+							"        ,Relationship\n",
+							"        ,Related_Customer_Number\n",
+							"        ,Status\n",
+							"        ,Notebook_Refresh_Date_Time)\n",
+							"\n",
+							"    select {x+1} AS Level,\n",
+							"\n",
+							"            Cust_Rel.Customer_Number,\n",
+							"\n",
+							"            'Parent-Child' AS Level_Type,\n",
+							"\n",
+							"            Cust_Rel.Relationship,\n",
+							"\n",
+							"            Cust_Rel.Related_Customer_Number,\n",
+							"\n",
+							"            CASE WHEN Cust_Rel.Customer_Number =  Cust_Rel.Related_Customer_Number THEN 'Branched' ELSE '' END AS Status,\n",
+							"            current_timestamp()\n",
+							"\n",
+							"        from customer_relationship_df AS Cust_Rel \n",
+							"            inner join customer_df  Customer  on Customer.Customer_Number = Cust_Rel.Customer_Number \n",
+							"            and Customer.Record_IsCurrent_Flag = 'Y' and Customer.Customer_Status <> 'Closed' and Cust_Rel.Relationship_Status <> 'Closed' and Cust_Rel.Relationship_Status <> 'Inactive'\n",
+							"\t\t\tleft outer join customer_relationship_attributes  as attrib\n",
+							"\t\t\ton attrib.Customer_Number = Cust_Rel.Customer_Number \n",
+							"\t\t\tand attrib.Related_Customer_Number = Cust_Rel.Related_Customer_Number \n",
+							"            and {x+1} = attrib.Level\n",
+							"        where   Cust_Rel.Relationship not in ('iBank','Employee','Employer','Cell Banking') and attrib.Customer_Number IS NULL \n",
+							"        \n",
+							"\t\tUNION ALL\n",
+							"\tselect  {x+1} AS Level,\n",
+							"\n",
+							"\t\tCust_Rel.Related_Customer_Number,\n",
+							"\n",
+							"\t\t'Child-Parent' AS Level_Type,\n",
+							"\n",
+							"\t\tCust_Rel.Relationship,\n",
+							"\n",
+							"\t\tCust_Rel.Customer_Number,\n",
+							"\tCASE WHEN Cust_Rel.Customer_Number =  Cust_Rel.Related_Customer_Number THEN 'Branched' ELSE '' END AS Status,\n",
+							"\t       current_timestamp()\n",
+							"\n",
+							"\tfrom customer_relationship_df Cust_Rel \n",
+							"\n",
+							"\t\tinner join customer_df  AS Customer  on Customer.Customer_Number = Cust_Rel.Customer_Number \n",
+							"\t\tand Customer.Record_IsCurrent_Flag ='Y' and Customer.Customer_Status <> 'Closed'\n",
+							"left outer join customer_relationship_attributes  as attrib\n",
+							"\t\t\ton attrib.Customer_Number = Cust_Rel.Customer_Number \n",
+							"\t\t\tand attrib.Related_Customer_Number = Cust_Rel.Related_Customer_Number \n",
+							"\twhere Cust_Rel.Relationship not in ('iBank','Employee','Employer','Cell Banking')  and attrib.Customer_Number IS NULL \n",
+							"\n",
+							"                        \n",
+							"    \"\"\") \n",
+							"    display(customer_relationship_query2) \n",
+							"    x += 1\n",
+							""
+						],
+						"outputs": [],
+						"execution_count": 38
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"##### ****Testing recursive CTE****"
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "python"
+							}
+						},
+						"source": [
+							"%%pyspark\n",
+							"\n",
+							"from pyspark.sql.functions import col, lit, current_timestamp\n",
+							"from pyspark.sql import DataFrame\n",
+							"\n",
+							"# Parameters\n",
+							"max_level = 5\n",
+							"\n",
+							"# Load base relationship data\n",
+							"relationship_df = spark.sql(\"SELECT * FROM customer_relationship_df\") # or use your DataFrame\n",
+							"relationship_df.createOrReplaceTempView(\"customer_relationship_df\")\n",
+							"\n",
+							"# Apply filters (you can customize this)\n",
+							"filtered_relationship_df = relationship_df.filter(\n",
+							"    (col(\"Relationship_Status\") == \"Active\") &\n",
+							"    (~col(\"Relationship\").isin(\"iBank\", \"Employee\", \"Employer\", \"Cell Banking\"))\n",
+							")\n",
+							"\n",
+							"# Anchor (level 1)\n",
+							"current_level_df = filtered_relationship_df.select(\n",
+							"    col(\"Customer_Number\"),\n",
+							"    col(\"Related_Customer_Number\"),\n",
+							"    col(\"Relationship\"),\n",
+							").withColumn(\"Level\", lit(1)) \\\n",
+							" .withColumn(\"Level_Type\", lit(\"Parent-Child\")) \\\n",
+							" .withColumn(\"Status\", \n",
+							"             (col(\"Customer_Number\") == col(\"Related_Customer_Number\")).cast(\"string\")) \\\n",
+							" .withColumn(\"Notebook_Refresh_Date_Time\", current_timestamp())\n",
+							"\n",
+							"# Result accumulator\n",
+							"result_df = current_level_df\n",
+							"\n",
+							"# Start recursive join\n",
+							"for level in range(2, max_level + 1):\n",
+							"\n",
+							"    # Join previous level’s Related_Customer_Number to find next level\n",
+							"    next_level_df = current_level_df.alias(\"prev\").join(\n",
+							"        filtered_relationship_df.alias(\"rel\"),\n",
+							"        col(\"prev.Related_Customer_Number\") == col(\"rel.Customer_Number\")\n",
+							"    ).select(\n",
+							"        col(\"rel.Customer_Number\"),\n",
+							"        col(\"rel.Related_Customer_Number\"),\n",
+							"        col(\"rel.Relationship\")\n",
+							"    ).dropDuplicates()\n",
+							"\n",
+							"    # Deduplicate against results already seen\n",
+							"    next_level_df = next_level_df.join(\n",
+							"        result_df.select(\"Customer_Number\", \"Related_Customer_Number\"),\n",
+							"        on=[\"Customer_Number\", \"Related_Customer_Number\"],\n",
+							"        how=\"left_anti\"\n",
+							"    )\n",
+							"\n",
+							"    if next_level_df.rdd.isEmpty():\n",
+							"        print(f\"No more data at level {level}. Stopping recursion.\")\n",
+							"        break\n",
+							"\n",
+							"    # Add metadata columns\n",
+							"    next_level_df = next_level_df.withColumn(\"Level\", lit(level)) \\\n",
+							"        .withColumn(\"Level_Type\", lit(\"Parent-Child\")) \\\n",
+							"        .withColumn(\"Status\", \n",
+							"                    (col(\"Customer_Number\") == col(\"Related_Customer_Number\")).cast(\"string\")) \\\n",
+							"        .withColumn(\"Notebook_Refresh_Date_Time\", current_timestamp())\n",
+							"\n",
+							"    # Union with result\n",
+							"    result_df = result_df.union(next_level_df)\n",
+							"\n",
+							"    # Set up for next iteration\n",
+							"    current_level_df = next_level_df\n",
+							"\n",
+							"# ✅ Final result\n",
+							"result_df.show()  # or write to a table:\n",
+							"result_df.write.mode(\"overwrite\").saveAsTable(\"customer_relationship_attributes_recursive\")\n",
+							""
+						],
+						"outputs": [],
+						"execution_count": 52
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "python"
+							}
+						},
+						"source": [
+							"%%pyspark\n",
+							"\n",
+							"from pyspark.sql.functions import col, lit, current_timestamp, when\n",
+							"from pyspark.sql import DataFrame\n",
+							"\n",
+							"# --- CONFIGURATION ---\n",
+							"start_rim = 14100443\n",
+							"max_levels = 5\n",
+							"\n",
+							"# Load data (replace these with your actual sources)\n",
+							"relationship_df = spark.sql(\"SELECT * FROM customer_relationship_df\")\n",
+							"customer_df = spark.sql(\"SELECT * FROM customer_df\")\n",
+							"\n",
+							"# Apply base filters to relationship and customer data\n",
+							"relationship_df = relationship_df.filter(~col(\"Relationship\").isin(\"iBank\", \"Employee\", \"Employer\", \"Cell Banking\"))\n",
+							"customer_df = customer_df.filter((col(\"Record_IsCurrent_Flag\") == \"Y\") & (col(\"Customer_Status\") != \"Closed\"))\n",
+							"\n",
+							"# Join filters\n",
+							"rel_filtered_df = relationship_df.alias(\"rel\").join(\n",
+							"    customer_df.alias(\"cust\"),\n",
+							"    col(\"rel.Customer_Number\") == col(\"cust.Customer_Number\")\n",
+							").filter(\n",
+							"    (col(\"rel.Relationship_Status\") != \"Closed\") & (col(\"rel.Relationship_Status\") != \"Inactive\")\n",
+							")\n",
+							"\n",
+							"# Initialize accumulator\n",
+							"columns = [\"Level\", \"Customer_Number\", \"Type\", \"Relationship\", \"Related_Customer_Number\", \"Status\"]\n",
+							"result_df = spark.createDataFrame([], schema=\"Level int, Customer_Number bigint, Type string, Relationship string, Related_Customer_Number bigint, Status string\")\n",
+							"\n",
+							"# Working set\n",
+							"current_rim = start_rim\n",
+							"current_level = 1\n",
+							"\n",
+							"while current_level <= max_levels and current_rim != 0:\n",
+							"\n",
+							"    # ---- Parent-Child Direction ----\n",
+							"    pc_df = rel_filtered_df.filter(col(\"rel.Customer_Number\") == current_rim).select(\n",
+							"        lit(current_level).alias(\"Level\"),\n",
+							"        col(\"rel.Customer_Number\"),\n",
+							"        lit(\"Parent-Child\").alias(\"Type\"),\n",
+							"        col(\"Relationship\").alias(\"Relationship\"),\n",
+							"        col(\"Related_Customer_Number\").alias(\"Related_Customer_Number\"),\n",
+							"        lit(\"\").alias(\"Status\")\n",
+							"    )\n",
+							"\n",
+							"    # ---- Child-Parent Direction ----\n",
+							"    cp_df = rel_filtered_df.filter(col(\"rel.Related_Customer_Number\") == current_rim).select(\n",
+							"        lit(current_level).alias(\"Level\"),\n",
+							"        col(\"rel.Related_Customer_Number\").alias(\"Customer_Number\"),\n",
+							"        lit(\"Child-Parent\").alias(\"Type\"),\n",
+							"        col(\"Relationship\").alias(\"Relationship\"),\n",
+							"        col(\"rel.Customer_Number\").alias(\"Related_Customer_Number\"),\n",
+							"        lit(\"\").alias(\"Status\")\n",
+							"    )\n",
+							"\n",
+							"    # Combine both directions\n",
+							"    new_entries = pc_df.union(cp_df)\n",
+							"\n",
+							"    # Remove already-inserted relationships\n",
+							"    if not result_df.rdd.isEmpty():\n",
+							"        new_entries = new_entries.join(\n",
+							"            result_df.select(\"Customer_Number\", \"Related_Customer_Number\"),\n",
+							"            on=[\"Customer_Number\", \"Related_Customer_Number\"],\n",
+							"            how=\"left_anti\"\n",
+							"        )\n",
+							"\n",
+							"    # Add to the result\n",
+							"    result_df = result_df.union(new_entries)\n",
+							"\n",
+							"    # Select the next RIM to branch from (simulate SELECT TOP 1 ...)\n",
+							"    if not new_entries.rdd.isEmpty():\n",
+							"        row = new_entries.orderBy(\"Level\", \"Customer_Number\").limit(1).collect()[0]\n",
+							"        parent_rim = row[\"Customer_Number\"]\n",
+							"        current_rim = row[\"Related_Customer_Number\"]\n",
+							"        current_level = row[\"Level\"] + 1\n",
+							"\n",
+							"        # Update status\n",
+							"        result_df = result_df.withColumn(\n",
+							"            \"Status\",\n",
+							"            when((col(\"Customer_Number\") == parent_rim) & (col(\"Related_Customer_Number\") == current_rim), \"Branched\")\n",
+							"            .otherwise(col(\"Status\"))\n",
+							"        )\n",
+							"    else:\n",
+							"        break\n",
+							"\n",
+							"# Final output\n",
+							"result_df.orderBy(\"Level\", \"Customer_Number\").show(truncate=False)\n",
+							"# result_df.write.mode(\"overwrite\").saveAsTable(\"tmp_customer_relationships\")  # optional\n",
+							""
+						],
+						"outputs": [],
+						"execution_count": 65
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"**##### Attempt number 367**"
+						]
+					},
+					{
+						"cell_type": "code",
+						"source": [
+							"from pyspark.sql import SparkSession, Window\n",
+							"import pyspark.sql.functions as F\n",
+							"\n",
+							"# Create Spark Session\n",
+							"spark = SparkSession.builder \\\n",
+							"    .appName(\"Customer Relationship Analysis\") \\\n",
+							"    .getOrCreate()\n",
+							"\n",
+							"# Create initial filter for customers - equivalent to #Clene temp table creation\n",
+							"relationship_df = spark.sql(\"SELECT * FROM customer_relationship_df\")\n",
+							"customer_df = spark.sql(\"SELECT * FROM customer_df WHERE Customer_Number NOT IN (14100443,10504860,10505106,10505661,10505912,10506277,10506617,10507052,10507354,10507478)\")\n",
+							"\n",
+							"# Add row number - equivalent to the ROW_NUMBER() in SQL\n",
+							"window_spec = Window.orderBy(\"Customer_Number\")\n",
+							"customer_df = customer_df.select(\n",
+							"    \"Customer_Number\",\n",
+							"    F.row_number().over(window_spec).alias(\"rn\")\n",
+							")\n",
+							"\n",
+							"# Register as a temp view to use in SQL-like operations\n",
+							"customer_df.createOrReplaceTempView(\"customer_filter\")\n",
+							"\n",
+							"# Function to process a single customer\n",
+							"def process_customer(customer_number, max_levels=5):\n",
+							"    # Create empty DataFrame for relationships - equivalent to #Clene_Test_tmp_Rels\n",
+							"    schema = \"\"\"\n",
+							"        Customer_Number INT,\n",
+							"        Level INT, \n",
+							"        Level_Type STRING, \n",
+							"        Relationship STRING, \n",
+							"        Related_Customer_Number STRING, \n",
+							"        Status STRING\n",
+							"    \"\"\"\n",
+							"    tmp_rels = spark.createDataFrame([], schema)\n",
+							"    \n",
+							"    # Initialize variables\n",
+							"    int_RIM = customer_number\n",
+							"    int_Level = 1\n",
+							"    \n",
+							"    # Loop through levels - equivalent to the while loop in SQL\n",
+							"    while int_Level <= max_levels and int_RIM is not None and int_RIM != 0:\n",
+							"        # Get parent-child relationships\n",
+							"        parent_child_query = f\"\"\"\n",
+							"        SELECT \n",
+							"            {int_Level} as Level,\n",
+							"            cr.Customer_Number,\n",
+							"            'Parent-Child' as Level_Type,\n",
+							"            cr.Relationship,\n",
+							"            cr.Related_Customer_Number,\n",
+							"            '' as Status\n",
+							"        FROM customer_relationship_df cr\n",
+							"        INNER JOIN customer_df c \n",
+							"            ON c.Customer_Number = cr.Customer_Number \n",
+							"            AND c.Record_IsCurrent_Flag = 'Y' \n",
+							"            AND c.Customer_Status != 'Closed'\n",
+							"            AND cr.Relationship_Status != 'Closed'\n",
+							"            AND cr.Relationship_Status != 'Inactive'\n",
+							"        WHERE cr.Customer_Number = {int_RIM}\n",
+							"            AND cr.Relationship NOT IN ('iBank', 'Employee', 'Employer', 'Cell Banking')\n",
+							"        \"\"\"\n",
+							"        \n",
+							"        # Get child-parent relationships\n",
+							"        child_parent_query = f\"\"\"\n",
+							"        SELECT \n",
+							"            {int_Level} as Level,\n",
+							"            cr.Related_Customer_Number as Customer_Number,\n",
+							"            'Child-Parent' as Level_Type,\n",
+							"            cr.Relationship,\n",
+							"            cr.Customer_Number as Related_Customer_Number,\n",
+							"            '' as Status\n",
+							"        FROM customer_relationship_df cr\n",
+							"        INNER JOIN customer_df c \n",
+							"            ON c.Customer_Number = cr.Customer_Number \n",
+							"            AND c.Record_IsCurrent_Flag = 'Y' \n",
+							"            AND c.Customer_Status != 'Closed'\n",
+							"        WHERE cr.Related_Customer_Number = {int_RIM}\n",
+							"            AND cr.Relationship NOT IN ('iBank', 'Employee', 'Employer', 'Cell Banking')\n",
+							"        \"\"\"\n",
+							"        \n",
+							"        # Execute queries\n",
+							"        parent_child_df = spark.sql(parent_child_query)\n",
+							"        child_parent_df = spark.sql(child_parent_query)\n",
+							"        \n",
+							"        # Add both sets of relationships to the temp relationship DataFrame,\n",
+							"        # filtering out any relationships already in tmp_rels\n",
+							"        new_rels = parent_child_df.union(child_parent_df)\n",
+							"        \n",
+							"        # Filter out relationships already in tmp_rels\n",
+							"        if not tmp_rels.rdd.isEmpty():\n",
+							"            # Convert to pandas for easy filtering - this assumes the dataset is small enough\n",
+							"            # For large datasets, we would need a more scalable approach\n",
+							"            tmp_rels_pd = tmp_rels.toPandas()\n",
+							"            new_rels_pd = new_rels.toPandas()\n",
+							"            \n",
+							"            for idx, row in new_rels_pd.iterrows():\n",
+							"                customer_num = row['Customer_Number']\n",
+							"                related_num = row['Related_Customer_Number']\n",
+							"                \n",
+							"                # Check if relationship already exists\n",
+							"                exists = ((tmp_rels_pd['Customer_Number'] == customer_num) & \n",
+							"                          (tmp_rels_pd['Related_Customer_Number'] == related_num)).any()\n",
+							"                \n",
+							"                if not exists:\n",
+							"                    # Add to tmp_rels\n",
+							"                    tmp_rels = tmp_rels.union(spark.createDataFrame([row.to_dict()]))\n",
+							"        else:\n",
+							"            # If tmp_rels is empty, add all new relationships\n",
+							"            tmp_rels = new_rels\n",
+							"        \n",
+							"        # Update tmp_rels with status 'Branched' for the parent-child relationship\n",
+							"        # that we're going to follow next\n",
+							"        \n",
+							"        # Find next relationship to process (in SQL this is the SELECT TOP 1)\n",
+							"        tmp_rels.createOrReplaceTempView(\"tmp_rels_view\")\n",
+							"        next_rel = spark.sql(\"\"\"\n",
+							"            SELECT Customer_Number, Related_Customer_Number, Level + 1 as next_level\n",
+							"            FROM tmp_rels_view\n",
+							"            WHERE Status = ''\n",
+							"            ORDER BY Level, Customer_Number\n",
+							"            LIMIT 1\n",
+							"        \"\"\").collect()\n",
+							"        \n",
+							"        if len(next_rel) > 0:\n",
+							"            int_ParentRIM = next_rel[0]['Customer_Number']\n",
+							"            int_RIM = next_rel[0]['Related_Customer_Number']\n",
+							"            int_Level = next_rel[0]['next_level']\n",
+							"            \n",
+							"            # Mark as branched\n",
+							"            tmp_rels = tmp_rels.withColumn(\n",
+							"                \"Status\",\n",
+							"                F.when(\n",
+							"                    (F.col(\"Customer_Number\") == int_ParentRIM) & \n",
+							"                    (F.col(\"Related_Customer_Number\") == int_RIM),\n",
+							"                    F.lit(\"Branched\")\n",
+							"                ).otherwise(F.col(\"Status\"))\n",
+							"            )\n",
+							"        else:\n",
+							"            # No more relationships to process\n",
+							"            break\n",
+							"    \n",
+							"    return tmp_rels\n",
+							"\n",
+							"# Process all customers from the filtered list\n",
+							"results = None\n",
+							"\n",
+							"# Get list of customer numbers to process\n",
+							"customer_numbers = [row.Customer_Number for row in customer_df.select(\"Customer_Number\").collect()]\n",
+							"\n",
+							"# Process each customer and union results\n",
+							"for customer_number in customer_numbers:\n",
+							"    customer_result = process_customer(customer_number)\n",
+							"    if results is None:\n",
+							"        results = customer_result\n",
+							"    else:\n",
+							"        results = results.union(customer_result)\n",
+							"\n",
+							"# Show final results\n",
+							"results.show()\n",
+							"results.write.mode(\"overwrite\").saveAsTable(\"customer_relationship\")"
+						],
+						"outputs": [],
+						"execution_count": 90
+					}
+				]
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/nb_customer_segment')]",
+			"type": "Microsoft.Synapse/workspaces/notebooks",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "gold"
+				},
+				"nbformat": 4,
+				"nbformat_minor": 2,
+				"bigDataPool": {
+					"referenceName": "[parameters('nb_customer_segment_properties_bigDataPool_referenceName')]",
+					"type": "BigDataPoolReference"
+				},
+				"sessionProperties": {
+					"driverMemory": "56g",
+					"driverCores": 8,
+					"executorMemory": "56g",
+					"executorCores": 8,
+					"numExecutors": 2,
+					"conf": {
+						"spark.dynamicAllocation.enabled": "false",
+						"spark.dynamicAllocation.minExecutors": "2",
+						"spark.dynamicAllocation.maxExecutors": "2",
+						"spark.autotune.trackingId": "56b30ed0-d9e7-448c-81ec-4f95b2c8689c"
+					}
+				},
+				"metadata": {
+					"saveOutput": true,
+					"enableDebugMode": false,
+					"kernelspec": {
+						"name": "synapse_pyspark",
+						"display_name": "Synapse PySpark"
+					},
+					"language_info": {
+						"name": "python"
+					},
+					"a365ComputeOptions": {
+						"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synspmedium001",
+						"name": "synspmedium001",
+						"type": "Spark",
+						"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synspmedium001",
+						"auth": {
+							"type": "AAD",
+							"authResource": "https://dev.azuresynapse.net"
+						},
+						"sparkVersion": "3.4",
+						"nodeCount": 3,
+						"cores": 8,
+						"memory": 56
+					},
+					"sessionKeepAliveTimeout": 30
+				},
+				"cells": [
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"**##### Start spark session snd set catalog**"
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "python"
+							},
+							"editable": false,
+							"run_control": {
+								"frozen": true
+							}
+						},
+						"source": [
+							"%%pyspark\n",
+							" \n",
+							"spark.catalog.setCurrentDatabase(\"spark_gold\")"
+						],
+						"outputs": [],
+						"execution_count": 11
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"**##### Prepare customer segment entries**"
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"jupyter": {
+								"source_hidden": false,
+								"outputs_hidden": true
+							},
+							"collapsed": false
+						},
+						"source": [
+							"# PySpark Code to Create and Populate Customer_Segments Table in Synapse\n",
+							"from pyspark.sql.types import StructType, StructField, IntegerType, StringType\n",
+							"from pyspark.sql import Row\n",
+							"\n",
+							"# Define the schema for the Customer_Segments table\n",
+							"customer_segments_schema = StructType([\n",
+							"    StructField(\"Customer_Segment_Number\", IntegerType(), False),\n",
+							"    StructField(\"Customer_Segment_Group\", StringType(), False),\n",
+							"    StructField(\"Customer_Segment_Name\", StringType(), False),\n",
+							"    StructField(\"Customer_Segment_Order\", IntegerType(), False)\n",
+							"])\n",
+							"\n",
+							"# Create the data rows\n",
+							"customer_segments_data = [\n",
+							"    Row(1, \"Legal\", \"Legal\", 1),\n",
+							"    Row(2, \"Group\", \"Group\", 2),\n",
+							"    Row(3, \"CPW\", \"High Net Worth\", 3),\n",
+							"    Row(4, \"Corporate\", \"Corporate\", 4),\n",
+							"    Row(5, \"Commercial\", \"Commercial\", 5),\n",
+							"    Row(6, \"SME\", \"Small Medium Enterprise\", 6),\n",
+							"    Row(7, \"SME\", \"Small Medium Enterprise\", 7),\n",
+							"    Row(8, \"SME\", \"Small Medium Enterprise\", 8),\n",
+							"    Row(9, \"SME\", \"Small Medium Enterprise\", 9),\n",
+							"    Row(10, \"SME\", \"Small Medium Enterprise\", 10),\n",
+							"    Row(11, \"SME\", \"Small Medium Enterprise\", 11),\n",
+							"    Row(12, \"SME\", \"Small Medium Enterprise\", 12),\n",
+							"    Row(13, \"Micro-Loan Book\", \"BW Finance\", 13),\n",
+							"    Row(14, \"High Income \", \"High Income\", 14),\n",
+							"    Row(15, \"EasyWallet\", \"EasyWallet\", 15),\n",
+							"    Row(16, \"High Income\", \"High Income\", 16),\n",
+							"    Row(17, \"Retail Affluent\", \"Retail Affluent\", 17),\n",
+							"    Row(18, \"Retail Mass\", \"Retail Mass\", 18),\n",
+							"    Row(26, \"Retail Mass Youth\", \"Retail Mass Youth\", 19),\n",
+							"    Row(19, \"Informal (Personal)\", \"Informal (Personal)\", 20),\n",
+							"    Row(20, \"Not Active\", \"Not Active\", 21),\n",
+							"    Row(21, \"High Income\", \"High Income\", 22),\n",
+							"    Row(22, \"Retail Affluent\", \"Retail Affluent\", 23),\n",
+							"    Row(23, \"Retail Mass\", \"Retail Mass\", 24),\n",
+							"    Row(24, \"Informal (Personal)\", \"Informal (Personal)\", 25),\n",
+							"    Row(25, \"SME\", \"Small Medium Enterprise\", 26),\n",
+							"    Row(90, \"Customer Net Income Segment\", \"Net Income Segment\", 90),\n",
+							"    Row(-2, \"Unknown\", \"Unknown\", 100)\n",
+							"]\n",
+							"\n",
+							"# Create DataFrame\n",
+							"customer_segments_df = spark.createDataFrame(customer_segments_data, customer_segments_schema)\n",
+							"\n",
+							"# Write the DataFrame to a Delta table (common format in Synapse)\n",
+							"# Option 1: Create or replace table\n",
+							"##customer_segments_df.write.format(\"delta\").mode(\"overwrite\").saveAsTable(\"Customer_Segments\")\n",
+							"\n",
+							"\n",
+							"# Show the table to verify data\n",
+							"#display(spark.sql(\"SELECT * FROM Customer_Segments ORDER BY Customer_Segment_Order\"))"
+						],
+						"outputs": [],
+						"execution_count": 12
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"**Write to delta file destination**"
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "python"
+							}
+						},
+						"source": [
+							"%%pyspark\n",
+							"customer_segments_df.write.format(\"delta\").mode(\"overwrite\").save(f\"abfss://silver@{StorageAccountName}.dfs.core.windows.net/phoenix_bwk/dbo/Customer_Segment/\")"
+						],
+						"outputs": [],
+						"execution_count": 13
+					}
+				]
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/nb_customer_segment_allocation')]",
+			"type": "Microsoft.Synapse/workspaces/notebooks",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "gold"
+				},
+				"nbformat": 4,
+				"nbformat_minor": 2,
+				"bigDataPool": {
+					"referenceName": "[parameters('nb_customer_segment_allocation_properties_bigDataPool_referenceName')]",
+					"type": "BigDataPoolReference"
+				},
+				"sessionProperties": {
+					"driverMemory": "56g",
+					"driverCores": 8,
+					"executorMemory": "56g",
+					"executorCores": 8,
+					"numExecutors": 2,
+					"conf": {
+						"spark.dynamicAllocation.enabled": "false",
+						"spark.dynamicAllocation.minExecutors": "2",
+						"spark.dynamicAllocation.maxExecutors": "2",
+						"spark.autotune.trackingId": "b3453d68-5a41-4dce-8702-291b02531dc4"
+					}
+				},
+				"metadata": {
+					"saveOutput": true,
+					"enableDebugMode": false,
+					"kernelspec": {
+						"name": "synapse_pyspark",
+						"display_name": "Synapse PySpark"
+					},
+					"language_info": {
+						"name": "python"
+					},
+					"a365ComputeOptions": {
+						"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synspmedium001",
+						"name": "synspmedium001",
+						"type": "Spark",
+						"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synspmedium001",
+						"auth": {
+							"type": "AAD",
+							"authResource": "https://dev.azuresynapse.net"
+						},
+						"sparkVersion": "3.4",
+						"nodeCount": 3,
+						"cores": 8,
+						"memory": 56
+					},
+					"sessionKeepAliveTimeout": 30
+				},
+				"cells": [
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "python"
+							},
+							"editable": false,
+							"run_control": {
+								"frozen": true
+							}
+						},
+						"source": [
+							"%%pyspark\n",
+							" \n",
+							"spark.catalog.setCurrentDatabase(\"spark_gold\")"
+						],
+						"outputs": [],
+						"execution_count": 1
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"**##### Create dataframes to be used for the rule generation**"
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "python"
+							}
+						},
+						"source": [
+							"%%pyspark\n",
+							"\n",
+							"df_Global_Account_Statistics_Monthly = spark.read.load(f'abfss://silver@{StorageAccountName}.dfs.core.windows.net/phoenix_bwk/dbo/Global_Account_Statistics_Monthly/', format='delta')\n",
+							"df_Global_Account_Statistics_Monthly.createOrReplaceTempView(\"Global_Account_Statistics_Monthly\")\n",
+							" \n",
+							"df_DIM_Customer = spark.read.load(f'abfss://gold@{StorageAccountName}.dfs.core.windows.net/DIM_Customer/', format='delta')\n",
+							"df_DIM_Customer.createOrReplaceTempView(\"DIM_Customer\")\n",
+							" \n",
+							"df_DIM_Account = spark.read.load(f'abfss://gold@{StorageAccountName}.dfs.core.windows.net/DIM_Account/', format='delta')\n",
+							"df_DIM_Account.createOrReplaceTempView(\"DIM_Account\")\n",
+							"\n",
+							"df_DIM_Employee = spark.read.load(f'abfss://gold@{StorageAccountName}.dfs.core.windows.net/DIM_Employee/', format='delta')\n",
+							"df_DIM_Employee.createOrReplaceTempView(\"DIM_Employee\")"
+						],
+						"outputs": [],
+						"execution_count": 8
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"**##### Create tempory view to prepare customer segment data**"
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "sparksql"
+							},
+							"collapsed": false
+						},
+						"source": [
+							"%%sql\n",
+							"-- Create a view for CTE_Main\n",
+							"CREATE OR REPLACE TEMPORARY VIEW View_Main AS\n",
+							"SELECT \n",
+							"    gam.Account_Number,\n",
+							"    gam.Account_type,\n",
+							"    gam.Period_End_Date,\n",
+							"    acc.Customer_Number,\n",
+							"    cus.Branch_Number,\n",
+							"    cus.Customer_Class_Code,\n",
+							"    emp.Employee_Name,\n",
+							"    concat(gam.Deposit_Loan_Indicator, gam.Account_Type, gam.Class_Code) AS Product_Number,\n",
+							"    CASE WHEN \n",
+							"        Customer_Full_Name LIKE '% t /a %'\n",
+							"        OR Customer_Full_Name LIKE '% t/ a %'\n",
+							"        OR Customer_Full_Name LIKE '% t/ a'\n",
+							"        OR Customer_Full_Name LIKE '% t / a %'\n",
+							"        OR Customer_Full_Name LIKE '% t/a %'\n",
+							"        OR Customer_Full_Name LIKE '%t/a %'\n",
+							"        OR Customer_Full_Name LIKE 't/a%'\n",
+							"        OR Customer_Full_Name LIKE '%t/a,%'\n",
+							"        OR Customer_Full_Name LIKE '%t/ a %'\n",
+							"        OR Customer_Full_Name LIKE '% t/a%'\n",
+							"        OR Customer_Full_Name LIKE '% trading as %'\n",
+							"        OR Customer_Full_Name LIKE '% t\\a%'\n",
+							"    THEN 'Personal (T/A)'\n",
+							"    ELSE Customer_Type\n",
+							"    END AS Type_Correction,\n",
+							"    gam.TSInserted\n",
+							"FROM Global_Account_Statistics_Monthly AS gam\n",
+							"LEFT OUTER JOIN DIM_Account acc\n",
+							"    ON gam.Account_Number = acc.Account_Number\n",
+							"    AND acc.account_type = gam.account_type\n",
+							"    AND gam.Period_End_Date BETWEEN acc.Record_Start_Date AND acc.Record_End_Date\n",
+							"LEFT OUTER JOIN DIM_Customer cus\n",
+							"    ON acc.Customer_Number = cus.Customer_Number\n",
+							"    AND gam.Period_End_Date BETWEEN cus.Record_Start_Date AND cus.Record_End_Date\n",
+							"LEFT OUTER JOIN DIM_Employee emp \n",
+							"    ON cus.RSM_Employee_ID = emp.Employee_ID\n",
+							"    AND gam.Period_End_Date BETWEEN emp.Record_Start_Date AND emp.Record_End_Date\n",
+							" --  WHERE Period_End_Date >= '2024-01-01';\n",
+							"\n",
+							""
+						],
+						"outputs": [],
+						"execution_count": 9
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"**##### Main query to calculate customer segments**"
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "sparksql"
+							},
+							"jupyter": {
+								"outputs_hidden": true
+							},
+							"collapsed": false
+						},
+						"source": [
+							"%%sql\n",
+							"CREATE OR REPLACE TEMPORARY VIEW View_Final AS\n",
+							"SELECT \n",
+							"    Customer_Number, \n",
+							"    Period_End_Date,\n",
+							"    CASE \n",
+							"        WHEN Branch_Number = 240 THEN 1 --'Legal' -- Rule 1\n",
+							"        WHEN Customer_Class_Code = 300 THEN 2 --'Group' -- Rule 2\n",
+							"        WHEN Customer_Class_Code IN (108, 114, 115, 116, 117, 118) THEN 3 --'High Net Worth'-- Rule 3\n",
+							"        WHEN (\n",
+							"                Employee_Name LIKE 'Corporate RSM,%'\n",
+							"                AND \n",
+							"                Employee_Name NOT LIKE 'Corporate RSM, EP%' \n",
+							"                AND\n",
+							"                Type_Correction = 'NonPersonal'\n",
+							"            )\n",
+							"            OR (\n",
+							"                Customer_Class_Code = 202    \n",
+							"            ) THEN 4 --'Corporate' -- Rule 4\n",
+							"        WHEN Type_Correction = 'NonPersonal'\n",
+							"            AND Customer_Class_Code IN (201, 203) THEN 5 --'Commercial' -- Rule 5\n",
+							"        WHEN Type_Correction = 'NonPersonal'\n",
+							"            AND Customer_Class_Code IN (200, 204, 205) THEN 6 --'Small Medium Enterprise' --Rule 6\n",
+							"        WHEN Type_Correction = 'NonPersonal'\n",
+							"            AND (\n",
+							"                Product_Number = 'DPCHK110'\n",
+							"                OR Product_Number = 'DPCHK100'\n",
+							"                OR Product_Number = 'DPCHK118'\n",
+							"                OR Product_Number = 'DPCHK119'\n",
+							"                OR Product_Number = 'DPCHK108'\n",
+							"            ) THEN 7 --'Small Medium Enterprise' -- Rule 7\n",
+							"        WHEN (Product_Number = 'DPCHK107') THEN 8 --'Small Medium Enterprise' -- Rule 8\n",
+							"        WHEN Type_Correction IN ('Personal', 'Personal (T/A)')\n",
+							"            AND (Product_Number = 'DPCHK118' OR Product_Number = 'DPCHK119') THEN 9 --'Small Medium Enterprise' --Rule 9\n",
+							"        WHEN Type_Correction = 'Personal (T/A)'\n",
+							"            AND (\n",
+							"                Product_Number = 'DPCHK110' \n",
+							"                OR Product_Number = 'DPCHK114' \n",
+							"                OR Product_Number = 'DPCHK100' \n",
+							"                OR Product_Number = 'DPCHK118' \n",
+							"                OR Product_Number = 'DPCHK119'\n",
+							"                OR Product_Number = 'DPCHK108'\n",
+							"            ) THEN 10 --'Small Medium Enterprise' --Rule 10\n",
+							"        WHEN Type_Correction = 'NonPersonal' \n",
+							"            AND Product_Number = ''\n",
+							"            AND Customer_Class_Code <> 300 THEN 11 --'Small Medium Enterprise' --Rule 11\n",
+							"        WHEN Product_Number = 'DPCHK135' THEN 15 --'EasyWallet'-- Rule 15\n",
+							"        WHEN Product_Number IN ('DPCHK116', 'DPCHK132') THEN 16 --'High Income'-- Rule 16\n",
+							"        WHEN (\n",
+							"            Product_Number = 'DPCHK102'\n",
+							"            OR Product_Number = 'DPCHK103'\n",
+							"            OR Product_Number = 'DPCHK104'\n",
+							"            OR Product_Number = 'DPCHK106'\n",
+							"            OR Product_Number = 'DPCHK127'\n",
+							"            OR Product_Number = 'DPCHK128'\n",
+							"        ) THEN 17 --'Retail Affluent' -- Rule 17 \n",
+							"        WHEN (\n",
+							"            Product_Number = 'DPCHK133' \n",
+							"            OR Product_Number = 'DPCHK110'\n",
+							"            OR Product_Number = 'DPCHK100'\n",
+							"            OR Product_Number = 'DPCHK108' \n",
+							"            OR Product_Number = 'DPCHK114' \n",
+							"            OR Product_Number = 'DPSAV220' \n",
+							"        ) AND Type_Correction = 'Personal' THEN 18 --'Retail Mass' -- Rule 18\n",
+							"        WHEN (\n",
+							"            Product_Number = 'DPCHK115'\n",
+							"            OR Product_Number = 'DPCHK117' \n",
+							"            OR Product_Number = 'DPCHK131' \n",
+							"        ) AND Type_Correction = 'Personal' THEN 26 --'Retail Mass Youth' -- Rule 18\n",
+							"        WHEN (Product_Number = 'DPCHK112' OR Product_Number = 'DPCHK109') THEN 19 --'Informal (Personal)' -- Rule 19\n",
+							"        WHEN Type_Correction = 'Personal' AND Customer_Class_Code = 104 THEN 21 --'High Income' -- Rule 21\n",
+							"        WHEN Type_Correction = 'Personal' AND Customer_Class_Code IN (102, 103) THEN 22 --'Retail Affluent' -- Rule 22\n",
+							"        WHEN Type_Correction = 'Personal' AND Customer_Class_Code = 101 THEN 23 --'Retail Mass'-- Rule 23\n",
+							"        WHEN Type_Correction = 'Personal' AND Customer_Class_Code = 100 THEN 24 --'Informal (Personal)' -- Rule 24\n",
+							"        ELSE 100 --'Unknown' -- Rule 100\n",
+							"    END AS Customer_Segment_Number,\n",
+							"    TSInserted\n",
+							"FROM View_Main"
+						],
+						"outputs": [],
+						"execution_count": 10
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"**##### Final insert into the Customer_Segment_Allocation entity**"
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "python"
+							}
+						},
+						"source": [
+							"%%pyspark\n",
+							"\n",
+							"df_Insert_Customer_Segment_Allocation = spark.sql(\"SELECT Customer_Number,Period_End_Date,Customer_Segment_Number,MAX(TSInserted) AS TSInserted FROM View_Final GROUP BY Customer_Number,Period_End_Date,Customer_Segment_Number\")\n",
+							"df_Insert_Customer_Segment_Allocation.write.format(\"delta\").mode(\"overwrite\").save(f\"abfss://silver@{StorageAccountName}.dfs.core.windows.net/phoenix_bwk/dbo/Customer_Segment_Allocation/\")"
+						],
+						"outputs": [],
+						"execution_count": 12
 					}
 				]
 			},
