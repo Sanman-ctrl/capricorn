@@ -1,0 +1,114 @@
+{
+	"name": "nb_channel_manager_acttivity_analysis",
+	"properties": {
+		"nbformat": 4,
+		"nbformat_minor": 2,
+		"bigDataPool": {
+			"referenceName": "synspsmall001",
+			"type": "BigDataPoolReference"
+		},
+		"sessionProperties": {
+			"driverMemory": "28g",
+			"driverCores": 4,
+			"executorMemory": "28g",
+			"executorCores": 4,
+			"numExecutors": 2,
+			"conf": {
+				"spark.dynamicAllocation.enabled": "false",
+				"spark.dynamicAllocation.minExecutors": "2",
+				"spark.dynamicAllocation.maxExecutors": "2",
+				"spark.autotune.trackingId": "57275fc8-6a4e-4d69-b755-54ddcb96251c"
+			}
+		},
+		"metadata": {
+			"saveOutput": true,
+			"enableDebugMode": false,
+			"kernelspec": {
+				"name": "synapse_pyspark",
+				"display_name": "Synapse PySpark"
+			},
+			"language_info": {
+				"name": "sql"
+			},
+			"a365ComputeOptions": {
+				"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synspsmall001",
+				"name": "synspsmall001",
+				"type": "Spark",
+				"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synspsmall001",
+				"auth": {
+					"type": "AAD",
+					"authResource": "https://dev.azuresynapse.net"
+				},
+				"sparkVersion": "3.4",
+				"nodeCount": 10,
+				"cores": 4,
+				"memory": 28,
+				"automaticScaleJobs": false
+			},
+			"sessionKeepAliveTimeout": 30
+		},
+		"cells": [
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					},
+					"tags": [
+						"parameters"
+					]
+				},
+				"source": [
+					"%%pyspark\n",
+					"StorageAccountName = \"dlsbwkdlakeencurdev001\""
+				],
+				"execution_count": 3
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					"df_FACT_Channel_Manager_Activity = spark.read.load('abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/FACT_Channel_Manager_Activity/', format='delta')\n",
+					"df_FACT_Channel_Manager_Activity.createOrReplaceTempView(\"FACT_Channel_Manager_Activity\")\n",
+					" \n",
+					"df_Channel_Manager_Log = spark.read.load('abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/channel_manager/dbo/Channel_Manager_Log/', format='delta')\n",
+					"df_Channel_Manager_Log.createOrReplaceTempView(\"Channel_Manager_Log\")"
+				],
+				"execution_count": 8
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					}
+				},
+				"source": [
+					"%%sql\n",
+					"SELECT\n",
+					"       F.Log_ID\n",
+					"      ,F.Customer_Skey\n",
+					"\t  ,S.Customer_Number\n",
+					"\t  ,S.Corporate_Customer_Number\n",
+					"\t  ,S.Log_Detail\n",
+					"      ,F.Date_Skey\n",
+					"      ,F.Time_Skey\n",
+					"      ,F.Log_Description_Skey\n",
+					"      ,F.Log_Timestamp\n",
+					"      ,F.Log_Activity\n",
+					"      ,F.TSInserted\n",
+					"  FROM FACT_Channel_Manager_Activity F\n",
+					"  INNER JOIN Channel_Manager_Log S\n",
+					"  ON F.Log_ID = S.Log_ID\n",
+					"  WHERE Customer_Skey = -1 LIMIT 1000"
+				],
+				"execution_count": 9
+			}
+		]
+	}
+}
