@@ -1,0 +1,313 @@
+{
+	"name": "nb_customer_segment_allocation",
+	"properties": {
+		"folder": {
+			"name": "gold"
+		},
+		"nbformat": 4,
+		"nbformat_minor": 2,
+		"bigDataPool": {
+			"referenceName": "synspmedium001",
+			"type": "BigDataPoolReference"
+		},
+		"sessionProperties": {
+			"driverMemory": "56g",
+			"driverCores": 8,
+			"executorMemory": "56g",
+			"executorCores": 8,
+			"numExecutors": 2,
+			"conf": {
+				"spark.dynamicAllocation.enabled": "false",
+				"spark.dynamicAllocation.minExecutors": "2",
+				"spark.dynamicAllocation.maxExecutors": "2",
+				"spark.autotune.trackingId": "b3453d68-5a41-4dce-8702-291b02531dc4"
+			}
+		},
+		"metadata": {
+			"saveOutput": true,
+			"enableDebugMode": false,
+			"kernelspec": {
+				"name": "synapse_pyspark",
+				"display_name": "Synapse PySpark"
+			},
+			"language_info": {
+				"name": "python"
+			},
+			"a365ComputeOptions": {
+				"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synspmedium001",
+				"name": "synspmedium001",
+				"type": "Spark",
+				"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synspmedium001",
+				"auth": {
+					"type": "AAD",
+					"authResource": "https://dev.azuresynapse.net"
+				},
+				"sparkVersion": "3.4",
+				"nodeCount": 3,
+				"cores": 8,
+				"memory": 56,
+				"automaticScaleJobs": false
+			},
+			"sessionKeepAliveTimeout": 30
+		},
+		"cells": [
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					},
+					"editable": false,
+					"run_control": {
+						"frozen": true
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					" \n",
+					"spark.catalog.setCurrentDatabase(\"spark_gold\")"
+				],
+				"execution_count": 1
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"**##### Create dataframes to be used for the rule generation**"
+				]
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					"\n",
+					"df_Global_Account_Statistics_Monthly = spark.read.load(f'abfss://silver@{StorageAccountName}.dfs.core.windows.net/phoenix_bwk/dbo/Global_Account_Statistics_Monthly/', format='delta')\n",
+					"df_Global_Account_Statistics_Monthly.createOrReplaceTempView(\"Global_Account_Statistics_Monthly\")\n",
+					" \n",
+					"df_DIM_Customer = spark.read.load(f'abfss://gold@{StorageAccountName}.dfs.core.windows.net/DIM_Customer/', format='delta')\n",
+					"df_DIM_Customer.createOrReplaceTempView(\"DIM_Customer\")\n",
+					" \n",
+					"df_DIM_Account = spark.read.load(f'abfss://gold@{StorageAccountName}.dfs.core.windows.net/DIM_Account/', format='delta')\n",
+					"df_DIM_Account.createOrReplaceTempView(\"DIM_Account\")\n",
+					"\n",
+					"df_DIM_Employee = spark.read.load(f'abfss://gold@{StorageAccountName}.dfs.core.windows.net/DIM_Employee/', format='delta')\n",
+					"df_DIM_Employee.createOrReplaceTempView(\"DIM_Employee\")"
+				],
+				"execution_count": 8
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"**##### Create tempory view to prepare customer segment data**"
+				]
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%sql\n",
+					"-- Create a view for CTE_Main\n",
+					"CREATE OR REPLACE TEMPORARY VIEW View_Main AS\n",
+					"SELECT \n",
+					"    gam.Account_Number,\n",
+					"    gam.Account_type,\n",
+					"    gam.Period_End_Date,\n",
+					"    acc.Customer_Number,\n",
+					"    cus.Branch_Number,\n",
+					"    cus.Customer_Class_Code,\n",
+					"    emp.Employee_Name,\n",
+					"    concat(gam.Deposit_Loan_Indicator, gam.Account_Type, gam.Class_Code) AS Product_Number,\n",
+					"    CASE WHEN \n",
+					"        Customer_Full_Name LIKE '% t /a %'\n",
+					"        OR Customer_Full_Name LIKE '% t/ a %'\n",
+					"        OR Customer_Full_Name LIKE '% t/ a'\n",
+					"        OR Customer_Full_Name LIKE '% t / a %'\n",
+					"        OR Customer_Full_Name LIKE '% t/a %'\n",
+					"        OR Customer_Full_Name LIKE '%t/a %'\n",
+					"        OR Customer_Full_Name LIKE 't/a%'\n",
+					"        OR Customer_Full_Name LIKE '%t/a,%'\n",
+					"        OR Customer_Full_Name LIKE '%t/ a %'\n",
+					"        OR Customer_Full_Name LIKE '% t/a%'\n",
+					"        OR Customer_Full_Name LIKE '% trading as %'\n",
+					"        OR Customer_Full_Name LIKE '% t\\a%'\n",
+					"    THEN 'Personal (T/A)'\n",
+					"    ELSE Customer_Type\n",
+					"    END AS Type_Correction,\n",
+					"    gam.TSInserted\n",
+					"FROM Global_Account_Statistics_Monthly AS gam\n",
+					"LEFT OUTER JOIN DIM_Account acc\n",
+					"    ON gam.Account_Number = acc.Account_Number\n",
+					"    AND acc.account_type = gam.account_type\n",
+					"    AND gam.Period_End_Date BETWEEN acc.Record_Start_Date AND acc.Record_End_Date\n",
+					"LEFT OUTER JOIN DIM_Customer cus\n",
+					"    ON acc.Customer_Number = cus.Customer_Number\n",
+					"    AND gam.Period_End_Date BETWEEN cus.Record_Start_Date AND cus.Record_End_Date\n",
+					"LEFT OUTER JOIN DIM_Employee emp \n",
+					"    ON cus.RSM_Employee_ID = emp.Employee_ID\n",
+					"    AND gam.Period_End_Date BETWEEN emp.Record_Start_Date AND emp.Record_End_Date\n",
+					" --  WHERE Period_End_Date >= '2024-01-01';\n",
+					"\n",
+					""
+				],
+				"execution_count": 9
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"**##### Main query to calculate customer segments**"
+				]
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					},
+					"jupyter": {
+						"outputs_hidden": true
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%sql\n",
+					"CREATE OR REPLACE TEMPORARY VIEW View_Final AS\n",
+					"SELECT \n",
+					"    Customer_Number, \n",
+					"    Period_End_Date,\n",
+					"    CASE \n",
+					"        WHEN Branch_Number = 240 THEN 1 --'Legal' -- Rule 1\n",
+					"        WHEN Customer_Class_Code = 300 THEN 2 --'Group' -- Rule 2\n",
+					"        WHEN Customer_Class_Code IN (108, 114, 115, 116, 117, 118) THEN 3 --'High Net Worth'-- Rule 3\n",
+					"        WHEN (\n",
+					"                Employee_Name LIKE 'Corporate RSM,%'\n",
+					"                AND \n",
+					"                Employee_Name NOT LIKE 'Corporate RSM, EP%' \n",
+					"                AND\n",
+					"                Type_Correction = 'NonPersonal'\n",
+					"            )\n",
+					"            OR (\n",
+					"                Customer_Class_Code = 202    \n",
+					"            ) THEN 4 --'Corporate' -- Rule 4\n",
+					"        WHEN Type_Correction = 'NonPersonal'\n",
+					"            AND Customer_Class_Code IN (201, 203) THEN 5 --'Commercial' -- Rule 5\n",
+					"        WHEN Type_Correction = 'NonPersonal'\n",
+					"            AND Customer_Class_Code IN (200, 204, 205) THEN 6 --'Small Medium Enterprise' --Rule 6\n",
+					"        WHEN Type_Correction = 'NonPersonal'\n",
+					"            AND (\n",
+					"                Product_Number = 'DPCHK110'\n",
+					"                OR Product_Number = 'DPCHK100'\n",
+					"                OR Product_Number = 'DPCHK118'\n",
+					"                OR Product_Number = 'DPCHK119'\n",
+					"                OR Product_Number = 'DPCHK108'\n",
+					"            ) THEN 7 --'Small Medium Enterprise' -- Rule 7\n",
+					"        WHEN (Product_Number = 'DPCHK107') THEN 8 --'Small Medium Enterprise' -- Rule 8\n",
+					"        WHEN Type_Correction IN ('Personal', 'Personal (T/A)')\n",
+					"            AND (Product_Number = 'DPCHK118' OR Product_Number = 'DPCHK119') THEN 9 --'Small Medium Enterprise' --Rule 9\n",
+					"        WHEN Type_Correction = 'Personal (T/A)'\n",
+					"            AND (\n",
+					"                Product_Number = 'DPCHK110' \n",
+					"                OR Product_Number = 'DPCHK114' \n",
+					"                OR Product_Number = 'DPCHK100' \n",
+					"                OR Product_Number = 'DPCHK118' \n",
+					"                OR Product_Number = 'DPCHK119'\n",
+					"                OR Product_Number = 'DPCHK108'\n",
+					"            ) THEN 10 --'Small Medium Enterprise' --Rule 10\n",
+					"        WHEN Type_Correction = 'NonPersonal' \n",
+					"            AND Product_Number = ''\n",
+					"            AND Customer_Class_Code <> 300 THEN 11 --'Small Medium Enterprise' --Rule 11\n",
+					"        WHEN Product_Number = 'DPCHK135' THEN 15 --'EasyWallet'-- Rule 15\n",
+					"        WHEN Product_Number IN ('DPCHK116', 'DPCHK132') THEN 16 --'High Income'-- Rule 16\n",
+					"        WHEN (\n",
+					"            Product_Number = 'DPCHK102'\n",
+					"            OR Product_Number = 'DPCHK103'\n",
+					"            OR Product_Number = 'DPCHK104'\n",
+					"            OR Product_Number = 'DPCHK106'\n",
+					"            OR Product_Number = 'DPCHK127'\n",
+					"            OR Product_Number = 'DPCHK128'\n",
+					"        ) THEN 17 --'Retail Affluent' -- Rule 17 \n",
+					"        WHEN (\n",
+					"            Product_Number = 'DPCHK133' \n",
+					"            OR Product_Number = 'DPCHK110'\n",
+					"            OR Product_Number = 'DPCHK100'\n",
+					"            OR Product_Number = 'DPCHK108' \n",
+					"            OR Product_Number = 'DPCHK114' \n",
+					"            OR Product_Number = 'DPSAV220' \n",
+					"        ) AND Type_Correction = 'Personal' THEN 18 --'Retail Mass' -- Rule 18\n",
+					"        WHEN (\n",
+					"            Product_Number = 'DPCHK115'\n",
+					"            OR Product_Number = 'DPCHK117' \n",
+					"            OR Product_Number = 'DPCHK131' \n",
+					"        ) AND Type_Correction = 'Personal' THEN 26 --'Retail Mass Youth' -- Rule 18\n",
+					"        WHEN (Product_Number = 'DPCHK112' OR Product_Number = 'DPCHK109') THEN 19 --'Informal (Personal)' -- Rule 19\n",
+					"        WHEN Type_Correction = 'Personal' AND Customer_Class_Code = 104 THEN 21 --'High Income' -- Rule 21\n",
+					"        WHEN Type_Correction = 'Personal' AND Customer_Class_Code IN (102, 103) THEN 22 --'Retail Affluent' -- Rule 22\n",
+					"        WHEN Type_Correction = 'Personal' AND Customer_Class_Code = 101 THEN 23 --'Retail Mass'-- Rule 23\n",
+					"        WHEN Type_Correction = 'Personal' AND Customer_Class_Code = 100 THEN 24 --'Informal (Personal)' -- Rule 24\n",
+					"        ELSE 100 --'Unknown' -- Rule 100\n",
+					"    END AS Customer_Segment_Number,\n",
+					"    TSInserted\n",
+					"FROM View_Main"
+				],
+				"execution_count": 10
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"**##### Final insert into the Customer_Segment_Allocation entity**"
+				]
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					"\n",
+					"df_Insert_Customer_Segment_Allocation = spark.sql(\"SELECT Customer_Number,Period_End_Date,Customer_Segment_Number,MAX(TSInserted) AS TSInserted FROM View_Final GROUP BY Customer_Number,Period_End_Date,Customer_Segment_Number\")\n",
+					"df_Insert_Customer_Segment_Allocation.write.format(\"delta\").mode(\"overwrite\").save(f\"abfss://silver@{StorageAccountName}.dfs.core.windows.net/phoenix_bwk/dbo/Customer_Segment_Allocation/\")"
+				],
+				"execution_count": 12
+			}
+		]
+	}
+}
