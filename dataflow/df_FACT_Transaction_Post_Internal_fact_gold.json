@@ -114,6 +114,9 @@
 				},
 				{
 					"name": "selectDIMCardMessageType"
+				},
+				{
+					"name": "LKPDIMCardMessageType"
 				}
 			],
 			"scriptLines": [
@@ -480,7 +483,8 @@
 				"          Card_Expiry_Period = Expiry_Date,",
 				"          Card_Pan_Reference = Pan_Reference,",
 				"          TSInserted,",
-				"          Card_Acceptor_ID_Code",
+				"          Card_Acceptor_ID_Code,",
+				"          Message_Type",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectPostilionTransaction",
@@ -569,7 +573,7 @@
 				"          Recon_Business_Date_SKey = toInteger(toString(toDate(Recon_Business_Date), 'yyyyMMdd')),",
 				"          RSP_Date = toDate(RSP_Date),",
 				"          TSInserted = currentTimestamp()) ~> derivedDateKeys",
-				"LKPDIMCardAcceptor derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> derivedUnknownKeys",
+				"LKPDIMCardMessageType derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> derivedUnknownKeys",
 				"LKPDIMCard, selectDIMReversal lookup(Transaction_Reversed == Reversal",
 				"     && RSP_Date >= selectDIMReversal@Record_Start_Date",
 				"     && RSP_Date <= selectDIMReversal@Record_End_Date,",
@@ -599,6 +603,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMCardMessageType",
+				"LKPDIMCardAcceptor, selectDIMCardMessageType lookup(selectPostilionTransaction@Message_Type == selectDIMCardMessageType@Message_Type",
+				"     && RSP_Date >= selectDIMCardMessageType@Record_Start_Date",
+				"     && RSP_Date <= selectDIMCardMessageType@Record_End_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> LKPDIMCardMessageType",
 				"selectFinalFactColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
