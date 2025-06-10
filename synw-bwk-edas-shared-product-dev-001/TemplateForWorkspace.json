@@ -10034,6 +10034,357 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/pl_DIM_Account_Collateral_dimension_gold')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"activities": [
+					{
+						"name": "LookupDates",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupOldWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupNewWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey BETWEEN '@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}' AND  '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n ORDER BY TheDay",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEachDate",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "LookupDates",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('LookupDates').output.value",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "ScriptUpdateWatermark",
+									"type": "Script",
+									"dependsOn": [
+										{
+											"activity": "df_DIM_Account_Collateral_dimension_gold",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"linkedServiceName": {
+										"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+										"type": "LinkedServiceReference",
+										"parameters": {
+											"DBName": "AdfMetastoreDb",
+											"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+										}
+									},
+									"typeProperties": {
+										"scripts": [
+											{
+												"type": "NonQuery",
+												"text": {
+													"value": "UPDATE \"gold\".\"TblLoadDimensionalModel\"\nSET\n      \"WatermarkValue\" = '@{item().TheDay}'\n     ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+													"type": "Expression"
+												}
+											}
+										],
+										"scriptBlockExecutionTimeout": "02:00:00"
+									}
+								},
+								{
+									"name": "LookupMetadata",
+									"type": "Lookup",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "AzureSqlSource",
+											"sqlReaderQuery": {
+												"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"ObjectType\"\n      ,\"SourceColumn01ToSelect\"\n      ,\"BusinessKey\"\n      ,\"SurrogateKey\"\n      ,\"SCD1Columns\"\n      ,\"ComputeType\"\n      ,\"ComputeCoreCount\"\n      ,\"StorageAccountName\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+												"type": "Expression"
+											},
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+											"type": "DatasetReference",
+											"parameters": {
+												"SchemaName": "default",
+												"TableName": "default"
+											}
+										}
+									}
+								},
+								{
+									"name": "ScriptCreateServerlessViewsSilver",
+									"type": "Script",
+									"dependsOn": [
+										{
+											"activity": "df_DIM_Account_Collateral_dimension_gold",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"linkedServiceName": {
+										"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+										"type": "LinkedServiceReference",
+										"parameters": {
+											"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+											"DBName": "gold"
+										}
+									},
+									"typeProperties": {
+										"scripts": [
+											{
+												"type": "NonQuery",
+												"text": {
+													"value": "CREATE OR ALTER VIEW [@{activity('LookupMetadata').output.firstRow.ObjectName}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://@{activity('LookupMetadata').output.firstRow.StorageAccountName}.dfs.core.windows.net/gold/@{activity('LookupMetadata').output.firstRow.ObjectName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
+													"type": "Expression"
+												}
+											}
+										],
+										"scriptBlockExecutionTimeout": "02:00:00"
+									}
+								},
+								{
+									"name": "df_DIM_Account_Collateral_dimension_gold",
+									"type": "ExecuteDataFlow",
+									"dependsOn": [
+										{
+											"activity": "LookupMetadata",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"dataflow": {
+											"referenceName": "df_DIM_Account_Collateral_dimension_gold",
+											"type": "DataFlowReference",
+											"parameters": {
+												"LoadDate": {
+													"value": "'@{item().TheDay}'",
+													"type": "Expression"
+												},
+												"BusinessKey": {
+													"value": "'@{activity('LookupMetadata').output.firstRow.BusinessKey}'",
+													"type": "Expression"
+												},
+												"SurrogateKey": {
+													"value": "'@{activity('LookupMetadata').output.firstRow.SurrogateKey}'",
+													"type": "Expression"
+												},
+												"DimensionName": {
+													"value": "'@{activity('LookupMetadata').output.firstRow.ObjectName}'",
+													"type": "Expression"
+												},
+												"SCD1Columns": {
+													"value": "@activity('LookupMetadata').output.firstRow.SCD1Columns",
+													"type": "Expression"
+												}
+											},
+											"datasetParameters": {
+												"SourcePhoenixbwkLoanCollateral": {},
+												"ExistingDimensionTable": {},
+												"SourceSKey": {},
+												"SourcePhoenixbwkDepositCollateral": {},
+												"SourcePhoenixbwkCustomerStatement": {},
+												"SourcePhoenixbwkCustomerStatementCategory": {},
+												"SourcePhoenixbwkGlobalCollateral": {},
+												"SinkDimensionTable": {},
+												"SinkFirstMember": {}
+											}
+										},
+										"staging": {},
+										"compute": {
+											"coreCount": {
+												"value": "@activity('LookupMetadata').output.firstRow.ComputeCoreCount",
+												"type": "Expression"
+											},
+											"computeType": {
+												"value": "@activity('LookupMetadata').output.firstRow.ComputeType",
+												"type": "Expression"
+											}
+										},
+										"traceLevel": "Fine"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "LookupOldWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupNewWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\nconvert(date,getdate(),112)  WatermarkValue",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ObjectType": {
+						"type": "string",
+						"defaultValue": "Dimension"
+					},
+					"ObjectName": {
+						"type": "string",
+						"defaultValue": "DIM_Account_Collateral"
+					},
+					"ObjectLoadFlag": {
+						"type": "string",
+						"defaultValue": "1"
+					}
+				},
+				"folder": {
+					"name": "03_gold/dimension"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_DIM_Account_Collateral_dimension_gold')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/pl_DIM_Account_Relationship_dimension_gold')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
@@ -82001,6 +82352,702 @@
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_raw')]",
 				"[concat(variables('workspaceId'), '/linkedServices/ls_SqlServerDatabase_AzureRunTime_bwk_edas')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/df_DIM_Account_Collateral_dimension_gold')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "03_gold/dimension"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourcePhoenixbwkLoanCollateral"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "ExistingDimensionTable"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourceSKey"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourcePhoenixbwkDepositCollateral"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourcePhoenixbwkCustomerStatement"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourcePhoenixbwkCustomerStatementCategory"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourcePhoenixbwkGlobalCollateral"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SinkDimensionTable"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SinkFirstMember",
+							"description": "First -1 record"
+						}
+					],
+					"transformations": [
+						{
+							"name": "LoanCollateralSCD"
+						},
+						{
+							"name": "LoanCollateralForDate"
+						},
+						{
+							"name": "LoanCollateralColumns"
+						},
+						{
+							"name": "AddDimensionColumns",
+							"description": "Creating/updating the columns 'ChangeHash, BusinessPrimaryKey, Branch_SKey, MaxSurrogateKey, Record_Start_Date, Record_End_Date, Record_IsCurrent_Flag'.\n\nIt is important to change the Surrogate Key to the correct name for the Dimension."
+						},
+						{
+							"name": "AddSKey",
+							"description": "Adding new Surrogate Key starting from 1 with step 1"
+						},
+						{
+							"name": "FilterForActive"
+						},
+						{
+							"name": "GetMaxSurrogateKey"
+						},
+						{
+							"name": "AddHashInput"
+						},
+						{
+							"name": "NewAndUpdatedRows"
+						},
+						{
+							"name": "FilterForUpdatedValues",
+							"description": "Filtering rows which are matching based on the BusinessKey."
+						},
+						{
+							"name": "JoinWithMaxSurrogateKey"
+						},
+						{
+							"name": "selectFinalColumns",
+							"description": "This is to ensure that only the relevant columns are selected in the correct order."
+						},
+						{
+							"name": "UpdateObsolete"
+						},
+						{
+							"name": "MarkAsUpdate"
+						},
+						{
+							"name": "derivedDummyColumn"
+						},
+						{
+							"name": "selectDefaultSkeyColumns"
+						},
+						{
+							"name": "joinCheckForBusinessKeyExistance",
+							"description": "Check for the existence of the Business Key in the current dimension table. If it does not exist, the left outer join will return a NULL which can be used in the next transform to determine if the Record_Start_Date should be 1900-01-01."
+						},
+						{
+							"name": "MarkAsUpsert"
+						},
+						{
+							"name": "selectSkey"
+						},
+						{
+							"name": "MarkAsInsert"
+						},
+						{
+							"name": "DropUnwantedColumns"
+						},
+						{
+							"name": "UnionAllData"
+						},
+						{
+							"name": "selectBusinessPrimaryKeyOnly",
+							"description": "This is very important to calculate the Record_Start_Date in AddDimensionColumns and set it to 1900-01-01 if the BusinessParimaryKey does not exist. Do NOT delete it."
+						},
+						{
+							"name": "DCHandleNULLS"
+						},
+						{
+							"name": "DepositCollateralSCD"
+						},
+						{
+							"name": "DepositCollateralForDate"
+						},
+						{
+							"name": "DepositCollateralColumns"
+						},
+						{
+							"name": "UnionCollateralColumns"
+						},
+						{
+							"name": "CustomerStatementSCD"
+						},
+						{
+							"name": "CustomerStatementForDate"
+						},
+						{
+							"name": "CustomerStatementColumns"
+						},
+						{
+							"name": "LKPCustomerStatement"
+						},
+						{
+							"name": "CustomerStatementCategorySCD"
+						},
+						{
+							"name": "CustomerStatementCategoryForDate"
+						},
+						{
+							"name": "CustomerStatementCategoryColumns"
+						},
+						{
+							"name": "LKPCustomerStatementCategory"
+						},
+						{
+							"name": "LKPGlobalCollateral"
+						},
+						{
+							"name": "GlobalCollateralSCD"
+						},
+						{
+							"name": "GlobalCollateralForDate"
+						},
+						{
+							"name": "GlobalCollateralColumns"
+						},
+						{
+							"name": "selectColumnsWithClearNames",
+							"description": "This is to solve an error on the Final Select. Root Cause needs to be identified."
+						}
+					],
+					"scriptLines": [
+						"parameters{",
+						"     LoadDate as string ('2024-03-01T00:00:00Z'),",
+						"     BusinessKey as string ('Account_Number,Customer_Number,Collateral_ID'),",
+						"     SurrogateKey as string ('Account_Collateral_SKey'),",
+						"     DimensionName as string ('DIM_Account_Collateral'),",
+						"     SCD1Columns as string[] (['default'])",
+						"}",
+						"source(output(",
+						"          Account_Number as long,",
+						"          Account_Type as string,",
+						"          Collateral_ID as integer,",
+						"          Effective_Date as date,",
+						"          Collateral_Status as string,",
+						"          Employee_ID as integer,",
+						"          Create_Date_Time as timestamp,",
+						"          Pt_ID as long,",
+						"          Memo_Type as string,",
+						"          Is_Decline as string,",
+						"          Customer_Number as integer,",
+						"          Fin_Statement_Item_ID as integer,",
+						"          Pledged_Account_Number as integer,",
+						"          Pledged_Account_Type as string,",
+						"          Hold_ID as integer,",
+						"          Lien_Amount as decimal(21,2),",
+						"          Other_Info as string,",
+						"          Comment as string,",
+						"          Lien_Position as string,",
+						"          Primary_Reporting as string,",
+						"          SourceSystemName as string,",
+						"          TSInserted as timestamp,",
+						"          ChangeHash as string,",
+						"          TablePrimaryKey as string,",
+						"          RecordEffectiveDate as date",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'phoenix_bwk/dbo/Loan_Collateral') ~> SourcePhoenixbwkLoanCollateral",
+						"source(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ($DimensionName)) ~> ExistingDimensionTable",
+						"source(useSchema: false,",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delimited',",
+						"     fileSystem: 'silver',",
+						"     columnDelimiter: ',',",
+						"     escapeChar: '\\\\',",
+						"     quoteChar: '\\\"',",
+						"     columnNamesAsHeader: true,",
+						"     wildcardPaths:['Global/dbo/SurrogateKey.csv']) ~> SourceSKey",
+						"source(output(",
+						"          Account_Number as long,",
+						"          Account_Type as string,",
+						"          Collateral_ID as integer,",
+						"          Effective_Date as date,",
+						"          Collateral_Status as string,",
+						"          Employee_ID as integer,",
+						"          Create_Date_Time as timestamp,",
+						"          Pt_ID as long,",
+						"          Memo_Type as string,",
+						"          Customer_Number as integer,",
+						"          Financial_Statement_Item_ID as integer,",
+						"          Pledged_Account_Number as integer,",
+						"          Pledged_Account_Type as string,",
+						"          Hold_ID as integer,",
+						"          Lien_Amount as decimal(21,2),",
+						"          Other_Info as string,",
+						"          Comment as string,",
+						"          SourceSystemName as string,",
+						"          TSInserted as timestamp,",
+						"          ChangeHash as string,",
+						"          TablePrimaryKey as string,",
+						"          RecordEffectiveDate as date",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'phoenix_bwk/dbo/Deposit_Collateral') ~> SourcePhoenixbwkDepositCollateral",
+						"source(output(",
+						"          Customer_Number as integer,",
+						"          Financial_Statement_Item_ID as integer,",
+						"          Effective_Date as date,",
+						"          Status as string,",
+						"          Employee_ID as integer,",
+						"          Create_Date_Time as timestamp,",
+						"          Pt_ID as long,",
+						"          Memo_Type as string,",
+						"          Pledged_Amount as decimal(21,2),",
+						"          Category_ID as integer,",
+						"          Appraisal_Amount as decimal(21,2),",
+						"          Total_Amount as decimal(21,2),",
+						"          Customer_Statement_Amount as decimal(21,2),",
+						"          Verified_Employee_ID as integer,",
+						"          Verified_Date as date,",
+						"          Market_Value as decimal(21,2),",
+						"          Lending_Percent as decimal(21,2),",
+						"          Number_Shares as integer,",
+						"          Period as string,",
+						"          Financial_Statement_Type as string,",
+						"          Description as string,",
+						"          Description_2 as string,",
+						"          Entry_Type as string,",
+						"          Legal_Description as string,",
+						"          Address_Line_1 as string,",
+						"          Address_Line_2 as string,",
+						"          City as string,",
+						"          State as string,",
+						"          Zip as string,",
+						"          Country_Code as string,",
+						"          Appraisal_Date as timestamp,",
+						"          Parcel_ID as integer,",
+						"          Year_Built as integer,",
+						"          Make_Model as string,",
+						"          Vehicle_Year as integer,",
+						"          Title_Number as string,",
+						"          Number_Hours_Miles as integer,",
+						"          Vehicle_Location as string,",
+						"          Sp_Rating as string,",
+						"          Moody_Rating as string,",
+						"          Coupon_Rate as decimal(21,2),",
+						"          Mat_Date as timestamp,",
+						"          Doc_Location as string,",
+						"          Title as string,",
+						"          Currency_ID as integer,",
+						"          Collateral_Type_ID as integer,",
+						"          Legal_Desc_2 as string,",
+						"          Address_Line_3 as string,",
+						"          District as string,",
+						"          Region as string,",
+						"          Province as string,",
+						"          Territory as string,",
+						"          Republic as string,",
+						"          County as string,",
+						"          Town as string,",
+						"          Reinstated_Value as decimal(21,2),",
+						"          Orig_Value as decimal(21,2),",
+						"          Repossessed as string,",
+						"          SourceSystemName as string,",
+						"          TSInserted as timestamp,",
+						"          ChangeHash as string,",
+						"          TablePrimaryKey as string,",
+						"          RecordEffectiveDate as date",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'phoenix_bwk/dbo/Customer_Statement') ~> SourcePhoenixbwkCustomerStatement",
+						"source(output(",
+						"          Category_ID as integer,",
+						"          Effective_Date as date,",
+						"          Statement_Category_Status as string,",
+						"          Employee_ID as integer,",
+						"          Create_Date_Time as timestamp,",
+						"          Pt_ID as long,",
+						"          Memo_Type as string,",
+						"          Financial_Statement_Type as string,",
+						"          Financial_Statement_Type_Sort as integer,",
+						"          Lending_Percentage as decimal(21,2),",
+						"          Statement_Category as string,",
+						"          GL_Account_Number as string,",
+						"          Contra_GL_Account_Number as string,",
+						"          SourceSystemName as string,",
+						"          TSInserted as timestamp,",
+						"          ChangeHash as string,",
+						"          TablePrimaryKey as string,",
+						"          RecordEffectiveDate as date",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'phoenix_bwk/dbo/Customer_Statement_Category') ~> SourcePhoenixbwkCustomerStatementCategory",
+						"source(output(",
+						"          Collateral_Type as string,",
+						"          Collateral_Type_ID as integer,",
+						"          Create_Date_Time as timestamp,",
+						"          Effective_Date as date,",
+						"          Collateral_Status as string,",
+						"          SourceSystemName as string,",
+						"          TSInserted as timestamp,",
+						"          ChangeHash as string,",
+						"          TablePrimaryKey as string,",
+						"          RecordEffectiveDate as date",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: true,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'phoenix_bwk/dbo/Global_Collateral') ~> SourcePhoenixbwkGlobalCollateral",
+						"SourcePhoenixbwkLoanCollateral window(over(TablePrimaryKey),",
+						"     asc(RecordEffectiveDate, true),",
+						"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+						"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> LoanCollateralSCD",
+						"LoanCollateralSCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> LoanCollateralForDate",
+						"LoanCollateralForDate select(mapColumn(",
+						"          Account_Number,",
+						"          Collateral_ID,",
+						"          Effective_Date,",
+						"          Collateral_Status,",
+						"          Create_Date_Time,",
+						"          Customer_Number,",
+						"          Financial_Statement_Item_ID = Fin_Statement_Item_ID,",
+						"          Pledged_Account_Number,",
+						"          Lien_Amount",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> LoanCollateralColumns",
+						"joinCheckForBusinessKeyExistance derive(Record_Start_Date = iif(isNull(toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly'))),toDate('1900-01-01'),toDate($LoadDate)),",
+						"          Record_End_Date = toDate('2999-12-31'),",
+						"          Record_IsCurrent_Flag = 'Y',",
+						"          Account_Collateral_SKey = iif(isNull(MaxSurrogateKey),toLong(byName($SurrogateKey)),toLong(byName($SurrogateKey))+MaxSurrogateKey)) ~> AddDimensionColumns",
+						"NewAndUpdatedRows keyGenerate(output(Account_Collateral_SKey as long),",
+						"     startAt: 1L,",
+						"     stepValue: 1L) ~> AddSKey",
+						"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
+						"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName($SurrogateKey)))) ~> GetMaxSurrogateKey",
+						"DCHandleNULLS derive(ChangeHash = sha2(256, toString(columns())),",
+						"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
+						"AddHashInput, FilterForActive exists(BusinessPrimaryKey == toString(byName('BusinessPrimaryKey','FilterForActive'))",
+						"&& ChangeHash == toString(byName('ChangeHash','FilterForActive')),",
+						"     negate:true,",
+						"     broadcast: 'auto')~> NewAndUpdatedRows",
+						"FilterForActive, NewAndUpdatedRows exists(toString(byName('BusinessPrimaryKey', 'FilterForActive')) == BusinessPrimaryKey,",
+						"     negate:false,",
+						"     broadcast: 'auto')~> FilterForUpdatedValues",
+						"AddSKey, GetMaxSurrogateKey join(toLong(byName($SurrogateKey)) == MaxSurrogateKey || true(),",
+						"     joinType:'cross',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> JoinWithMaxSurrogateKey",
+						"AddDimensionColumns select(mapColumn(",
+						"          Account_Collateral_SKey,",
+						"          Account_Number,",
+						"          Customer_Number,",
+						"          Collateral_ID,",
+						"          Collateral_Type,",
+						"          Collateral_Status,",
+						"          Collateral_Effective_Date,",
+						"          Collateral_Create_Date_Time,",
+						"          Financial_Statement_Status,",
+						"          Financial_Statement_Type,",
+						"          Financial_Statement_Description,",
+						"          Financial_Statement_Category,",
+						"          Pledged_Account_Number,",
+						"          Collateral_Lien_Amount = Lien_Amount,",
+						"          Collateral_Appraisal_Amount,",
+						"          Collateral_Total_Amount,",
+						"          Collateral_Amount,",
+						"          Collateral_Lending_Percent,",
+						"          Record_Start_Date,",
+						"          Record_End_Date,",
+						"          Record_IsCurrent_Flag,",
+						"          BusinessPrimaryKey,",
+						"          ChangeHash",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+						"selectSkey derive(Record_End_Date = addDays(toDate($LoadDate),-1),",
+						"          Record_IsCurrent_Flag = 'N') ~> UpdateObsolete",
+						"UpdateObsolete alterRow(updateIf(true())) ~> MarkAsUpdate",
+						"SourceSKey derive(Account_Collateral_SKey = toLong(byName('SKey')),",
+						"          Account_Number = toLong(-2),",
+						"          Customer_Number = toInteger('-2'),",
+						"          Collateral_ID = toInteger('-2'),",
+						"          Collateral_Type = 'Not Assigned',",
+						"          Collateral_Status = 'Not Assigned',",
+						"          Collateral_Effective_Date = toDate('1900-01-01'),",
+						"          Collateral_Create_Date_Time = toTimestamp('1900-01-01','yyyy-MM-dd'),",
+						"          Financial_Statement_Status = 'Not Assigned',",
+						"          Financial_Statement_Type = 'Not Assigned',",
+						"          Financial_Statement_Description = 'Not Assigned',",
+						"          Financial_Statement_Category = 'Not Assigned',",
+						"          Pledged_Account_Number = toInteger('-2'),",
+						"          Collateral_Lien_Amount = toDecimal(0,21,2),",
+						"          Collateral_Appraisal_Amount = toDecimal(0,21,2),",
+						"          Collateral_Total_Amount = toDecimal(0,21,2),",
+						"          Collateral_Amount = toDecimal(0,21,2),",
+						"          Collateral_Lending_Percent = toDecimal(0,21,2),",
+						"          ChangeHash = 'No Change Hash',",
+						"          BusinessPrimaryKey = toString('-2'),",
+						"          Record_Start_Date = toDate('1900-01-01'),",
+						"          Record_End_Date = toDate('2999-12-31'),",
+						"          Record_IsCurrent_Flag = 'Y') ~> derivedDummyColumn",
+						"derivedDummyColumn select(mapColumn(",
+						"          each(match(!in(['SKey'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDefaultSkeyColumns",
+						"JoinWithMaxSurrogateKey, selectBusinessPrimaryKeyOnly join(BusinessPrimaryKey == toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly')),",
+						"     joinType:'left',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> joinCheckForBusinessKeyExistance",
+						"selectDefaultSkeyColumns alterRow(upsertIf(true())) ~> MarkAsUpsert",
+						"FilterForUpdatedValues select(mapColumn(",
+						"          each(match(!in(['xxx'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectSkey",
+						"selectFinalColumns alterRow(insertIf(true())) ~> MarkAsInsert",
+						"MarkAsUpdate select(mapColumn(",
+						"          each(match(!in(['xxx'],name)))",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
+						"MarkAsInsert, DropUnwantedColumns union(byName: true)~> UnionAllData",
+						"FilterForActive select(mapColumn(",
+						"          each(match(in(['BusinessPrimaryKey'],name)),",
+						"               concat('Existing_',$$) = $$)",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectBusinessPrimaryKeyOnly",
+						"selectColumnsWithClearNames derive(each(match(type=='string'), $$ = case\r",
+						"(\r",
+						"    isNull($$), 'N/A'\r",
+						", toString($$) == '', 'N/A',\r",
+						"toString($$)\r",
+						")),",
+						"          each(match(type=='integer'), $$ = case\r",
+						"(\r",
+						"     isNull($$), -2\r",
+						"    ,toString($$) == '', -2,\r",
+						"     $$\r",
+						")),",
+						"          each(match(type=='date'), $$ = coalesce($$,toDate('1900-01-01'))),",
+						"          each(match(name=='Collateral_Lien_Amount'||name=='Collateral_Appraisal_Amount'||name=='Collateral_Total_Amount'||name=='Collateral_Amount'||name=='Collateral_Lending_Percent'), $$ = case\r",
+						"(\r",
+						"     isNull($$), toDecimal('0.00',21,2)\r",
+						"    ,toString($$) == '', toDecimal('0.00',21,2),\r",
+						"     toDecimal($$,21,2)\r",
+						"))) ~> DCHandleNULLS",
+						"SourcePhoenixbwkDepositCollateral window(over(TablePrimaryKey),",
+						"     asc(RecordEffectiveDate, true),",
+						"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+						"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> DepositCollateralSCD",
+						"DepositCollateralSCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> DepositCollateralForDate",
+						"DepositCollateralForDate select(mapColumn(",
+						"          Account_Number,",
+						"          Collateral_ID,",
+						"          Effective_Date,",
+						"          Collateral_Status,",
+						"          Create_Date_Time,",
+						"          Customer_Number,",
+						"          Financial_Statement_Item_ID,",
+						"          Pledged_Account_Number,",
+						"          Lien_Amount",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> DepositCollateralColumns",
+						"LoanCollateralColumns, DepositCollateralColumns union(byName: true)~> UnionCollateralColumns",
+						"SourcePhoenixbwkCustomerStatement window(over(TablePrimaryKey),",
+						"     asc(RecordEffectiveDate, true),",
+						"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+						"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> CustomerStatementSCD",
+						"CustomerStatementSCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> CustomerStatementForDate",
+						"CustomerStatementForDate select(mapColumn(",
+						"          Customer_Number,",
+						"          Financial_Statement_Item_ID,",
+						"          Financial_Statement_Status = Status,",
+						"          Category_ID,",
+						"          Collateral_Appraisal_Amount = Appraisal_Amount,",
+						"          Collateral_Total_Amount = Total_Amount,",
+						"          Collateral_Amount = Customer_Statement_Amount,",
+						"          Collateral_Lending_Percent = Lending_Percent,",
+						"          Financial_Statement_Type,",
+						"          Financial_Statement_Description = Description,",
+						"          Collateral_Type_ID",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> CustomerStatementColumns",
+						"UnionCollateralColumns, CustomerStatementColumns lookup(UnionCollateralColumns@Financial_Statement_Item_ID == CustomerStatementColumns@Financial_Statement_Item_ID,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'right')~> LKPCustomerStatement",
+						"SourcePhoenixbwkCustomerStatementCategory window(over(TablePrimaryKey),",
+						"     asc(RecordEffectiveDate, true),",
+						"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+						"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> CustomerStatementCategorySCD",
+						"CustomerStatementCategorySCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> CustomerStatementCategoryForDate",
+						"CustomerStatementCategoryForDate select(mapColumn(",
+						"          Category_ID,",
+						"          Financial_Statement_Category = Statement_Category",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> CustomerStatementCategoryColumns",
+						"LKPCustomerStatement, CustomerStatementCategoryColumns lookup(CustomerStatementColumns@Category_ID == CustomerStatementCategoryColumns@Category_ID,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'right')~> LKPCustomerStatementCategory",
+						"LKPCustomerStatementCategory, GlobalCollateralColumns lookup(CustomerStatementColumns@Collateral_Type_ID == GlobalCollateralColumns@Collateral_Type_ID,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'right')~> LKPGlobalCollateral",
+						"SourcePhoenixbwkGlobalCollateral window(over(TablePrimaryKey),",
+						"     asc(RecordEffectiveDate, true),",
+						"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+						"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> GlobalCollateralSCD",
+						"GlobalCollateralSCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> GlobalCollateralForDate",
+						"GlobalCollateralForDate select(mapColumn(",
+						"          Collateral_Type,",
+						"          Collateral_Type_ID",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> GlobalCollateralColumns",
+						"LKPGlobalCollateral select(mapColumn(",
+						"          Account_Number,",
+						"          Collateral_ID,",
+						"          Collateral_Effective_Date = Effective_Date,",
+						"          Collateral_Status,",
+						"          Collateral_Create_Date_Time = Create_Date_Time,",
+						"          Customer_Number = UnionCollateralColumns@Customer_Number,",
+						"          Pledged_Account_Number,",
+						"          Lien_Amount,",
+						"          Financial_Statement_Status,",
+						"          Collateral_Appraisal_Amount,",
+						"          Collateral_Total_Amount,",
+						"          Collateral_Amount,",
+						"          Collateral_Lending_Percent,",
+						"          Financial_Statement_Type,",
+						"          Financial_Statement_Description,",
+						"          Financial_Statement_Category,",
+						"          Collateral_Type",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectColumnsWithClearNames",
+						"UnionAllData sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ($DimensionName),",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: true,",
+						"     upsertable: false,",
+						"     keys:[($SurrogateKey)],",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true,",
+						"     saveOrder: 1) ~> SinkDimensionTable",
+						"MarkAsUpsert sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ($DimensionName),",
+						"     mergeSchema: true,",
+						"     autoCompact: true,",
+						"     optimizedWrite: true,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: false,",
+						"     updateable: false,",
+						"     upsertable: true,",
+						"     keys:[($SurrogateKey)],",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true,",
+						"     saveOrder: 2) ~> SinkFirstMember"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
 			]
 		},
 		{
