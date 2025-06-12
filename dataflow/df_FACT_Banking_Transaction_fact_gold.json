@@ -245,6 +245,9 @@
 				},
 				{
 					"name": "LKPDIMTransactionCustomer"
+				},
+				{
+					"name": "AlterRowForUpsert"
 				}
 			],
 			"scriptLines": [
@@ -999,7 +1002,9 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMOriginalChannel",
-				"selectNeededColumns derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> dcHandleSKeyNULLValues",
+				"selectNeededColumns derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1))),",
+				"          each(match(type=='integer'), $$ = coalesce($$,toInteger(-2))),",
+				"          each(match(type=='string'), $$ = coalesce($$,'-2'))) ~> dcHandleSKeyNULLValues",
 				"joinSalaryIndicator derive(Transaction_Amount = case\r",
 				"(\r",
 				"    Transaction_Debit_Credit_Indicator == 'Cr' && Reversal_Indicator == 1, Transaction_Amount,\r",
@@ -1127,7 +1132,8 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKPDIMTransactionCustomer",
-				"dcHandleSKeyNULLValues sink(allowSchemaDrift: true,",
+				"dcHandleSKeyNULLValues alterRow(upsertIf(true())) ~> AlterRowForUpsert",
+				"AlterRowForUpsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
@@ -1137,9 +1143,10 @@
 				"     optimizedWrite: true,",
 				"     vacuum: 0,",
 				"     deletable: false,",
-				"     insertable: true,",
+				"     insertable: false,",
 				"     updateable: false,",
-				"     upsertable: false,",
+				"     upsertable: true,",
+				"     keys:['Transaction_Pt_ID'],",
 				"     umask: 0022,",
 				"     preCommands: [],",
 				"     postCommands: [],",
