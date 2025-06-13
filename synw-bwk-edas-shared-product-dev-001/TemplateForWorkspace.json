@@ -490,6 +490,78 @@
 							"waitOnCompletion": true,
 							"parameters": {}
 						}
+					},
+					{
+						"name": "pl_Data_Verification_and_Validation_source_bronze",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "03_FACT_All_facts_gold",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_Data_Verification_and_Validation_source_bronze",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "pl_Data_Verification_and_Validation_bronze_silver",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "pl_Data_Verification_and_Validation_source_bronze",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_Data_Verification_and_Validation_bronze_silver",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "pl_Data_Verification_and_Validation_silver_gold",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "pl_Data_Verification_and_Validation_bronze_silver",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_Data_Verification_and_Validation_silver_gold",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"policy": {
@@ -507,7 +579,10 @@
 			},
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/pipelines/02_DIM_All_dimension_gold')]",
-				"[concat(variables('workspaceId'), '/pipelines/03_FACT_All_facts_gold')]"
+				"[concat(variables('workspaceId'), '/pipelines/03_FACT_All_facts_gold')]",
+				"[concat(variables('workspaceId'), '/pipelines/pl_Data_Verification_and_Validation_source_bronze')]",
+				"[concat(variables('workspaceId'), '/pipelines/pl_Data_Verification_and_Validation_bronze_silver')]",
+				"[concat(variables('workspaceId'), '/pipelines/pl_Data_Verification_and_Validation_silver_gold')]"
 			]
 		},
 		{
@@ -22984,6 +23059,7 @@
 									"sourceDIMDate": {},
 									"sourceDIMCustomer": {},
 									"sourceRiskProfile": {},
+									"sourceitckafka": {},
 									"sinkFactTransactionRiskProfile": {}
 								}
 							},
@@ -99867,6 +99943,13 @@
 								"type": "LinkedServiceReference"
 							},
 							"name": "sourceRiskProfile"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceitckafka"
 						}
 					],
 					"sinks": [
@@ -99895,7 +99978,7 @@
 							"name": "selectDimCreditScoreDateColumns"
 						},
 						{
-							"name": "selectFinalColumns"
+							"name": "selectFinalIfris"
 						},
 						{
 							"name": "derivedColumnCustomerSKey"
@@ -99911,6 +99994,33 @@
 						},
 						{
 							"name": "filterDate"
+						},
+						{
+							"name": "selectCustomerITC"
+						},
+						{
+							"name": "lookupCustomerSK"
+						},
+						{
+							"name": "derivedColumnOnboarding"
+						},
+						{
+							"name": "lookupITCCreditScoreDate"
+						},
+						{
+							"name": "derivedColumnITC"
+						},
+						{
+							"name": "selectFInalITC"
+						},
+						{
+							"name": "derivedColumn1"
+						},
+						{
+							"name": "unionIFrisAndITC"
+						},
+						{
+							"name": "aggregate1"
 						}
 					],
 					"scriptLines": [
@@ -100065,6 +100175,35 @@
 						"     format: 'delta',",
 						"     fileSystem: 'silver',",
 						"     folderPath: 'ifris/dbo/risk_profile') ~> sourceRiskProfile",
+						"source(output(",
+						"          First_Name as string,",
+						"          Middle_Name as string,",
+						"          Consumer_Title as string,",
+						"          Consumer_Number as integer,",
+						"          Birth_Date as date,",
+						"          Identity_Number_1 as string,",
+						"          Identity_Number_2 as string,",
+						"          Cell_Number as string,",
+						"          Telephone_Number as string,",
+						"          Email as string,",
+						"          Empirica_Credit_Score as integer,",
+						"          Empirica_Version as string,",
+						"          EventProcessedUtcTime as string,",
+						"          Industry as string,",
+						"          SupplierName as string,",
+						"          Lastupdatedate as string,",
+						"          Credit_Exposure_Amount as decimal(21,6),",
+						"          Credit_Score_Date as timestamp,",
+						"          TSInserted as timestamp,",
+						"          ChangeHash as string,",
+						"          TablePrimaryKey as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'itc_kafka/dbo/itc_kafka') ~> sourceitckafka",
 						"sourceDIMDate select(mapColumn(",
 						"          Date_SKey,",
 						"          Full_Date",
@@ -100085,6 +100224,7 @@
 						"sourceDIMCustomer select(mapColumn(",
 						"          Customer_SKey,",
 						"          Customer_Number,",
+						"          Customer_ID_Number,",
 						"          Record_Start_Date,",
 						"          Record_End_Date",
 						"     ),",
@@ -100112,7 +100252,8 @@
 						"          ChangeHash,",
 						"          TablePrimaryKey,",
 						"          Customer_SKey,",
-						"          Credit_Score_Date_SKey = Date_SKey",
+						"          Credit_Score_Date_SKey = Date_SKey,",
+						"          Calender_Quarter_Date",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectDimCreditScoreDateColumns",
@@ -100121,13 +100262,16 @@
 						"          Customer_SKey = Customer_SKey_Derived,",
 						"          Credit_Score_Date_SKey,",
 						"          Empirica_Credit_Score,",
+						"          SourceSystem,",
 						"          TSInserted",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+						"     skipDuplicateMapOutputs: true) ~> selectFinalIfris",
 						"selectDimCreditScoreDateColumns derive(Customer_SKey_Derived = iifNull(Customer_SKey, -1),",
 						"          Credit_Score_Date_D = Credit_Score_Date,",
-						"          TSInserted = currentUTC()) ~> derivedColumnCustomerSKey",
+						"          TSInserted = currentUTC(),",
+						"          Risk_Profile_Identifier = concat(substring(replace(toString(Credit_Score_Date),'-',''),1,6),toString(Customer_SKey)),",
+						"          SourceSystem = 'Ifris') ~> derivedColumnCustomerSKey",
 						"derivedColumnQuarterCreaditScoreDate, selectDIMCustomer lookup(selectRiskProfile@Customer_Number == selectDIMCustomer@Customer_Number",
 						"     && Credit_Score_Date >= Record_Start_Date",
 						"     && Credit_Score_Date <= Record_End_Date,",
@@ -100141,8 +100285,53 @@
 						"selectRiskProfile derive(Calender_Quarter_Date = lastDayOfMonth(toDate(concat(Calender_Quarter,'01'),'yyyyMMdd')),",
 						"          Credit_Score_Date = lastDayOfMonth(toDate(concat(Calender_Quarter,'01'),'yyyyMMdd'))) ~> derivedColumnQuarterCreaditScoreDate",
 						"sourceRiskProfile filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateRiskProfileTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateRiskProfileTransaction),19),'T',' ')) ~> filterDate",
-						"selectFinalColumns sink(allowSchemaDrift: true,",
-						"     validateSchema: false,",
+						"lookupITCCreditScoreDate select(mapColumn(",
+						"          Customer_SKey,",
+						"          Empirica_Credit_Score,",
+						"          Credit_Score_Date,",
+						"          SourceSystem,",
+						"          Credit_Score_Date_SKey = Date_SKey",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectCustomerITC",
+						"sourceitckafka, selectDIMCustomer lookup(Identity_Number_2 == Customer_ID_Number",
+						"     && toDate(Credit_Score_Date) >= Record_Start_Date",
+						"     && toDate(Credit_Score_Date) <= Record_End_Date,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'right')~> lookupCustomerSK",
+						"lookupCustomerSK derive(SourceSystem = 'Onboarding',",
+						"          Credit_Score_Date = toDate(Credit_Score_Date)) ~> derivedColumnOnboarding",
+						"derivedColumnOnboarding, selectDIMDate lookup(Credit_Score_Date == Full_Date,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'right')~> lookupITCCreditScoreDate",
+						"aggregate1 derive(Customer = iifNull(Customer_SKey, -1),",
+						"          Credit_Score_Date_D = Credit_Score_Date,",
+						"          TSInserted = currentUTC(),",
+						"          Risk_Profile_Identifier = concat(substring(replace(toString(Credit_Score_Date),'-',''),1,6),toString(Customer_SKey)),",
+						"          SourceSystem = SourceSystem) ~> derivedColumnITC",
+						"derivedColumnITC select(mapColumn(",
+						"          Risk_Profile_Identifier,",
+						"          Customer_SKey,",
+						"          Credit_Score_Date_SKey,",
+						"          Empirica_Credit_Score,",
+						"          SourceSystem,",
+						"          TSInserted",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectFInalITC",
+						"unionIFrisAndITC derive(Risk_Profile_Identifier = iifNull(Risk_Profile_Identifier, '-1'),",
+						"          Customer_SKey = iifNull(Customer_SKey, -1)) ~> derivedColumn1",
+						"selectFinalIfris, selectFInalITC union(byName: true)~> unionIFrisAndITC",
+						"selectCustomerITC aggregate(groupBy(Customer_SKey,",
+						"          Empirica_Credit_Score,",
+						"          Credit_Score_Date,",
+						"          SourceSystem,",
+						"          Credit_Score_Date_SKey),",
+						"     Empirica_Credit_Score_AVG = avg(Empirica_Credit_Score)) ~> aggregate1",
+						"derivedColumn1 sink(allowSchemaDrift: true,",
+						"     validateSchema: true,",
 						"     format: 'delta',",
 						"     fileSystem: 'gold',",
 						"     folderPath: 'FACT_Customer_Risk_Profile',",
@@ -100158,7 +100347,15 @@
 						"     preCommands: [],",
 						"     postCommands: [],",
 						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> sinkFactTransactionRiskProfile"
+						"     skipDuplicateMapOutputs: true,",
+						"     mapColumn(",
+						"          Risk_Profile_Identifier,",
+						"          Customer_SKey,",
+						"          Credit_Score_Date_SKey,",
+						"          Empirica_Credit_Score,",
+						"          SourceSystem,",
+						"          TSInserted",
+						"     )) ~> sinkFactTransactionRiskProfile"
 					]
 				}
 			},
@@ -177951,13 +178148,13 @@
 							"name": "exists"
 						},
 						{
-							"name": "filter01ForDate"
-						},
-						{
 							"name": "windowUniqueRecords"
 						},
 						{
 							"name": "filterUniqueRecords"
+						},
+						{
+							"name": "filter01ForDate"
 						}
 					],
 					"scriptLines": [
@@ -177995,7 +178192,7 @@
 						"          TablePrimaryKey as string",
 						"     ),",
 						"     allowSchemaDrift: true,",
-						"     validateSchema: false,",
+						"     validateSchema: true,",
 						"     ignoreNoFilesFound: true,",
 						"     format: 'delta',",
 						"     fileSystem: ($SrcLayer),",
@@ -178043,13 +178240,14 @@
 						"          Empirica_Version = EmpiricaVersion,",
 						"          Industry,",
 						"          SupplierName,",
-						"          Lastupdatedate = LastupdateDate,",
+						"          LastupdateDate,",
 						"          Credit_Exposure_Amount = CurrentBalance,",
 						"          Credit_Score_Date = EventProcessedUtcTime,",
+						"          EventProcessedUtcTime,",
 						"          BusinessDate",
 						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> select01Columns",
+						"     skipDuplicateMapInputs: false,",
+						"     skipDuplicateMapOutputs: false) ~> select01Columns",
 						"derived01ColumnNumeric window(over(Consumer_Number,",
 						"          Credit_Score_Date),",
 						"     asc(toDate(byName('BusinessDate')), true),",
@@ -178077,9 +178275,10 @@
 						"          Email,",
 						"          Empirica_Credit_Score,",
 						"          Empirica_Version,",
+						"          EventProcessedUtcTime,",
 						"          Industry,",
 						"          SupplierName,",
-						"          Lastupdatedate,",
+						"          Lastupdatedate = LastupdateDate,",
 						"          Credit_Exposure_Amount,",
 						"          Credit_Score_Date",
 						"     ),",
@@ -178090,7 +178289,7 @@
 						"          each(match(in(['Credit_Exposure_Amount'],name)), $$ = toDecimal($$, 21,6)),",
 						"          each(match(in(['Credit_Score_Date'],name)), $$ = toTimestamp(concat(substring(Credit_Score_Date, 0, 10), ' ', substring(Credit_Score_Date,12, 12)),'yyyy-MM-dd HH:mm:ss.SSS')),",
 						"          each(match(in(['Birth_Date','Lastupdatedate'],name)), $$ = toDate($$,'yyyyMMdd')),",
-						"          column1 = concat(substring(Credit_Score_Date, 0, 10), ' ', substring(Credit_Score_Date,12, 16))) ~> derived01ColumnNumeric",
+						"          column1 = concat(substring('[Credit_Score_Date]', 0, 10), ' ', substring('[Credit_Score_Date]',12, 16))) ~> derived01ColumnNumeric",
 						"source01Current aggregate(groupBy(TablePrimaryKey),",
 						"     TSInserted = max(toTimestamp(byName('TSInserted')))) ~> aggregatelastCurrentRecord",
 						"source01Current select(mapColumn(",
@@ -178105,12 +178304,11 @@
 						"     joinType:'inner',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
-						"     broadcast: 'auto')~> joinLast",
+						"     broadcast: 'right')~> joinLast",
 						"derivedColumnMeta, joinLast exists(derivedColumnMeta@TablePrimaryKey == selectColumns@TablePrimaryKey\r",
 						"     && derivedColumnMeta@ChangeHash == selectColumns@ChangeHash,",
 						"     negate:true,",
-						"     broadcast: 'auto')~> exists",
-						"source01Bronze filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01ForDate",
+						"     broadcast: 'right')~> exists",
 						"window01SCD window(over(First_Name,",
 						"          Middle_Name,",
 						"          Consumer_Title,",
@@ -178125,12 +178323,13 @@
 						"          Empirica_Version,",
 						"          Industry,",
 						"          SupplierName,",
-						"          Lastupdatedate,",
+						"          Lastupdatedate = LastupdateDate,",
 						"          Credit_Exposure_Amount,",
 						"          Credit_Score_Date),",
 						"     desc(Credit_Score_Date, true),",
 						"     rnk = rowNumber()) ~> windowUniqueRecords",
 						"windowUniqueRecords filter(rnk==1) ~> filterUniqueRecords",
+						"source01Bronze filter(TSInserted > toTimestamp($IncrementalFromDate,'yyyy-MM-dd\\'T\\'HH:mm:ss') && TSInserted <= toTimestamp($IncrementalToDate,'yyyy-MM-dd\\'T\\'HH:mm:ss')) ~> filter01ForDate",
 						"exists sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
