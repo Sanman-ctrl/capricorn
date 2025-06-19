@@ -1,0 +1,253 @@
+{
+	"name": "pl_Data_Verification_and_Validation_source_bronze",
+	"properties": {
+		"activities": [
+			{
+				"name": "LookupSourceBronzeEntities",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "SELECT 'source to bronze'\tAS Comparison_Level\n\t , ss.SourceSystemName\tAS System_Name\n\t \n\t , CASE WHEN ss.SourceSystemID = 10001 THEN 'phoenix' ELSE ss.SourceSystemName\tEND AS Source_Name\n\t \n\t , 'bronze'\t\t\t\tAS Target_Name\n\t , s.StorageAccountName\tAS Source_Storage_Account_Name\n\t , s.StorageAccountName\tAS Target_Storage_Account_Name\n\t \n\t , CASE WHEN l.EntityType IS NULL THEN 'undefined' ELSE l.EntityType END AS Object_Category\n\t \n\t , 'source bronze'\t\tAS Object_Type\n\t , 'n/a'\t\t\t\tAS Source_Database_Name\n\t , 'n/a'\t\t\t\tAS Target_Database_Name\n\t \n\t , s.SourceTableName\tAS Source_Table_Name\n\t , b.SourceTableName\tAS Target_Table_Name\n\t , s.RecordCount\t\tAS Source_Record_Count\n\t , b.RowsReadRecordCount\tAS Target_Record_Count\n\n\t , ABS(s.RecordCount - b.RowsReadRecordCount)\tAS Record_Count_Difference\n\n\t , CASE WHEN ABS(s.RecordCount - b.RowsReadRecordCount) = 0 THEN 'Match' ELSE 'Mismatch' END AS Record_Count_Status\n\n\t , S.SourceSchemaName\tAS Source_Schema_Name\n\t , b.SourceSchemaName\tAS Target_Schema_Name\n\t , S.LoadStatusMessage\tAS Source_Load_Status_Message\n\t , b.LoadStatusMessage\tAS Target_Load_Status_Message\n\t , s.LoadTS\t\t\tAS Source_Load_Timestamp\n\t , b.LoadTS\t\t\tAS Target_Load_Timestamp\n\t \nFROM dbo.LoadTable as b\n\tINNER JOIN bronze.LoadSourceTable as s ON b.SourceTableName = s.SourceTableName\n\tINNER JOIN dbo.SourceSystem as ss ON ss.SourceSystemID = b.SourceSystemID\n\tLEFT OUTER JOIN silver.TblLoadEntity as l ON l.SourceTableName01 = b.SourceTableName AND l.SourceSchemaName01 = b.SourceSchemaName\nWHERE b.LoadFlag = 1",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "ForEachSourceBronzeEntity",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "LookupSourceBronzeEntities",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('LookupSourceBronzeEntities').output.value",
+						"type": "Expression"
+					},
+					"activities": [
+						{
+							"name": "Source_Bronze_Data_Verification",
+							"type": "SynapseNotebook",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"notebook": {
+									"referenceName": "nb_Data_Verification_and_Validation_source_bronze",
+									"type": "NotebookReference"
+								},
+								"parameters": {
+									"Comparison_Level": {
+										"value": {
+											"value": "@item().Comparison_Level",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"System_Name": {
+										"value": {
+											"value": "@item().System_Name",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Source_Storage_Account_Name": {
+										"value": {
+											"value": "@item().Source_Storage_Account_Name",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Source_Name": {
+										"value": {
+											"value": "@item().Source_Name",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Target_Name": {
+										"value": {
+											"value": "@item().Target_Name",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Object_Type": {
+										"value": {
+											"value": "@item().Object_Type",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Object_Category": {
+										"value": {
+											"value": "@item().Object_Category",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Source_Database_Name": {
+										"value": {
+											"value": "@item().Source_Database_Name",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Target_Database_Name": {
+										"value": {
+											"value": "@item().Target_Database_Name",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Source_Table_Name": {
+										"value": {
+											"value": "@item().Source_Table_Name",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Target_Table_Name": {
+										"value": {
+											"value": "@item().Target_Table_Name",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Source_Schema_Name": {
+										"value": {
+											"value": "@item().Source_Schema_Name",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Target_Schema_Name": {
+										"value": {
+											"value": "@item().Target_Schema_Name",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Source_Load_Timestamp": {
+										"value": {
+											"value": "@item().Source_Load_Timestamp",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Target_Load_Timestamp": {
+										"value": {
+											"value": "@item().Target_Load_Timestamp",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Source_Load_Status_Message": {
+										"value": {
+											"value": "@item().Source_Load_Status_Message",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Target_Load_Status_Message": {
+										"value": {
+											"value": "@item().Target_Load_Status_Message",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Target_Storage_Account_Name": {
+										"value": {
+											"value": "@item().Target_Storage_Account_Name",
+											"type": "Expression"
+										},
+										"type": "string"
+									},
+									"Source_Record_Count": {
+										"value": {
+											"value": "@item().Source_Record_Count",
+											"type": "Expression"
+										},
+										"type": "int"
+									},
+									"Target_Record_Count": {
+										"value": {
+											"value": "@item().Target_Record_Count",
+											"type": "Expression"
+										},
+										"type": "int"
+									},
+									"Record_Count_Difference": {
+										"value": {
+											"value": "@item().Record_Count_Difference",
+											"type": "Expression"
+										},
+										"type": "int"
+									},
+									"Record_Count_Status": {
+										"value": {
+											"value": "@item().Record_Count_Status",
+											"type": "Expression"
+										},
+										"type": "string"
+									}
+								},
+								"snapshot": true,
+								"sparkPool": {
+									"referenceName": "synspmedium001",
+									"type": "BigDataPoolReference"
+								},
+								"executorSize": "Medium",
+								"conf": {
+									"spark.dynamicAllocation.enabled": null,
+									"spark.dynamicAllocation.minExecutors": null,
+									"spark.dynamicAllocation.maxExecutors": null
+								},
+								"driverSize": "Medium",
+								"numExecutors": null
+							}
+						}
+					]
+				}
+			}
+		],
+		"folder": {
+			"name": "Data_Verification_and_Validation"
+		},
+		"annotations": []
+	}
+}
