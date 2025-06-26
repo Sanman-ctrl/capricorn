@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "ea863176-8047-4f62-a5df-29e10ad6b9a7"
+				"spark.autotune.trackingId": "0ba39277-b9cb-45c8-a8ae-015599a55fcb"
 			}
 		},
 		"metadata": {
@@ -91,7 +91,7 @@
 					"print(f\"Root Customer: {root_customer}\")\n",
 					"print(f\"Max Levels: {max_levels}\")"
 				],
-				"execution_count": 5
+				"execution_count": 19
 			},
 			{
 				"cell_type": "code",
@@ -106,7 +106,7 @@
 					"spark.sql(\"CACHE TABLE DIM_Customer_Relationship\")\n",
 					"print(\"Tables loaded and cached\")"
 				],
-				"execution_count": 6
+				"execution_count": 20
 			},
 			{
 				"cell_type": "code",
@@ -126,7 +126,7 @@
 					"\n",
 					"print(\"Level 0 initialized\")"
 				],
-				"execution_count": 7
+				"execution_count": 21
 			},
 			{
 				"cell_type": "code",
@@ -137,44 +137,79 @@
 					"all_results = spark.sql(\"SELECT * FROM hierarchy_results\")\n",
 					"\n",
 					"for level in range(1, max_levels + 1):\n",
-					"    # Find new relationships at current level\n",
+					"    # Find new relationships at current level - matching original SQL logic\n",
 					"    spark.sql(f\"\"\"\n",
 					"    CREATE OR REPLACE TEMPORARY VIEW level_{level}_new AS\n",
-					"    -- Parent-Child relationships\n",
 					"    SELECT DISTINCT\n",
 					"        {level} AS Level,\n",
-					"        h.Rel_Customer_Number AS Customer_Number,\n",
-					"        'Parent-Child' AS Type,\n",
+					"        CASE \n",
+					"            WHEN h.Type = 'Root' THEN r.Customer_Number\n",
+					"            WHEN h.Type = 'Parent-Child' THEN r.Customer_Number  \n",
+					"            WHEN h.Type = 'Child-Parent' THEN r.Related_Customer_Number\n",
+					"            ELSE r.Customer_Number\n",
+					"        END AS Customer_Number,\n",
+					"        CASE \n",
+					"            WHEN h.Type = 'Root' THEN \n",
+					"                CASE \n",
+					"                    WHEN r.Customer_Number = h.Customer_Number THEN 'Parent-Child'\n",
+					"                    ELSE 'Child-Parent' \n",
+					"                END\n",
+					"            WHEN h.Type = 'Parent-Child' THEN 'Parent-Child'\n",
+					"            WHEN h.Type = 'Child-Parent' THEN 'Child-Parent'\n",
+					"            ELSE 'Parent-Child'\n",
+					"        END AS Type,\n",
 					"        r.Relationship,\n",
-					"        r.Related_Customer_Number AS Rel_Customer_Number,\n",
-					"        CONCAT(h.Path, '/', r.Related_Customer_Number) AS Path\n",
+					"        CASE \n",
+					"            WHEN h.Type = 'Root' THEN \n",
+					"                CASE \n",
+					"                    WHEN r.Customer_Number = h.Customer_Number THEN r.Related_Customer_Number\n",
+					"                    ELSE r.Customer_Number \n",
+					"                END\n",
+					"            WHEN h.Type = 'Parent-Child' THEN r.Related_Customer_Number\n",
+					"            WHEN h.Type = 'Child-Parent' THEN r.Customer_Number\n",
+					"            ELSE r.Related_Customer_Number\n",
+					"        END AS Rel_Customer_Number,\n",
+					"        CONCAT(h.Path, '/', \n",
+					"            CASE \n",
+					"                WHEN h.Type = 'Root' THEN \n",
+					"                    CASE \n",
+					"                        WHEN r.Customer_Number = h.Customer_Number THEN r.Related_Customer_Number\n",
+					"                        ELSE r.Customer_Number \n",
+					"                    END\n",
+					"                WHEN h.Type = 'Parent-Child' THEN r.Related_Customer_Number\n",
+					"                WHEN h.Type = 'Child-Parent' THEN r.Customer_Number\n",
+					"                ELSE r.Related_Customer_Number\n",
+					"            END\n",
+					"        ) AS Path\n",
 					"    FROM hierarchy_results h\n",
-					"    INNER JOIN DIM_Customer_Relationship r ON r.Customer_Number = h.Rel_Customer_Number\n",
-					"    INNER JOIN DIM_Customer c1 ON c1.Customer_Number = r.Customer_Number AND c1.Customer_Status <> 'Closed'\n",
-					"    INNER JOIN DIM_Customer c2 ON c2.Customer_Number = r.Related_Customer_Number AND c2.Customer_Status <> 'Closed'\n",
+					"    INNER JOIN DIM_Customer_Relationship r\n",
+					"        ON (\n",
+					"            -- Parent-Child relationships: current customer has relationships\n",
+					"            (h.Type IN ('Root', 'Parent-Child') AND r.Customer_Number = h.Rel_Customer_Number)\n",
+					"            OR \n",
+					"            -- Child-Parent relationships: current customer is referenced by others\n",
+					"            (h.Type IN ('Root', 'Child-Parent') AND r.Related_Customer_Number = h.Rel_Customer_Number)\n",
+					"        )\n",
+					"    INNER JOIN DIM_Customer c1 \n",
+					"        ON c1.Customer_Number = r.Customer_Number \n",
+					"        AND c1.Customer_Status <> 'Closed'\n",
+					"    INNER JOIN DIM_Customer c2\n",
+					"        ON c2.Customer_Number = r.Related_Customer_Number \n",
+					"        AND c2.Customer_Status <> 'Closed'\n",
 					"    WHERE h.Level = {level - 1}\n",
 					"        AND r.Relationship_Status NOT IN ('Closed', 'Inactive')\n",
 					"        AND r.Relationship NOT IN ('iBank', 'Employee', 'Employer', 'Cell Banking')\n",
-					"        AND h.Path NOT LIKE CONCAT('%/', r.Related_Customer_Number, '/%')\n",
-					"    \n",
-					"    UNION\n",
-					"    \n",
-					"    -- Child-Parent relationships  \n",
-					"    SELECT DISTINCT\n",
-					"        {level} AS Level,\n",
-					"        h.Rel_Customer_Number AS Customer_Number,\n",
-					"        'Child-Parent' AS Type,\n",
-					"        r.Relationship,\n",
-					"        r.Customer_Number AS Rel_Customer_Number,\n",
-					"        CONCAT(h.Path, '/', r.Customer_Number) AS Path\n",
-					"    FROM hierarchy_results h\n",
-					"    INNER JOIN DIM_Customer_Relationship r ON r.Related_Customer_Number = h.Rel_Customer_Number\n",
-					"    INNER JOIN DIM_Customer c1 ON c1.Customer_Number = r.Customer_Number AND c1.Customer_Status <> 'Closed'\n",
-					"    INNER JOIN DIM_Customer c2 ON c2.Customer_Number = r.Related_Customer_Number AND c2.Customer_Status <> 'Closed'\n",
-					"    WHERE h.Level = {level - 1}\n",
-					"        AND r.Relationship_Status NOT IN ('Closed', 'Inactive')\n",
-					"        AND r.Relationship NOT IN ('iBank', 'Employee', 'Employer', 'Cell Banking')\n",
-					"        AND h.Path NOT LIKE CONCAT('%/', r.Customer_Number, '/%')\n",
+					"        AND h.Path NOT LIKE CONCAT('%/', \n",
+					"            CASE \n",
+					"                WHEN h.Type = 'Root' THEN \n",
+					"                    CASE \n",
+					"                        WHEN r.Customer_Number = h.Customer_Number THEN r.Related_Customer_Number\n",
+					"                        ELSE r.Customer_Number \n",
+					"                    END\n",
+					"                WHEN h.Type = 'Parent-Child' THEN r.Related_Customer_Number\n",
+					"                WHEN h.Type = 'Child-Parent' THEN r.Customer_Number\n",
+					"                ELSE r.Related_Customer_Number\n",
+					"            END, '/%')\n",
 					"    \"\"\")\n",
 					"    \n",
 					"    # Check if any new relationships found\n",
@@ -194,7 +229,7 @@
 					"# Ensure final view has all results\n",
 					"all_results.createOrReplaceTempView(\"hierarchy_results\")"
 				],
-				"execution_count": 9
+				"execution_count": 22
 			},
 			{
 				"cell_type": "code",
@@ -223,7 +258,7 @@
 					"spark.sql(\"CACHE TABLE final_results\")\n",
 					"print(\"Final results prepared and cached\")"
 				],
-				"execution_count": 12
+				"execution_count": 23
 			},
 			{
 				"cell_type": "code",
@@ -235,9 +270,9 @@
 				},
 				"source": [
 					"%%sql\n",
-					"select * from final_results limit 10"
+					"select * from final_results"
 				],
-				"execution_count": 13
+				"execution_count": 27
 			},
 			{
 				"cell_type": "code",
@@ -252,7 +287,7 @@
 					"print(f\"\\nShowing results:\")\n",
 					"results_df.show(100, truncate=False)"
 				],
-				"execution_count": 11
+				"execution_count": null
 			}
 		]
 	}
