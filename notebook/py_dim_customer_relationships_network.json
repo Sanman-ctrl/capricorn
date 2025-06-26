@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "fc42b564-d03d-4a4c-9272-21caf25451fb"
+				"spark.autotune.trackingId": "c774400a-fe75-4ea4-8be1-ab7270ba9b64"
 			}
 		},
 		"metadata": {
@@ -125,37 +125,43 @@
 					"\n",
 					"# Initialize Spark\n",
 					"spark = SparkSession.builder \\\n",
-					"    .appName(\"Customer Relationship Network - Simple\") \\\n",
+					"    .appName(\"Customer Relationship Network\") \\\n",
 					"    .config(\"spark.sql.extensions\", \"io.delta.sql.DeltaSparkSessionExtension\") \\\n",
 					"    .config(\"spark.sql.catalog.spark_catalog\", \"org.apache.spark.sql.delta.catalog.DeltaCatalog\") \\\n",
 					"    .getOrCreate()"
 				],
-				"execution_count": 25
+				"execution_count": 26
 			},
 			{
 				"cell_type": "code",
 				"source": [
-					"# Cell 2: Source Data Loading\n",
-					"\n",
-					"print(\"Loading source data from Delta tables...\")\n",
-					"\n",
-					"# Load Dim_Customer\n",
-					"dim_customer_df = spark.read.format(\"delta\").load(dim_customer_path)\n",
-					"customer_count = dim_customer_df.count()\n",
-					"print(f\"Dim_Customer loaded: {customer_count:,} records\")\n",
-					"\n",
-					"# Load DIM_Customer_Relationship\n",
-					"dim_customer_relationship_df = spark.read.format(\"delta\").load(dim_customer_relationship_path)\n",
-					"relationship_count = dim_customer_relationship_df.count()\n",
-					"print(f\"DIM_Customer_Relationship loaded: {relationship_count:,} records\")\n",
-					"\n",
-					"# Create temporary views for SQL processing\n",
-					"dim_customer_df.createOrReplaceTempView(\"Dim_Customer\")\n",
-					"dim_customer_relationship_df.createOrReplaceTempView(\"DIM_Customer_Relationship\")\n",
-					"\n",
-					"print(\"Source data loaded successfully\")"
+					""
 				],
-				"execution_count": 13
+				"execution_count": 28
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 3: Prepare Valid Relationships\n",
+					"\n",
+					"spark.sql(\"\"\"\n",
+					"SELECT \n",
+					"    r.Customer_Number,\n",
+					"    r.Related_Customer_Number,\n",
+					"    r.Relationship as Rel_Type\n",
+					"FROM relationships r\n",
+					"INNER JOIN customers c1 ON r.Customer_Number = c1.Customer_Number\n",
+					"INNER JOIN customers c2 ON r.Related_Customer_Number = c2.Customer_Number\n",
+					"WHERE r.Record_IsCurrent_Flag = 'Y'\n",
+					"    AND r.Relationship_Status NOT IN ('Closed', 'Inactive') \n",
+					"    AND r.Relationship NOT IN ('iBank', 'Employee', 'Employer', 'Cell Banking')\n",
+					"    AND c1.Record_IsCurrent_Flag = 'Y' AND c1.Customer_Status = 'Active'\n",
+					"    AND c2.Record_IsCurrent_Flag = 'Y' AND c2.Customer_Status = 'Active'\n",
+					"\"\"\").createOrReplaceTempView(\"valid_relationships\")\n",
+					"\n",
+					"print(\"Valid relationships prepared\")"
+				],
+				"execution_count": 27
 			},
 			{
 				"cell_type": "code",
