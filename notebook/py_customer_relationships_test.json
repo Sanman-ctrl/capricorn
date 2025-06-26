@@ -1,0 +1,213 @@
+{
+	"name": "py_customer_relationships_test",
+	"properties": {
+		"folder": {
+			"name": "customer_relationships"
+		},
+		"nbformat": 4,
+		"nbformat_minor": 2,
+		"sessionProperties": {
+			"driverMemory": "28g",
+			"driverCores": 4,
+			"executorMemory": "28g",
+			"executorCores": 4,
+			"numExecutors": 2,
+			"conf": {
+				"spark.dynamicAllocation.enabled": "false",
+				"spark.dynamicAllocation.minExecutors": "2",
+				"spark.dynamicAllocation.maxExecutors": "2",
+				"spark.autotune.trackingId": "5c0014e5-951b-4bb0-9119-5b1f39c52dcd"
+			}
+		},
+		"metadata": {
+			"saveOutput": true,
+			"enableDebugMode": false,
+			"kernelspec": {
+				"name": "synapse_pyspark",
+				"display_name": "Synapse PySpark"
+			},
+			"language_info": {
+				"name": "python"
+			},
+			"sessionKeepAliveTimeout": 30
+		},
+		"cells": [
+			{
+				"cell_type": "markdown",
+				"source": [
+					"# Customer Relationship Hierarchy Traversal\n",
+					"\n",
+					"Iterative implementation of customer relationship hierarchy traversal for Azure Synapse Analytics."
+				]
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 1: Configuration and Spark Session\n",
+					"\n",
+					"from pyspark.sql import SparkSession\n",
+					"from pyspark.sql.functions import col, concat, lit\n",
+					"\n",
+					"# Configuration\n",
+					"root_customer = 10302086\n",
+					"max_levels = 5\n",
+					"container_name = \"gold\"\n",
+					"storage_account_name = \"dlsbwkdlakeencurdev001\"\n",
+					"base_path = f\"abfss://{container_name}@{storage_account_name}.dfs.core.windows.net\"\n",
+					"\n",
+					"# Initialize Spark\n",
+					"spark = SparkSession.builder \\\n",
+					"    .appName(\"Customer Relationship Hierarchy\") \\\n",
+					"    .config(\"spark.sql.adaptive.enabled\", \"true\") \\\n",
+					"    .getOrCreate()\n",
+					"\n",
+					"print(f\"Root Customer: {root_customer}\")\n",
+					"print(f\"Max Levels: {max_levels}\")"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 2: Load Tables\n",
+					"\n",
+					"# Load dimension tables\n",
+					"spark.read.format(\"delta\").load(f\"{base_path}/Dim_Customer\").createOrReplaceTempView(\"DIM_Customer\")\n",
+					"spark.read.format(\"delta\").load(f\"{base_path}/DIM_Customer_Relationship\").createOrReplaceTempView(\"DIM_Customer_Relationship\")\n",
+					"\n",
+					"spark.sql(\"CACHE TABLE DIM_Customer\")\n",
+					"spark.sql(\"CACHE TABLE DIM_Customer_Relationship\")\n",
+					"print(\"Tables loaded and cached\")"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 3: Initialize Level 0\n",
+					"\n",
+					"spark.sql(f\"\"\"\n",
+					"CREATE OR REPLACE TEMPORARY VIEW hierarchy_results AS\n",
+					"SELECT \n",
+					"    0 AS Level,\n",
+					"    {root_customer} AS Customer_Number,\n",
+					"    'Root' AS Type,\n",
+					"    'Starting Point' AS Relationship,\n",
+					"    {root_customer} AS Rel_Customer_Number,\n",
+					"    '/{root_customer}' AS Path\n",
+					"\"\"\")\n",
+					"\n",
+					"print(\"Level 0 initialized\")"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 4: Iterative Traversal\n",
+					"\n",
+					"for level in range(1, max_levels + 1):\n",
+					"    # Find new relationships at current level\n",
+					"    spark.sql(f\"\"\"\n",
+					"    CREATE OR REPLACE TEMPORARY VIEW level_{level}_new AS\n",
+					"    -- Parent-Child relationships\n",
+					"    SELECT DISTINCT\n",
+					"        {level} AS Level,\n",
+					"        h.Rel_Customer_Number AS Customer_Number,\n",
+					"        'Parent-Child' AS Type,\n",
+					"        r.Relationship,\n",
+					"        r.Related_Customer_Number AS Rel_Customer_Number,\n",
+					"        CONCAT(h.Path, '/', r.Related_Customer_Number) AS Path\n",
+					"    FROM hierarchy_results h\n",
+					"    INNER JOIN DIM_Customer_Relationship r ON r.Customer_Number = h.Rel_Customer_Number\n",
+					"    INNER JOIN DIM_Customer c1 ON c1.Customer_Number = r.Customer_Number AND c1.Customer_Status <> 'Closed'\n",
+					"    INNER JOIN DIM_Customer c2 ON c2.Customer_Number = r.Related_Customer_Number AND c2.Customer_Status <> 'Closed'\n",
+					"    WHERE h.Level = {level - 1}\n",
+					"        AND r.Relationship_Status NOT IN ('Closed', 'Inactive')\n",
+					"        AND r.Relationship NOT IN ('iBank', 'Employee', 'Employer', 'Cell Banking')\n",
+					"        AND h.Path NOT LIKE CONCAT('%/', r.Related_Customer_Number, '/%')\n",
+					"    \n",
+					"    UNION\n",
+					"    \n",
+					"    -- Child-Parent relationships  \n",
+					"    SELECT DISTINCT\n",
+					"        {level} AS Level,\n",
+					"        h.Rel_Customer_Number AS Customer_Number,\n",
+					"        'Child-Parent' AS Type,\n",
+					"        r.Relationship,\n",
+					"        r.Customer_Number AS Rel_Customer_Number,\n",
+					"        CONCAT(h.Path, '/', r.Customer_Number) AS Path\n",
+					"    FROM hierarchy_results h\n",
+					"    INNER JOIN DIM_Customer_Relationship r ON r.Related_Customer_Number = h.Rel_Customer_Number\n",
+					"    INNER JOIN DIM_Customer c1 ON c1.Customer_Number = r.Customer_Number AND c1.Customer_Status <> 'Closed'\n",
+					"    INNER JOIN DIM_Customer c2 ON c2.Customer_Number = r.Related_Customer_Number AND c2.Customer_Status <> 'Closed'\n",
+					"    WHERE h.Level = {level - 1}\n",
+					"        AND r.Relationship_Status NOT IN ('Closed', 'Inactive')\n",
+					"        AND r.Relationship NOT IN ('iBank', 'Employee', 'Employer', 'Cell Banking')\n",
+					"        AND h.Path NOT LIKE CONCAT('%/', r.Customer_Number, '/%')\n",
+					"    \"\"\")\n",
+					"    \n",
+					"    # Check if any new relationships found\n",
+					"    count = spark.sql(f\"SELECT COUNT(*) as cnt FROM level_{level}_new\").collect()[0]['cnt']\n",
+					"    \n",
+					"    if count > 0:\n",
+					"        # Add new relationships to results\n",
+					"        spark.sql(f\"\"\"\n",
+					"        CREATE OR REPLACE TEMPORARY VIEW hierarchy_results AS\n",
+					"        SELECT * FROM hierarchy_results\n",
+					"        UNION ALL\n",
+					"        SELECT * FROM level_{level}_new\n",
+					"        \"\"\")\n",
+					"        print(f\"Level {level}: {count} relationships found\")\n",
+					"    else:\n",
+					"        print(f\"Level {level}: No new relationships\")\n",
+					"        break"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 5: Final Results with Customer Details\n",
+					"\n",
+					"spark.sql(f\"\"\"\n",
+					"CREATE OR REPLACE TEMPORARY VIEW final_results AS\n",
+					"SELECT \n",
+					"    {root_customer} AS Input_Customer_Number,\n",
+					"    h.Level,\n",
+					"    h.Customer_Number AS Original_Customer_Number,\n",
+					"    c1.Customer_Full_Name AS Original_Customer_Name,\n",
+					"    h.Type,\n",
+					"    h.Relationship,\n",
+					"    h.Rel_Customer_Number AS Related_Customer_Number,\n",
+					"    c2.Customer_Full_Name AS Related_Customer_Name,\n",
+					"    h.Path AS Relationship_Path\n",
+					"FROM hierarchy_results h\n",
+					"LEFT JOIN DIM_Customer c1 ON c1.Customer_Number = h.Customer_Number\n",
+					"LEFT JOIN DIM_Customer c2 ON c2.Customer_Number = h.Rel_Customer_Number\n",
+					"WHERE h.Level > 0\n",
+					"ORDER BY h.Level, h.Customer_Number, h.Rel_Customer_Number\n",
+					"\"\"\")\n",
+					"\n",
+					"print(\"Final results prepared\")"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 6: Display Results\n",
+					"\n",
+					"# Get results\n",
+					"results_df = spark.sql(\"SELECT * FROM final_results\")\n",
+					"total_count = results_df.count()\n",
+					"\n",
+					"print(f\"\\nTotal Relationships: {total_count}\")\n",
+					"print(f\"\\nShowing results:\")\n",
+					"results_df.show(100, truncate=False)"
+				],
+				"execution_count": null
+			}
+		]
+	}
+}
