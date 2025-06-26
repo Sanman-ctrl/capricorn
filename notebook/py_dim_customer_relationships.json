@@ -7,7 +7,7 @@
 		"nbformat": 4,
 		"nbformat_minor": 2,
 		"bigDataPool": {
-			"referenceName": "synspmedium001",
+			"referenceName": "synsp34med01",
 			"type": "BigDataPoolReference"
 		},
 		"sessionProperties": {
@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "2529a3b1-dac5-4915-8bf6-9c8e3527ef71"
+				"spark.autotune.trackingId": "8a120a73-21bc-4284-8668-ba236cdda172"
 			}
 		},
 		"metadata": {
@@ -34,16 +34,16 @@
 				"name": "python"
 			},
 			"a365ComputeOptions": {
-				"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synspmedium001",
-				"name": "synspmedium001",
+				"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synsp34med01",
+				"name": "synsp34med01",
 				"type": "Spark",
-				"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synspmedium001",
+				"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synsp34med01",
 				"auth": {
 					"type": "AAD",
 					"authResource": "https://dev.azuresynapse.net"
 				},
 				"sparkVersion": "3.4",
-				"nodeCount": 3,
+				"nodeCount": 10,
 				"cores": 8,
 				"memory": 56,
 				"automaticScaleJobs": false
@@ -67,11 +67,13 @@
 					"print(f\"Starting traversal for Customer ID: {root_customer}\")\n",
 					"print(f\"Maximum levels to search: {max_levels}\")"
 				],
-				"execution_count": 2
+				"execution_count": 1
 			},
 			{
 				"cell_type": "code",
 				"source": [
+					"# Cell: Map Data Lake Paths to Spark SQL Views\n",
+					"\n",
 					"# --- Configuration with your provided values ---\n",
 					"container_name = \"gold\"\n",
 					"storage_account_name = \"dlsbwkdlakeencurdev001\"\n",
@@ -81,27 +83,41 @@
 					"dim_customer_path = f\"{base_path}/Dim_Customer\"\n",
 					"dim_customer_relationship_path = f\"{base_path}/DIM_Customer_Relationship\"\n",
 					"\n",
-					"print(f\"Mapping tables from base path: {base_path}\\n\")\n",
+					"print(f\"Mapping Delta Lake tables from base path: {base_path}\\n\")\n",
 					"\n",
 					"try:\n",
 					"    # --- Map Dim_Customer ---\n",
-					"    # Read the data from the ADLS path. Assumes Parquet format by default.\n",
-					"    # For Delta format, use: spark.read.format(\"delta\").load(dim_customer_path)\n",
-					"    dim_customer_df = spark.read.load(dim_customer_path)\n",
+					"    # Read the data from the ADLS path, explicitly specifying the \"delta\" format.\n",
+					"    dim_customer_df = spark.read.format(\"delta\").load(dim_customer_path)\n",
+					"    \n",
+					"    # Create a temporary view that can be queried with Spark SQL\n",
 					"    dim_customer_df.createOrReplaceTempView(\"DIM_Customer\")\n",
+					"    \n",
 					"    # Cache the DataFrame for better performance in subsequent queries\n",
 					"    dim_customer_df.cache()\n",
-					"    print(f\"Successfully mapped path '{dim_customer_path}' to table view 'DIM_Customer'.\")\n",
+					"    \n",
+					"    print(f\"Successfully mapped Delta path '{dim_customer_path}' to table view 'DIM_Customer'.\")\n",
+					"    \n",
+					"except Exception as e:\n",
+					"    print(f\"Error mapping Dim_Customer: {e}\")\n",
 					"\n",
+					"try:\n",
 					"    # --- Map DIM_Customer_Relationship ---\n",
-					"    dim_relationship_df = spark.read.load(dim_customer_relationship_path)\n",
-					"    dim_relationship_df.createOrReplaceTempView(\"DIM_Customer_Relationship\")\n",
+					"    # Read the data from the ADLS path, explicitly specifying the \"delta\" format.\n",
+					"    dim_customer_relationship_df = spark.read.format(\"delta\").load(dim_customer_relationship_path)\n",
+					"    \n",
+					"    # Create the corresponding temporary view for Spark SQL\n",
+					"    dim_customer_relationship_df.createOrReplaceTempView(\"DIM_Customer_Relationship\")\n",
+					"    \n",
 					"    # Cache the DataFrame for better performance in the iterative loop\n",
-					"    dim_relationship_df.cache()\n",
-					"    print(f\"Successfully mapped path '{dim_customer_relationship_path}' to table view 'DIM_Customer_Relationship'.\")\n",
+					"    dim_customer_relationship_df.cache()\n",
+					"    \n",
+					"    print(f\"Successfully mapped Delta path '{dim_customer_relationship_path}' to table view 'DIM_Customer_Relationship'.\")\n",
 					"\n",
 					"except Exception as e:\n",
-					"    print(f\"An error occurred while mapping tables: {e}\")"
+					"    print(f\"Error mapping DIM_Customer_Relationship: {e}\")\n",
+					"\n",
+					"# You can now use \"DIM_Customer\" and \"DIM_Customer_Relationship\" in your spark.sql() queries."
 				],
 				"execution_count": null
 			},
