@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "115e6d1e-4daf-4e9e-992b-8a03eee74891"
+				"spark.autotune.trackingId": "f3dc029c-1be3-48f2-8c10-56559b5e9e76"
 			}
 		},
 		"metadata": {
@@ -114,7 +114,7 @@
 					"print(f\"   Output Table: {database_name}.{table_name}\")\n",
 					"print(f\"   Business Date: {business_date}\")"
 				],
-				"execution_count": 9
+				"execution_count": 12
 			},
 			{
 				"cell_type": "code",
@@ -122,7 +122,7 @@
 					"# ## Cell 2: Load Tables and Generate Customer List\n",
 					"\n",
 					"# Load dimension tables from Delta Lake\n",
-					"print(\" Loading Delta tables...\")\n",
+					"print(\"📊 Loading Delta tables...\")\n",
 					"\n",
 					"spark.read.format(\"delta\").load(f\"{base_path}/DIM_Customer\").createOrReplaceTempView(\"DIM_Customer\")\n",
 					"spark.read.format(\"delta\").load(f\"{base_path}/DIM_Customer_Relationship\").createOrReplaceTempView(\"DIM_Customer_Relationship\")\n",
@@ -130,7 +130,7 @@
 					"# Cache tables for performance\n",
 					"spark.sql(\"CACHE TABLE DIM_Customer\")\n",
 					"spark.sql(\"CACHE TABLE DIM_Customer_Relationship\")\n",
-					"print(\"Tables loaded and cached\")\n",
+					"print(\"✅ Tables loaded and cached\")\n",
 					"\n",
 					"# Get only customers that have relationships (appear in DIM_Customer_Relationship)\n",
 					"customers_df = spark.sql(\"\"\"\n",
@@ -143,7 +143,7 @@
 					"              SELECT 1 FROM DIM_Customer_Relationship cr1 \n",
 					"              WHERE cr1.Customer_Number = c.Customer_Number\n",
 					"                AND cr1.Relationship_Status NOT IN ('Closed', 'Inactive')\n",
-					"                AND UPPER(TRIM(cr1.Relationship)) NOT IN ('IBANK', 'EMPLOYEE', 'EMPLOYER', 'CELL BANKING')\n",
+					"                AND cr1.Relationship NOT IN ('iBank', 'Employee', 'Employer', 'Cell Banking')\n",
 					"          )\n",
 					"          OR\n",
 					"          -- Customer has incoming relationships (as Related_Customer_Number)  \n",
@@ -151,7 +151,7 @@
 					"              SELECT 1 FROM DIM_Customer_Relationship cr2\n",
 					"              WHERE cr2.Related_Customer_Number = c.Customer_Number\n",
 					"                AND cr2.Relationship_Status NOT IN ('Closed', 'Inactive')\n",
-					"                AND UPPER(TRIM(cr2.Relationship)) NOT IN ('IBANK', 'EMPLOYEE', 'EMPLOYER', 'CELL BANKING')\n",
+					"                AND cr2.Relationship NOT IN ('iBank', 'Employee', 'Employer', 'Cell Banking')\n",
 					"          )\n",
 					"      )\n",
 					"    ORDER BY c.Customer_Number\n",
@@ -163,7 +163,7 @@
 					"# Get total customers in DIM_Customer for comparison\n",
 					"total_all_customers = spark.sql(\"SELECT COUNT(*) as cnt FROM DIM_Customer WHERE Customer_Status != 'Closed'\").collect()[0]['cnt']\n",
 					"\n",
-					"print(f\"   Customer Processing Summary:\")\n",
+					"print(f\"📈 Customer Processing Summary:\")\n",
 					"print(f\"   Total active customers in DIM_Customer: {total_all_customers:,}\")\n",
 					"print(f\"   Customers with relationships: {total_customers:,}\")\n",
 					"print(f\"   Percentage with relationships: {(total_customers/total_all_customers*100):.1f}%\")\n",
@@ -171,11 +171,11 @@
 					"print(f\"   Customers per batch: {batch_size}\")\n",
 					"\n",
 					"if total_customers == 0:\n",
-					"    print(\" No customers found with relationships - check your data and filters\")\n",
+					"    print(\"  No customers found with relationships - check your data and filters\")\n",
 					"else:\n",
 					"    print(f\" Ready to process {total_customers:,} customers with relationships\")"
 				],
-				"execution_count": 10
+				"execution_count": 13
 			},
 			{
 				"cell_type": "code",
@@ -198,7 +198,31 @@
 					"# Initialize empty results DataFrame\n",
 					"all_results = spark.createDataFrame([], results_schema)"
 				],
-				"execution_count": 11
+				"execution_count": 14
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%sql\n",
+					"-- See exactly what relationship types customer 10302086 has\n",
+					"-- See all relationship types that are NOT being excluded\n",
+					"SELECT \n",
+					"    cr.Relationship,\n",
+					"    UPPER(TRIM(cr.Relationship)) as cleaned,\n",
+					"    COUNT(*) as count\n",
+					"FROM DIM_Customer_Relationship cr\n",
+					"WHERE UPPER(TRIM(cr.Relationship)) NOT IN ('IBANK', 'EMPLOYEE', 'EMPLOYER', 'CELL BANKING')\n",
+					"  AND cr.Customer_Number = 10302086\n",
+					"GROUP BY cr.Relationship, UPPER(TRIM(cr.Relationship))\n",
+					"ORDER BY count DESC"
+				],
+				"execution_count": 38
 			},
 			{
 				"cell_type": "code",
@@ -223,7 +247,7 @@
 					"    batch_relationships = 0\n",
 					"    \n",
 					"    for i, root_customer in enumerate(batch_customers):\n",
-					"        print(f\"  👤 Customer {start_idx + i + 1}/{total_customers}: {root_customer}\", end=\"\")\n",
+					"        print(f\"  Customer {start_idx + i + 1}/{total_customers}: {root_customer}\", end=\"\")\n",
 					"        \n",
 					"        # Create temporary results table for this customer using DataFrame operations\n",
 					"        # Initialize empty DataFrame for this customer's relationships\n",
@@ -267,7 +291,7 @@
 					"                    AND rc.Customer_Status != 'Closed'\n",
 					"                WHERE cr.Customer_Number = {current_customer}\n",
 					"                    AND cr.Relationship_Status NOT IN ('Closed', 'Inactive')\n",
-					"                    AND UPPER(TRIM(cr.Relationship)) NOT IN ('IBANK', 'EMPLOYEE', 'EMPLOYER', 'CELL BANKING')\n",
+					"                    AND cr.Relationship NOT IN ('iBank', 'Employee', 'Employer', 'Cell Banking')\n",
 					"                    AND '{current_path}' NOT LIKE '%/' + CAST(cr.Related_Customer_Number AS STRING) + '/%'\n",
 					"            \"\"\")\n",
 					"            \n",
@@ -291,7 +315,7 @@
 					"                    AND rc.Customer_Status != 'Closed'\n",
 					"                WHERE cr.Related_Customer_Number = {current_customer}\n",
 					"                    AND cr.Relationship_Status NOT IN ('Closed', 'Inactive')\n",
-					"                    AND UPPER(TRIM(cr.Relationship)) NOT IN ('IBANK', 'EMPLOYEE', 'EMPLOYER', 'CELL BANKING')\n",
+					"                    AND cr.Relationship NOT IN ('iBank', 'Employee', 'Employer', 'Cell Banking')\n",
 					"                    AND '{current_path}' NOT LIKE '%/' + CAST(cr.Customer_Number AS STRING) + '/%'\n",
 					"            \"\"\")\n",
 					"            \n",
@@ -385,11 +409,11 @@
 					"        print(f\" Intermediate results saved ({total_relationships:,} total relationships)\")\n",
 					"\n",
 					"print(\"=\" * 80)\n",
-					"print(f\"   Processing completed!\")\n",
+					"print(f\"🎉 Processing completed!\")\n",
 					"print(f\"   Total customers processed: {processed_customers:,}\")\n",
 					"print(f\"   Total relationships found: {total_relationships:,}\")"
 				],
-				"execution_count": 8
+				"execution_count": 15
 			},
 			{
 				"cell_type": "code",
