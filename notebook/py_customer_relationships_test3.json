@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "dfb01a11-434e-4028-bd78-b915501e2949"
+				"spark.autotune.trackingId": "92106c1d-9a19-4cad-8ed4-70792a2d1912"
 			}
 		},
 		"metadata": {
@@ -294,6 +294,39 @@
 					"print(f\"Total unique customers in hierarchy: {len(visited_customers):,}\")"
 				],
 				"execution_count": 17
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Add this right after the POST-QUERY DEBUG section:\n",
+					"\n",
+					"print(f\"   🚨 PATH FILTERING DEBUG:\")\n",
+					"print(f\"      Current path: '{current_path}'\")\n",
+					"\n",
+					"# Test the path logic specifically\n",
+					"path_test_sql = f\"\"\"\n",
+					"    SELECT \n",
+					"        cr.Related_Customer_Number,\n",
+					"        '{current_path}' as current_path,\n",
+					"        '%/' + CAST(cr.Related_Customer_Number AS STRING) + '/%' as pattern_to_check,\n",
+					"        CASE WHEN '{current_path}' LIKE '%/' + CAST(cr.Related_Customer_Number AS STRING) + '/%' \n",
+					"             THEN 'EXCLUDED by path' \n",
+					"             ELSE 'INCLUDED' \n",
+					"        END as path_result\n",
+					"    FROM DIM_Customer_Relationship cr\n",
+					"    INNER JOIN DIM_Customer c ON c.Customer_Number = cr.Customer_Number AND c.Customer_Status != 'Closed'\n",
+					"    INNER JOIN DIM_Customer rc ON rc.Customer_Number = cr.Related_Customer_Number AND rc.Customer_Status != 'Closed'\n",
+					"    WHERE cr.Customer_Number = {current_customer}\n",
+					"        AND cr.Relationship_Status NOT IN ('Closed', 'Inactive')\n",
+					"        AND cr.Relationship NOT IN ('iBank', 'Employee', 'Employer', 'Cell Banking')\n",
+					"    LIMIT 10\n",
+					"\"\"\"\n",
+					"\n",
+					"path_test_result = spark.sql(path_test_sql)\n",
+					"print(f\"      Path filtering analysis:\")\n",
+					"path_test_result.show(truncate=False)"
+				],
+				"execution_count": 1
 			},
 			{
 				"cell_type": "code",
