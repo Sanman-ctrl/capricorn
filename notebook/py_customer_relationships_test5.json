@@ -1,0 +1,222 @@
+{
+	"name": "py_customer_relationships_test5",
+	"properties": {
+		"folder": {
+			"name": "customer_relationships"
+		},
+		"nbformat": 4,
+		"nbformat_minor": 2,
+		"sessionProperties": {
+			"driverMemory": "28g",
+			"driverCores": 4,
+			"executorMemory": "28g",
+			"executorCores": 4,
+			"numExecutors": 2,
+			"conf": {
+				"spark.dynamicAllocation.enabled": "false",
+				"spark.dynamicAllocation.minExecutors": "2",
+				"spark.dynamicAllocation.maxExecutors": "2",
+				"spark.autotune.trackingId": "7aff7453-cdd5-4766-bc8b-9fd8e42315c4"
+			}
+		},
+		"metadata": {
+			"saveOutput": true,
+			"enableDebugMode": false,
+			"kernelspec": {
+				"name": "synapse_pyspark",
+				"display_name": "Synapse PySpark"
+			},
+			"language_info": {
+				"name": "python"
+			},
+			"sessionKeepAliveTimeout": 30
+		},
+		"cells": [
+			{
+				"cell_type": "markdown",
+				"source": [
+					"# Customer Relationship Hierarchy Traversal using GraphFrames\n",
+					"\n",
+					"A highly optimized and parallelized implementation using the GraphFrames library to find relationship hierarchies for **all customers simultaneously**. This approach replaces inefficient looping with a single, scalable graph processing job."
+				]
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 1: Configuration and Spark Session\n",
+					"\n",
+					"from pyspark.sql import SparkSession\n",
+					"from pyspark.sql.functions import col, concat, lit\n",
+					"from pyspark.sql.types import StructType, StructField, IntegerType, LongType, StringType\n",
+					"\n",
+					"# Configuration\n",
+					"max_levels = 5\n",
+					"container_name = \"gold\"\n",
+					"storage_account_name = \"dlsbwkdlakeencurdev001\"\n",
+					"base_path = f\"abfss://{container_name}@{storage_account_name}.dfs.core.windows.net\"\n",
+					"\n",
+					"# Initialize Spark with optimized configuration\n",
+					"spark = SparkSession.builder \\\n",
+					"    .appName(\"GraphFrames Customer Relationships\") \\\n",
+					"    .config(\"spark.sql.extensions\", \"io.delta.sql.DeltaSparkSessionExtension\") \\\n",
+					"    .config(\"spark.sql.catalog.spark_catalog\", \"org.apache.spark.sql.delta.catalog.DeltaCatalog\") \\\n",
+					"    .config(\"spark.databricks.delta.schema.autoMerge.enabled\", \"true\") \\\n",
+					"    .config(\"spark.sql.adaptive.enabled\", \"true\") \\\n",
+					"    .getOrCreate()\n",
+					"\n",
+					"# Set a checkpoint directory, which is good practice for GraphFrames\n",
+					"spark.sparkContext.setCheckpointDir(\"/tmp/checkpoints\")\n",
+					"\n",
+					"print(f\"Max Levels for traversal: {max_levels}\")"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 2: Load and Prepare Base Data\n",
+					"\n",
+					"# Load dimension tables\n",
+					"dim_customer = spark.read.format(\"delta\").load(f\"{base_path}/DIM_Customer\")\n",
+					"dim_relationships = spark.read.format(\"delta\").load(f\"{base_path}/DIM_Customer_Relationship\")\n",
+					"\n",
+					"# Filter and cache active customers\n",
+					"active_customers = dim_customer.filter(col(\"Customer_Status\") != \"Closed\") \\\n",
+					"    .select(\"Customer_Number\", \"Customer_Full_Name\") \\\n",
+					"    .cache()\n",
+					"\n",
+					"active_customers.createOrReplaceTempView(\"DIM_Customer_Active\")\n",
+					"\n",
+					"# Pre-filter valid relationships\n",
+					"valid_relationships = dim_relationships \\\n",
+					"    .filter(\n",
+					"        (~col(\"Relationship\").isin(['Cell Banking', 'Employee', 'Employer', 'ibank'])) &\n",
+					"        (~col(\"Relationship_Status\").isin(['Closed', 'Inactive']))\n",
+					"    ) \\\n",
+					"    .select(\"Customer_Number\", \"Related_Customer_Number\", \"Relationship\") \\\n",
+					"    .cache()\n",
+					"\n",
+					"# Create bidirectional relationships for the graph edges\n",
+					"edges_df = valid_relationships.selectExpr(\"Customer_Number AS src\", \"Related_Customer_Number AS dst\", \"Relationship\", \"'Parent-Child' as Direction\") \\\n",
+					"    .unionByName(\n",
+					"        valid_relationships.selectExpr(\"Related_Customer_Number AS src\", \"Customer_Number AS dst\", \"Relationship\", \"'Child-Parent' as Direction\")\n",
+					"    )\n",
+					"\n",
+					"# Join with active customers to ensure all nodes in edges exist in vertices\n",
+					"edges_filtered = edges_df \\\n",
+					"    .join(active_customers.withColumnRenamed(\"Customer_Number\", \"src_check\"), col(\"src\") == col(\"src_check\"), \"inner\") \\\n",
+					"    .join(active_customers.withColumnRenamed(\"Customer_Number\", \"dst_check\"), col(\"dst\") == col(\"dst_check\"), \"inner\") \\\n",
+					"    .select(\"src\", \"dst\", \"Relationship\", \"Direction\") \\\n",
+					"    .distinct() \\\n",
+					"    .cache()\n",
+					"\n",
+					"print(f\"Active customers count: {active_customers.count():,}\")\n",
+					"print(f\"Valid bidirectional edges count: {edges_filtered.count():,}\")"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 3: Create the Graph and Run Parallel BFS\n",
+					"\n",
+					"from graphframes import GraphFrame\n",
+					"\n",
+					"# 1. Define Vertices: All active customers. The 'id' column is mandatory.\n",
+					"vertices = active_customers.withColumnRenamed(\"Customer_Number\", \"id\")\n",
+					"\n",
+					"# 2. Define Edges: The pre-filtered, bidirectional relationships.\n",
+					"edges = edges_filtered\n",
+					"\n",
+					"# 3. Create the GraphFrame\n",
+					"g = GraphFrame(vertices, edges)\n",
+					"g.cache()\n",
+					"\n",
+					"print(\"GraphFrame created successfully.\")\n",
+					"\n",
+					"# 4. Run a parallel Breadth-First Search (BFS) for all nodes.\n",
+					"# This finds all shortest paths from every node to every other node it can reach within max_levels.\n",
+					"paths = g.bfs(\n",
+					"    fromExpr = \"true\", # Start from all vertices\n",
+					"    toExpr = \"true\",   # Find paths to any vertex\n",
+					"    maxPathLength = max_levels\n",
+					")\n",
+					"\n",
+					"print(f\"Parallel BFS traversal complete. Found {paths.count():,} potential paths.\")"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 4: Process GraphFrames Results into a Relational Format\n",
+					"\n",
+					"from pyspark.sql.functions import lit, col\n",
+					"\n",
+					"if paths.count() > 0:\n",
+					"    # The 'paths' DataFrame has a wide format (v0, e0, v1, e1...).\n",
+					"    # We unpivot this into a clean, long format.\n",
+					"    results_list = []\n",
+					"    for i in range(max_levels):\n",
+					"        if f'e{i}' in paths.columns:\n",
+					"            # Select the relevant columns for this level of the path\n",
+					"            level_df = paths.select(\n",
+					"                col('v0.id').alias('Input_Customer_Number'),\n",
+					"                lit(i + 1).alias('Level'),\n",
+					"                col(f'e{i}.src').alias('Original_Customer_Number'),\n",
+					"                col(f'e{i}.Direction').alias('Type'),\n",
+					"                col(f'e{i}.Relationship'),\n",
+					"                col(f'e{i}.dst').alias('Related_Customer_Number')\n",
+					"            ).distinct()\n",
+					"            results_list.append(level_df)\n",
+					"\n",
+					"    # Union all the level-specific DataFrames together\n",
+					"    if results_list:\n",
+					"        final_results_unioned = results_list[0]\n",
+					"        for df in results_list[1:]:\n",
+					"            final_results_unioned = final_results_unioned.union(df)\n",
+					"    else:\n",
+					"        final_results_unioned = spark.createDataFrame([], paths.schema) # Should not happen if paths.count > 0\n",
+					"\n",
+					"    # 5. Join with customer details to get names\n",
+					"    final_results_cached = final_results_unioned.join(\n",
+					"        active_customers.alias(\"c1\"), col(\"Original_Customer_Number\") == col(\"c1.Customer_Number\"), \"left\"\n",
+					"    ).join(\n",
+					"        active_customers.alias(\"c2\"), col(\"Related_Customer_Number\") == col(\"c2.Customer_Number\"), \"left\"\n",
+					"    ).select(\n",
+					"        \"Input_Customer_Number\",\n",
+					"        \"Level\",\n",
+					"        \"Original_Customer_Number\",\n",
+					"        col(\"c1.Customer_Full_Name\").alias(\"Original_Customer_Name\"),\n",
+					"        \"Type\",\n",
+					"        \"Relationship\",\n",
+					"        \"Related_Customer_Number\",\n",
+					"        col(\"c2.Customer_Full_Name\").alias(\"Related_Customer_Name\")\n",
+					"    ).cache()\n",
+					"\n",
+					"    final_results_cached.createOrReplaceTempView(\"final_results_cached\")\n",
+					"    print(f\"Processing complete. Total records in final results: {final_results_cached.count():,}\")\n",
+					"else:\n",
+					"    print(\"No relationships found. Final results are empty.\")\n",
+					"    # Create an empty view to prevent subsequent cells from failing\n",
+					"    spark.createDataFrame([], final_results_cached.schema).createOrReplaceTempView(\"final_results_cached\")"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					}
+				},
+				"source": [
+					"%%sql\n",
+					"\n",
+					"SELECT * FROM final_results_cached limit 50"
+				],
+				"execution_count": null
+			}
+		]
+	}
+}
