@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "31cf0e56-3497-4fb0-af32-0bdf134fc188"
+				"spark.autotune.trackingId": "ea863176-8047-4f62-a5df-29e10ad6b9a7"
 			}
 		},
 		"metadata": {
@@ -91,7 +91,7 @@
 					"print(f\"Root Customer: {root_customer}\")\n",
 					"print(f\"Max Levels: {max_levels}\")"
 				],
-				"execution_count": 3
+				"execution_count": 5
 			},
 			{
 				"cell_type": "code",
@@ -106,7 +106,7 @@
 					"spark.sql(\"CACHE TABLE DIM_Customer_Relationship\")\n",
 					"print(\"Tables loaded and cached\")"
 				],
-				"execution_count": 4
+				"execution_count": 6
 			},
 			{
 				"cell_type": "code",
@@ -126,12 +126,15 @@
 					"\n",
 					"print(\"Level 0 initialized\")"
 				],
-				"execution_count": null
+				"execution_count": 7
 			},
 			{
 				"cell_type": "code",
 				"source": [
 					"# Cell 4: Iterative Traversal\n",
+					"\n",
+					"# Store initial level 0\n",
+					"all_results = spark.sql(\"SELECT * FROM hierarchy_results\")\n",
 					"\n",
 					"for level in range(1, max_levels + 1):\n",
 					"    # Find new relationships at current level\n",
@@ -175,22 +178,23 @@
 					"    \"\"\")\n",
 					"    \n",
 					"    # Check if any new relationships found\n",
-					"    count = spark.sql(f\"SELECT COUNT(*) as cnt FROM level_{level}_new\").collect()[0]['cnt']\n",
+					"    new_level_df = spark.sql(f\"SELECT * FROM level_{level}_new\")\n",
+					"    count = new_level_df.count()\n",
 					"    \n",
 					"    if count > 0:\n",
-					"        # Add new relationships to results\n",
-					"        spark.sql(f\"\"\"\n",
-					"        CREATE OR REPLACE TEMPORARY VIEW hierarchy_results AS\n",
-					"        SELECT * FROM hierarchy_results\n",
-					"        UNION ALL\n",
-					"        SELECT * FROM level_{level}_new\n",
-					"        \"\"\")\n",
+					"        # Accumulate results\n",
+					"        all_results = all_results.union(new_level_df)\n",
+					"        # Recreate hierarchy_results view with accumulated data\n",
+					"        all_results.createOrReplaceTempView(\"hierarchy_results\")\n",
 					"        print(f\"Level {level}: {count} relationships found\")\n",
 					"    else:\n",
 					"        print(f\"Level {level}: No new relationships\")\n",
-					"        break"
+					"        break\n",
+					"\n",
+					"# Ensure final view has all results\n",
+					"all_results.createOrReplaceTempView(\"hierarchy_results\")"
 				],
-				"execution_count": null
+				"execution_count": 9
 			},
 			{
 				"cell_type": "code",
@@ -216,9 +220,24 @@
 					"ORDER BY h.Level, h.Customer_Number, h.Rel_Customer_Number\n",
 					"\"\"\")\n",
 					"\n",
-					"print(\"Final results prepared\")"
+					"spark.sql(\"CACHE TABLE final_results\")\n",
+					"print(\"Final results prepared and cached\")"
 				],
-				"execution_count": null
+				"execution_count": 12
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%sql\n",
+					"select * from final_results limit 10"
+				],
+				"execution_count": 13
 			},
 			{
 				"cell_type": "code",
@@ -233,7 +252,7 @@
 					"print(f\"\\nShowing results:\")\n",
 					"results_df.show(100, truncate=False)"
 				],
-				"execution_count": null
+				"execution_count": 11
 			}
 		]
 	}
