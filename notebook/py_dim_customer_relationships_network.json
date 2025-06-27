@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "ac9ad0f5-27b1-4b7d-be28-17db9caa5bac"
+				"spark.autotune.trackingId": "df28e05a-df43-4564-824b-3af3640b1217"
 			}
 		},
 		"metadata": {
@@ -130,31 +130,35 @@
 					"    .config(\"spark.sql.catalog.spark_catalog\", \"org.apache.spark.sql.delta.catalog.DeltaCatalog\") \\\n",
 					"    .getOrCreate()"
 				],
-				"execution_count": 3
+				"execution_count": 8
 			},
 			{
 				"cell_type": "code",
 				"source": [
-					"# Cell 3: Prepare Valid Relationships\n",
+					"# Cell 2: Prepare Valid Relationships\n",
+					"\n",
+					"# Load raw Delta tables and create temp views\n",
+					"spark.read.format(\"delta\").load(f\"{base_path}/DIM_Customer\").createOrReplaceTempView(\"Dim_Customer\")\n",
+					"spark.read.format(\"delta\").load(f\"{base_path}/DIM_Customer_Relationship\").createOrReplaceTempView(\"DIM_Customer_Relationship\")\n",
 					"\n",
 					"spark.sql(\"\"\"\n",
 					"SELECT \n",
 					"    r.Customer_Number,\n",
 					"    r.Related_Customer_Number,\n",
 					"    r.Relationship as Rel_Type\n",
-					"FROM relationships r\n",
-					"INNER JOIN customers c1 ON r.Customer_Number = c1.Customer_Number\n",
-					"INNER JOIN customers c2 ON r.Related_Customer_Number = c2.Customer_Number\n",
+					"FROM DIM_Customer_Relationship r\n",
+					"INNER JOIN Dim_Customer c1 ON r.Customer_Number = c1.Customer_Number\n",
+					"INNER JOIN Dim_Customer c2 ON r.Related_Customer_Number = c2.Customer_Number\n",
 					"WHERE r.Record_IsCurrent_Flag = 'Y'\n",
 					"    AND r.Relationship_Status NOT IN ('Closed', 'Inactive') \n",
-					"    AND r.Relationship NOT IN ('iBank', 'Employee', 'Employer', 'Cell Banking')\n",
+					"    AND r.Relationship NOT IN ('ibank', 'Employee', 'Employer', 'Cell Banking')\n",
 					"    AND c1.Record_IsCurrent_Flag = 'Y' AND c1.Customer_Status = 'Active'\n",
 					"    AND c2.Record_IsCurrent_Flag = 'Y' AND c2.Customer_Status = 'Active'\n",
 					"\"\"\").createOrReplaceTempView(\"valid_relationships\")\n",
 					"\n",
 					"print(\"Valid relationships prepared\")"
 				],
-				"execution_count": 4
+				"execution_count": 11
 			},
 			{
 				"cell_type": "code",
@@ -439,7 +443,7 @@
 			{
 				"cell_type": "code",
 				"source": [
-					"# Cell 6: Final Customer Relationship Network Dimension\n",
+					"# Cell 6: Final Customer Relationship Network Dimension (Updated)\n",
 					"\n",
 					"# Create the final dimension table with all required fields and audit information\n",
 					"final_dimension_sql = f\"\"\"\n",
@@ -451,11 +455,9 @@
 					"    Input_Customer_Number,\n",
 					"    Level,\n",
 					"    Original_Customer_Number,\n",
-					"    Original_Customer_Name,\n",
 					"    Type,\n",
 					"    Relationship,\n",
 					"    Related_Customer_Number,\n",
-					"    Related_Customer_Name,\n",
 					"    \n",
 					"    -- Generate change hash for Type 1 SCD tracking (matching original SQL logic)\n",
 					"    SHA2(CONCAT(\n",
