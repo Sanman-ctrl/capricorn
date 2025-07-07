@@ -1088,6 +1088,130 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/01_pl_itc_kafka_silver')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Run itc_kafka master and transaction data silver pipelines",
+				"activities": [
+					{
+						"name": "01_pl_master_itc_kafka_silver",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "01_pl_master_itc_kafka_silver",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "01_pl_transaction_itc_kafka_silver",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "01_pl_transaction_itc_kafka_silver",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Copy Success File",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "01_pl_master_itc_kafka_silver",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "01_pl_transaction_itc_kafka_silver",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "BinarySource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": false,
+									"wildcardFolderPath": "template",
+									"wildcardFileName": "itc_kafka_silver_success",
+									"deleteFilesAfterCompletion": false
+								},
+								"formatSettings": {
+									"type": "BinaryReadSettings"
+								}
+							},
+							"sink": {
+								"type": "BinarySink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "ds_adls_bwk_dlake_encur_binary",
+								"type": "DatasetReference",
+								"parameters": {
+									"ContainerName": "events",
+									"DirectoryName": "template"
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ds_adls_bwk_dlake_encur_binary",
+								"type": "DatasetReference",
+								"parameters": {
+									"ContainerName": "events",
+									"DirectoryName": "silver"
+								}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "02_silver/itc_kafka"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/pipelines/01_pl_master_itc_kafka_silver')]",
+				"[concat(variables('workspaceId'), '/pipelines/01_pl_transaction_itc_kafka_silver')]",
+				"[concat(variables('workspaceId'), '/datasets/ds_adls_bwk_dlake_encur_binary')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/01_pl_master_capricorn_auth_silver')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
@@ -1756,6 +1880,175 @@
 				},
 				"folder": {
 					"name": "02_silver/ifris/master"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/pipelines/02_pl_master_silver')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/01_pl_master_itc_kafka_silver')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Masterdata Pipeline itc_kafka silver",
+				"activities": [
+					{
+						"name": "ForEachEntity",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "LookupEntity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('LookupEntity').output.value",
+								"type": "Expression"
+							},
+							"isSequential": false,
+							"activities": [
+								{
+									"name": "CheckForEachStatus",
+									"type": "IfCondition",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@not(equals(variables('ForEachStatus'),'Failed'))",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "02_pl_master_silver",
+												"type": "ExecutePipeline",
+												"dependsOn": [],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "02_pl_master_silver",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {
+														"SourceSystemName": {
+															"value": "@item().SourceSystemName",
+															"type": "Expression"
+														},
+														"EntityType": {
+															"value": "@item().EntityType",
+															"type": "Expression"
+														},
+														"EntityName": {
+															"value": "@item().EntityName",
+															"type": "Expression"
+														},
+														"EntityLoadFlag": {
+															"value": "@item().EntityLoadFlag",
+															"type": "Expression"
+														}
+													}
+												}
+											},
+											{
+												"name": "SetVariableForEachStatus",
+												"description": "Set the ForEachStatus to failed when an inner activity (pipeline fails)",
+												"type": "SetVariable",
+												"dependsOn": [
+													{
+														"activity": "02_pl_master_silver",
+														"dependencyConditions": [
+															"Failed"
+														]
+													}
+												],
+												"policy": {
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"variableName": "ForEachStatus",
+													"value": "Failed"
+												}
+											}
+										]
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "LookupEntity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"SourceSystemName\"\n      ,\"EntityName\"\n      ,\"EntityType\"\n      ,\"EntityLoadFlag\"\nFROM \"silver\".\"LoadEntity\"\nWHERE \"EntityLoadFlag\" = '@{pipeline().parameters.EntityLoadFlag}' AND \"EntityType\" = '@{pipeline().parameters.EntityType}' AND \"SourceSystemName\" = '@{pipeline().parameters.SourceSystemName}' AND \"EntityName\" like '@{pipeline().parameters.EntityName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							},
+							"firstRowOnly": false
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"SourceSystemName": {
+						"type": "string",
+						"defaultValue": "itc_kafka"
+					},
+					"EntityType": {
+						"type": "string",
+						"defaultValue": "master"
+					},
+					"EntityName": {
+						"type": "string",
+						"defaultValue": "%"
+					},
+					"EntityLoadFlag": {
+						"type": "string",
+						"defaultValue": "1"
+					}
+				},
+				"variables": {
+					"ForEachStatus": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "02_silver/itc_kafka/master"
 				},
 				"annotations": []
 			},
@@ -5279,6 +5572,382 @@
 				},
 				"folder": {
 					"name": "02_silver/ifris/transaction"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/datasets/ds_SynapseSqlTable_bwk_edas')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_silver_transaction_main')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/01_pl_transaction_itc_kafka_silver')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "itc_kafka Transaction Loads",
+				"activities": [
+					{
+						"name": "ForEachEntity",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "LookupEntity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('LookupEntity').output.value",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "LookupNewWaterMarkActivity",
+									"type": "Lookup",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": {
+												"value": "SELECT\n max(\"TSInserted\") WatermarkValue \nFROM \"@{item().SourceSchemaName01}\".\"@{item().SourceTableName01}\"",
+												"type": "Expression"
+											},
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "ds_SynapseSqlTable_bwk_edas",
+											"type": "DatasetReference",
+											"parameters": {
+												"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+												"DBName": {
+													"value": "@concat('bronze','_',item().SourceSystemName)",
+													"type": "Expression"
+												},
+												"SchemaName": "default",
+												"TableName": "default"
+											}
+										}
+									}
+								},
+								{
+									"name": "LookupOldWaterMarkActivity",
+									"type": "Lookup",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "AzureSqlSource",
+											"sqlReaderQuery": {
+												"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\nFROM \"silver\".\"TblLoadEntity\"\nWHERE \"SourceSystemName\" = '@{item().SourceSystemName}' AND \"EntityName\" = '@{item().EntityName}'",
+												"type": "Expression"
+											},
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+											"type": "DatasetReference",
+											"parameters": {
+												"SchemaName": "default",
+												"TableName": "default"
+											}
+										}
+									}
+								},
+								{
+									"name": "ScriptUpdateWatermark",
+									"type": "Script",
+									"dependsOn": [
+										{
+											"activity": "df_silver_transaction_main_01",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"linkedServiceName": {
+										"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+										"type": "LinkedServiceReference",
+										"parameters": {
+											"DBName": "AdfMetastoreDb",
+											"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+										}
+									},
+									"typeProperties": {
+										"scripts": [
+											{
+												"type": "NonQuery",
+												"text": {
+													"value": "UPDATE \"silver\".\"TblLoadEntity\"\nSET\n      \"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n     ,\"LoadStatusMessage\" = '@{activity('df_silver_transaction_main_01').output.reportLineageToPurview.status}'\n     ,\"CopyDuration\" = '@{activity('df_silver_transaction_main_01').output.reportLineageToPurview.durationInSecond}'\n     ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = '@{item().RowID}')",
+													"type": "Expression"
+												}
+											}
+										],
+										"scriptBlockExecutionTimeout": "02:00:00"
+									}
+								},
+								{
+									"name": "df_silver_transaction_main_01",
+									"type": "ExecuteDataFlow",
+									"dependsOn": [
+										{
+											"activity": "LookupOldWaterMarkActivity",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										},
+										{
+											"activity": "LookupNewWaterMarkActivity",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"dataflow": {
+											"referenceName": "df_silver_transaction_main",
+											"type": "DataFlowReference",
+											"parameters": {
+												"SourceSystemName": {
+													"value": "'@{item().SourceSystemName}'",
+													"type": "Expression"
+												},
+												"SourceSchemaName01": {
+													"value": "'@{item().SourceSchemaName01}'",
+													"type": "Expression"
+												},
+												"SourceTableName01": {
+													"value": "'@{item().SourceTableName01}'",
+													"type": "Expression"
+												},
+												"EntityPrimaryKey": {
+													"value": "'@{item().EntityPrimaryKey}'",
+													"type": "Expression"
+												},
+												"SourceColumnToSelect": {
+													"value": "@item().SourceColumnToSelect",
+													"type": "Expression"
+												},
+												"SourceColumnCastToDate": {
+													"value": "@item().SourceColumnCastToDate",
+													"type": "Expression"
+												},
+												"SourceColumnCastToTimestamp": {
+													"value": "@item().SourceColumnCastToTimestamp",
+													"type": "Expression"
+												},
+												"SourceColumnCastToLong": {
+													"value": "@item().SourceColumnCastToLong",
+													"type": "Expression"
+												},
+												"TargetSchemaName": {
+													"value": "'@{item().TargetSchemaName}'",
+													"type": "Expression"
+												},
+												"EntityName": {
+													"value": "'@{item().EntityName}'",
+													"type": "Expression"
+												},
+												"SourceColumnCastToDecimal21Two": {
+													"value": "@item().SourceColumnCastToDecimal21Two",
+													"type": "Expression"
+												},
+												"SourceColumnCastToInteger": {
+													"value": "@item().SourceColumnCastToInteger",
+													"type": "Expression"
+												},
+												"SourceColumnCastToString": {
+													"value": "@item().SourceColumnCastToString",
+													"type": "Expression"
+												},
+												"SourceColumnCastToDecimal21Three": {
+													"value": "@item().SourceColumnCastToDecimal21Three",
+													"type": "Expression"
+												},
+												"IncrementalFromDate": {
+													"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
+													"type": "Expression"
+												},
+												"IncrementalToDate": {
+													"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'",
+													"type": "Expression"
+												},
+												"SourceColumnCastToDecimal21Four": {
+													"value": "@item().SourceColumnCastToDecimal21Four",
+													"type": "Expression"
+												}
+											},
+											"datasetParameters": {
+												"Source01Bronze": {},
+												"SourceSQLColumnMapping": {},
+												"sinkDelta": {},
+												"CachedSinkColumnMapping": {}
+											},
+											"linkedServiceParameters": {
+												"SourceSQLColumnMapping": {
+													"linkedService": {
+														"DBName": "AdfMetastoreDb",
+														"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+													}
+												}
+											}
+										},
+										"staging": {},
+										"compute": {
+											"coreCount": {
+												"value": "@item().ComputeCoreCount",
+												"type": "Expression"
+											},
+											"computeType": {
+												"value": "@item().ComputeType",
+												"type": "Expression"
+											}
+										},
+										"traceLevel": "Fine"
+									}
+								},
+								{
+									"name": "ScriptCreateServerlessViewsSilver",
+									"type": "Script",
+									"dependsOn": [
+										{
+											"activity": "df_silver_transaction_main_01",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"linkedServiceName": {
+										"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+										"type": "LinkedServiceReference",
+										"parameters": {
+											"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+											"DBName": {
+												"value": "@concat('silver','_',item().SourceSystemName)",
+												"type": "Expression"
+											}
+										}
+									},
+									"typeProperties": {
+										"scripts": [
+											{
+												"type": "NonQuery",
+												"text": {
+													"value": "CREATE OR ALTER VIEW [@{item().TargetSchemaName}].[@{item().EntityName}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://@{item().StorageAccountName}.dfs.core.windows.net/silver/@{item().SourceSystemName}/@{item().TargetSchemaName}/@{item().EntityName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
+													"type": "Expression"
+												}
+											}
+										],
+										"scriptBlockExecutionTimeout": "02:00:00"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "LookupEntity",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"SourceSystemName\"\n      ,\"SourceSchemaName01\"\n      ,\"SourceTableName01\"\n      ,\"StorageAccountName\"\n      ,\"TargetSchemaName\"\n      ,\"EntityName\"\n      ,\"EntityPrimaryKey\"\n      ,\"WatermarkValue\"\n      ,\"ComputeType\"\n      ,\"ComputeCoreCount\"\n      ,\"SourceColumnToSelect\"\n      ,\"SourceColumnCastToDate\"\n      ,\"SourceColumnCastToTimestamp\"\n      ,\"SourceColumnCastToLong\"\n      ,\"SourceColumnCastToDecimal21Two\"\n      ,\"SourceColumnCastToDecimal21Three\"\n      ,\"SourceColumnCastToDecimal21Four\"\n      ,\"SourceColumnCastToInteger\"\n      ,\"SourceColumnCastToString\"\nFROM \"silver\".\"LoadEntity\"\nWHERE \"EntityLoadFlag\" = '@{pipeline().parameters.EntityLoadFlag}' AND \"EntityType\" = '@{pipeline().parameters.EntityType}' AND \"SourceSystemName\" = '@{pipeline().parameters.SourceSystemName}' AND \"EntityName\" like '@{pipeline().parameters.EntityName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							},
+							"firstRowOnly": false
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"SourceSystemName": {
+						"type": "string",
+						"defaultValue": "itc_kafka"
+					},
+					"EntityType": {
+						"type": "string",
+						"defaultValue": "transaction"
+					},
+					"EntityName": {
+						"type": "string",
+						"defaultValue": "%"
+					},
+					"EntityLoadFlag": {
+						"type": "string",
+						"defaultValue": "1"
+					}
+				},
+				"folder": {
+					"name": "02_silver/itc_kafka/transaction"
 				},
 				"annotations": []
 			},
@@ -8850,8 +9519,6 @@
 						"name": "pl_FACT_Customer_Risk_Profile_fact_gold",
 						"description": "FACT_Customer_Risk_Profile",
 						"type": "ExecutePipeline",
-						"state": "Inactive",
-						"onInactiveMarkAs": "Succeeded",
 						"dependsOn": [],
 						"policy": {
 							"secureInput": false
@@ -23030,6 +23697,18 @@
 								"dependencyConditions": [
 									"Succeeded"
 								]
+							},
+							{
+								"activity": "LookupNewWaterMark01Activity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupOldWaterMark01Activity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
 							}
 						],
 						"policy": {
@@ -23056,10 +23735,17 @@
 									"ObjectName": {
 										"value": "'@{activity('LookupMetadata').output.firstRow.ObjectName}'",
 										"type": "Expression"
+									},
+									"IncrementalFromDateITCKafka": {
+										"value": "'@{activity('LookupOldWaterMark01Activity').output.firstRow.WatermarkValue_01}'",
+										"type": "Expression"
+									},
+									"IncrementalToDateITCKafka": {
+										"value": "'@{activity('LookupNewWaterMark01Activity').output.firstRow.WatermarkValue_01}'",
+										"type": "Expression"
 									}
 								},
 								"datasetParameters": {
-									"sourceDIMDate": {},
 									"sourceDIMCustomer": {},
 									"sourceRiskProfile": {},
 									"sourceitckafka": {},
@@ -23078,6 +23764,89 @@
 								}
 							},
 							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "LookupOldWaterMark01Activity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupMetadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue_01\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectName\" = '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupNewWaterMark01Activity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupMetadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n max(\"TSInserted\") WatermarkValue_01 \nFROM \"@{pipeline().parameters.SourceSchema_01}\".\"@{pipeline().parameters.SourceEntity_01}\"",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_SynapseSqlTable_bwk_edas",
+								"type": "DatasetReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('silver','_','itc_kafka')",
+										"type": "Expression"
+									},
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
 						}
 					}
 				],
@@ -23103,7 +23872,7 @@
 					},
 					"SourceEntity": {
 						"type": "string",
-						"defaultValue": "risk_profile"
+						"defaultValue": "Risk_Profile"
 					},
 					"SourceSchema_01": {
 						"type": "string",
@@ -23111,7 +23880,7 @@
 					},
 					"SourceEntity_01": {
 						"type": "string",
-						"defaultValue": "N/A"
+						"defaultValue": "ITC_Kafka"
 					}
 				},
 				"folder": {
@@ -99936,13 +100705,6 @@
 								"referenceName": "ls_adls_bwk_dlake_encur",
 								"type": "LinkedServiceReference"
 							},
-							"name": "sourceDIMDate"
-						},
-						{
-							"linkedService": {
-								"referenceName": "ls_adls_bwk_dlake_encur",
-								"type": "LinkedServiceReference"
-							},
 							"name": "sourceDIMCustomer"
 						},
 						{
@@ -99971,19 +100733,7 @@
 					],
 					"transformations": [
 						{
-							"name": "selectDIMDate"
-						},
-						{
-							"name": "selectRiskProfile"
-						},
-						{
 							"name": "selectDIMCustomer"
-						},
-						{
-							"name": "selectCustomerRiskProfileColumns"
-						},
-						{
-							"name": "selectDimCreditScoreDateColumns"
 						},
 						{
 							"name": "selectFinalIfris"
@@ -99992,107 +100742,41 @@
 							"name": "derivedColumnCustomerSKey"
 						},
 						{
-							"name": "lookupRiskProfile"
+							"name": "lookupDIMCustomer"
 						},
 						{
-							"name": "lookupDimCreditScoreDate"
+							"name": "derivedColumnSourceCreditScore"
 						},
 						{
-							"name": "derivedColumnQuarterCreaditScoreDate"
+							"name": "filterDateRiskProfile"
 						},
 						{
-							"name": "filterDate"
-						},
-						{
-							"name": "selectCustomerITC"
-						},
-						{
-							"name": "lookupCustomerSK"
+							"name": "lookupCustomerNumber"
 						},
 						{
 							"name": "derivedColumnOnboarding"
 						},
 						{
-							"name": "lookupITCCreditScoreDate"
-						},
-						{
-							"name": "derivedColumnITC"
-						},
-						{
 							"name": "selectFInalITC"
 						},
 						{
-							"name": "derivedColumn1"
+							"name": "filterDateITCKafka"
 						},
 						{
-							"name": "unionIFrisAndITC"
+							"name": "unionIfrisITC"
 						},
 						{
-							"name": "aggregate1"
+							"name": "aggregateITCKafka"
 						}
 					],
 					"scriptLines": [
 						"parameters{",
 						"     IncrementalFromDateRiskProfileTransaction as string ('1900-01-01T00:00:00.000Z'),",
 						"     IncrementalToDateRiskProfileTransaction as string ('2999-12-31T00:00:00.000Z'),",
-						"     ObjectName as string ('FACT_Customer_Risk_Profile')",
+						"     ObjectName as string ('FACT_Customer_Risk_Profile'),",
+						"     IncrementalFromDateITCKafka as string ('1900-01-01T00:00:00.000Z'),",
+						"     IncrementalToDateITCKafka as string ('2999-12-31T00:00:00.000Z')",
 						"}",
-						"source(output(",
-						"          Date_SKey as long,",
-						"          Full_Date as date,",
-						"          Date_Text as string,",
-						"          Simple_Date as string,",
-						"          Day_Number_Of_Month as integer,",
-						"          Day_Number_Of_Week as integer,",
-						"          Day_Number_Of_Year as integer,",
-						"          English_Day_Name_Of_Week as string,",
-						"          Number_Of_Days_In_Month as integer,",
-						"          Week_Number_Of_Year as integer,",
-						"          Calendar_Week_Key as string,",
-						"          Calendar_Week as string,",
-						"          Calendar_Week_Desc as string,",
-						"          English_Month_Name as string,",
-						"          English_Month_Name_Short as string,",
-						"          Month_Number_Of_Year as integer,",
-						"          Calendar_Month_Key as string,",
-						"          Month_Name as string,",
-						"          Last_Day_Current_Month as date,",
-						"          First_Day_Current_Month as date,",
-						"          Calendar_Quarter_Key as string,",
-						"          Calendar_Quarter as integer,",
-						"          Calendar_Quarter_Desc as string,",
-						"          Calendar_Quarter_Of_Year as string,",
-						"          Calendar_Semester_Key as string,",
-						"          Calendar_Semester as integer,",
-						"          Calendar_Semester_Desc as string,",
-						"          Calendar_Semester_Of_Year as string,",
-						"          Calendar_Year as integer,",
-						"          Calendar_Year_Desc as string,",
-						"          First_Day_Of_Month_Indicator as integer,",
-						"          Last_Day_Of_Month_Indicator as integer,",
-						"          Fiscal_Month_Number_Of_Year as integer,",
-						"          Fiscal_Year as integer,",
-						"          Fiscal_Year_Desc as string,",
-						"          Fiscal_Semester as integer,",
-						"          Fiscal_Semester_Key as integer,",
-						"          Fiscal_Semester_Desc as string,",
-						"          Fiscal_Semester_Of_Year as string,",
-						"          Fiscal_Quarter as integer,",
-						"          Fiscal_Quarter_Key as integer,",
-						"          Fiscal_Quarter_Desc as string,",
-						"          Fiscal_Quarter_Of_Year as string,",
-						"          Record_Start_Date as date,",
-						"          Record_End_Date as date,",
-						"          Record_IsCurrent_Flag as string,",
-						"          BusinessPrimaryKey as string,",
-						"          ChangeHash as string",
-						"     ),",
-						"     allowSchemaDrift: true,",
-						"     validateSchema: false,",
-						"     ignoreNoFilesFound: false,",
-						"     format: 'delta',",
-						"     fileSystem: 'gold',",
-						"     folderPath: 'DIM_Date') ~> sourceDIMDate",
 						"source(output(",
 						"          Customer_SKey as long,",
 						"          Customer_Number as integer,",
@@ -100165,43 +100849,38 @@
 						"     folderPath: 'DIM_Customer') ~> sourceDIMCustomer",
 						"source(output(",
 						"          Risk_Profile_Identifier as long,",
-						"          Customer_Number as long,",
+						"          Customer_Number as integer,",
 						"          Empirica_Credit_Score as integer,",
-						"          Capricorn_Credit_Score as integer,",
-						"          Credit_Exposure_Amount as decimal(10,2),",
-						"          Fiscal_Year as integer,",
-						"          Fiscal_Quarter as string,",
-						"          Fiscal_Quarter_Date as timestamp,",
-						"          Credit_Score_Date as timestamp,",
+						"          Calendar_Quarter as string,",
 						"          TSInserted as timestamp,",
 						"          ChangeHash as string,",
-						"          TablePrimaryKey as string",
+						"          TablePrimaryKey as string,",
+						"          RecordEffectiveDate as date",
 						"     ),",
 						"     allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     ignoreNoFilesFound: false,",
 						"     format: 'delta',",
 						"     fileSystem: 'silver',",
-						"     folderPath: 'ifris/dbo/risk_profile') ~> sourceRiskProfile",
+						"     folderPath: 'ifris/dbo/Risk_Profile') ~> sourceRiskProfile",
 						"source(output(",
-						"          First_Name as string,",
-						"          Middle_Name as string,",
-						"          Consumer_Title as string,",
-						"          Consumer_Number as integer,",
+						"          Customer_First_Name as string,",
+						"          Customer_Middle_Name as string,",
+						"          Customer_Title as string,",
+						"          Consumer_Number as string,",
 						"          Birth_Date as date,",
-						"          Identity_Number_1 as string,",
-						"          Identity_Number_2 as string,",
+						"          Customer_Identity_Number_1 as string,",
+						"          Customer_Identity_Number_2 as string,",
 						"          Cell_Number as string,",
 						"          Telephone_Number as string,",
 						"          Email as string,",
-						"          Empirica_Credit_Score as integer,",
+						"          Empirica_Score as integer,",
 						"          Empirica_Version as string,",
-						"          EventProcessedUtcTime as string,",
 						"          Industry as string,",
-						"          SupplierName as string,",
-						"          Lastupdatedate as string,",
-						"          Credit_Exposure_Amount as decimal(21,6),",
-						"          Credit_Score_Date as timestamp,",
+						"          Supplier_Name as string,",
+						"          Current_Balance as integer,",
+						"          Event_Processed_Utc_Time as string,",
+						"          Business_Date as date,",
 						"          TSInserted as timestamp,",
 						"          ChangeHash as string,",
 						"          TablePrimaryKey as string",
@@ -100211,24 +100890,7 @@
 						"     ignoreNoFilesFound: false,",
 						"     format: 'delta',",
 						"     fileSystem: 'silver',",
-						"     folderPath: 'itc_kafka/dbo/itc_kafka') ~> sourceitckafka",
-						"sourceDIMDate select(mapColumn(",
-						"          Date_SKey,",
-						"          Full_Date",
-						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> selectDIMDate",
-						"filterDate select(mapColumn(",
-						"          Risk_Profile_Identifier,",
-						"          Customer_Number,",
-						"          Empirica_Credit_Score,",
-						"          Calender_Quarter = Fiscal_Quarter,",
-						"          TSInserted,",
-						"          ChangeHash,",
-						"          TablePrimaryKey",
-						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> selectRiskProfile",
+						"     folderPath: ('itc_kafka/dbo/ITC_Kafka')) ~> sourceitckafka",
 						"sourceDIMCustomer select(mapColumn(",
 						"          Customer_SKey,",
 						"          Customer_Number,",
@@ -100238,107 +100900,53 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectDIMCustomer",
-						"lookupRiskProfile select(mapColumn(",
-						"          Risk_Profile_Identifier,",
-						"          Customer_Number = selectRiskProfile@Customer_Number,",
-						"          Empirica_Credit_Score,",
-						"          Calender_Quarter_Date,",
-						"          Credit_Score_Date,",
-						"          TSInserted,",
-						"          ChangeHash,",
-						"          TablePrimaryKey,",
-						"          Customer_SKey",
-						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> selectCustomerRiskProfileColumns",
-						"lookupDimCreditScoreDate select(mapColumn(",
-						"          Risk_Profile_Identifier,",
-						"          Customer_Number,",
-						"          Empirica_Credit_Score,",
-						"          Credit_Score_Date,",
-						"          TSInserted,",
-						"          ChangeHash,",
-						"          TablePrimaryKey,",
-						"          Customer_SKey,",
-						"          Credit_Score_Date_SKey = Date_SKey,",
-						"          Calender_Quarter_Date",
-						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> selectDimCreditScoreDateColumns",
 						"derivedColumnCustomerSKey select(mapColumn(",
-						"          Risk_Profile_Identifier,",
-						"          Customer_SKey = Customer_SKey_Derived,",
+						"          Customer_SKey,",
 						"          Credit_Score_Date_SKey,",
+						"          Credit_Score_Time_SKey,",
 						"          Empirica_Credit_Score,",
-						"          SourceSystem,",
+						"          Source_System,",
 						"          TSInserted",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectFinalIfris",
-						"selectDimCreditScoreDateColumns derive(Customer_SKey_Derived = iifNull(Customer_SKey, -1),",
-						"          Credit_Score_Date_D = Credit_Score_Date,",
-						"          TSInserted = currentUTC(),",
-						"          Risk_Profile_Identifier = concat(substring(replace(toString(Credit_Score_Date),'-',''),1,6),toString(Customer_SKey)),",
-						"          SourceSystem = 'Ifris') ~> derivedColumnCustomerSKey",
-						"derivedColumnQuarterCreaditScoreDate, selectDIMCustomer lookup(selectRiskProfile@Customer_Number == selectDIMCustomer@Customer_Number",
+						"lookupDIMCustomer derive(Credit_Score_Date_SKey = toInteger(toString(Credit_Score_Date, 'yyyyMMdd')),",
+						"          TSInserted = currentTimestamp(),",
+						"          each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> derivedColumnCustomerSKey",
+						"unionIfrisITC, selectDIMCustomer lookup(unionIfrisITC@Customer_Number == selectDIMCustomer@Customer_Number",
 						"     && Credit_Score_Date >= Record_Start_Date",
 						"     && Credit_Score_Date <= Record_End_Date,",
 						"     multiple: false,",
 						"     pickup: 'any',",
-						"     broadcast: 'both')~> lookupRiskProfile",
-						"selectCustomerRiskProfileColumns, selectDIMDate lookup(Credit_Score_Date == Full_Date,",
+						"     broadcast: 'both')~> lookupDIMCustomer",
+						"filterDateRiskProfile derive(Credit_Score_Date = lastDayOfMonth(toDate(concat(Calendar_Quarter,'01'),'yyyyMMdd')),",
+						"          Credit_Score_Time_SKey = 0,",
+						"          Source_System = 'Ifris') ~> derivedColumnSourceCreditScore",
+						"sourceRiskProfile filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateRiskProfileTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateRiskProfileTransaction),19),'T',' ')) ~> filterDateRiskProfile",
+						"filterDateITCKafka, selectDIMCustomer lookup(Customer_Identity_Number_2 == Customer_ID_Number",
+						"     && toDate(Event_Processed_Utc_Time) >= Record_Start_Date",
+						"     && toDate(Event_Processed_Utc_Time) <= Record_End_Date,",
 						"     multiple: false,",
 						"     pickup: 'any',",
-						"     broadcast: 'both')~> lookupDimCreditScoreDate",
-						"selectRiskProfile derive(Calender_Quarter_Date = lastDayOfMonth(toDate(concat(Calender_Quarter,'01'),'yyyyMMdd')),",
-						"          Credit_Score_Date = lastDayOfMonth(toDate(concat(Calender_Quarter,'01'),'yyyyMMdd'))) ~> derivedColumnQuarterCreaditScoreDate",
-						"sourceRiskProfile filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateRiskProfileTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateRiskProfileTransaction),19),'T',' ')) ~> filterDate",
-						"lookupITCCreditScoreDate select(mapColumn(",
-						"          Customer_SKey,",
-						"          Empirica_Credit_Score,",
+						"     broadcast: 'right')~> lookupCustomerNumber",
+						"aggregateITCKafka derive(Source_System = 'Onboarding',",
+						"          Credit_Score_Date = toDate(Credit_Score_Date_Max),",
+						"          Credit_Score_Time_SKey = toLong(toString(Credit_Score_Date_Max,'HHmmss'))) ~> derivedColumnOnboarding",
+						"derivedColumnOnboarding select(mapColumn(",
+						"          Customer_Number,",
 						"          Credit_Score_Date,",
-						"          SourceSystem,",
-						"          Credit_Score_Date_SKey = Date_SKey",
-						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> selectCustomerITC",
-						"sourceitckafka, selectDIMCustomer lookup(Identity_Number_2 == Customer_ID_Number",
-						"     && toDate(Credit_Score_Date) >= Record_Start_Date",
-						"     && toDate(Credit_Score_Date) <= Record_End_Date,",
-						"     multiple: false,",
-						"     pickup: 'any',",
-						"     broadcast: 'right')~> lookupCustomerSK",
-						"lookupCustomerSK derive(SourceSystem = 'Onboarding',",
-						"          Credit_Score_Date = toDate(Credit_Score_Date)) ~> derivedColumnOnboarding",
-						"derivedColumnOnboarding, selectDIMDate lookup(Credit_Score_Date == Full_Date,",
-						"     multiple: false,",
-						"     pickup: 'any',",
-						"     broadcast: 'right')~> lookupITCCreditScoreDate",
-						"aggregate1 derive(Customer = iifNull(Customer_SKey, -1),",
-						"          Credit_Score_Date_D = Credit_Score_Date,",
-						"          TSInserted = currentUTC(),",
-						"          Risk_Profile_Identifier = concat(substring(replace(toString(Credit_Score_Date),'-',''),1,6),toString(Customer_SKey)),",
-						"          SourceSystem = SourceSystem) ~> derivedColumnITC",
-						"derivedColumnITC select(mapColumn(",
-						"          Risk_Profile_Identifier,",
-						"          Customer_SKey,",
-						"          Credit_Score_Date_SKey,",
+						"          Credit_Score_Time_SKey,",
 						"          Empirica_Credit_Score,",
-						"          SourceSystem,",
-						"          TSInserted",
+						"          Source_System",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectFInalITC",
-						"unionIFrisAndITC derive(Risk_Profile_Identifier = iifNull(Risk_Profile_Identifier, '-1'),",
-						"          Customer_SKey = iifNull(Customer_SKey, -1)) ~> derivedColumn1",
-						"selectFinalIfris, selectFInalITC union(byName: true)~> unionIFrisAndITC",
-						"selectCustomerITC aggregate(groupBy(Customer_SKey,",
-						"          Empirica_Credit_Score,",
-						"          Credit_Score_Date,",
-						"          SourceSystem,",
-						"          Credit_Score_Date_SKey),",
-						"     Empirica_Credit_Score_AVG = avg(Empirica_Credit_Score)) ~> aggregate1",
-						"derivedColumn1 sink(allowSchemaDrift: true,",
+						"sourceitckafka filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateITCKafka),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateITCKafka),19),'T',' ')) ~> filterDateITCKafka",
+						"derivedColumnSourceCreditScore, selectFInalITC union(byName: true)~> unionIfrisITC",
+						"lookupCustomerNumber aggregate(groupBy(Customer_Number,",
+						"          Empirica_Credit_Score = Empirica_Score),",
+						"     Credit_Score_Date_Max = max(toTimestamp(Event_Processed_Utc_Time, 'yyyy-MM-dd\\'T\\'HH:mm:sssssss', 'Z'))) ~> aggregateITCKafka",
+						"selectFinalIfris sink(allowSchemaDrift: true,",
 						"     validateSchema: true,",
 						"     format: 'delta',",
 						"     fileSystem: 'gold',",
@@ -100357,11 +100965,11 @@
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true,",
 						"     mapColumn(",
-						"          Risk_Profile_Identifier,",
 						"          Customer_SKey,",
 						"          Credit_Score_Date_SKey,",
+						"          Credit_Score_Time_SKey,",
 						"          Empirica_Credit_Score,",
-						"          SourceSystem,",
+						"          Source_System,",
 						"          TSInserted",
 						"     )) ~> sinkFactTransactionRiskProfile"
 					]
@@ -208588,7 +209196,7 @@
 			"apiVersion": "2019-06-01-preview",
 			"properties": {
 				"folder": {
-					"name": "LTI_retired/gold"
+					"name": "gold"
 				},
 				"nbformat": 4,
 				"nbformat_minor": 2,
@@ -209536,7 +210144,7 @@
 			"apiVersion": "2019-06-01-preview",
 			"properties": {
 				"folder": {
-					"name": "LTI_retired/gold"
+					"name": "gold"
 				},
 				"nbformat": 4,
 				"nbformat_minor": 2,
@@ -209734,7 +210342,7 @@
 			"apiVersion": "2019-06-01-preview",
 			"properties": {
 				"folder": {
-					"name": "LTI_retired/gold"
+					"name": "gold"
 				},
 				"nbformat": 4,
 				"nbformat_minor": 2,
@@ -210055,7 +210663,7 @@
 			"properties": {
 				"description": "Create Junk Dimension Tables Manually",
 				"folder": {
-					"name": "LTI_retired/gold"
+					"name": "gold"
 				},
 				"nbformat": 4,
 				"nbformat_minor": 2,
@@ -210073,7 +210681,7 @@
 						"spark.dynamicAllocation.enabled": "false",
 						"spark.dynamicAllocation.minExecutors": "2",
 						"spark.dynamicAllocation.maxExecutors": "2",
-						"spark.autotune.trackingId": "65c446ae-a81d-4616-85c8-7d2cbac23e10"
+						"spark.autotune.trackingId": "15b4acee-12d6-4919-af07-3f0a5b86fc8e"
 					}
 				},
 				"metadata": {
@@ -210098,7 +210706,8 @@
 						"sparkVersion": "3.4",
 						"nodeCount": 10,
 						"cores": 4,
-						"memory": 28
+						"memory": 28,
+						"automaticScaleJobs": false
 					},
 					"sessionKeepAliveTimeout": 30
 				},
