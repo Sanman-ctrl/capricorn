@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "8835ba18-c76c-4248-8341-788b8150a074"
+				"spark.autotune.trackingId": "268e90c2-9038-4201-8560-99c513ab5e25"
 			}
 		},
 		"metadata": {
@@ -219,7 +219,7 @@
 					"valid_rel_count = valid_relationships.count()\n",
 					"print(f\"Valid relationships prepared and cached: {valid_rel_count} records\")"
 				],
-				"execution_count": null
+				"execution_count": 2
 			},
 			{
 				"cell_type": "code",
@@ -253,7 +253,7 @@
 					"\n",
 					"print(\"Active customer base prepared\")"
 				],
-				"execution_count": null
+				"execution_count": 3
 			},
 			{
 				"cell_type": "code",
@@ -288,7 +288,7 @@
 					"\n",
 					"print(\"Performance indexes created\")"
 				],
-				"execution_count": null
+				"execution_count": 4
 			},
 			{
 				"cell_type": "code",
@@ -341,7 +341,7 @@
 					"\n",
 					"print(\"Relationship data prepared and filtered\")"
 				],
-				"execution_count": null
+				"execution_count": 5
 			},
 			{
 				"cell_type": "code",
@@ -465,7 +465,7 @@
 					"spark.catalog.clearCache()\n",
 					"print(\"Relationship network discovery completed and cache cleared\")"
 				],
-				"execution_count": null
+				"execution_count": 6
 			},
 			{
 				"cell_type": "code",
@@ -508,7 +508,7 @@
 					"\n",
 					"print(\"Customer relationship factless fact table prepared\")"
 				],
-				"execution_count": null
+				"execution_count": 7
 			},
 			{
 				"cell_type": "code",
@@ -575,9 +575,45 @@
 					"    \n",
 					"    print(f\"\\nWRITE OPERATION SUMMARY:\")\n",
 					"    print(f\"Total relationship facts: {final_count:,}\")\n",
-					"    print(f\"Unique input customers: {uniqu"
+					"    print(f\"Unique input customers: {unique_customers:,}\")\n",
+					"    print(f\"Average relationships per customer: {final_count/(unique_customers if unique_customers > 0 else 1):.1f}\")\n",
+					"    print(f\"Successfully saved to: {database_name}.{table_name}\")\n",
+					"    print(f\"Delta table location: {output_delta_path}\")\n",
+					"    print(f\"Business Date: {business_date}\")\n",
+					"    print(f\"Source System: {source_system_name}\")\n",
+					"    \n",
+					"    # Clean up checkpoint files after successful completion\n",
+					"    print(f\"\\nCleaning up checkpoint files...\")\n",
+					"    try:\n",
+					"        # Try dbutils first (Databricks environment)\n",
+					"        dbutils.fs.rm(checkpoint_path, recurse=True)\n",
+					"        print(f\"Checkpoint files successfully cleaned up from: {checkpoint_path}\")\n",
+					"    except:\n",
+					"        try:\n",
+					"            # Fallback to Hadoop FileSystem API\n",
+					"            from py4j.java_gateway import java_import\n",
+					"            java_import(spark._jvm, 'org.apache.hadoop.fs.Path')\n",
+					"            java_import(spark._jvm, 'org.apache.hadoop.fs.FileSystem')\n",
+					"            \n",
+					"            fs = spark._jvm.org.apache.hadoop.fs.FileSystem.get(spark._jsc.hadoopConfiguration())\n",
+					"            path = spark._jvm.org.apache.hadoop.fs.Path(checkpoint_path)\n",
+					"            \n",
+					"            if fs.exists(path):\n",
+					"                fs.delete(path, True)\n",
+					"                print(f\"Checkpoint files successfully cleaned up using Hadoop FS\")\n",
+					"            else:\n",
+					"                print(f\"No checkpoint files found to clean up\")\n",
+					"        except Exception as cleanup_error:\n",
+					"            print(f\"Warning: Could not clean up checkpoint files. Manual cleanup may be required.\")\n",
+					"            print(f\"Checkpoint path: {checkpoint_path}\")\n",
+					"            print(f\"Error: {str(cleanup_error)}\")\n",
+					"\n",
+					"except Exception as e:\n",
+					"    logging.error(f\"Error writing to Delta table: {str(e)}\")\n",
+					"    print(f\"Delta table write failed: {str(e)}\")\n",
+					"    raise"
 				],
-				"execution_count": null
+				"execution_count": 8
 			}
 		]
 	}
