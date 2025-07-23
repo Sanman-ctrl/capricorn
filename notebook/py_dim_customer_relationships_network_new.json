@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "283f0797-d1db-4b5d-b5d9-daa3a9f32846"
+				"spark.autotune.trackingId": "36a6f6f2-fe25-4d6f-a9ab-106a0df650cb"
 			}
 		},
 		"metadata": {
@@ -171,7 +171,7 @@
 					"spark.sparkContext.setCheckpointDir(checkpoint_path)\n",
 					"print(f\"Checkpoint directory set to: {checkpoint_path}\")"
 				],
-				"execution_count": 1
+				"execution_count": 10
 			},
 			{
 				"cell_type": "code",
@@ -219,26 +219,43 @@
 					"valid_rel_count = valid_relationships.count()\n",
 					"print(f\"Valid relationships prepared and cached: {valid_rel_count} records\")"
 				],
-				"execution_count": 2
+				"execution_count": null
 			},
 			{
 				"cell_type": "code",
 				"source": [
 					"# Cell 3: Active Customer Base Preparation\n",
 					"\n",
-					"# Active Customer Base for factless fact table\n",
+					"# Active Customer Base for factless fact table with deduplication\n",
 					"spark.sql(f\"\"\"\n",
-					"WITH ActiveCustomerBase AS (\n",
-					"    -- Get all active customers\n",
+					"WITH DuplicatedActiveCustomers AS (\n",
+					"    -- Get all active customers with ranking to handle duplicates\n",
+					"    SELECT \n",
+					"        Customer_Number,\n",
+					"        Customer_Last_Name,\n",
+					"        Customer_First_Name,\n",
+					"        Customer_Status,\n",
+					"        Effective_Date,\n",
+					"        TSInserted,\n",
+					"        -- Rank by most recent Effective_Date and TSInserted\n",
+					"        ROW_NUMBER() OVER (\n",
+					"            PARTITION BY Customer_Number \n",
+					"            ORDER BY Effective_Date DESC, TSInserted DESC\n",
+					"        ) as rn\n",
+					"    FROM Customer\n",
+					"    WHERE Customer_Status = 'Active' \n",
+					"        AND Customer_Number > -1\n",
+					"        AND Customer_Number IS NOT NULL\n",
+					"),\n",
+					"ActiveCustomerBase AS (\n",
+					"    -- Select only the most recent record for each customer\n",
 					"    SELECT DISTINCT\n",
 					"        Customer_Number,\n",
 					"        Customer_Last_Name,\n",
 					"        Customer_First_Name,\n",
 					"        Customer_Status\n",
-					"    FROM Customer\n",
-					"    WHERE Customer_Status = 'Active' \n",
-					"        AND Customer_Number > -1\n",
-					"        AND Customer_Number IS NOT NULL\n",
+					"    FROM DuplicatedActiveCustomers\n",
+					"    WHERE rn = 1  -- Only take the most recent record for each customer\n",
 					")\n",
 					"\n",
 					"SELECT \n",
@@ -251,9 +268,9 @@
 					"FROM ActiveCustomerBase\n",
 					"\"\"\").createOrReplaceTempView(\"ActiveCustomers\")\n",
 					"\n",
-					"print(\"Active customer base prepared\")"
+					"print(f\"Active customer base prepared (deduplicated)\")"
 				],
-				"execution_count": 3
+				"execution_count": null
 			},
 			{
 				"cell_type": "code",
@@ -288,7 +305,7 @@
 					"\n",
 					"print(\"Performance indexes created\")"
 				],
-				"execution_count": 4
+				"execution_count": null
 			},
 			{
 				"cell_type": "code",
@@ -341,7 +358,7 @@
 					"\n",
 					"print(\"Relationship data prepared and filtered\")"
 				],
-				"execution_count": 5
+				"execution_count": null
 			},
 			{
 				"cell_type": "code",
@@ -465,7 +482,7 @@
 					"spark.catalog.clearCache()\n",
 					"print(\"Relationship network discovery completed and cache cleared\")"
 				],
-				"execution_count": 6
+				"execution_count": null
 			},
 			{
 				"cell_type": "code",
@@ -508,7 +525,7 @@
 					"\n",
 					"print(\"Customer relationship factless fact table prepared\")"
 				],
-				"execution_count": 7
+				"execution_count": null
 			},
 			{
 				"cell_type": "code",
@@ -613,7 +630,7 @@
 					"    print(f\"Delta table write failed: {str(e)}\")\n",
 					"    raise"
 				],
-				"execution_count": 9
+				"execution_count": null
 			}
 		]
 	}
