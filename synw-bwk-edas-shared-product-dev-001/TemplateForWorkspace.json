@@ -442,6 +442,10 @@
 		"nb_sql_dummy_properties_bigDataPool_referenceName": {
 			"type": "string",
 			"defaultValue": "synsp34small01"
+		},
+		"py_fact_customer_relationships_network_properties_bigDataPool_referenceName": {
+			"type": "string",
+			"defaultValue": "synsp35large01"
 		}
 	},
 	"variables": {
@@ -9572,6 +9576,24 @@
 							"waitOnCompletion": true,
 							"parameters": {}
 						}
+					},
+					{
+						"name": "pl_FACT_Salary_Indicator_fact_gold",
+						"description": "FACT_Salary_Indicator",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_FACT_Salary_Indicator_fact_gold",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"policy": {
@@ -9592,7 +9614,8 @@
 				"[concat(variables('workspaceId'), '/pipelines/pl_FACT_Phoenix_Audit_fact_gold')]",
 				"[concat(variables('workspaceId'), '/pipelines/pl_FACT_Customer_Risk_Profile_fact_gold')]",
 				"[concat(variables('workspaceId'), '/pipelines/pl_FACT_Transaction_Everest_fact_gold')]",
-				"[concat(variables('workspaceId'), '/pipelines/pl_FACT_Transaction_Post_Internal_fact_gold')]"
+				"[concat(variables('workspaceId'), '/pipelines/pl_FACT_Transaction_Post_Internal_fact_gold')]",
+				"[concat(variables('workspaceId'), '/pipelines/pl_FACT_Salary_Indicator_fact_gold')]"
 			]
 		},
 		{
@@ -17979,6 +18002,8 @@
 												"SourceEverestCustAlt": {},
 												"SourceEverestCustomer": {},
 												"SourcePostUtilCardBaseInformation": {},
+												"SourceCMCustomer": {},
+												"SourcePhoenixCountry": {},
 												"SinkDimensionTable": {},
 												"SinkFirstMember": {}
 											}
@@ -23568,6 +23593,418 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('workspaceName'), '/pl_FACT_Customer_Relationship_Network_gold')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Customer Relationship Network Factless Facts",
+				"activities": [
+					{
+						"name": "LookupNewWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupMetadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n max(\"TSInserted\") WatermarkValue \nFROM \"@{pipeline().parameters.SourceSchema}\".\"@{pipeline().parameters.SourceEntity}\"",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_SynapseSqlTable_bwk_edas",
+								"type": "DatasetReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('silver','_','phoenix_bwk')",
+										"type": "Expression"
+									},
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupOldWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupMetadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectName\" = '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "ScriptUpdateWatermark",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "Run Customer Relationships Network",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"DBName": "AdfMetastoreDb",
+								"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "UPDATE \"gold\".\"TblLoadDimensionalModel\"\nSET\n      \"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n      ,\"WatermarkValue_01\" = '@{activity('LookupNewWaterMark_01Activity').output.firstRow.WatermarkValue_01}'\n      ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = '@{activity('LookupMetadata').output.firstRow.RowID}')",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "ScriptCreateServerlessViewsGold",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "Run Customer Relationships Network",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+								"DBName": {
+									"value": "@concat('gold')",
+									"type": "Expression"
+								}
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "CREATE OR ALTER VIEW [dbo].[@{activity('LookupMetadata').output.firstRow.ObjectName}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://@{activity('LookupMetadata').output.firstRow.StorageAccountName}.dfs.core.windows.net/gold/@{activity('LookupMetadata').output.firstRow.ObjectName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "LookupMetadata",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"ObjectType\"\n      ,\"WatermarkValue\"\n      ,\"WatermarkValue_01\"\n      ,\"ComputeType\"\n      ,\"ComputeCoreCount\"\n      ,\"StorageAccountName\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupNewWaterMark_01Activity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupMetadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n '1900-01-01 00:00:00.0000000' WatermarkValue_01 ",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_SynapseSqlTable_bwk_edas",
+								"type": "DatasetReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('silver','_','phoenix_bwk')",
+										"type": "Expression"
+									},
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupOldWaterMark_01Activity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupMetadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue_01\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectName\" = '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "Run Customer Relationships Network",
+						"type": "SynapseNotebook",
+						"dependsOn": [
+							{
+								"activity": "LookupNewWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupOldWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupNewWaterMark_01Activity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupOldWaterMark_01Activity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupMetadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebook": {
+								"referenceName": "py_fact_customer_relationships_network",
+								"type": "NotebookReference"
+							},
+							"parameters": {
+								"business_date": {
+									"value": {
+										"value": "@formatDateTime(utcNow(), 'yyyy-MM-dd')",
+										"type": "Expression"
+									},
+									"type": "string"
+								},
+								"storage_account_name": {
+									"value": {
+										"value": "@activity('LookupMetadata').output.firstRow.StorageAccountName",
+										"type": "Expression"
+									},
+									"type": "string"
+								}
+							},
+							"snapshot": true,
+							"sparkPool": {
+								"referenceName": "synsp35large01",
+								"type": "BigDataPoolReference"
+							},
+							"executorSize": "Large",
+							"conf": {
+								"spark.dynamicAllocation.enabled": true
+							},
+							"driverSize": "Large"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ObjectType": {
+						"type": "string",
+						"defaultValue": "Fact"
+					},
+					"ObjectName": {
+						"type": "string",
+						"defaultValue": "FACT_Customer_Relationship_Network_Factless"
+					},
+					"ObjectLoadFlag": {
+						"type": "string",
+						"defaultValue": "1"
+					},
+					"SourceSchema": {
+						"type": "string",
+						"defaultValue": "dbo"
+					},
+					"SourceEntity": {
+						"type": "string",
+						"defaultValue": "Customer_Relationship"
+					},
+					"SourceSchema_01": {
+						"type": "string",
+						"defaultValue": "dbo"
+					},
+					"SourceEntity_01": {
+						"type": "string",
+						"defaultValue": "N/A"
+					}
+				},
+				"folder": {
+					"name": "03_gold/fact"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_SynapseSqlTable_bwk_edas')]",
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
+				"[concat(variables('workspaceId'), '/notebooks/py_fact_customer_relationships_network')]",
+				"[concat(variables('workspaceId'), '/bigDataPools/synsp35large01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('workspaceName'), '/pl_FACT_Customer_Risk_Profile_fact_gold')]",
 			"type": "Microsoft.Synapse/workspaces/pipelines",
 			"apiVersion": "2019-06-01-preview",
@@ -24870,6 +25307,409 @@
 				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
 				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_FACT_Phoenix_Audit_fact_gold')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/pl_FACT_Salary_Indicator_fact_gold')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Salary Indicator Transaction Loads",
+				"activities": [
+					{
+						"name": "LookupNewWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupMetadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n max(\"TSInserted\") WatermarkValue \nFROM \"@{pipeline().parameters.SourceSchema}\".\"@{pipeline().parameters.SourceEntity}\"",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_SynapseSqlTable_bwk_edas",
+								"type": "DatasetReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('silver','_','ml_predictions')",
+										"type": "Expression"
+									},
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupOldWaterMarkActivity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupMetadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectName\" = '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "ScriptUpdateWatermark",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_gold_transaction",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"DBName": "AdfMetastoreDb",
+								"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "UPDATE \"gold\".\"TblLoadDimensionalModel\"\nSET\n      \"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n      ,\"WatermarkValue_01\" = '@{activity('LookupNewWaterMark_01Activity').output.firstRow.WatermarkValue_01}'\n      ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = '@{activity('LookupMetadata').output.firstRow.RowID}')",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "ScriptCreateServerlessViewsGold",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "df_gold_transaction",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+							"type": "LinkedServiceReference",
+							"parameters": {
+								"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+								"DBName": {
+									"value": "@concat('gold')",
+									"type": "Expression"
+								}
+							}
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": {
+										"value": "CREATE OR ALTER VIEW [dbo].[@{activity('LookupMetadata').output.firstRow.ObjectName}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://@{activity('LookupMetadata').output.firstRow.StorageAccountName}.dfs.core.windows.net/gold/@{activity('LookupMetadata').output.firstRow.ObjectName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
+										"type": "Expression"
+									}
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "LookupMetadata",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"ObjectType\"\n      ,\"WatermarkValue\"\n      ,\"WatermarkValue_01\"\n      ,\"ComputeType\"\n      ,\"ComputeCoreCount\"\n      ,\"StorageAccountName\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "df_gold_transaction",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "LookupNewWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupOldWaterMarkActivity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupNewWaterMark_01Activity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "LookupOldWaterMark_01Activity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "df_FACT_Salary_Indicator_fact_gold",
+								"type": "DataFlowReference",
+								"parameters": {
+									"IncrementalFromSalaryIndicator": "'2025-03-05T16:07:38.486'",
+									"IncrementalToDateSalaryIndicator": "'2025-07-31T16:07:38.486'",
+									"IncrementalFromDate": "'1900-01-01T00:00:00.000Z'",
+									"IncrementalToDate": "'2999-12-31T00:00:00.000Z'",
+									"ObjectName": "'FACT_Salary_Indicator'"
+								},
+								"datasetParameters": {
+									"sourceSalaryIndicator": {},
+									"sourceDIMCustomer": {},
+									"sinkSalaryIndicator": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": {
+									"value": "@activity('LookupMetadata').output.firstRow.ComputeCoreCount",
+									"type": "Expression"
+								},
+								"computeType": {
+									"value": "@activity('LookupMetadata').output.firstRow.ComputeType",
+									"type": "Expression"
+								}
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "LookupNewWaterMark_01Activity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupMetadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n '1900-01-01 00:00:00.0000000' WatermarkValue_01 ",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_SynapseSqlTable_bwk_edas",
+								"type": "DatasetReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('silver','_','ml_predictions')",
+										"type": "Expression"
+									},
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					},
+					{
+						"name": "LookupOldWaterMark_01Activity",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "LookupMetadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "AzureSqlSource",
+								"sqlReaderQuery": {
+									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue_01\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectName\" = '@{pipeline().parameters.ObjectName}'",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+								"type": "DatasetReference",
+								"parameters": {
+									"SchemaName": "default",
+									"TableName": "default"
+								}
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ObjectType": {
+						"type": "string",
+						"defaultValue": "Fact"
+					},
+					"ObjectName": {
+						"type": "string",
+						"defaultValue": "FACT_Salary_Indicator"
+					},
+					"ObjectLoadFlag": {
+						"type": "string",
+						"defaultValue": "1"
+					},
+					"SourceSchema": {
+						"type": "string",
+						"defaultValue": "dbo"
+					},
+					"SourceEntity": {
+						"type": "string",
+						"defaultValue": "Salary_Indicator"
+					},
+					"SourceSchema_01": {
+						"type": "string",
+						"defaultValue": "dbo"
+					},
+					"SourceEntity_01": {
+						"type": "string",
+						"defaultValue": "N/A"
+					}
+				},
+				"folder": {
+					"name": "03_gold/fact"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/datasets/ds_SynapseSqlTable_bwk_edas')]",
+				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
+				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
+				"[concat(variables('workspaceId'), '/dataflows/df_FACT_Salary_Indicator_fact_gold')]"
 			]
 		},
 		{
@@ -31446,6 +32286,43 @@
 			},
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/pipelines/pl_DIM_Card_dimension_gold')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/pl_SCH_020_Fact_Load_Monthly_Stream_gold')]",
+			"type": "Microsoft.Synapse/workspaces/pipelines",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Schedule pipeline to load dimensions dependent on Phoenix layer data loads and dimensions.",
+				"activities": [
+					{
+						"name": "pl_FACT_Customer_Relationship_Network_gold",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_FACT_Customer_Relationship_Network_gold",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "03_gold/01_scheduling"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/pipelines/pl_FACT_Customer_Relationship_Network_gold')]"
 			]
 		},
 		{
@@ -92082,6 +92959,20 @@
 								"type": "LinkedServiceReference"
 							},
 							"name": "SourcePostUtilCardBaseInformation"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourceCMCustomer"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "SourcePhoenixCountry"
 						}
 					],
 					"sinks": [
@@ -92346,7 +93237,7 @@
 							"name": "LKPResidenttialAddress"
 						},
 						{
-							"name": "SelectRemoveDuplicateColumns"
+							"name": "SelectRemoveDuplicateColumns02"
 						},
 						{
 							"name": "selectBusinessPrimaryKeyOnly",
@@ -92374,7 +93265,7 @@
 							"name": "DCEverestCustomerAugment"
 						},
 						{
-							"name": "SelecttEverestCustomer"
+							"name": "SelectEverestCustomer"
 						},
 						{
 							"name": "unionEverestCustomer"
@@ -92408,6 +93299,45 @@
 						},
 						{
 							"name": "LKPCardMSISDN"
+						},
+						{
+							"name": "CMCustomerSCD"
+						},
+						{
+							"name": "CMCustomerForDate"
+						},
+						{
+							"name": "selectCMCustomer"
+						},
+						{
+							"name": "LKPCustomerEmailCM"
+						},
+						{
+							"name": "PhoenixCountrySCD"
+						},
+						{
+							"name": "PhoenixCountryForDate"
+						},
+						{
+							"name": "SelectPhoenixCountryOfBirth"
+						},
+						{
+							"name": "LKPCountryOfBirth"
+						},
+						{
+							"name": "SelectPhoenixCountryCitizenship"
+						},
+						{
+							"name": "LKPCustomerCitizenshipCountry"
+						},
+						{
+							"name": "SelectPhoenixCountryCitizenship2"
+						},
+						{
+							"name": "LKPCustomerCitizenship2Country"
+						},
+						{
+							"name": "SelectRemoveDuplicateColumns01"
 						}
 					],
 					"scriptLines": [
@@ -92814,6 +93744,52 @@
 						"     format: 'delta',",
 						"     fileSystem: 'silver',",
 						"     folderPath: 'post_util/dbo/Card_Base_Information') ~> SourcePostUtilCardBaseInformation",
+						"source(output(",
+						"          Customer_ID as string,",
+						"          Created_By as string,",
+						"          Created_On_Date as date,",
+						"          Modified_By as string,",
+						"          Modified_On_Date as date,",
+						"          User_Name as string,",
+						"          Customer_Number as long,",
+						"          Created_Client as string,",
+						"          Created_Device as string,",
+						"          Created_Session_ID as string,",
+						"          Modified_Session_ID as string,",
+						"          Facial_Biometric_Enrolled_Date as date,",
+						"          Identity_Document_Upload_Date as date,",
+						"          Bank_Entity_Number as integer,",
+						"          SourceSystemName as string,",
+						"          TSInserted as timestamp,",
+						"          ChangeHash as string,",
+						"          TablePrimaryKey as string,",
+						"          RecordEffectiveDate as date",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'channel_manager/dbo/Channel_Manager_Customer/') ~> SourceCMCustomer",
+						"source(output(",
+						"          Country_Code as string,",
+						"          Effective_Date as date,",
+						"          Country_Status as string,",
+						"          Create_Date_Time as timestamp,",
+						"          Country_Description as string,",
+						"          Def_Phone_Format as string,",
+						"          SourceSystemName as string,",
+						"          TSInserted as timestamp,",
+						"          ChangeHash as string,",
+						"          TablePrimaryKey as string,",
+						"          RecordEffectiveDate as date",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'phoenix_bwk/dbo/Country') ~> SourcePhoenixCountry",
 						"SourcePhoenixCustomer window(over(TablePrimaryKey),",
 						"     asc(RecordEffectiveDate, true),",
 						"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
@@ -92828,7 +93804,7 @@
 						"     stepValue: 1L) ~> AddSKey",
 						"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
 						"ExistingDimensionTable aggregate(MaxSurrogateKey = max(toLong(byName($SurrogateKey)))) ~> GetMaxSurrogateKey",
-						"SelectRemoveDuplicateColumns derive(ChangeHash = sha2(256, toString(columns())),",
+						"SelectRemoveDuplicateColumns02 derive(ChangeHash = sha2(256, toString(columns())),",
 						"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
 						"AddHashInput, FilterForActive exists(BusinessPrimaryKey == toString(byName('BusinessPrimaryKey','FilterForActive'))",
 						"&& ChangeHash == toString(byName('ChangeHash','FilterForActive')),",
@@ -92843,6 +93819,12 @@
 						"     ignoreSpaces: false,",
 						"     broadcast: 'auto')~> JoinWithMaxSurrogateKey",
 						"AddDimensionColumns select(mapColumn(",
+						"          Customer_User_Name,",
+						"          Customer_Country_Of_Birth,",
+						"          Customer_City_Of_Birth,",
+						"          Customer_Citizenship_Country,",
+						"          Customer_Citizenship2_Country,",
+						"          Namibian_Residency_Indicator,",
 						"          each(match(in(['Customer_SKey'],name))),",
 						"          each(match(in(['Customer_Number'],name))),",
 						"          each(match(in(['Customer_Full_Name'],name))),",
@@ -92932,6 +93914,12 @@
 						"          Customer_Last_Name = 'No Customer Assigned',",
 						"          Customer_First_Name = 'No Customer Assigned',",
 						"          Customer_Title = 'No Customer Assigned',",
+						"          Customer_User_Name = 'No Customer Assigned',",
+						"          Customer_Country_Of_Birth = 'No Customer Assigned',",
+						"          Customer_City_Of_Birth = 'No Customer Assigned',",
+						"          Customer_Citizenship_Country = 'No Customer Assigned',",
+						"          Customer_Citizenship2_Country = 'No Customer Assigned',",
+						"          Namibian_Residency_Indicator = 'No Customer Assigned',",
 						"          Customer_Status = 'Active',",
 						"          Branch_Number = toInteger(-2),",
 						"          Customer_Type = 'No Customer Assigned',",
@@ -93057,7 +94045,7 @@
 						"     multiple: false,",
 						"     pickup: 'any',",
 						"     broadcast: 'right')~> LKPGender",
-						"LKPCardMSISDN derive(Customer_ISO_Gender_Code = case\r",
+						"SelectRemoveDuplicateColumns01 derive(Customer_ISO_Gender_Code = case\r",
 						"(\r",
 						"    Customer_Type == 'NonPersonal' &&  Customer_Gender == 'U', 9,\r",
 						"    ISO_Gender_Code\r",
@@ -93072,7 +94060,13 @@
 						"    Customer_Type == 'NonPersonal', Customer_Last_Name,\r",
 						"    Customer_Type == 'Personal', concat(Customer_Last_Name,', ', Customer_First_Name),\r",
 						"    'Not applicable'\r",
-						")) ~> DCAugmentation",
+						"),",
+						"          Namibian_Residency_Indicator = case\r",
+						"    (\r",
+						"    Customer_Residency_Indicator == 'R', 'Yes',\r",
+						"    Customer_Residency_Indicator == 'N', 'No',\r",
+						"    'Unknown'\r",
+						"     )) ~> DCAugmentation",
 						"FilterForPrimaryAddress window(over(Customer_Number),",
 						"     desc(Address_ID, true),",
 						"     Rank = rank()) ~> windowLastPrimaryAddress",
@@ -93153,7 +94147,12 @@
 						"          SIC_Code,",
 						"          Opening_Reason_ID,",
 						"          Closing_Reason_ID,",
-						"          Company_Registration_Number",
+						"          Company_Registration_Number,",
+						"          Customer_Country_Of_Birth_Code = Customer_Country_Of_Birth,",
+						"          Customer_City_Of_Birth = City_Of_Birth,",
+						"          Customer_Citizenship_Country_Code = Customer_Citizenship,",
+						"          Customer_Citizenship_2_Country_Code = Customer_Citizenship_2,",
+						"          Customer_Residency_Indicator",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> PhoenixCustomerColumns",
@@ -93293,7 +94292,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> SelectCustomerClassCombinedColumns",
-						"PhoenixCustomerColumns, SelectPrimaryAddress lookup(Customer_Number == Customer_Number_PA,",
+						"LKPCustomerCitizenship2Country, SelectPrimaryAddress lookup(Customer_Number == Customer_Number_PA,",
 						"     multiple: false,",
 						"     pickup: 'any',",
 						"     broadcast: 'auto')~> LKPPrimaryAddress",
@@ -93310,7 +94309,7 @@
 						"               /* Input name */$$ = $$)",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> SelectRemoveDuplicateColumns",
+						"     skipDuplicateMapOutputs: true) ~> SelectRemoveDuplicateColumns02",
 						"FilterForActive select(mapColumn(",
 						"          each(match(in(['BusinessPrimaryKey'],name)),",
 						"               concat('Existing_',$$) = $$)",
@@ -93345,8 +94344,8 @@
 						"          Customer_MSISDN",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> SelecttEverestCustomer",
-						"SelecttEverestCustAlt, SelecttEverestCustomer union(byName: true)~> unionEverestCustomer",
+						"     skipDuplicateMapOutputs: true) ~> SelectEverestCustomer",
+						"SelecttEverestCustAlt, SelectEverestCustomer union(byName: true)~> unionEverestCustomer",
 						"unionEverestCustomer window(over(Customer_Number),",
 						"     asc(TheSource, true),",
 						"     Rank = rank()) ~> windowEverestCustomerRankBySource",
@@ -93369,8 +94368,8 @@
 						"     Rank = rank()) ~> PostUtilCardBaseInfoRankByCard",
 						"PostUtilCardBaseInfoRankByCard filter(Rank == 1) ~> filterTopRankPostUtilCardBaseInfo",
 						"filterTopRankPostUtilCardBaseInfo select(mapColumn(",
-						"          Customer_Number,",
-						"          Customer_Card_MSISDN = Mobile_Number",
+						"          Customer_Card_MSISDN = Mobile_Number,",
+						"          Customer_Number",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> SelectCardCustomerMSISDN",
@@ -93382,6 +94381,62 @@
 						"     multiple: false,",
 						"     pickup: 'any',",
 						"     broadcast: 'right')~> LKPCardMSISDN",
+						"SourceCMCustomer window(over(TablePrimaryKey),",
+						"     asc(RecordEffectiveDate, true),",
+						"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+						"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> CMCustomerSCD",
+						"CMCustomerSCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> CMCustomerForDate",
+						"CMCustomerForDate select(mapColumn(",
+						"          Customer_Number,",
+						"          Customer_User_Name = User_Name",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectCMCustomer",
+						"LKPCardMSISDN, selectCMCustomer lookup(PhoenixCustomerColumns@Customer_Number == selectCMCustomer@Customer_Number,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'right')~> LKPCustomerEmailCM",
+						"SourcePhoenixCountry window(over(TablePrimaryKey),",
+						"     asc(RecordEffectiveDate, true),",
+						"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+						"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> PhoenixCountrySCD",
+						"PhoenixCountrySCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> PhoenixCountryForDate",
+						"PhoenixCountryForDate select(mapColumn(",
+						"          Customer_Country_Of_Birth_Code = Country_Code,",
+						"          Customer_Country_Of_Birth = Country_Description",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> SelectPhoenixCountryOfBirth",
+						"PhoenixCustomerColumns, SelectPhoenixCountryOfBirth lookup(PhoenixCustomerColumns@Customer_Country_Of_Birth_Code == SelectPhoenixCountryOfBirth@Customer_Country_Of_Birth_Code,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'right')~> LKPCountryOfBirth",
+						"PhoenixCountryForDate select(mapColumn(",
+						"          Customer_Citizenship_Country_Code = Country_Code,",
+						"          Customer_Citizenship_Country = Country_Description",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> SelectPhoenixCountryCitizenship",
+						"LKPCountryOfBirth, SelectPhoenixCountryCitizenship lookup(PhoenixCustomerColumns@Customer_Citizenship_Country_Code == SelectPhoenixCountryCitizenship@Customer_Citizenship_Country_Code,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'right')~> LKPCustomerCitizenshipCountry",
+						"PhoenixCountryForDate select(mapColumn(",
+						"          Customer_Citizenship2_Country_Code = Country_Code,",
+						"          Customer_Citizenship2_Country = Country_Description",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> SelectPhoenixCountryCitizenship2",
+						"LKPCustomerCitizenshipCountry, SelectPhoenixCountryCitizenship2 lookup(Customer_Citizenship_2_Country_Code == Customer_Citizenship2_Country_Code,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'right')~> LKPCustomerCitizenship2Country",
+						"LKPCustomerEmailCM select(mapColumn(",
+						"          each(match(/* All input columns */true()),",
+						"               /* Input name */$$ = $$)",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> SelectRemoveDuplicateColumns01",
 						"UnionAllData sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
@@ -102351,6 +103406,238 @@
 						"     postCommands: [],",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> sinkFactCustomerAudit"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/df_FACT_Salary_Indicator_fact_gold')]",
+			"type": "Microsoft.Synapse/workspaces/dataflows",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "03_gold/fact"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceSalaryIndicator"
+						},
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sourceDIMCustomer"
+						}
+					],
+					"sinks": [
+						{
+							"linkedService": {
+								"referenceName": "ls_adls_bwk_dlake_encur",
+								"type": "LinkedServiceReference"
+							},
+							"name": "sinkSalaryIndicator"
+						}
+					],
+					"transformations": [
+						{
+							"name": "FilterforDeltaSalaryIndicator"
+						},
+						{
+							"name": "selectSalaryIndicator"
+						},
+						{
+							"name": "derivedDateAndBusinessKeys"
+						},
+						{
+							"name": "selectDIMCustomer"
+						},
+						{
+							"name": "lookupDIMCustomer",
+							"description": "Lookup on 'derivedDateAndBusinessKeys' from 'selectDIMCustomer'"
+						},
+						{
+							"name": "selectFinalFactColumns"
+						},
+						{
+							"name": "derivedUnknownKeys"
+						}
+					],
+					"scriptLines": [
+						"parameters{",
+						"     IncrementalFromSalaryIndicator as string ('2025-03-05T16:07:38.486'),",
+						"     IncrementalToDateSalaryIndicator as string ('2025-07-31T16:07:38.486'),",
+						"     IncrementalFromDate as string ('1900-01-01T00:00:00.000Z'),",
+						"     IncrementalToDate as string ('2999-12-31T00:00:00.000Z'),",
+						"     ObjectName as string ('FACT_Salary_Indicator')",
+						"}",
+						"source(output(",
+						"          Pt_ID as long,",
+						"          Posted_Date as date,",
+						"          Customer_Number as integer,",
+						"          Transaction_Amount as decimal(21,2),",
+						"          IsSalary_Probability as decimal(21,3),",
+						"          Dataset_Type as string,",
+						"          SourceSystemName as string,",
+						"          TSInserted as timestamp,",
+						"          ChangeHash as string,",
+						"          TablePrimaryKey as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'silver',",
+						"     folderPath: 'ml_predictions/dbo/Salary_Indicator') ~> sourceSalaryIndicator",
+						"source(output(",
+						"          Customer_SKey as long,",
+						"          Customer_Number as integer,",
+						"          Customer_Full_Name as string,",
+						"          Customer_Last_Name as string,",
+						"          Customer_First_Name as string,",
+						"          Customer_Title as string,",
+						"          Customer_Status as string,",
+						"          Branch_Number as integer,",
+						"          Customer_Type as string,",
+						"          RSM_Employee_ID as integer,",
+						"          Customer_ISO_Gender_Code as integer,",
+						"          Customer_Gender as string,",
+						"          Customer_Birth_Date as date,",
+						"          Customer_Primary_Address as string,",
+						"          Customer_Primary_Address_City as string,",
+						"          Customer_Primary_Address_Postal_Code as string,",
+						"          Customer_Primary_Address_Region as string,",
+						"          Customer_Primary_Address_Territory as string,",
+						"          Customer_Primary_Address_Country_Code as string,",
+						"          Customer_Business_Address as string,",
+						"          Customer_Business_Address_City as string,",
+						"          Customer_Business_Address_Postal_Code as string,",
+						"          Customer_Business_Address_Region as string,",
+						"          Customer_Business_Address_Territory as string,",
+						"          Customer_Business_Address_Country_Code as string,",
+						"          Customer_Residential_Address as string,",
+						"          Customer_Residential_Address_City as string,",
+						"          Customer_Residential_Address_Postal_Code as string,",
+						"          Customer_Residential_Address_Region as string,",
+						"          Customer_Residential_Address_Territory as string,",
+						"          Customer_Residential_Address_Country_Code as string,",
+						"          Customer_Primary_Phone_Number_1 as string,",
+						"          Customer_Primary_Phone_Number_2 as string,",
+						"          Customer_Primary_Phone_Number_3 as string,",
+						"          Customer_Business_Phone_Number_1 as string,",
+						"          Customer_Business_Phone_Number_2 as string,",
+						"          Customer_Business_Phone_Number_3 as string,",
+						"          Customer_Residential_Phone_Number_1 as string,",
+						"          Customer_Residential_Phone_Number_2 as string,",
+						"          Customer_Residential_Phone_Number_3 as string,",
+						"          Customer_Everest_MSISDN as string,",
+						"          Customer_Card_MSISDN as string,",
+						"          Customer_Marital_Status as string,",
+						"          Customer_Education_Description as string,",
+						"          Customer_Employement_Description as string,",
+						"          Customer_Employement_Type as string,",
+						"          Customer_Class_Code as integer,",
+						"          Customer_Class_Description as string,",
+						"          Customer_Class_Rank as integer,",
+						"          Customer_Restriction_Level as integer,",
+						"          Customer_Restriction_Description as string,",
+						"          Customer_Effective_Date as date,",
+						"          Customer_Closed_Date as date,",
+						"          Customer_Deceased_Date as date,",
+						"          Customer_Identification_Type as string,",
+						"          Customer_ID_Number as string,",
+						"          Customer_Risk_Reason as string,",
+						"          Customer_SIC_Code as integer,",
+						"          Customer_SIC_Description as string,",
+						"          Record_Start_Date as date,",
+						"          Record_End_Date as date,",
+						"          Record_IsCurrent_Flag as string,",
+						"          BusinessPrimaryKey as string,",
+						"          ChangeHash as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: 'DIM_Customer') ~> sourceDIMCustomer",
+						"sourceSalaryIndicator filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromSalaryIndicator),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateSalaryIndicator),19),'T',' ')) ~> FilterforDeltaSalaryIndicator",
+						"FilterforDeltaSalaryIndicator select(mapColumn(",
+						"          Pt_ID,",
+						"          Posted_Date,",
+						"          Customer_Number,",
+						"          Local_Transaction_Amount = Transaction_Amount,",
+						"          IsSalary_Probability",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectSalaryIndicator",
+						"selectSalaryIndicator derive(TSInserted = currentTimestamp(),",
+						"          Posting_Date_SKey = toInteger(toString(Posted_Date, 'yyyyMMdd')),",
+						"          Is_Salary_Probability = case\r",
+						"(\r",
+						"    IsSalary_Probability == 1, 'Very High',\r",
+						"    between(IsSalary_Probability,0.800,0.999), 'High',\r",
+						"    between(IsSalary_Probability,0.600,0.799), 'Medium',\r",
+						"    between(IsSalary_Probability,0.400,0.599), 'Low',\r",
+						"    between(IsSalary_Probability,0.100,0.399), 'Very Low',\r",
+						"    IsSalary_Probability == 0, 'Not a Salary',\r",
+						"   'Not Determined'\r",
+						")) ~> derivedDateAndBusinessKeys",
+						"sourceDIMCustomer select(mapColumn(",
+						"          Customer_SKey,",
+						"          Customer_Number,",
+						"          Record_Start_Date,",
+						"          Record_End_Date",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectDIMCustomer",
+						"derivedDateAndBusinessKeys, selectDIMCustomer lookup(selectSalaryIndicator@Customer_Number == selectDIMCustomer@Customer_Number",
+						"     && Posted_Date >= Record_Start_Date",
+						"     && Posted_Date <= Record_End_Date,",
+						"     multiple: false,",
+						"     pickup: 'any',",
+						"     broadcast: 'both')~> lookupDIMCustomer",
+						"lookupDIMCustomer select(mapColumn(",
+						"          Pt_ID,",
+						"          Posting_Date_SKey,",
+						"          Customer_SKey,",
+						"          Local_Transaction_Amount,",
+						"          IsSalary_Probability = Is_Salary_Probability,",
+						"          TSInserted",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectFinalFactColumns",
+						"selectFinalFactColumns derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1))),",
+						"          each(match(type=='integer'), $$ = coalesce($$,toInteger(-2))),",
+						"          each(match(type=='string'), $$ = coalesce($$,'-2'))) ~> derivedUnknownKeys",
+						"derivedUnknownKeys sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     format: 'delta',",
+						"     fileSystem: 'gold',",
+						"     folderPath: ($ObjectName),",
+						"     mergeSchema: false,",
+						"     autoCompact: false,",
+						"     optimizedWrite: false,",
+						"     vacuum: 0,",
+						"     deletable: false,",
+						"     insertable: true,",
+						"     updateable: false,",
+						"     upsertable: false,",
+						"     keys:['Pt_ID'],",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> sinkSalaryIndicator"
 					]
 				}
 			},
@@ -211614,6 +212901,727 @@
 						],
 						"outputs": [],
 						"execution_count": null
+					}
+				]
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/py_fact_customer_relationships_network')]",
+			"type": "Microsoft.Synapse/workspaces/notebooks",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"folder": {
+					"name": "customer_relationships"
+				},
+				"nbformat": 4,
+				"nbformat_minor": 2,
+				"bigDataPool": {
+					"referenceName": "[parameters('py_fact_customer_relationships_network_properties_bigDataPool_referenceName')]",
+					"type": "BigDataPoolReference"
+				},
+				"sessionProperties": {
+					"driverMemory": "112g",
+					"driverCores": 16,
+					"executorMemory": "112g",
+					"executorCores": 16,
+					"numExecutors": 2,
+					"conf": {
+						"spark.dynamicAllocation.enabled": "false",
+						"spark.dynamicAllocation.minExecutors": "2",
+						"spark.dynamicAllocation.maxExecutors": "2",
+						"spark.autotune.trackingId": "ab44eeae-393b-4447-9400-5d29576a32bc"
+					}
+				},
+				"metadata": {
+					"saveOutput": true,
+					"enableDebugMode": true,
+					"kernelspec": {
+						"name": "synapse_pyspark",
+						"display_name": "Synapse PySpark"
+					},
+					"language_info": {
+						"name": "python"
+					},
+					"a365ComputeOptions": {
+						"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synsp35large01",
+						"name": "synsp35large01",
+						"type": "Spark",
+						"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synsp35large01",
+						"auth": {
+							"type": "AAD",
+							"authResource": "https://dev.azuresynapse.net"
+						},
+						"sparkVersion": "3.5",
+						"nodeCount": 10,
+						"cores": 16,
+						"memory": 112
+					},
+					"sessionKeepAliveTimeout": 30
+				},
+				"cells": [
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"## Overview\n",
+							"\n",
+							"This notebook implements a **comprehensive Customer Relationship Network Model** that:\n",
+							"- **Relationship Discovery**: Maps customer relationship hierarchies up to 5 levels deep\n",
+							"- **Fact Implementation**: Overwrites existing data with latest relationship network\n",
+							"- **Hierarchical Traversal**: Discovers both Parent-Child and Child-Parent relationships\n",
+							"- **Performance Optimized**: Uses set-based operations instead of cursor logic\n",
+							"\n",
+							"## Business Purpose\n",
+							"\n",
+							"The Customer Relationship Network enables:\n",
+							"- **Complete Relationship Mapping**: Discover all connected customers within network\n",
+							"- **Risk Management**: Identify potential connected party risks\n",
+							"- **Marketing Analytics**: Understanding family/business relationship clusters\n",
+							"- **Regulatory Compliance**: Monitor related party transactions\n",
+							"- **Customer Segmentation**: Relationship-based customer classification\n",
+							"\n",
+							"## Model Architecture\n",
+							"\n",
+							"```\n",
+							"Active Customer Base\n",
+							"      ├── Level 1 Relationships → Direct Parent-Child connections\n",
+							"      ├── Level 2 Relationships → Secondary relationship discovery  \n",
+							"      ├── Level 3 Relationships → Extended network mapping\n",
+							"      ├── Level 4 Relationships → Deep relationship analysis\n",
+							"      └── Level 5 Relationships → Maximum network depth\n",
+							"                   ↓\n",
+							"          Relationship Network Discovery (Set-Based Processing)\n",
+							"                   ↓  \n",
+							"          Customer Relationship Network Dimension (Type 1 SCD)\n",
+							"```\n",
+							""
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"tags": [
+								"parameters"
+							]
+						},
+						"source": [
+							"# Cell 1: Spark Session and Configuration with Synapse Local Storage Checkpoints\n",
+							"\n",
+							"from pyspark.sql import SparkSession\n",
+							"from pyspark.sql.functions import col, current_timestamp, sha2, concat, coalesce, cast, row_number, broadcast\n",
+							"from pyspark.sql.window import Window\n",
+							"import logging\n",
+							"import os\n",
+							"import shutil\n",
+							"\n",
+							"# Configuration\n",
+							"max_levels = 5\n",
+							"business_date = '2025-06-26'\n",
+							"\n",
+							"# Source configuration\n",
+							"container_name = \"silver\"\n",
+							"system = \"phoenix_bwk\"\n",
+							"schema = \"dbo\"\n",
+							"\n",
+							"# Output configuration\n",
+							"output_container_name = \"gold\"\n",
+							"\n",
+							"# Storage account\n",
+							"storage_account_name = \"dlsbwkdlakeencurdev001\"\n",
+							"database_name = \"gold\"\n",
+							"table_name = \"FACT_Customer_Relationship_Network_Factless\"\n",
+							"source_system_name = \"analytics-discovery\"\n",
+							"\n",
+							"# Paths\n",
+							"base_path = f\"abfss://{container_name}@{storage_account_name}.dfs.core.windows.net\"\n",
+							"customer_path = f\"{base_path}/{system}/{schema}/Customer\"\n",
+							"customer_relationship_path = f\"{base_path}/{system}/{schema}/Customer_Relationship\"\n",
+							"customer_relationship_category_path = f\"{base_path}/{system}/{schema}/Customer_Relationship_Category\"\n",
+							"\n",
+							"# Output path\n",
+							"output_base_path = f\"abfss://{output_container_name}@{storage_account_name}.dfs.core.windows.net\"\n",
+							"output_delta_path = f\"{output_base_path}/{table_name}\"\n",
+							"\n",
+							"# SYNAPSE LOCAL STORAGE CHECKPOINT CONFIGURATION\n",
+							"local_checkpoint_base = \"/tmp/spark-checkpoints\"\n",
+							"checkpoint_path = f\"{local_checkpoint_base}/{table_name}\"\n",
+							"\n",
+							"# Function to setup and clean local checkpoint directory\n",
+							"def setup_local_checkpoint_dir(path):\n",
+							"    \"\"\"Setup and clean local checkpoint directory for Synapse\"\"\"\n",
+							"    try:\n",
+							"        # Remove existing checkpoint directory if it exists\n",
+							"        if os.path.exists(path):\n",
+							"            shutil.rmtree(path)\n",
+							"            print(f\"Removed existing local checkpoint directory: {path}\")\n",
+							"        \n",
+							"        # Create fresh checkpoint directory\n",
+							"        os.makedirs(path, exist_ok=True)\n",
+							"        print(f\"Created local checkpoint directory: {path}\")\n",
+							"        return True\n",
+							"    except Exception as e:\n",
+							"        print(f\"Warning: Could not setup local checkpoint directory: {e}\")\n",
+							"        return False\n",
+							"\n",
+							"# Setup local checkpoint directory\n",
+							"checkpoint_setup_success = setup_local_checkpoint_dir(checkpoint_path)\n",
+							"\n",
+							"# Initialize Spark with performance configurations\n",
+							"spark = SparkSession.builder \\\n",
+							"    .appName(\"Customer Relationship Network Factless Fact\") \\\n",
+							"    .config(\"spark.sql.extensions\", \"io.delta.sql.DeltaSparkSessionExtension\") \\\n",
+							"    .config(\"spark.sql.catalog.spark_catalog\", \"org.apache.spark.sql.delta.catalog.DeltaCatalog\") \\\n",
+							"    .config(\"spark.sql.adaptive.enabled\", \"true\") \\\n",
+							"    .config(\"spark.sql.adaptive.coalescePartitions.enabled\", \"true\") \\\n",
+							"    .config(\"spark.sql.adaptive.skewJoin.enabled\", \"true\") \\\n",
+							"    .config(\"spark.sql.adaptive.localShuffleReader.enabled\", \"true\") \\\n",
+							"    .config(\"spark.sql.shuffle.partitions\", \"200\") \\\n",
+							"    .config(\"spark.sql.autoBroadcastJoinThreshold\", \"50MB\") \\\n",
+							"    .config(\"spark.sql.broadcastTimeout\", \"36000\") \\\n",
+							"    .config(\"spark.sql.files.maxPartitionBytes\", \"134217728\") \\\n",
+							"    .config(\"spark.databricks.delta.retentionDurationCheck.enabled\", \"false\") \\\n",
+							"    .config(\"spark.databricks.delta.optimizeWrite.enabled\", \"true\") \\\n",
+							"    .config(\"spark.databricks.delta.autoCompact.enabled\", \"true\") \\\n",
+							"    .config(\"spark.serializer\", \"org.apache.spark.serializer.KryoSerializer\") \\\n",
+							"    .config(\"spark.sql.execution.arrow.pyspark.enabled\", \"true\") \\\n",
+							"    .getOrCreate()\n",
+							"\n",
+							"# Set additional runtime configurations\n",
+							"spark.conf.set(\"spark.sql.repl.eagerEval.enabled\", \"true\")\n",
+							"\n",
+							"# Set checkpoint directory to local storage\n",
+							"if checkpoint_setup_success:\n",
+							"    spark.sparkContext.setCheckpointDir(checkpoint_path)\n",
+							"    print(f\"Synapse local checkpoint directory set: {checkpoint_path}\")\n",
+							"else:\n",
+							"    print(\"Checkpoint setup failed - will use cache-only strategy\")\n",
+							"\n",
+							"print(f\"Spark session initialized for Synapse with local storage checkpointing\")"
+						],
+						"outputs": [],
+						"execution_count": 1
+					},
+					{
+						"cell_type": "code",
+						"source": [
+							"# Cell 2: Prepare Valid Relationships with Performance Optimizations\n",
+							"\n",
+							"# Load and cache dimension tables\n",
+							"print(\"Loading and caching dimension tables...\")\n",
+							"\n",
+							"# Cache the customer table as it's used multiple times\n",
+							"customer_df = spark.read.format(\"delta\").load(customer_path)\n",
+							"customer_df.cache()\n",
+							"customer_df.createOrReplaceTempView(\"Customer\")\n",
+							"print(f\"Customer table cached: {customer_df.count()} records\")\n",
+							"\n",
+							"# Load relationship tables\n",
+							"customer_relationship_df = spark.read.format(\"delta\").load(customer_relationship_path)\n",
+							"customer_relationship_df.createOrReplaceTempView(\"Customer_Relationship\")\n",
+							"\n",
+							"# Cache the small category table for broadcast join\n",
+							"customer_relationship_category_df = spark.read.format(\"delta\").load(customer_relationship_category_path)\n",
+							"customer_relationship_category_df.cache()\n",
+							"customer_relationship_category_df.createOrReplaceTempView(\"Customer_Relationship_Category\")\n",
+							"print(f\"Customer Relationship Category cached: {customer_relationship_category_df.count()} records\")\n",
+							"\n",
+							"# Create and cache valid relationships\n",
+							"valid_relationships = spark.sql(\"\"\"\n",
+							"SELECT /*+ BROADCAST(rc) */\n",
+							"    r.Customer_Number,\n",
+							"    r.Related_Customer_Number,\n",
+							"    rc.Relationship as Rel_Type\n",
+							"FROM Customer_Relationship r\n",
+							"INNER JOIN Customer_Relationship_Category rc ON r.Relationship_ID = rc.Relationship_ID\n",
+							"INNER JOIN Customer c1 ON r.Customer_Number = c1.Customer_Number\n",
+							"INNER JOIN Customer c2 ON r.Related_Customer_Number = c2.Customer_Number\n",
+							"WHERE r.Relationship_Status NOT IN ('Closed', 'Inactive') \n",
+							"    AND rc.Relationship NOT IN ('ibank', 'Employee', 'Employer', 'Cell Banking')\n",
+							"    AND c1.Customer_Status = 'Active'\n",
+							"    AND c2.Customer_Status = 'Active'\n",
+							"\"\"\")\n",
+							"\n",
+							"# Cache and materialize valid relationships\n",
+							"valid_relationships.cache()\n",
+							"valid_relationships.createOrReplaceTempView(\"valid_relationships\")\n",
+							"valid_rel_count = valid_relationships.count()\n",
+							"print(f\"Valid relationships prepared and cached: {valid_rel_count} records\")"
+						],
+						"outputs": [],
+						"execution_count": 2
+					},
+					{
+						"cell_type": "code",
+						"source": [
+							"# Cell 3: Active Customer Base Preparation\n",
+							"\n",
+							"# Active Customer Base for factless fact table with deduplication\n",
+							"spark.sql(f\"\"\"\n",
+							"WITH DuplicatedActiveCustomers AS (\n",
+							"    -- Get all active customers with ranking to handle duplicates\n",
+							"    SELECT \n",
+							"        Customer_Number,\n",
+							"        Customer_Last_Name,\n",
+							"        Customer_First_Name,\n",
+							"        Customer_Status,\n",
+							"        Effective_Date,\n",
+							"        TSInserted,\n",
+							"        -- Rank by most recent Effective_Date and TSInserted\n",
+							"        ROW_NUMBER() OVER (\n",
+							"            PARTITION BY Customer_Number \n",
+							"            ORDER BY Effective_Date DESC, TSInserted DESC\n",
+							"        ) as rn\n",
+							"    FROM Customer\n",
+							"    WHERE Customer_Status = 'Active' \n",
+							"        AND Customer_Number > -1\n",
+							"        AND Customer_Number IS NOT NULL\n",
+							"),\n",
+							"ActiveCustomerBase AS (\n",
+							"    -- Select only the most recent record for each customer\n",
+							"    SELECT DISTINCT\n",
+							"        Customer_Number,\n",
+							"        Customer_Last_Name,\n",
+							"        Customer_First_Name,\n",
+							"        Customer_Status\n",
+							"    FROM DuplicatedActiveCustomers\n",
+							"    WHERE rn = 1  -- Only take the most recent record for each customer\n",
+							")\n",
+							"\n",
+							"SELECT \n",
+							"    Customer_Number,\n",
+							"    Customer_Last_Name,\n",
+							"    Customer_First_Name,\n",
+							"    -- Simple customer full name formatting\n",
+							"    CONCAT(COALESCE(Customer_First_Name, ''), ' ', COALESCE(Customer_Last_Name, '')) AS Customer_Full_Name,\n",
+							"    Customer_Status\n",
+							"FROM ActiveCustomerBase\n",
+							"\"\"\").createOrReplaceTempView(\"ActiveCustomers\")\n",
+							"\n",
+							"print(f\"Active customer base prepared (deduplicated)\")"
+						],
+						"outputs": [],
+						"execution_count": 3
+					},
+					{
+						"cell_type": "code",
+						"source": [
+							"# Cell 2.5: Create Performance Indexes\n",
+							"\n",
+							"# Create indexed views for better join performance\n",
+							"print(\"Creating performance indexes...\")\n",
+							"\n",
+							"# Create customer lookup with index\n",
+							"spark.sql(\"\"\"\n",
+							"SELECT /*+ COALESCE(1) */\n",
+							"    Customer_Number,\n",
+							"    Customer_Last_Name,\n",
+							"    Customer_First_Name,\n",
+							"    CONCAT(COALESCE(Customer_First_Name, ''), ' ', COALESCE(Customer_Last_Name, '')) AS Customer_Full_Name,\n",
+							"    Customer_Status\n",
+							"FROM Customer\n",
+							"WHERE Customer_Status = 'Active' \n",
+							"    AND Customer_Number > -1\n",
+							"    AND Customer_Number IS NOT NULL\n",
+							"\"\"\").repartition(10, \"Customer_Number\").cache().createOrReplaceTempView(\"Customer_Indexed\")\n",
+							"\n",
+							"# Create bidirectional relationship index\n",
+							"spark.sql(\"\"\"\n",
+							"SELECT Customer_Number as From_Customer, Related_Customer_Number as To_Customer, Rel_Type\n",
+							"FROM valid_relationships\n",
+							"UNION ALL\n",
+							"SELECT Related_Customer_Number as From_Customer, Customer_Number as To_Customer, Rel_Type\n",
+							"FROM valid_relationships\n",
+							"\"\"\").repartition(20, \"From_Customer\").cache().createOrReplaceTempView(\"Bidirectional_Relationships\")\n",
+							"\n",
+							"print(\"Performance indexes created\")"
+						],
+						"outputs": [],
+						"execution_count": 4
+					},
+					{
+						"cell_type": "code",
+						"source": [
+							"# Cell 4: Relationship Data Preparation and Filtering\n",
+							"\n",
+							"# Enhanced Relationship Data with comprehensive filtering\n",
+							"spark.sql(f\"\"\"\n",
+							"WITH CleanedRelationships AS (\n",
+							"    -- Apply business rule filters\n",
+							"    SELECT \n",
+							"        CR.Customer_Number,\n",
+							"        CR.Related_Customer_Number,\n",
+							"        CRC.Relationship,\n",
+							"        CR.Relationship_Status,\n",
+							"        CR.Effective_Date,\n",
+							"        \n",
+							"        -- Additional fields for validation\n",
+							"        C1.Customer_Status as Customer_Status,\n",
+							"        C2.Customer_Status as Related_Customer_Status\n",
+							"        \n",
+							"    FROM Customer_Relationship CR\n",
+							"    \n",
+							"    -- Join to get relationship description\n",
+							"    INNER JOIN Customer_Relationship_Category CRC\n",
+							"        ON CR.Relationship_ID = CRC.Relationship_ID\n",
+							"    \n",
+							"    -- Join with customer data to validate both sides of relationship\n",
+							"    INNER JOIN Customer C1 \n",
+							"        ON CR.Customer_Number = C1.Customer_Number\n",
+							"        AND C1.Customer_Status != 'Closed'\n",
+							"        \n",
+							"    INNER JOIN Customer C2 \n",
+							"        ON CR.Related_Customer_Number = C2.Customer_Number\n",
+							"        AND C2.Customer_Status != 'Closed'\n",
+							"    \n",
+							"    WHERE CR.Relationship_Status NOT IN ('Closed', 'Inactive')\n",
+							"        AND CRC.Relationship NOT IN ('iBank', 'Employee', 'Employer', 'Cell Banking')\n",
+							"        AND CR.Customer_Number != CR.Related_Customer_Number  -- Prevent self-references\n",
+							")\n",
+							"\n",
+							"SELECT \n",
+							"    Customer_Number,\n",
+							"    Related_Customer_Number,\n",
+							"    Relationship,\n",
+							"    Relationship_Status,\n",
+							"    'Active' as Computed_Status\n",
+							"FROM CleanedRelationships\n",
+							"\"\"\").createOrReplaceTempView(\"ValidRelationships\")\n",
+							"\n",
+							"print(\"Relationship data prepared and filtered\")"
+						],
+						"outputs": [],
+						"execution_count": 5
+					},
+					{
+						"cell_type": "code",
+						"source": [
+							"# Cell 5: Iterative Relationship Network Discovery with Synapse Local Checkpoints\n",
+							"\n",
+							"print(f\"Starting relationship discovery with Synapse local checkpoints for {max_levels} levels...\")\n",
+							"\n",
+							"# Verify checkpoint directory is available\n",
+							"if not os.path.exists(checkpoint_path):\n",
+							"    print(f\"Local checkpoint directory not found: {checkpoint_path}\")\n",
+							"    print(\"Falling back to cache-only strategy...\")\n",
+							"    use_checkpoints = False\n",
+							"else:\n",
+							"    print(f\"Using local checkpoints at: {checkpoint_path}\")\n",
+							"    use_checkpoints = True\n",
+							"\n",
+							"# Use ActiveCustomers from Cell 3 (ensure it's cached)\n",
+							"spark.table(\"ActiveCustomers\").cache()\n",
+							"\n",
+							"# Initialize Level 1 with local checkpoint\n",
+							"level1_df = spark.sql(\"\"\"\n",
+							"SELECT \n",
+							"    AC.Customer_Number as Input_Customer_Number,\n",
+							"    1 as Level,\n",
+							"    BR.From_Customer as Original_Customer_Number,\n",
+							"    BR.To_Customer as Related_Customer_Number,\n",
+							"    CASE \n",
+							"        WHEN VR.Customer_Number IS NOT NULL THEN 'Parent-Child'\n",
+							"        ELSE 'Child-Parent'\n",
+							"    END as Type,\n",
+							"    BR.Rel_Type as Relationship\n",
+							"FROM ActiveCustomers AC\n",
+							"INNER JOIN Bidirectional_Relationships BR ON AC.Customer_Number = BR.From_Customer\n",
+							"LEFT JOIN valid_relationships VR ON BR.From_Customer = VR.Customer_Number \n",
+							"    AND BR.To_Customer = VR.Related_Customer_Number\n",
+							"\"\"\")\n",
+							"\n",
+							"# Apply checkpoint or cache based on availability\n",
+							"if use_checkpoints:\n",
+							"    try:\n",
+							"        level1_df = level1_df.repartition(20, \"Input_Customer_Number\").checkpoint()\n",
+							"        print(\"Level 1 checkpointed to local storage\")\n",
+							"    except Exception as e:\n",
+							"        print(f\"Level 1 checkpoint failed: {e}\")\n",
+							"        print(\"   Falling back to cache for this level...\")\n",
+							"        level1_df = level1_df.repartition(20, \"Input_Customer_Number\").cache()\n",
+							"        level1_df.count()  # Force materialization\n",
+							"        use_checkpoints = False  # Disable for remaining levels\n",
+							"else:\n",
+							"    level1_df = level1_df.repartition(20, \"Input_Customer_Number\").cache()\n",
+							"    level1_df.count()  # Force materialization\n",
+							"    print(\"Level 1 cached (checkpoint not available)\")\n",
+							"\n",
+							"level1_df.createOrReplaceTempView(\"RelationshipNetwork_Cumulative\")\n",
+							"\n",
+							"level1_count = level1_df.count()\n",
+							"print(f\"Level 1: {level1_count:,} relationships discovered\")\n",
+							"\n",
+							"# Track checkpoint files for cleanup\n",
+							"checkpoint_files_created = []\n",
+							"\n",
+							"# Optimized iterative discovery with local checkpoints\n",
+							"for current_level in range(2, max_levels + 1):\n",
+							"    print(f\"Processing Level {current_level} relationships...\")\n",
+							"    \n",
+							"    # Create a smaller working set of edge nodes from previous level\n",
+							"    edge_nodes = spark.sql(f\"\"\"\n",
+							"        SELECT DISTINCT Related_Customer_Number as Customer_Number\n",
+							"        FROM RelationshipNetwork_Cumulative\n",
+							"        WHERE Level = {current_level - 1}\n",
+							"    \"\"\").cache()\n",
+							"    \n",
+							"    edge_nodes.createOrReplaceTempView(\"EdgeNodes\")\n",
+							"    \n",
+							"    # Discover new relationships using broadcast join on edge nodes\n",
+							"    new_relationships_sql = f\"\"\"\n",
+							"    WITH NewRelationships AS (\n",
+							"        SELECT /*+ BROADCAST(EN) */\n",
+							"            RNC.Input_Customer_Number,\n",
+							"            {current_level} as Level,\n",
+							"            BR.From_Customer as Original_Customer_Number,\n",
+							"            BR.To_Customer as Related_Customer_Number,\n",
+							"            CASE \n",
+							"                WHEN VR.Customer_Number IS NOT NULL THEN 'Parent-Child'\n",
+							"                ELSE 'Child-Parent'\n",
+							"            END as Type,\n",
+							"            BR.Rel_Type as Relationship\n",
+							"        FROM EdgeNodes EN\n",
+							"        INNER JOIN Bidirectional_Relationships BR ON EN.Customer_Number = BR.From_Customer\n",
+							"        INNER JOIN (\n",
+							"            SELECT DISTINCT Input_Customer_Number, Related_Customer_Number \n",
+							"            FROM RelationshipNetwork_Cumulative \n",
+							"            WHERE Level = {current_level - 1}\n",
+							"        ) RNC ON BR.From_Customer = RNC.Related_Customer_Number\n",
+							"        LEFT JOIN valid_relationships VR ON BR.From_Customer = VR.Customer_Number \n",
+							"            AND BR.To_Customer = VR.Related_Customer_Number\n",
+							"        WHERE NOT EXISTS (\n",
+							"            SELECT 1 FROM RelationshipNetwork_Cumulative RC\n",
+							"            WHERE RC.Input_Customer_Number = RNC.Input_Customer_Number\n",
+							"                AND RC.Original_Customer_Number = BR.From_Customer\n",
+							"                AND RC.Related_Customer_Number = BR.To_Customer\n",
+							"        )\n",
+							"    )\n",
+							"    SELECT DISTINCT * FROM NewRelationships\n",
+							"    \"\"\"\n",
+							"    \n",
+							"    new_relationships = spark.sql(new_relationships_sql)\n",
+							"    new_count = new_relationships.count()\n",
+							"    \n",
+							"    if new_count == 0:\n",
+							"        print(f\"No new relationships found at Level {current_level}. Stopping discovery.\")\n",
+							"        edge_nodes.unpersist()\n",
+							"        break\n",
+							"    else:\n",
+							"        print(f\"Level {current_level}: {new_count:,} new relationships discovered\")\n",
+							"        \n",
+							"        # Union with checkpoint or cache\n",
+							"        cumulative_df = spark.table(\"RelationshipNetwork_Cumulative\").union(new_relationships)\n",
+							"        \n",
+							"        if use_checkpoints:\n",
+							"            try:\n",
+							"                # Use local checkpoint\n",
+							"                cumulative_df = cumulative_df.repartition(20, \"Input_Customer_Number\").checkpoint()\n",
+							"                print(f\"Level {current_level} checkpointed to local storage\")\n",
+							"                \n",
+							"                # Track checkpoint for cleanup\n",
+							"                checkpoint_files_created.append(f\"level_{current_level}\")\n",
+							"            except Exception as e:\n",
+							"                print(f\"Level {current_level} checkpoint failed: {e}\")\n",
+							"                print(\"   Falling back to cache for remaining levels...\")\n",
+							"                cumulative_df = cumulative_df.repartition(20, \"Input_Customer_Number\").cache()\n",
+							"                cumulative_df.count()  # Force materialization\n",
+							"                use_checkpoints = False  # Disable checkpoints for remaining levels\n",
+							"        else:\n",
+							"            # Fallback to cache\n",
+							"            cumulative_df = cumulative_df.repartition(20, \"Input_Customer_Number\").cache()\n",
+							"            cumulative_df.count()  # Force materialization\n",
+							"            print(f\"Level {current_level} cached (checkpoint not available)\")\n",
+							"        \n",
+							"        cumulative_df.createOrReplaceTempView(\"RelationshipNetwork_Cumulative\")\n",
+							"        \n",
+							"    edge_nodes.unpersist()\n",
+							"\n",
+							"# Create final network with broadcast join for customer details\n",
+							"final_network_sql = f\"\"\"\n",
+							"SELECT /*+ BROADCAST(OC), BROADCAST(RC) */\n",
+							"    DISTINCT\n",
+							"    RN.Input_Customer_Number,\n",
+							"    RN.Level,\n",
+							"    RN.Original_Customer_Number,\n",
+							"    OC.Customer_Full_Name as Original_Customer_Name,\n",
+							"    RN.Type,\n",
+							"    RN.Relationship,\n",
+							"    RN.Related_Customer_Number,\n",
+							"    RC.Customer_Full_Name as Related_Customer_Name\n",
+							"FROM RelationshipNetwork_Cumulative RN\n",
+							"INNER JOIN Customer_Indexed OC ON RN.Original_Customer_Number = OC.Customer_Number\n",
+							"INNER JOIN Customer_Indexed RC ON RN.Related_Customer_Number = RC.Customer_Number\n",
+							"WHERE RN.Level <= {max_levels}\n",
+							"\"\"\"\n",
+							"\n",
+							"spark.sql(final_network_sql).createOrReplaceTempView(\"DiscoveredRelationshipNetwork\")\n",
+							"\n",
+							"# Clear Spark cache but keep local checkpoints for now\n",
+							"spark.catalog.clearCache()\n",
+							"print(\"Relationship network discovery completed\")\n",
+							"print(f\"Local checkpoint status: {'Active' if use_checkpoints else 'Not used'}\")\n",
+							"\n",
+							"if use_checkpoints:\n",
+							"    print(f\"Created {len(checkpoint_files_created)} checkpoint levels in local storage\")\n",
+							"    print(f\"Local checkpoint files will be cleaned up after final write operation\")\n",
+							"else:\n",
+							"    print(\"Processing completed using cache-only strategy\")"
+						],
+						"outputs": [],
+						"execution_count": 6
+					},
+					{
+						"cell_type": "code",
+						"source": [
+							"# Cell 6: Final Customer Relationship Factless Fact\n",
+							"\n",
+							"# Create the final factless fact table with all required fields and audit information\n",
+							"final_factless_sql = f\"\"\"\n",
+							"SELECT \n",
+							"    -- Primary Key (following Kimball methodology)\n",
+							"    ROW_NUMBER() OVER (ORDER BY Input_Customer_Number, Level, Original_Customer_Number, Related_Customer_Number) as TablePrimaryKey,\n",
+							"    \n",
+							"    -- Factless fact grain: relationship between customers at various levels\n",
+							"    Input_Customer_Number,\n",
+							"    Level,\n",
+							"    Original_Customer_Number,\n",
+							"    Type,\n",
+							"    Relationship,\n",
+							"    Related_Customer_Number,\n",
+							"    \n",
+							"    -- Change hash for tracking modifications\n",
+							"    SHA2(CONCAT(\n",
+							"        COALESCE(CAST(Input_Customer_Number AS STRING), ''), '|',\n",
+							"        COALESCE(CAST(Level AS STRING), ''), '|',\n",
+							"        COALESCE(CAST(Original_Customer_Number AS STRING), ''), '|',\n",
+							"        COALESCE(Type, ''), '|',\n",
+							"        COALESCE(Relationship, ''), '|',\n",
+							"        COALESCE(CAST(Related_Customer_Number AS STRING), '')\n",
+							"    ), 256) as ChangeHash,\n",
+							"    \n",
+							"    -- Business and audit information\n",
+							"    CAST('{business_date}' AS DATE) as BusinessDate,\n",
+							"    CURRENT_TIMESTAMP() as TSInserted,\n",
+							"    '{source_system_name}' as SourceSystemName\n",
+							"    \n",
+							"FROM DiscoveredRelationshipNetwork\n",
+							"\"\"\"\n",
+							"\n",
+							"spark.sql(final_factless_sql).createOrReplaceTempView(\"CustomerRelationshipFactlessFinal\")\n",
+							"\n",
+							"print(\"Customer relationship factless fact table prepared\")"
+						],
+						"outputs": [],
+						"execution_count": 7
+					},
+					{
+						"cell_type": "code",
+						"source": [
+							"# Cell 7: Delta Table Write with Local Checkpoint Cleanup\n",
+							"\n",
+							"print(\"Writing Customer Relationship Network Factless Fact to Delta table...\")\n",
+							"\n",
+							"try:\n",
+							"    # Get final dataset\n",
+							"    customer_relationship_factless = spark.table(\"CustomerRelationshipFactlessFinal\")\n",
+							"    \n",
+							"    # Check if table exists\n",
+							"    table_exists = False\n",
+							"    try:\n",
+							"        existing_df = spark.read.format(\"delta\").load(output_delta_path)\n",
+							"        table_exists = True\n",
+							"        print(\"Table exists, performing full refresh\")\n",
+							"        \n",
+							"    except Exception as e:\n",
+							"        table_exists = False\n",
+							"        print(f\"Table doesn't exist yet, creating new table\")\n",
+							"    \n",
+							"    # Set Delta table options for optimal performance\n",
+							"    delta_options = {\n",
+							"        \"delta.logRetentionDuration\": \"30 days\",\n",
+							"        \"delta.autoOptimize.optimizeWrite\": \"true\",\n",
+							"        \"delta.autoOptimize.autoCompact\": \"true\",\n",
+							"        \"mergeSchema\": \"true\"\n",
+							"    }\n",
+							"    \n",
+							"    if table_exists:\n",
+							"        # Full table overwrite\n",
+							"        (customer_relationship_factless.write\n",
+							"            .format(\"delta\")\n",
+							"            .mode(\"overwrite\")\n",
+							"            .options(**delta_options)\n",
+							"            .save(output_delta_path))\n",
+							"        \n",
+							"        print(\"Existing factless fact table overwritten\")\n",
+							"             \n",
+							"    else:\n",
+							"        # Create new table\n",
+							"        (customer_relationship_factless.write\n",
+							"            .format(\"delta\")\n",
+							"            .options(**delta_options)\n",
+							"            .save(output_delta_path))\n",
+							"        \n",
+							"        print(\"New factless fact table created successfully\")\n",
+							"    \n",
+							"    # Optimize table for query performance\n",
+							"    try:\n",
+							"        spark.sql(f\"\"\"\n",
+							"        OPTIMIZE delta.`{output_delta_path}`\n",
+							"        ZORDER BY Input_Customer_Number, Level\n",
+							"        \"\"\")\n",
+							"        print(\"Table optimization completed\")\n",
+							"    except Exception as e:\n",
+							"        print(f\"Table optimization skipped: {str(e)}\")\n",
+							"     \n",
+							"    # Verify final write\n",
+							"    final_count = spark.read.format(\"delta\").load(output_delta_path).count()\n",
+							"    unique_customers = spark.read.format(\"delta\").load(output_delta_path).select(\"Input_Customer_Number\").distinct().count()\n",
+							"    \n",
+							"    print(f\"\\nWRITE OPERATION SUMMARY:\")\n",
+							"    print(f\"Total relationship facts: {final_count:,}\")\n",
+							"    print(f\"Unique input customers: {unique_customers:,}\")\n",
+							"    print(f\"Average relationships per customer: {final_count/(unique_customers if unique_customers > 0 else 1):.1f}\")\n",
+							"    print(f\"Successfully saved to: {database_name}.{table_name}\")\n",
+							"    print(f\"Delta table location: {output_delta_path}\")\n",
+							"    print(f\"Business Date: {business_date}\")\n",
+							"    print(f\"Source System: {source_system_name}\")\n",
+							"    \n",
+							"    # Clean up local checkpoint directory\n",
+							"    print(f\"\\nCleaning up local checkpoint directory...\")\n",
+							"    try:\n",
+							"        if os.path.exists(checkpoint_path):\n",
+							"            shutil.rmtree(checkpoint_path)\n",
+							"            print(f\"Local checkpoint directory removed: {checkpoint_path}\")\n",
+							"        else:\n",
+							"            print(f\"No checkpoint directory found to clean up\")\n",
+							"            \n",
+							"    except Exception as cleanup_error:\n",
+							"        print(f\"Checkpoint cleanup failed: {str(cleanup_error)}\")\n",
+							"        print(f\"Manual cleanup may be required for: {checkpoint_path}\")\n",
+							"\n",
+							"except Exception as e:\n",
+							"    logging.error(f\"Error writing to Delta table: {str(e)}\")\n",
+							"    print(f\"Delta table write failed: {str(e)}\")\n",
+							"    \n",
+							"    # Still attempt cleanup even if main process failed\n",
+							"    print(\"Attempting checkpoint cleanup despite processing failure...\")\n",
+							"    try:\n",
+							"        if os.path.exists(checkpoint_path):\n",
+							"            shutil.rmtree(checkpoint_path)\n",
+							"            print(f\"Checkpoint directory cleaned up after failure\")\n",
+							"    except:\n",
+							"        print(f\"Checkpoint cleanup also failed\")\n",
+							"    \n",
+							"    raise"
+						],
+						"outputs": [],
+						"execution_count": 8
 					}
 				]
 			},
