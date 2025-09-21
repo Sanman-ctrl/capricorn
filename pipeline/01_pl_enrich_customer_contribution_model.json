@@ -1,0 +1,335 @@
+{
+	"name": "01_pl_enrich_customer_contribution_model",
+	"properties": {
+		"description": "Postilion Stats Transaction Loads",
+		"activities": [
+			{
+				"name": "ForEachEntity",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "LookupEntity",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('LookupEntity').output.value",
+						"type": "Expression"
+					},
+					"isSequential": false,
+					"activities": [
+						{
+							"name": "LookupOldWaterMarkActivity",
+							"type": "Lookup",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "AzureSqlSource",
+									"sqlReaderQuery": {
+										"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\nFROM \"silver\".\"TblLoadEntity\"\nWHERE \"SourceSystemName\" = '@{item().SourceSystemName}' AND \"EntityName\" = '@{item().EntityName}'",
+										"type": "Expression"
+									},
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"dataset": {
+									"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+									"type": "DatasetReference",
+									"parameters": {
+										"SchemaName": "default",
+										"TableName": "default"
+									}
+								}
+							}
+						},
+						{
+							"name": "ScriptUpdateWatermark",
+							"type": "Script",
+							"dependsOn": [
+								{
+									"activity": "pl_Customer_Contribution_Model",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"linkedServiceName": {
+								"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+								"type": "LinkedServiceReference",
+								"parameters": {
+									"DBName": "AdfMetastoreDb",
+									"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+								}
+							},
+							"typeProperties": {
+								"scripts": [
+									{
+										"type": "NonQuery",
+										"text": {
+											"value": "UPDATE \"silver\".\"TblLoadEntity\"\nSET\n      \"WatermarkValue\" = '@{formatDateTime(utcNow(), 'yyyy-MM-dd')}'\n     ,\"LoadStatusMessage\" = '@{activity('pl_Customer_Contribution_Model').status}'\n     ,\"CopyDuration\" = @{div(div(sub(ticks(activity('pl_Customer_Contribution_Model').ExecutionEndTime), ticks(activity('pl_Customer_Contribution_Model').ExecutionStartTime)), 10000), 60000)}\n     ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = @{item().RowID})",
+											"type": "Expression"
+										}
+									}
+								],
+								"scriptBlockExecutionTimeout": "02:00:00"
+							}
+						},
+						{
+							"name": "pl_Customer_Contribution_Model",
+							"type": "ExecutePipeline",
+							"dependsOn": [
+								{
+									"activity": "LookupOldWaterMarkActivity",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "pl_Customer_Contribution_Model",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true,
+								"parameters": {
+									"pStorageAccountName": {
+										"value": "@item().StorageAccountName",
+										"type": "Expression"
+									},
+									"pReportingDate": {
+										"value": "@if(\n  equals(dayOfMonth(addDays(pipeline().parameters.pReportingDate, 1)), 1),\n  pipeline().parameters.pReportingDate,\n  formatDateTime(addDays(startOfMonth(pipeline().parameters.pReportingDate), -1), 'yyyy-MM-dd')\n)",
+										"type": "Expression"
+									}
+								}
+							}
+						},
+						{
+							"name": "Set TargetSchema",
+							"type": "SetVariable",
+							"dependsOn": [
+								{
+									"activity": "pl_Customer_Contribution_Model",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "vTargetSchemaName",
+								"value": {
+									"value": "@item().TargetSchemaName",
+									"type": "Expression"
+								}
+							}
+						},
+						{
+							"name": "Set Storage Account",
+							"type": "SetVariable",
+							"dependsOn": [
+								{
+									"activity": "Set TargetSchema",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "vStorageAccount",
+								"value": {
+									"value": "@item().StorageAccountName",
+									"type": "Expression"
+								}
+							}
+						},
+						{
+							"name": "Set Source System Name",
+							"type": "SetVariable",
+							"dependsOn": [
+								{
+									"activity": "Set Storage Account",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "vSourceSystemName",
+								"value": {
+									"value": "@item().SourceSystemName",
+									"type": "Expression"
+								}
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "LookupEntity",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "SELECT\n       \"RowID\"\n      ,\"SourceSystemName\"\n      ,\"SourceSchemaName01\"\n      ,\"SourceTableName01\"\n      ,\"StorageAccountName\"\n      ,\"TargetSchemaName\"\n      ,\"EntityName\"\n      ,\"EntityPrimaryKey\"\n      ,\"WatermarkValue\"\n      ,\"ComputeType\"\n      ,\"ComputeCoreCount\"\n      ,\"SourceColumnToSelect\"\n      ,\"SourceColumnCastToDate\"\n      ,\"SourceColumnCastToTimestamp\"\n      ,\"SourceColumnCastToLong\"\n      ,\"SourceColumnCastToDecimal21Two\"\n      ,\"SourceColumnCastToDecimal21Three\"\n      ,\"SourceColumnCastToDecimal21Four\"\n      ,\"SourceColumnCastToInteger\"\n      ,\"SourceColumnCastToString\"\nFROM \"silver\".\"LoadEntity\"\nWHERE \"EntityLoadFlag\" = '@{pipeline().parameters.EntityLoadFlag}' AND \"EntityType\" = '@{pipeline().parameters.EntityType}' AND \"SourceSystemName\" = '@{pipeline().parameters.SourceSystemName}' AND \"EntityName\" like '@{pipeline().parameters.EntityName}'",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "ForEach IDM Table",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "ForEachEntity",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@createArray('IDM_Account_Fund_Benefit_Cost_Monthly', 'IDM_Account_Contribution_Acquiring_Monthly', 'IDM_Account_Commission_Income', 'IDM_Account_Commission_Income_Monthly','IDM_Account_Interchange_Amount','IDM_Account_Phoenix_Charges_Monthly')",
+						"type": "Expression"
+					},
+					"activities": [
+						{
+							"name": "ScriptCreateServerlessViewsSilver_IDM",
+							"type": "Script",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"linkedServiceName": {
+								"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+								"type": "LinkedServiceReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('silver','_',variables('vSourceSystemName'))",
+										"type": "Expression"
+									}
+								}
+							},
+							"typeProperties": {
+								"scripts": [
+									{
+										"type": "NonQuery",
+										"text": {
+											"value": "CREATE OR ALTER VIEW [@{variables('vTargetSchemaName')}].[@{item()}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK '@{concat('abfss://silver@', variables('vStorageAccount'), '.dfs.core.windows.net/', variables('vSourceSystemName'), '/customer_contribution/', item())}',\n        FORMAT = 'DELTA'\n    ) AS [result]",
+											"type": "Expression"
+										}
+									}
+								],
+								"scriptBlockExecutionTimeout": "02:00:00"
+							}
+						}
+					]
+				}
+			}
+		],
+		"parameters": {
+			"SourceSystemName": {
+				"type": "string",
+				"defaultValue": "enriched_data"
+			},
+			"EntityType": {
+				"type": "string",
+				"defaultValue": "custom"
+			},
+			"EntityName": {
+				"type": "string",
+				"defaultValue": "IDM_Customer_Contribution"
+			},
+			"EntityLoadFlag": {
+				"type": "string",
+				"defaultValue": "1"
+			},
+			"pReportingDate": {
+				"type": "string",
+				"defaultValue": "2025-07-31"
+			}
+		},
+		"variables": {
+			"vTargetSchemaName": {
+				"type": "String",
+				"defaultValue": "dbo"
+			},
+			"vStorageAccount": {
+				"type": "String"
+			},
+			"vSourceSystemName": {
+				"type": "String"
+			}
+		},
+		"folder": {
+			"name": "02_silver/enriched_data/custom/customer_contribution"
+		},
+		"annotations": []
+	}
+}

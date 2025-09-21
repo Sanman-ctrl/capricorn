@@ -1,0 +1,100 @@
+{
+	"name": "02_pl_enriched_customer_contribution_model_once_off_load",
+	"properties": {
+		"activities": [
+			{
+				"name": "Lookup Periods",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": {
+							"value": "SELECT distinct\n      [Period_End_Date]    \n  FROM [silver_phoenix_bwk].[dbo].[Global_Account_Statistics_Monthly]\n  WHERE [Period_End_Date]  >= '@{pipeline().parameters.pDateFrom}'\n  ORDER BY [Period_End_Date]",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_SynapseSqlTable_bwk_edas",
+						"type": "DatasetReference",
+						"parameters": {
+							"ServerName": "default",
+							"DBName": "default",
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "ForEach Period",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Lookup Periods",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Lookup Periods').output.value",
+						"type": "Expression"
+					},
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "Run Customer Contribution Model",
+							"type": "ExecutePipeline",
+							"dependsOn": [],
+							"policy": {
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "01_pl_enrich_customer_contribution_model",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true,
+								"parameters": {
+									"SourceSystemName": "enriched_data",
+									"EntityType": "custom",
+									"EntityName": "IDM_Customer_Contribution",
+									"EntityLoadFlag": "1",
+									"pReportingDate": {
+										"value": "@substring(item().Period_End_Date, 0, 10)",
+										"type": "Expression"
+									}
+								}
+							}
+						}
+					]
+				}
+			}
+		],
+		"parameters": {
+			"pDateFrom": {
+				"type": "string",
+				"defaultValue": "2024-07-31"
+			}
+		},
+		"folder": {
+			"name": "02_silver/enriched_data/custom/customer_contribution"
+		},
+		"annotations": []
+	}
+}
