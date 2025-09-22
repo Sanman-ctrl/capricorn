@@ -64,25 +64,17 @@
 				"userProperties": [],
 				"typeProperties": {
 					"source": {
-						"type": "SqlDWSource",
-						"sqlReaderQuery": {
-							"value": "SELECT distinct\n      [Period_End_Date]    \n  FROM [silver_phoenix_bwk].[dbo].[Global_Account_Statistics_Monthly]\n  WHERE [Period_End_Date]  >= '@{pipeline().parameters.pDateFrom}'\n  ORDER BY [Period_End_Date]SELECT distinct\n      [Period_End_Date]    \n  FROM [silver_phoenix_bwk].[dbo].[Global_Account_Statistics_Monthly]\n  WHERE [Period_End_Date]  >= '@{pipeline().parameters.pDateFrom}'\n  ORDER BY [Period_End_Date]\n",
-							"type": "Expression"
-						},
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": "WITH MonthEndPeriods AS (\r\n    -- Start with the provided date (should be a month end)\r\n    SELECT \r\n        CAST('@{pipeline().parameters.pDateFrom}' AS DATE) AS PeriodEndDate,\r\n        0 AS MonthOffset\r\n    \r\n    UNION ALL\r\n    \r\n    -- Recursively generate subsequent month ends\r\n    SELECT \r\n        EOMONTH(CAST('@{pipeline().parameters.pDateFrom}' AS DATE), MonthOffset + 1) AS PeriodEndDate,\r\n        MonthOffset + 1\r\n    FROM MonthEndPeriods\r\n    WHERE MonthOffset < DATEDIFF(MONTH, \r\n                                CAST('@{pipeline().parameters.pDateFrom}' AS DATE), \r\n                                EOMONTH(DATEADD(MONTH, -1, GETDATE())))\r\n)\r\nSELECT \r\n    FORMAT(PeriodEndDate, 'yyyy-MM-dd') AS Period\r\nFROM MonthEndPeriods\r\nORDER BY PeriodEndDate;",
 						"queryTimeout": "02:00:00",
 						"partitionOption": "None"
 					},
 					"dataset": {
-						"referenceName": "ds_SynapseSqlTable_bwk_edas",
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
 						"type": "DatasetReference",
 						"parameters": {
-							"ServerName": {
-								"value": "@if(\n    equals(pipeline().parameters.pEnvironment, 'dev'), \n    'synw-bwk-edas-shared-product-dev-001.sql.azuresynapse.net', \n    if(\n        equals(pipeline().parameters.pEnvironment, 'qa'), \n        'synw-bwk-edas-shared-product-qa-001-ondemand.sql.azuresynapse.net',\n        if(\n            equals(pipeline().parameters.pEnvironment, 'prd'), \n            'https://synw-bwk-edas-shared-product-qa-001.dev.azuresynapse.net', \n            ''\n        )\n    )\n)",
-								"type": "Expression"
-							},
-							"DBName": "silver_phoenix_bwk",
-							"SchemaName": "dbo",
-							"TableName": "Global_Account_Statistics_Monthly"
+							"SchemaName": "default",
+							"TableName": "default"
 						}
 					},
 					"firstRowOnly": false
