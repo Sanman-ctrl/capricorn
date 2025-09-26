@@ -6,47 +6,28 @@
 		},
 		"nbformat": 4,
 		"nbformat_minor": 2,
-		"bigDataPool": {
-			"referenceName": "synsp34large01",
-			"type": "BigDataPoolReference"
-		},
 		"sessionProperties": {
-			"driverMemory": "112g",
-			"driverCores": 16,
-			"executorMemory": "112g",
-			"executorCores": 16,
+			"driverMemory": "28g",
+			"driverCores": 4,
+			"executorMemory": "28g",
+			"executorCores": 4,
 			"numExecutors": 2,
 			"conf": {
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "22f0ed4a-3cec-4c3d-9d7d-c8e72a19ceeb"
+				"spark.autotune.trackingId": "68c5d44e-5c84-41c2-8ab0-8c596220d83c"
 			}
 		},
 		"metadata": {
 			"saveOutput": true,
-			"enableDebugMode": true,
+			"enableDebugMode": false,
 			"kernelspec": {
 				"name": "synapse_pyspark",
 				"display_name": "Synapse PySpark"
 			},
 			"language_info": {
 				"name": "python"
-			},
-			"a365ComputeOptions": {
-				"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synsp34large01",
-				"name": "synsp34large01",
-				"type": "Spark",
-				"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synsp34large01",
-				"auth": {
-					"type": "AAD",
-					"authResource": "https://dev.azuresynapse.net"
-				},
-				"sparkVersion": "3.4",
-				"nodeCount": 10,
-				"cores": 16,
-				"memory": 112,
-				"automaticScaleJobs": false
 			},
 			"sessionKeepAliveTimeout": 30
 		},
@@ -106,7 +87,7 @@
 					"# Configure logging\n",
 					"logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')"
 				],
-				"execution_count": 132
+				"execution_count": 1
 			},
 			{
 				"cell_type": "code",
@@ -117,10 +98,10 @@
 				},
 				"source": [
 					"# Configuration parameters for Commission Income Model\n",
-					"reporting_period_end = '2024-12-31'  # Month-end date for reporting.\n",
+					"reporting_period_end = '2025-04-30'  # Month-end date for reporting.\n",
 					"storage_account_name = \"dlsbwkdlakeencurdev001\""
 				],
-				"execution_count": 133
+				"execution_count": 2
 			},
 			{
 				"cell_type": "code",
@@ -174,7 +155,7 @@
 					"    'deposit_transaction': f\"{silver_base_path}/phoenix_bwk/dbo/Deposit_Transaction\",\n",
 					"    'loan_transaction': f\"{silver_base_path}/phoenix_bwk/dbo/Loan_Transaction\",\n",
 					"    'deposit_account_class': f\"{silver_base_path}/phoenix_bwk/dbo/Deposit_Account_Class\",\n",
-					"    'commission_rate': f\"{silver_base_path}/lookup/dbo/commission_rate\",\n",
+					"    'commission_rate': f\"{silver_base_path}/lookup/dbo/Commission_Rate\",\n",
 					"    'channel_service': f\"{silver_base_path}/phoenix_bwk/dbo/Channel_Service\",\n",
 					"    'channel_service_type': f\"{silver_base_path}/phoenix_bwk/dbo/Channel_Service_Type\",\n",
 					"    'transaction_channel': f\"{silver_base_path}/lookup/dbo/Transaction_Channel\",\n",
@@ -207,7 +188,7 @@
 					"logging.info(f\"Output location: {output_base_path}\")\n",
 					"logging.info(f\"Rejects table location: {rejects_delta_path}\")"
 				],
-				"execution_count": 134
+				"execution_count": 3
 			},
 			{
 				"cell_type": "markdown",
@@ -310,7 +291,7 @@
 					"print(\"Enhanced approach: FACT_Banking_Transaction + Complete Transaction Data (Deposit/Loan) + DIM_Account (fallback) + Transaction_Type (Amount_Signed)\")\n",
 					"print(\"All source tables loaded - ready for proper customer account attribution with Amount_Signed calculation\")"
 				],
-				"execution_count": 135
+				"execution_count": 4
 			},
 			{
 				"cell_type": "markdown",
@@ -386,7 +367,7 @@
 					"\n",
 					""
 				],
-				"execution_count": 136
+				"execution_count": 5
 			},
 			{
 				"cell_type": "code",
@@ -394,7 +375,7 @@
 					"collapsed": false
 				},
 				"source": [
-					"# Cell 6: MTC Prepaid Commission Calculation - UPDATED with Amount_Signed\n",
+					"# Cell 6: MTC Prepaid Commission Calculation - UPDATED with new Commission_Rate schema\n",
 					"\n",
 					"mtc_prepaid_commission_sql = f\"\"\"\n",
 					"CREATE OR REPLACE TEMPORARY VIEW mtc_prepaid_commissions AS\n",
@@ -422,11 +403,11 @@
 					"        )\n",
 					"),\n",
 					"latest_prepaid_rates AS (\n",
-					"    SELECT *, ROW_NUMBER() OVER (ORDER BY Commission_Rate_Identifier DESC) as rn\n",
+					"    SELECT *, ROW_NUMBER() OVER (ORDER BY Commission_Key DESC) as rn\n",
 					"    FROM commission_rate_source\n",
 					"    WHERE Commission_Name LIKE '%MTC prepaid airtime sales%'\n",
-					"        AND Record_Active = 'True'\n",
-					"        AND Rate_Indicator = 'True'\n",
+					"        AND Record_Active = 'true'\n",
+					"        AND is_Default_Rate = 'true'\n",
 					"        AND '{reporting_period_end}' BETWEEN Record_Valid_From AND Record_Valid_To\n",
 					")\n",
 					"SELECT DISTINCT\n",
@@ -467,9 +448,9 @@
 					"\"\"\"\n",
 					"\n",
 					"spark.sql(mtc_prepaid_commission_sql)\n",
-					"print(\"MTC Prepaid commission view created with Amount_Signed calculation\")"
+					"print(\"MTC Prepaid commission view created with updated Commission_Rate schema\")"
 				],
-				"execution_count": 137
+				"execution_count": 6
 			},
 			{
 				"cell_type": "code",
@@ -477,7 +458,7 @@
 					"collapsed": false
 				},
 				"source": [
-					"# Cell 7: MTC Contract Commission Calculation - UPDATED with Amount_Signed\n",
+					"# Cell 7: MTC Contract Commission Calculation - UPDATED with new Commission_Rate schema\n",
 					"\n",
 					"mtc_contract_commission_sql = f\"\"\"\n",
 					"CREATE OR REPLACE TEMPORARY VIEW mtc_contract_commissions AS\n",
@@ -505,10 +486,10 @@
 					"    )\n",
 					"),\n",
 					"contract_rates AS (\n",
-					"    SELECT *, ROW_NUMBER() OVER (PARTITION BY Commission_Lower_Transaction_Value, Commission_Upper_Transaction_Value ORDER BY Commission_Rate_Identifier DESC) as rn\n",
+					"    SELECT *, ROW_NUMBER() OVER (PARTITION BY Value_Band_From, Value_Band_To ORDER BY Commission_Key DESC) as rn\n",
 					"    FROM commission_rate_source\n",
 					"    WHERE Commission_Name LIKE '%MTC contract airtime sales%'\n",
-					"        AND Record_Active = 'True'\n",
+					"        AND Record_Active = 'true'\n",
 					"        AND '{reporting_period_end}' BETWEEN Record_Valid_From AND Record_Valid_To\n",
 					")\n",
 					"SELECT DISTINCT\n",
@@ -541,7 +522,7 @@
 					"    LAST_DAY(bt.Effective_Date) AS period_end_date_key\n",
 					"FROM contract_txns bt\n",
 					"JOIN contract_rates cr\n",
-					"    ON ABS(COALESCE(bt.Transaction_Amount, 0)) BETWEEN cr.Commission_Lower_Transaction_Value AND cr.Commission_Upper_Transaction_Value\n",
+					"    ON ABS(COALESCE(bt.Transaction_Amount, 0)) BETWEEN cr.Value_Band_From AND cr.Value_Band_To\n",
 					"    AND cr.rn = 1\n",
 					"JOIN deposit_account_class_source dac ON bt.Account_Class_Code = dac.Class_Code\n",
 					"INNER JOIN transaction_channel_source tc\n",
@@ -551,9 +532,9 @@
 					"\"\"\"\n",
 					"\n",
 					"spark.sql(mtc_contract_commission_sql)\n",
-					"print(\"MTC Contract commission view created with Amount_Signed support\")"
+					"print(\"MTC Contract commission view created with updated Commission_Rate schema\")"
 				],
-				"execution_count": 138
+				"execution_count": 7
 			},
 			{
 				"cell_type": "code",
@@ -561,7 +542,7 @@
 					"collapsed": false
 				},
 				"source": [
-					"# Cell 8: Electricity Commission Calculation - UPDATED with Amount_Signed\n",
+					"# Cell 8: Electricity Commission Calculation - UPDATED with new Commission_Rate schema\n",
 					"\n",
 					"electricity_commission_sql = f\"\"\"\n",
 					"CREATE OR REPLACE TEMPORARY VIEW electricity_commissions AS\n",
@@ -589,10 +570,10 @@
 					"    )\n",
 					"),\n",
 					"latest_electricity_rates AS (\n",
-					"    SELECT *, ROW_NUMBER() OVER (ORDER BY Commission_Rate_Identifier DESC) as rn\n",
+					"    SELECT *, ROW_NUMBER() OVER (ORDER BY Commission_Key DESC) as rn\n",
 					"    FROM commission_rate_source\n",
 					"    WHERE Commission_Name LIKE 'MobiPay prepaid electricity sales%'\n",
-					"        AND Record_Active = 'True'\n",
+					"        AND Record_Active = 'true'\n",
 					"        AND '{reporting_period_end}' BETWEEN Record_Valid_From AND Record_Valid_To\n",
 					")\n",
 					"SELECT DISTINCT\n",
@@ -633,9 +614,9 @@
 					"\"\"\"\n",
 					"\n",
 					"spark.sql(electricity_commission_sql)\n",
-					"print(\"Electricity commission view created with Amount_Signed calculation\")"
+					"print(\"Electricity commission view created with updated Commission_Rate schema\")"
 				],
-				"execution_count": 139
+				"execution_count": 8
 			},
 			{
 				"cell_type": "code",
@@ -643,7 +624,7 @@
 					"collapsed": false
 				},
 				"source": [
-					"# Cell 9: DSTV Commission Calculation - UPDATED with Amount_Signed\n",
+					"# Cell 9: DSTV Commission Calculation - UPDATED with new Commission_Rate schema\n",
 					"\n",
 					"dstv_commission_sql = f\"\"\"\n",
 					"CREATE OR REPLACE TEMPORARY VIEW dstv_commissions AS\n",
@@ -667,18 +648,18 @@
 					"    )\n",
 					"),\n",
 					"latest_dstv_rates AS (\n",
-					"    SELECT *, ROW_NUMBER() OVER (ORDER BY Commission_Rate_Identifier DESC) as rn\n",
+					"    SELECT *, ROW_NUMBER() OVER (ORDER BY Commission_Key DESC) as rn\n",
 					"    FROM commission_rate_source\n",
 					"    WHERE Commission_Name = 'MobiPay account payment - DSTV/ GoTV / Mun of Walvis Bay'\n",
 					"        AND Commission_Name NOT LIKE '%Payable%'\n",
-					"        AND Record_Active = 'True'\n",
+					"        AND Record_Active = 'true'\n",
 					"        AND '{reporting_period_end}' BETWEEN Record_Valid_From AND Record_Valid_To\n",
 					"),\n",
 					"latest_dstv_payable_rates AS (\n",
-					"    SELECT *, ROW_NUMBER() OVER (ORDER BY Commission_Rate_Identifier DESC) as rn\n",
+					"    SELECT *, ROW_NUMBER() OVER (ORDER BY Commission_Key DESC) as rn\n",
 					"    FROM commission_rate_source\n",
 					"    WHERE Commission_Name = 'MobiPay account payment - DSTV/ GoTV / Mun of Walvis Bay - Payable'\n",
-					"        AND Record_Active = 'True'\n",
+					"        AND Record_Active = 'true'\n",
 					"        AND '{reporting_period_end}' BETWEEN Record_Valid_From AND Record_Valid_To\n",
 					")\n",
 					"SELECT DISTINCT\n",
@@ -720,9 +701,9 @@
 					"\"\"\"\n",
 					"\n",
 					"spark.sql(dstv_commission_sql)\n",
-					"print(\"DSTV commission view created with Amount_Signed calculation for both Commission_Amount and Commission_Amount_Payable\")"
+					"print(\"DSTV commission view created with updated Commission_Rate schema\")"
 				],
-				"execution_count": 140
+				"execution_count": 9
 			},
 			{
 				"cell_type": "code",
@@ -771,7 +752,7 @@
 					"spark.sql(final_commission_results_sql)\n",
 					"print(\"Final commission results view created with corrected Amount field mapping\")"
 				],
-				"execution_count": 141
+				"execution_count": 10
 			},
 			{
 				"cell_type": "code",
@@ -800,7 +781,7 @@
 					"  ON cust.Account_SKey = acc.Account_SKey\n",
 					"WHERE stg.Commission_Type_Key IN (1, 2, 3, 4)"
 				],
-				"execution_count": 142
+				"execution_count": 11
 			},
 			{
 				"cell_type": "code",
@@ -847,7 +828,7 @@
 					"FROM commission_results_with_customer_leg\n",
 					"WHERE Account_Number_Customer IS NOT NULL"
 				],
-				"execution_count": 143
+				"execution_count": 12
 			},
 			{
 				"cell_type": "code",
@@ -880,7 +861,7 @@
 					"  Period_End_Year,\n",
 					"  Period_End_Date"
 				],
-				"execution_count": 144
+				"execution_count": 13
 			},
 			{
 				"cell_type": "code",
@@ -947,7 +928,7 @@
 					"        print(daily_commission_df.columns)\n",
 					"    raise"
 				],
-				"execution_count": 145
+				"execution_count": 14
 			},
 			{
 				"cell_type": "code",
@@ -1018,7 +999,7 @@
 					"        print(monthly_commission_df.columns)\n",
 					"    raise"
 				],
-				"execution_count": 146
+				"execution_count": 15
 			}
 		]
 	}
