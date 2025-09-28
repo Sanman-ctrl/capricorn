@@ -6,21 +6,17 @@
 		},
 		"nbformat": 4,
 		"nbformat_minor": 2,
-		"bigDataPool": {
-			"referenceName": "synsp34med01",
-			"type": "BigDataPoolReference"
-		},
 		"sessionProperties": {
-			"driverMemory": "56g",
-			"driverCores": 8,
-			"executorMemory": "56g",
-			"executorCores": 8,
+			"driverMemory": "28g",
+			"driverCores": 4,
+			"executorMemory": "28g",
+			"executorCores": 4,
 			"numExecutors": 2,
 			"conf": {
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "24b36b63-4f00-4669-852a-c9e7527b8e27"
+				"spark.autotune.trackingId": "46235e92-f8d3-40d5-9d79-338ce4b1b0c4"
 			}
 		},
 		"metadata": {
@@ -32,21 +28,6 @@
 			},
 			"language_info": {
 				"name": "python"
-			},
-			"a365ComputeOptions": {
-				"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synsp34med01",
-				"name": "synsp34med01",
-				"type": "Spark",
-				"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synsp34med01",
-				"auth": {
-					"type": "AAD",
-					"authResource": "https://dev.azuresynapse.net"
-				},
-				"sparkVersion": "3.4",
-				"nodeCount": 10,
-				"cores": 8,
-				"memory": 56,
-				"automaticScaleJobs": false
 			},
 			"sessionKeepAliveTimeout": 30
 		},
@@ -106,7 +87,7 @@
 					"storage_account_name = \"dlsbwkdlakeencurdev001\"\n",
 					"business_date = '2025-06-26'"
 				],
-				"execution_count": 1
+				"execution_count": null
 			},
 			{
 				"cell_type": "code",
@@ -149,30 +130,8 @@
 					"output_base_path = f\"abfss://{output_container_name}@{storage_account_name}.dfs.core.windows.net\"\n",
 					"output_delta_path = f\"{output_base_path}/{table_name}\"\n",
 					"\n",
-					"# SYNAPSE LOCAL STORAGE CHECKPOINT CONFIGURATION\n",
-					"local_checkpoint_base = \"/tmp/spark-checkpoints\"\n",
-					"checkpoint_path = f\"{local_checkpoint_base}/{table_name}\"\n",
+					"# Initialize checkpoint as unavailable by default\n",
 					"checkpoint_available = False\n",
-					"\n",
-					"# Function to setup and clean local checkpoint directory\n",
-					"def setup_local_checkpoint_dir(path):\n",
-					"    \"\"\"Setup and clean local checkpoint directory for Synapse\"\"\"\n",
-					"    try:\n",
-					"        # Remove existing checkpoint directory if it exists\n",
-					"        if os.path.exists(path):\n",
-					"            shutil.rmtree(path)\n",
-					"            print(f\"Removed existing local checkpoint directory: {path}\")\n",
-					"        \n",
-					"        # Create fresh checkpoint directory\n",
-					"        os.makedirs(path, exist_ok=True)\n",
-					"        print(f\"Created local checkpoint directory: {path}\")\n",
-					"        return True\n",
-					"    except Exception as e:\n",
-					"        print(f\"Warning: Could not setup local checkpoint directory: {e}\")\n",
-					"        return False\n",
-					"\n",
-					"# Setup local checkpoint directory\n",
-					"checkpoint_setup_success = setup_local_checkpoint_dir(checkpoint_path)\n",
 					"\n",
 					"# Initialize Spark with performance configurations\n",
 					"spark = SparkSession.builder \\\n",
@@ -197,24 +156,21 @@
 					"# Set additional runtime configurations\n",
 					"spark.conf.set(\"spark.sql.repl.eagerEval.enabled\", \"true\")\n",
 					"\n",
-					"# Set checkpoint directory with fallback strategy\n",
-					"if checkpoint_setup_success:\n",
-					"    try:\n",
-					"        spark.sparkContext.setCheckpointDir(checkpoint_path)\n",
-					"        checkpoint_available = True\n",
-					"        print(f\"Synapse checkpoint directory set: {checkpoint_path}\")\n",
-					"    except Exception as e:\n",
-					"        checkpoint_available = False\n",
-					"        print(f\"Checkpoint setup failed: {str(e)}\")\n",
-					"        print(\"Will use cache-only strategy\")\n",
-					"else:\n",
-					"    print(\"Checkpoint setup failed - will use cache-only strategy\")\n",
+					"# Attempt to set checkpoint directory with proper error handling\n",
+					"checkpoint_path = f\"abfss://{output_container_name}@{storage_account_name}.dfs.core.windows.net/checkpoints/{table_name}\"\n",
 					"\n",
-					"checkpoint_available = False\n",
+					"try:\n",
+					"    spark.sparkContext.setCheckpointDir(checkpoint_path)\n",
+					"    checkpoint_available = True\n",
+					"    print(f\"Checkpoint directory set successfully: {checkpoint_path}\")\n",
+					"except Exception as e:\n",
+					"    checkpoint_available = False\n",
+					"    print(f\"Checkpoint setup failed: {str(e)}\")\n",
+					"    print(\"Will use cache-only strategy for optimal performance\")\n",
 					"\n",
 					"print(f\"Spark session initialized for Synapse with {'checkpoint' if checkpoint_available else 'cache'} strategy\")"
 				],
-				"execution_count": null
+				"execution_count": 2
 			},
 			{
 				"cell_type": "code",
@@ -262,7 +218,7 @@
 					"valid_rel_count = valid_relationships.count()\n",
 					"print(f\"Valid relationships prepared and cached: {valid_rel_count} records\")"
 				],
-				"execution_count": null
+				"execution_count": 3
 			},
 			{
 				"cell_type": "code",
@@ -313,7 +269,7 @@
 					"\n",
 					"print(f\"Active customer base prepared (deduplicated)\")"
 				],
-				"execution_count": null
+				"execution_count": 4
 			},
 			{
 				"cell_type": "code",
@@ -348,7 +304,7 @@
 					"\n",
 					"print(\"Performance indexes created\")"
 				],
-				"execution_count": null
+				"execution_count": 5
 			},
 			{
 				"cell_type": "code",
@@ -401,7 +357,7 @@
 					"\n",
 					"print(\"Relationship data prepared and filtered\")"
 				],
-				"execution_count": null
+				"execution_count": 6
 			},
 			{
 				"cell_type": "code",
@@ -431,10 +387,17 @@
 					"    AND BR.To_Customer = VR.Related_Customer_Number\n",
 					"\"\"\")\n",
 					"\n",
-					"# Apply checkpoint or cache based on global flag\n",
+					"# Apply checkpoint or cache based on global flag with error handling\n",
 					"if checkpoint_available:\n",
-					"    level1_df = level1_df.repartition(20, \"Input_Customer_Number\").checkpoint()\n",
-					"    print(\"Level 1 checkpointed\")\n",
+					"    try:\n",
+					"        level1_df = level1_df.repartition(20, \"Input_Customer_Number\").checkpoint()\n",
+					"        print(\"Level 1 checkpointed successfully\")\n",
+					"    except Exception as e:\n",
+					"        print(f\"Level 1 checkpoint failed: {str(e)}\")\n",
+					"        print(\"Falling back to cache for Level 1\")\n",
+					"        level1_df = level1_df.repartition(20, \"Input_Customer_Number\").cache()\n",
+					"        level1_df.count()  # Force materialization\n",
+					"        checkpoint_available = False  # Disable for remaining levels\n",
 					"else:\n",
 					"    level1_df = level1_df.repartition(20, \"Input_Customer_Number\").cache()\n",
 					"    level1_df.count()  # Force materialization\n",
@@ -504,8 +467,15 @@
 					"        cumulative_df = spark.table(\"RelationshipNetwork_Cumulative\").union(new_relationships)\n",
 					"        \n",
 					"        if checkpoint_available:\n",
-					"            cumulative_df = cumulative_df.repartition(20, \"Input_Customer_Number\").checkpoint()\n",
-					"            print(f\"Level {current_level} checkpointed\")\n",
+					"            try:\n",
+					"                cumulative_df = cumulative_df.repartition(20, \"Input_Customer_Number\").checkpoint()\n",
+					"                print(f\"Level {current_level} checkpointed successfully\")\n",
+					"            except Exception as e:\n",
+					"                print(f\"Level {current_level} checkpoint failed: {str(e)}\")\n",
+					"                print(f\"Falling back to cache for Level {current_level}\")\n",
+					"                cumulative_df = cumulative_df.repartition(20, \"Input_Customer_Number\").cache()\n",
+					"                cumulative_df.count()  # Force materialization\n",
+					"                checkpoint_available = False  # Disable for remaining levels\n",
 					"        else:\n",
 					"            cumulative_df = cumulative_df.repartition(20, \"Input_Customer_Number\").cache()\n",
 					"            cumulative_df.count()  # Force materialization\n",
@@ -535,11 +505,11 @@
 					"\n",
 					"spark.sql(final_network_sql).createOrReplaceTempView(\"DiscoveredRelationshipNetwork\")\n",
 					"\n",
-					"# Clear Spark cache\n",
+					"# Clear Spark cache for memory management\n",
 					"spark.catalog.clearCache()\n",
 					"print(\"Relationship network discovery completed\")"
 				],
-				"execution_count": null
+				"execution_count": 7
 			},
 			{
 				"cell_type": "code",
@@ -582,12 +552,12 @@
 					"\n",
 					"print(\"Customer relationship factless fact table prepared\")"
 				],
-				"execution_count": null
+				"execution_count": 8
 			},
 			{
 				"cell_type": "code",
 				"source": [
-					"# Cell 7: Delta Table Write with Enhanced Checkpoint Cleanup\n",
+					"# Cell 7: Delta Table Write with Complete Checkpoint Directory Cleanup\n",
 					"\n",
 					"print(\"Writing Customer Relationship Network Factless Fact to Delta table...\")\n",
 					"\n",
@@ -656,39 +626,85 @@
 					"    print(f\"Business Date: {business_date}\")\n",
 					"    print(f\"Source System: {source_system_name}\")\n",
 					"    \n",
-					"    # Clean up checkpoint directory only if checkpointing was used\n",
+					"    # Complete cleanup of checkpoint directory if checkpointing was used\n",
 					"    if checkpoint_available:\n",
-					"        print(f\"\\nCleaning up checkpoint directory...\")\n",
+					"        print(f\"\\nRemoving checkpoint directory: {checkpoint_path}\")\n",
 					"        try:\n",
-					"            if os.path.exists(checkpoint_path):\n",
-					"                shutil.rmtree(checkpoint_path)\n",
-					"                print(f\"Checkpoint directory removed: {checkpoint_path}\")\n",
-					"            else:\n",
-					"                print(f\"No checkpoint directory found to clean up\")\n",
-					"                \n",
+					"            # Use Spark to remove the ADLS checkpoint directory\n",
+					"            spark.sql(f\"DROP TABLE IF EXISTS temp_checkpoint_cleanup\")\n",
+					"            \n",
+					"            # Delete the checkpoint directory using dbutils (Synapse equivalent)\n",
+					"            try:\n",
+					"                # Try using mssparkutils for Synapse\n",
+					"                from notebookutils import mssparkutils\n",
+					"                mssparkutils.fs.rm(checkpoint_path, recurse=True)\n",
+					"                print(\"Checkpoint directory removed successfully using mssparkutils\")\n",
+					"            except ImportError:\n",
+					"                # Fallback for environments without mssparkutils\n",
+					"                try:\n",
+					"                    # Use Hadoop filesystem API\n",
+					"                    hadoop_conf = spark.sparkContext._jsc.hadoopConfiguration()\n",
+					"                    fs = spark.sparkContext._jvm.org.apache.hadoop.fs.FileSystem.get(hadoop_conf)\n",
+					"                    path = spark.sparkContext._jvm.org.apache.hadoop.fs.Path(checkpoint_path)\n",
+					"                    if fs.exists(path):\n",
+					"                        fs.delete(path, True)  # True for recursive delete\n",
+					"                        print(\"Checkpoint directory removed successfully using Hadoop API\")\n",
+					"                    else:\n",
+					"                        print(\"Checkpoint directory not found - may have been auto-cleaned\")\n",
+					"                except Exception as hadoop_error:\n",
+					"                    print(f\"Hadoop API cleanup failed: {str(hadoop_error)}\")\n",
+					"                    # Try manual file listing and deletion\n",
+					"                    try:\n",
+					"                        checkpoint_files = spark.read.format(\"binaryFile\").load(checkpoint_path + \"/*\")\n",
+					"                        print(\"Checkpoint directory still contains files - manual cleanup may be required\")\n",
+					"                    except:\n",
+					"                        print(\"Checkpoint directory appears to be empty or already removed\")\n",
+					"                        \n",
 					"        except Exception as cleanup_error:\n",
-					"            print(f\"Checkpoint cleanup failed: {str(cleanup_error)}\")\n",
+					"            print(f\"Checkpoint directory cleanup failed: {str(cleanup_error)}\")\n",
 					"            print(f\"Manual cleanup may be required for: {checkpoint_path}\")\n",
 					"    else:\n",
-					"        print(f\"\\nNo checkpoint cleanup needed (cache-only strategy was used)\")\n",
+					"        print(f\"\\nCache-only strategy was used - clearing Spark cache\")\n",
+					"        try:\n",
+					"            spark.catalog.clearCache()\n",
+					"            print(\"Spark cache cleared successfully\")\n",
+					"        except Exception as cache_error:\n",
+					"            print(f\"Cache cleanup warning: {str(cache_error)}\")\n",
 					"\n",
 					"except Exception as e:\n",
 					"    logging.error(f\"Error writing to Delta table: {str(e)}\")\n",
 					"    print(f\"Delta table write failed: {str(e)}\")\n",
 					"    \n",
-					"    # Still attempt cleanup even if main process failed, but only if checkpointing was used\n",
+					"    # Always attempt cleanup even if main process failed\n",
+					"    print(\"Attempting resource cleanup despite processing failure...\")\n",
+					"    \n",
 					"    if checkpoint_available:\n",
-					"        print(\"Attempting checkpoint cleanup despite processing failure...\")\n",
+					"        print(\"Attempting checkpoint directory cleanup after failure...\")\n",
 					"        try:\n",
-					"            if os.path.exists(checkpoint_path):\n",
-					"                shutil.rmtree(checkpoint_path)\n",
-					"                print(f\"Checkpoint directory cleaned up after failure\")\n",
-					"        except:\n",
-					"            print(f\"Checkpoint cleanup also failed\")\n",
+					"            from notebookutils import mssparkutils\n",
+					"            mssparkutils.fs.rm(checkpoint_path, recurse=True)\n",
+					"            print(\"Checkpoint directory cleaned up successfully after failure\")\n",
+					"        except ImportError:\n",
+					"            try:\n",
+					"                hadoop_conf = spark.sparkContext._jsc.hadoopConfiguration()\n",
+					"                fs = spark.sparkContext._jvm.org.apache.hadoop.fs.FileSystem.get(hadoop_conf)\n",
+					"                path = spark.sparkContext._jvm.org.apache.hadoop.fs.Path(checkpoint_path)\n",
+					"                if fs.exists(path):\n",
+					"                    fs.delete(path, True)\n",
+					"                    print(\"Checkpoint directory cleaned up using Hadoop API after failure\")\n",
+					"            except Exception as cleanup_error:\n",
+					"                print(f\"Checkpoint cleanup also failed: {str(cleanup_error)}\")\n",
+					"                print(f\"Manual cleanup required for: {checkpoint_path}\")\n",
+					"    else:\n",
+					"        try:\n",
+					"            spark.catalog.clearCache()\n",
+					"            print(\"Cache cleanup completed after failure\")\n",
+					"        except Exception as cleanup_error:\n",
+					"            print(f\"Cache cleanup also failed: {str(cleanup_error)}\")\n",
 					"    \n",
 					"    raise"
 				],
-				"execution_count": null
+				"execution_count": 9
 			}
 		]
 	}
