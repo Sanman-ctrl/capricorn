@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "0d563d04-0d3a-4c3c-a778-5f64501ba256"
+				"spark.autotune.trackingId": "baf851d3-5636-444d-92f5-e8953037c45c"
 			}
 		},
 		"metadata": {
@@ -61,16 +61,30 @@
 					"from pyspark.sql.window import Window\n",
 					"import logging\n",
 					"import os\n",
-					"import shutil\n",
-					"\n",
+					"import shutil"
+				],
+				"execution_count": 1
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"tags": [
+						"parameters"
+					]
+				},
+				"source": [
 					"# =============================================================================\n",
 					"# CONFIGURATION PARAMETERS\n",
 					"# =============================================================================\n",
-					"\n",
 					"# Parameters (these can be overridden by notebook parameters)\n",
 					"storage_account_name = \"dlsbwkdlakeencurdev001\"\n",
-					"business_date = '2025-06-26'\n",
-					"\n",
+					"business_date = '2025-06-26'"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"source": [
 					"# Processing configuration\n",
 					"max_levels = 5\n",
 					"source_system_name = \"analytics-discovery\"\n",
@@ -88,7 +102,7 @@
 					"# Output configuration\n",
 					"output_container_name = \"gold\"\n",
 					"database_name = \"gold\"\n",
-					"table_name = \"FACT_Customer_Relationship_Network_Factless_Cache\"\n",
+					"table_name = \"FACT_Customer_Relationship_Network_Factless\"\n",
 					"\n",
 					"# =============================================================================\n",
 					"# PATH DEFINITIONS\n",
@@ -176,7 +190,7 @@
 					"    print(f\"  - Checkpoint frequency: Every {checkpoint_every_n_levels} levels\")\n",
 					"print(f\"Starting Customer Relationship Network discovery...\")"
 				],
-				"execution_count": 1
+				"execution_count": null
 			},
 			{
 				"cell_type": "code",
@@ -210,30 +224,48 @@
 			{
 				"cell_type": "code",
 				"source": [
-					"# Cell 3: Active Customer Base\n",
+					"# Cell 3: Active Customer Base (Smart Filtering - Only Customers with Relationships)\n",
 					"\n",
-					"print(\"Preparing active customer base...\")\n",
+					"print(\"Preparing active customer base with smart filtering...\")\n",
 					"\n",
-					"# Get all active customers with clean name formatting (matching original logic)\n",
+					"# Only get customers who actually have relationships (major performance improvement)\n",
 					"spark.sql(\"\"\"\n",
+					"WITH CustomersWithRelationships AS (\n",
+					"    -- Get all customers who are involved in valid relationships\n",
+					"    SELECT DISTINCT Customer_Number\n",
+					"    FROM ValidRelationships\n",
+					"    \n",
+					"    UNION\n",
+					"    \n",
+					"    SELECT DISTINCT Related_Customer_Number as Customer_Number\n",
+					"    FROM ValidRelationships\n",
+					")\n",
+					"\n",
 					"SELECT DISTINCT\n",
-					"    Customer_Number,\n",
-					"    Customer_Last_Name,\n",
-					"    Customer_First_Name,\n",
+					"    c.Customer_Number,\n",
+					"    c.Customer_Last_Name,\n",
+					"    c.Customer_First_Name,\n",
 					"    -- Simple customer full name formatting (matching original approach)\n",
-					"    CONCAT(COALESCE(Customer_First_Name, ''), ' ', COALESCE(Customer_Last_Name, '')) AS Customer_Full_Name,\n",
-					"    Customer_Status\n",
-					"FROM Customer\n",
-					"WHERE Customer_Status = 'Active' \n",
-					"    AND Customer_Number > -1\n",
-					"    AND Customer_Number IS NOT NULL\n",
+					"    CONCAT(COALESCE(c.Customer_First_Name, ''), ' ', COALESCE(c.Customer_Last_Name, '')) AS Customer_Full_Name,\n",
+					"    c.Customer_Status\n",
+					"FROM Customer c\n",
+					"INNER JOIN CustomersWithRelationships cwr \n",
+					"    ON c.Customer_Number = cwr.Customer_Number\n",
+					"WHERE c.Customer_Status = 'Active' \n",
+					"    AND c.Customer_Number > -1\n",
+					"    AND c.Customer_Number IS NOT NULL\n",
 					"\"\"\").createOrReplaceTempView(\"ActiveCustomers\")\n",
 					"\n",
-					"# Count active customers\n",
+					"# Count active customers with relationships\n",
 					"active_customer_count = spark.table(\"ActiveCustomers\").count()\n",
-					"print(f\"Active customers prepared: {active_customer_count:,} records\")\n",
+					"total_active_customers = spark.sql(\"SELECT COUNT(*) FROM Customer WHERE Customer_Status = 'Active' AND Customer_Number > -1\").collect()[0][0]\n",
 					"\n",
-					"print(\"Active customer base ready\")"
+					"print(f\"Smart filtering results:\")\n",
+					"print(f\"  - Total active customers: {total_active_customers:,}\")\n",
+					"print(f\"  - Active customers with relationships: {active_customer_count:,}\")\n",
+					"print(f\"  - Filtering efficiency: {(1 - active_customer_count/total_active_customers)*100:.1f}% reduction\")\n",
+					"\n",
+					"print(\"Active customer base ready (smart filtered for performance)\")"
 				],
 				"execution_count": 3
 			},
@@ -276,11 +308,11 @@
 			{
 				"cell_type": "code",
 				"source": [
-					"# Cell 5: Level 1 Relationship Discovery\n",
+					"# Cell 5: Level 1 Relationship Discovery (Smart Filtered)\n",
 					"\n",
-					"print(\"Starting Level 1 relationship discovery...\")\n",
+					"print(\"Starting Level 1 relationship discovery on filtered customer base...\")\n",
 					"\n",
-					"# Find Level 1 relationships (direct connections) - matching original logic\n",
+					"# Find Level 1 relationships for smart-filtered customers (much smaller dataset)\n",
 					"spark.sql(\"\"\"\n",
 					"SELECT \n",
 					"    AC.Customer_Number as Input_Customer_Number,\n",
@@ -312,9 +344,14 @@
 					"\n",
 					"# Count Level 1 relationships\n",
 					"level1_count = spark.table(\"RelationshipNetwork_Level1\").count()\n",
-					"print(f\"Level 1 relationships discovered: {level1_count:,}\")\n",
+					"unique_input_customers = spark.table(\"RelationshipNetwork_Level1\").select(\"Input_Customer_Number\").distinct().count()\n",
 					"\n",
-					"print(\"Level 1 discovery completed\")"
+					"print(f\"Level 1 relationships discovered:\")\n",
+					"print(f\"  - Total Level 1 relationships: {level1_count:,}\")\n",
+					"print(f\"  - Unique customers with Level 1 relationships: {unique_input_customers:,}\")\n",
+					"print(f\"  - Average Level 1 relationships per customer: {level1_count/(unique_input_customers if unique_input_customers > 0 else 1):.1f}\")\n",
+					"\n",
+					"print(\"Level 1 discovery completed with smart filtering benefits\")"
 				],
 				"execution_count": 5
 			},
