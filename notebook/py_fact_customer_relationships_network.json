@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "09e7acd4-dc4c-4223-84b3-92d63b9b9ed3"
+				"spark.autotune.trackingId": "7e6ca7c9-0bb3-4aa5-b0c2-e0ff7d046cd3"
 			}
 		},
 		"metadata": {
@@ -289,11 +289,11 @@
 			{
 				"cell_type": "code",
 				"source": [
-					"# Cell 4: Valid Relationships Preparation (Simplified)\n",
+					"# Cell 4: Valid Relationships Preparation (Filtered to Smart Customer Base)\n",
 					"\n",
-					"print(\"Preparing valid relationships view...\")\n",
+					"print(\"Preparing valid relationships filtered to smart customer base...\")\n",
 					"\n",
-					"# Create ValidRelationships view (same logic as Cell 3 inline filtering)\n",
+					"# Filter relationships to ONLY include relationships between customers from Cell 3\n",
 					"spark.sql(\"\"\"\n",
 					"SELECT \n",
 					"    r.Customer_Number,\n",
@@ -307,6 +307,11 @@
 					"    ON r.Customer_Number = c1.Customer_Number\n",
 					"INNER JOIN Customer c2 \n",
 					"    ON r.Related_Customer_Number = c2.Customer_Number\n",
+					"-- KEY CHANGE: Only include relationships where BOTH customers are in our smart-filtered set\n",
+					"INNER JOIN ActiveCustomers ac1 \n",
+					"    ON r.Customer_Number = ac1.Customer_Number\n",
+					"INNER JOIN ActiveCustomers ac2 \n",
+					"    ON r.Related_Customer_Number = ac2.Customer_Number\n",
 					"WHERE r.Relationship_Status NOT IN ('Closed', 'Inactive') \n",
 					"    AND rc.Relationship NOT IN ('ibank', 'Employee', 'Employer', 'Cell Banking')\n",
 					"    AND c1.Customer_Status = 'Active'\n",
@@ -314,11 +319,16 @@
 					"    AND r.Customer_Number != r.Related_Customer_Number\n",
 					"\"\"\").createOrReplaceTempView(\"ValidRelationships\")\n",
 					"\n",
-					"# Count valid relationships\n",
+					"# Count filtered relationships\n",
 					"valid_rel_count = spark.table(\"ValidRelationships\").count()\n",
-					"print(f\"Valid relationships prepared: {valid_rel_count:,} records\")\n",
+					"active_customer_count = spark.table(\"ActiveCustomers\").count()\n",
 					"\n",
-					"print(\"Valid relationships ready for discovery\")"
+					"print(f\"Filtered relationships results:\")\n",
+					"print(f\"  - Valid relationships (filtered): {valid_rel_count:,} records\")\n",
+					"print(f\"  - Smart-filtered customers: {active_customer_count:,}\")\n",
+					"print(f\"  - Average relationships per customer: {valid_rel_count/(active_customer_count if active_customer_count > 0 else 1):.1f}\")\n",
+					"\n",
+					"print(\"Valid relationships ready for discovery (properly filtered to customer base)\")"
 				],
 				"execution_count": 4
 			},
