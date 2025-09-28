@@ -5,7 +5,14 @@
 			{
 				"name": "pl_Calculate_BOF_COF_Acquiring_Services",
 				"type": "ExecutePipeline",
-				"dependsOn": [],
+				"dependsOn": [
+					{
+						"activity": "Lookup Bronze Storage",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"secureInput": false
 				},
@@ -23,6 +30,10 @@
 						},
 						"pStorageAccountName": {
 							"value": "@pipeline().parameters.pStorageAccountName",
+							"type": "Expression"
+						},
+						"pBronzeStorageAccountName": {
+							"value": "@activity('Lookup Bronze Storage').output.firstRow.RawStorageAccount",
 							"type": "Expression"
 						}
 					}
@@ -76,6 +87,38 @@
 						"pStorageAccountName": {
 							"value": "@pipeline().parameters.pStorageAccountName",
 							"type": "Expression"
+						}
+					}
+				}
+			},
+			{
+				"name": "Lookup Bronze Storage",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "SELECT\n       \"RowID\"\n      ,\"Enviroment\"\n      ,\"RawStorageAccount\"\n      ,\"EncurStorageAccount\"\nFROM \"global\".\"Parameters\"\nWHERE \"EncurStorageAccount\" = '@{pipeline().parameters.pStorageAccountName}'",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
 						}
 					}
 				}
