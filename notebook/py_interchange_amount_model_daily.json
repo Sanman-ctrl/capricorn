@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "ff249f78-9cab-4b64-b97f-13ff6feea55b"
+				"spark.autotune.trackingId": "4b4b1883-0e4d-428d-923b-88c07af1f1e7"
 			}
 		},
 		"metadata": {
@@ -633,7 +633,7 @@
 				},
 				"source": [
 					"%%sql\n",
-					"-- Calculate interchange income amounts for POS and POS Online transactions (with NULL protection)\n",
+					"-- Calculate interchange income amounts for POS and POS Online transactions (with temporal rate matching)\n",
 					"CREATE OR REPLACE TEMPORARY VIEW interchange_income_amount AS\n",
 					"SELECT \n",
 					"    A.Transaction_ID,\n",
@@ -654,15 +654,22 @@
 					"    END AS Interchange_Optional_Issuer_Fee\n",
 					"FROM filter_transactions a \n",
 					"INNER JOIN card_rate_source icRate_dflt ON icRate_dflt.Card_Product_Alternative = 'Default'\n",
-					"INNER JOIN rate_source optisfee ON optisfee.Rate_Name = 'Optional Issuer Rate'\n",
+					"INNER JOIN (\n",
+					"    SELECT \n",
+					"        Rate_Value,\n",
+					"        Record_Capture_Date,\n",
+					"        LEAD(Record_Capture_Date) OVER (ORDER BY Record_Capture_Date) AS Next_Record_Capture_Date\n",
+					"    FROM rate_source \n",
+					"    WHERE Rate_Name = 'Optional Issuer Rate'\n",
+					") optisfee \n",
+					"    ON CAST(a.RSP_Date_Time AS DATE) >= optisfee.Record_Capture_Date \n",
+					"    AND (CAST(a.RSP_Date_Time AS DATE) < optisfee.Next_Record_Capture_Date OR optisfee.Next_Record_Capture_Date IS NULL)\n",
 					"LEFT JOIN card_rate_source icRate_bw ON icRate_bw.Card_Product_Alternative = a.Card_Product\n",
 					"LEFT JOIN interchange_type_key typekey ON A.Transaction_ID = typekey.Transaction_ID\n",
 					"WHERE typekey.Interchange_Type_Key IN (1, 2, 3, 4, 5, 6)\n",
 					"    AND a.Message_Type IN ('0100', '0120', '0200')\n",
 					"    AND a.Transaction_Reversed = 0 \n",
-					"    AND a.Card_Product != 'N/A';\n",
-					"\n",
-					"CACHE TABLE interchange_income_amount"
+					"    AND a.Card_Product != 'N/A';"
 				],
 				"execution_count": 15
 			},
