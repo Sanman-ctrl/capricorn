@@ -1,0 +1,888 @@
+{
+	"name": "py_interchange_amount_model_daily_20250930",
+	"properties": {
+		"folder": {
+			"name": "customer_contribution"
+		},
+		"nbformat": 4,
+		"nbformat_minor": 2,
+		"bigDataPool": {
+			"referenceName": "synsp34large01",
+			"type": "BigDataPoolReference"
+		},
+		"sessionProperties": {
+			"driverMemory": "112g",
+			"driverCores": 16,
+			"executorMemory": "112g",
+			"executorCores": 16,
+			"numExecutors": 2,
+			"conf": {
+				"spark.dynamicAllocation.enabled": "false",
+				"spark.dynamicAllocation.minExecutors": "2",
+				"spark.dynamicAllocation.maxExecutors": "2",
+				"spark.autotune.trackingId": "bd831d67-cf06-4237-9d37-6c34bca04817"
+			}
+		},
+		"metadata": {
+			"saveOutput": true,
+			"enableDebugMode": true,
+			"kernelspec": {
+				"name": "synapse_pyspark",
+				"display_name": "Synapse PySpark"
+			},
+			"language_info": {
+				"name": "python"
+			},
+			"a365ComputeOptions": {
+				"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synsp34large01",
+				"name": "synsp34large01",
+				"type": "Spark",
+				"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synsp34large01",
+				"auth": {
+					"type": "AAD",
+					"authResource": "https://dev.azuresynapse.net"
+				},
+				"sparkVersion": "3.4",
+				"nodeCount": 10,
+				"cores": 16,
+				"memory": 112,
+				"automaticScaleJobs": false
+			},
+			"sessionKeepAliveTimeout": 30
+		},
+		"cells": [
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"# Interchange Amount Calculation Model\n",
+					"**Optimized for Azure Synapse Analytics with Delta Lake**\n",
+					"\n",
+					"## Purpose of the Script\n",
+					"This notebook implements the **Interchange Amount Calculation Model**, a comprehensive and automated solution for calculating interchange fees across card transactions. Its core purpose is to process and compute both **income** (from POS transactions) and **expense** (from ATM transactions) interchange amounts, providing a complete view of interchange revenue and costs. The model centralizes complex fee calculations that were previously scattered across multiple systems, establishing a **single source of truth** for interchange financial reporting.\n",
+					"\n",
+					"The script is engineered for performance and scalability within the **Azure Synapse Analytics** ecosystem, leveraging the power of Apache Spark and the reliability of Delta Lake to process large volumes of transaction data efficiently.\n",
+					"\n",
+					"## Model Overview\n",
+					"The end-to-end process is broken down into several logical steps:\n",
+					"\n",
+					"1. **Setup and Configuration**: Initializes the Spark environment and defines key parameters, including the reporting period. A flexible date-handling mechanism allows for running the model for either the current or previous periods.\n",
+					"\n",
+					"2. **Data Loading**: Ingests all required source tables from the \"silver\" layer of the Delta Lake into cached temporary views, including transaction data, rate configurations, currency exchanges, and classification lookup tables.\n",
+					"\n",
+					"3. **ATM Rate Preparation**: Transforms the rate configuration data into a structured format optimized for interchange calculations, handling different fee types including minimum fees, percentage-based fees, and international flat fees.\n",
+					"\n",
+					"4. **Currency and Exchange Rate Processing**: Processes historical currency exchange rates, specifically USD rates, creating date-ranged lookup tables for accurate international transaction fee calculations.\n",
+					"\n",
+					"5. **Transaction Filtering and Classification**: Creates a clean, filtered transaction dataset and applies sophisticated business rules to classify transactions by:\n",
+					"   * **Locale**: On-Us, Domestic, or International based on node configuration and merchant location\n",
+					"   * **Source Type**: ATM, POS, or POS Online based on transaction and terminal type codes\n",
+					"   * **Interchange Type**: 20+ granular categories combining locale and source classifications\n",
+					"\n",
+					"6. **Interchange Amount Calculations**: Applies complex, tiered fee calculation logic:\n",
+					"   * **Income Calculations** (POS/POS Online): Percentage-based fees on settlement amounts with optional issuer fees for international transactions\n",
+					"   * **Expense Calculations** (ATM): Multi-tier fee structure including minimum fees, percentage-based fees above thresholds, balance inquiry fees, and international conversion rates\n",
+					"\n",
+					"7. **Final Result Assembly**: Combines income and expense calculations into a unified dataset, maintaining transaction-level detail with proper categorization and metadata.\n",
+					"\n",
+					"8. **Delta Lake Optimization**: Writes results to a partitioned Delta table in the \"gold\" layer with:\n",
+					"   * Automatic schema evolution and merge capabilities\n",
+					"   * Partition-based incremental updates for efficiency\n",
+					"   * Z-ordering optimization for query performance\n",
+					"   * Comprehensive audit trail and metadata capture\n",
+					"\n",
+					"9. **Validation and Quality Assurance**: Provides summary statistics, sample data verification, and record count validation to ensure calculation accuracy and completeness.\n",
+					"\n",
+					"This model enables accurate financial reporting, regulatory compliance, and strategic decision-making around interchange fee structures and card transaction profitability.\n",
+					""
+				]
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 2: Spark Session Initialization - Interchange Amount Model\n",
+					"\n",
+					"from pyspark.sql import SparkSession\n",
+					"from pyspark.sql.functions import (\n",
+					"    col, max, sum, avg, round, current_timestamp, when, coalesce, lit, concat,\n",
+					"    date_sub, months_between, datediff, dayofmonth, last_day, abs as spark_abs,\n",
+					"    isnull, format_number, greatest, least, floor, year, month, cast,\n",
+					"    lead, row_number, desc, asc, date_add, date_format, to_date, trim,\n",
+					"    regexp_replace, upper, lower, length, substring\n",
+					")\n",
+					"from pyspark.sql.window import Window\n",
+					"from pyspark.sql.types import *\n",
+					"import datetime\n",
+					"import logging\n",
+					"import calendar\n",
+					"\n",
+					"# Configure logging\n",
+					"logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')"
+				],
+				"execution_count": 1
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"tags": [
+						"parameters"
+					]
+				},
+				"source": [
+					"# Cell 3: Configuration parameters for Interchange Amount Model\n",
+					"reporting_period_end = '2025-03-31'  # Date for interchange calculation period\n",
+					"storage_account_name = \"dlsbwkdlakeencurdev001\""
+				],
+				"execution_count": 2
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 4: Storage Configuration and Spark Session Initialization\n",
+					"\n",
+					"# Extract month boundaries from reporting_period_end\n",
+					"base_date_obj = datetime.datetime.strptime(reporting_period_end, '%Y-%m-%d').date()\n",
+					"\n",
+					"# Set start_date to first day of the month\n",
+					"start_date = base_date_obj.replace(day=1).strftime('%Y-%m-%d')\n",
+					"\n",
+					"# Set end_date to last day of the month\n",
+					"_, last_day_number = calendar.monthrange(base_date_obj.year, base_date_obj.month)\n",
+					"end_date = base_date_obj.replace(day=last_day_number).strftime('%Y-%m-%d')\n",
+					"\n",
+					"# Storage configuration\n",
+					"silver_container = \"silver\"\n",
+					"gold_container = \"gold\"\n",
+					"schema = \"dbo\"\n",
+					"\n",
+					"# Database and table configuration\n",
+					"database_name = \"customer_contribution_model\"\n",
+					"table_name = \"IDM_Account_Interchange_Amount\"\n",
+					"\n",
+					"# Construct Delta Lake paths\n",
+					"silver_base_path = f\"abfss://{silver_container}@{storage_account_name}.dfs.core.windows.net\"\n",
+					"gold_base_path = f\"abfss://{gold_container}@{storage_account_name}.dfs.core.windows.net\"\n",
+					"\n",
+					"# Output paths for enriched data in silver container\n",
+					"output_base_path = f\"{silver_base_path}/enriched_data/customer_contribution\"\n",
+					"output_delta_path = f\"{output_base_path}/{table_name}\"\n",
+					"\n",
+					"# Source table paths\n",
+					"source_paths = {\n",
+					"    'postilion_transaction': f\"{silver_base_path}/postilion_office/{schema}/Postilion_Transaction\",\n",
+					"    'rate': f\"{silver_base_path}/lookup/{schema}/Rate\", \n",
+					"    'node': f\"{silver_base_path}/lookup/{schema}/Node\",\n",
+					"    'card_rate': f\"{silver_base_path}/lookup/{schema}/Card_Rate\",\n",
+					"    'exchange_rate': f\"{silver_base_path}/phoenix_bwk/{schema}/Exchange_Rate\",\n",
+					"    'currency': f\"{silver_base_path}/phoenix_bwk/{schema}/Currency\",\n",
+					"    'deposit_account': f\"{silver_base_path}/phoenix_bwk/{schema}/Deposit_Account\",\n",
+					"    'loan_account': f\"{silver_base_path}/phoenix_bwk/{schema}/Loan_Account\"\n",
+					"}\n",
+					"\n",
+					"# Initialize Spark Session with optimizations for Interchange processing\n",
+					"spark = SparkSession.builder \\\n",
+					"    .appName(\"Interchange Amount Model - Performance Optimized\") \\\n",
+					"    .config(\"spark.sql.extensions\", \"io.delta.sql.DeltaSparkSessionExtension\") \\\n",
+					"    .config(\"spark.sql.catalog.spark_catalog\", \"org.apache.spark.sql.delta.catalog.DeltaCatalog\") \\\n",
+					"    .config(\"spark.databricks.delta.schema.autoMerge.enabled\", \"true\") \\\n",
+					"    .config(\"spark.sql.adaptive.enabled\", \"true\") \\\n",
+					"    .config(\"spark.sql.adaptive.coalescePartitions.enabled\", \"true\") \\\n",
+					"    .config(\"spark.sql.adaptive.skewJoin.enabled\", \"true\") \\\n",
+					"    .config(\"spark.sql.adaptive.autobroadcastJoinThreshold\", \"200MB\") \\\n",
+					"    .config(\"spark.sql.broadcastTimeout\", \"36000\") \\\n",
+					"    .config(\"spark.sql.legacy.timeParserPolicy\", \"LEGACY\") \\\n",
+					"    .config(\"spark.sql.shuffle.partitions\", \"400\") \\\n",
+					"    .config(\"spark.sql.adaptive.localShuffleReader.enabled\", \"true\") \\\n",
+					"    .config(\"spark.sql.adaptive.skewJoin.skewedPartitionThresholdInBytes\", \"256MB\") \\\n",
+					"    .getOrCreate()\n",
+					"\n",
+					"# Log the configuration\n",
+					"logging.info(f\"Interchange calculation configured for month: {start_date} to {end_date}\")\n",
+					"logging.info(f\"Storage account: {storage_account_name}\")\n",
+					"logging.info(f\"Target table: {database_name}.{table_name}\")\n",
+					"logging.info(f\"Output location: {output_base_path}\")\n",
+					"logging.info(f\"Delta table path: {output_delta_path}\")"
+				],
+				"execution_count": 3
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 5: Load all required source data into cached temporary views\n",
+					"\n",
+					"print(\"Loading source tables for interchange calculation...\")\n",
+					"\n",
+					"# Postilion Transaction data - DO NOT CACHE (large table)\n",
+					"df_postilion_transaction = spark.read.format(\"delta\").load(source_paths['postilion_transaction'])\n",
+					"df_postilion_transaction.createOrReplaceTempView(\"postilion_transaction_source\")\n",
+					"print(\"postilion_transaction_source loaded (not cached due to size)\")\n",
+					"\n",
+					"# Rate data\n",
+					"df_rate = spark.read.format(\"delta\").load(source_paths['rate'])\n",
+					"df_rate.createOrReplaceTempView(\"rate_source\")\n",
+					"spark.sql(\"CACHE TABLE rate_source\")\n",
+					"print(\"rate_source loaded and cached\")\n",
+					"\n",
+					"# Node data\n",
+					"df_node = spark.read.format(\"delta\").load(source_paths['node'])\n",
+					"df_node.createOrReplaceTempView(\"node_source\")\n",
+					"spark.sql(\"CACHE TABLE node_source\")\n",
+					"print(\"node_source loaded and cached\")\n",
+					"\n",
+					"# Card Rate data\n",
+					"df_card_rate = spark.read.format(\"delta\").load(source_paths['card_rate'])\n",
+					"df_card_rate.createOrReplaceTempView(\"card_rate_source\")\n",
+					"spark.sql(\"CACHE TABLE card_rate_source\")\n",
+					"print(\"card_rate_source loaded and cached\")\n",
+					"\n",
+					"# Exchange Rate data\n",
+					"df_exchange_rate = spark.read.format(\"delta\").load(source_paths['exchange_rate'])\n",
+					"df_exchange_rate.createOrReplaceTempView(\"exchange_rate_source\")\n",
+					"spark.sql(\"CACHE TABLE exchange_rate_source\")\n",
+					"print(\"exchange_rate_source loaded and cached\")\n",
+					"\n",
+					"# Currency data\n",
+					"df_currency = spark.read.format(\"delta\").load(source_paths['currency'])\n",
+					"df_currency.createOrReplaceTempView(\"currency_source\")\n",
+					"spark.sql(\"CACHE TABLE currency_source\")\n",
+					"print(\"currency_source loaded and cached\")\n",
+					"\n",
+					"# Deposit Account data\n",
+					"df_deposit_account = spark.read.format(\"delta\").load(source_paths['deposit_account'])\n",
+					"df_deposit_account.createOrReplaceTempView(\"deposit_account_source\")\n",
+					"spark.sql(\"CACHE TABLE deposit_account_source\")\n",
+					"print(\"deposit_account_source loaded and cached\")\n",
+					"\n",
+					"# Loan Account data\n",
+					"df_loan_account = spark.read.format(\"delta\").load(source_paths['loan_account'])\n",
+					"df_loan_account.createOrReplaceTempView(\"loan_account_source\")\n",
+					"spark.sql(\"CACHE TABLE loan_account_source\")\n",
+					"print(\"loan_account_source loaded and cached\")\n",
+					"\n",
+					"print(f\"\\nData Loading Summary for Date: {reporting_period_end}\")\n",
+					"print(\"Lookup tables and phoenix account tables cached, large transaction table left uncached for optimal performance\")"
+				],
+				"execution_count": 4
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%sql\n",
+					"-- NEW Cell 6: Create Customer Lookup with Historical Date Ranges\n",
+					"CREATE OR REPLACE TEMPORARY VIEW customers AS\n",
+					"SELECT \n",
+					"    Account_Number,\n",
+					"    Customer_Number,\n",
+					"    RecordEffectiveDate AS Record_Start_Date,\n",
+					"    DATE_SUB(LEAD(RecordEffectiveDate, 1, '2999-12-31') OVER (PARTITION BY Account_Number ORDER BY RecordEffectiveDate), 1) AS Record_End_Date\n",
+					"FROM deposit_account_source\n",
+					"\n",
+					"UNION ALL\n",
+					"\n",
+					"SELECT \n",
+					"    Account_Number,\n",
+					"    Customer_Number,\n",
+					"    RecordEffectiveDate AS Record_Start_Date,\n",
+					"    DATE_SUB(LEAD(RecordEffectiveDate, 1, '2999-12-31') OVER (PARTITION BY Account_Number ORDER BY RecordEffectiveDate), 1) AS Record_End_Date\n",
+					"FROM loan_account_source;\n",
+					"\n",
+					"CACHE TABLE customers"
+				],
+				"execution_count": 5
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"## ATM Rates Preparation\n",
+					"Transform rate configuration data into structured format for interchange calculations"
+				]
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%sql\n",
+					"-- Create ATM rates view (equivalent to PIVOT operation)\n",
+					"CREATE OR REPLACE TEMPORARY VIEW atm_rates AS\n",
+					"SELECT \n",
+					"    'ATM' AS Rate_Description,\n",
+					"    MAX(CASE WHEN Rate_Name = 'ATM Domestic Interchange - Minimum Cash Withdrawal Fee' THEN Rate_Value END) AS DOM_Minimum_Cash_Withdrawal_Fee,\n",
+					"    MAX(CASE WHEN Rate_Name = 'ATM Domestic Interchange - Percentage of Cash Withdrawal Fee' THEN Rate_Value END) AS DOM_Percentage_of_Cash_Withdrawal_Fee,\n",
+					"    MAX(CASE WHEN Rate_Name = 'ATM Domestic Interchange - Balance Enquiry' THEN Rate_Value END) AS DOM_Balance_Enquiry,\n",
+					"    MAX(CASE WHEN Rate_Name = 'ATM Domestic Interchange - Unsuccessfull Cash Withdrawal Fee' THEN Rate_Value END) AS DOM_Unsuccessfull_Cash_Withdrawal_Fee,\n",
+					"    MAX(CASE WHEN Rate_Name = 'ATM International Interchange - Flat Fee' THEN Rate_Value END) AS INT_Flat_Fee,\n",
+					"    MAX(CASE WHEN Rate_Name = 'ATM International Interchange - Percentage of Cash Withdrawal Fee' THEN Rate_Value END) AS INT_Percentage_of_Cash_Withdrawal_Fee\n",
+					"FROM rate_source\n",
+					"WHERE Rate_Name IN (\n",
+					"    'ATM Domestic Interchange - Minimum Cash Withdrawal Fee',\n",
+					"    'ATM Domestic Interchange - Percentage of Cash Withdrawal Fee', \n",
+					"    'ATM Domestic Interchange - Balance Enquiry',\n",
+					"    'ATM Domestic Interchange - Unsuccessfull Cash Withdrawal Fee',\n",
+					"    'ATM International Interchange - Flat Fee',\n",
+					"    'ATM International Interchange - Percentage of Cash Withdrawal Fee'\n",
+					");\n",
+					"\n",
+					"CACHE TABLE atm_rates"
+				],
+				"execution_count": 6
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"## Currency and Exchange Rate Processing\n",
+					"Process historical currency exchange rates and create date-ranged lookup tables for international transaction calculations"
+				]
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%sql\n",
+					"-- Create currency rates view with buying/selling classifications\n",
+					"CREATE OR REPLACE TEMPORARY VIEW currency_rates AS\n",
+					"SELECT \n",
+					"    curr.Currency_ISO_Code,\n",
+					"    CASE \n",
+					"        WHEN hist.Exchange_Index_ID = 7 THEN 'Selling'\n",
+					"        WHEN hist.Exchange_Index_ID = 9 THEN 'Buying'\n",
+					"    END AS Buying_Selling,\n",
+					"    CAST(hist.Create_Date AS DATE) AS Date_Key,\n",
+					"    hist.Rate_1 \n",
+					"FROM exchange_rate_source hist\n",
+					"INNER JOIN currency_source curr ON hist.Currency_ID = curr.Currency_ID\n",
+					"INNER JOIN (\n",
+					"    SELECT Currency_ID, Exchange_Index_ID, Create_Date, MAX(Pt_ID) AS Pt_ID \n",
+					"    FROM exchange_rate_source\n",
+					"    GROUP BY Currency_ID, Exchange_Index_ID, Create_Date \n",
+					") dist ON hist.Pt_ID = dist.Pt_ID;\n",
+					"\n",
+					"CACHE TABLE currency_rates"
+				],
+				"execution_count": 7
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%sql\n",
+					"-- Get daily exchange rate average (across buying and selling) for USD\n",
+					"CREATE OR REPLACE TEMPORARY VIEW temp1_avg_usd_rate AS\n",
+					"SELECT \n",
+					"    Date_Key,\n",
+					"    AVG(Rate_1) AS AVG_USD_Rate \n",
+					"FROM currency_rates\n",
+					"WHERE Currency_ISO_Code = 'USD'    \n",
+					"GROUP BY Date_Key;\n",
+					"\n",
+					"CACHE TABLE temp1_avg_usd_rate"
+				],
+				"execution_count": 8
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%sql\n",
+					"-- Create from-to date values for lookup using LEAD window function\n",
+					"CREATE OR REPLACE TEMPORARY VIEW temp2_avg_usd_rate AS\n",
+					"SELECT\n",
+					"    Date_Key,\n",
+					"    AVG_USD_Rate,\n",
+					"    LEAD(Date_Key) OVER (ORDER BY Date_Key) AS To_Date_Key\n",
+					"FROM temp1_avg_usd_rate;\n",
+					"\n",
+					"CACHE TABLE temp2_avg_usd_rate"
+				],
+				"execution_count": 9
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%sql\n",
+					"-- Final USD rates with proper date ranges for lookup\n",
+					"CREATE OR REPLACE TEMPORARY VIEW avg_usd_rate AS\n",
+					"SELECT \n",
+					"    Date_Key,\n",
+					"    CASE \n",
+					"        WHEN Date_Key < To_Date_Key THEN DATE_SUB(To_Date_Key, 1)\n",
+					"        WHEN Date_Key = To_Date_Key THEN To_Date_Key\n",
+					"        WHEN To_Date_Key IS NULL THEN '2099-12-31'\n",
+					"        ELSE '1899-01-01' \n",
+					"    END AS To_Date_Key,\n",
+					"    AVG_USD_Rate\n",
+					"FROM temp2_avg_usd_rate;\n",
+					"\n",
+					"CACHE TABLE avg_usd_rate"
+				],
+				"execution_count": 10
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"## Transaction Filtering and Classification\n",
+					"Filter transactions for the reporting period and apply business rules to classify by locale and transaction source"
+				]
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 15: Filter transactions for the reporting period with customer lookup\n",
+					"spark.sql(f\"\"\"\n",
+					"CREATE OR REPLACE TEMPORARY VIEW filter_transactions AS\n",
+					"SELECT \n",
+					"    b.Customer_Number,\n",
+					"    a.*\n",
+					"FROM postilion_transaction_source a\n",
+					"LEFT OUTER JOIN customers b\n",
+					"    ON a.From_Account_ID = b.Account_Number\n",
+					"    AND CAST(a.RSP_Date_Time AS DATE) BETWEEN b.Record_Start_Date AND b.Record_End_Date\n",
+					"WHERE a.Transaction_Postilion_Originated = 0\n",
+					"    AND a.From_Account_ID <> -2\n",
+					"    AND CAST(a.RSP_Date_Time AS DATE) BETWEEN '{start_date}' AND '{end_date}'\n",
+					"\"\"\")\n",
+					"\n",
+					"print(f\"Filtered transactions view created for period: {start_date} to {end_date}\")"
+				],
+				"execution_count": 11
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%sql\n",
+					"-- Determine interchange locale classification (On-Us, Domestic, International)\n",
+					"CREATE OR REPLACE TEMPORARY VIEW interchange_locale_key AS\n",
+					"SELECT \n",
+					"    a.Transaction_ID,\n",
+					"    CASE \n",
+					"        WHEN nde_Src.is_On_Us = 1 THEN 1  -- On-Us\n",
+					"        WHEN nde_Src.is_Domestic = 1 OR (SUBSTRING(TRIM(a.Card_Acceptor_Name_Location), -2) = 'NA' AND nde_Src.is_On_Us = 0) THEN 2  -- Domestic\n",
+					"        WHEN nde_Src.is_International = 1 AND (SUBSTRING(TRIM(a.Card_Acceptor_Name_Location), -2) <> 'NA') THEN 3  -- International\n",
+					"        ELSE -1  -- Unknown\n",
+					"    END AS Interchange_Locale_Key\n",
+					"FROM filter_transactions a \n",
+					"INNER JOIN node_source nde_Src ON nde_Src.Node_ID = a.Source_Node_Name;\n",
+					"\n",
+					"CACHE TABLE interchange_locale_key"
+				],
+				"execution_count": 12
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%sql\n",
+					"-- Classify transaction source type (ATM, POS, POS Online)\n",
+					"CREATE OR REPLACE TEMPORARY VIEW interchange_transaction_source_key AS\n",
+					"SELECT  \n",
+					"    a.Transaction_ID,\n",
+					"    CASE \n",
+					"        WHEN a.Transaction_Type IN ('01','30','31') OR a.Pos_Terminal_Type = '00' THEN 1  -- ATM\n",
+					"        WHEN a.Transaction_Type IN ('00','09','11','20','22') AND a.Pos_Terminal_Type NOT IN ('90','91','92','93','94','95','96') THEN 2  -- POS\n",
+					"        WHEN a.Transaction_Type IN ('00','09','11','20','22') AND a.Pos_Terminal_Type IN ('90','91','92','93','94','95','96') THEN 3  -- POS ONLINE\n",
+					"        ELSE -1\n",
+					"    END AS Interchange_Transaction_Source_Key\n",
+					"FROM filter_transactions a;\n",
+					"\n",
+					"CACHE TABLE interchange_transaction_source_key"
+				],
+				"execution_count": 13
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%sql\n",
+					"-- Create granular interchange type classification combining locale and source\n",
+					"CREATE OR REPLACE TEMPORARY VIEW interchange_type_key AS\n",
+					"SELECT \n",
+					"    a.Transaction_ID,\n",
+					"    CASE srckey.Interchange_Transaction_Source_Key \n",
+					"        WHEN 2  -- POS\n",
+					"        THEN CASE lockey.Interchange_Locale_Key \n",
+					"                WHEN 1 THEN 1  -- POS - On Us - Income (Theoretical only)\n",
+					"                WHEN 2 THEN 2  -- POS - Domestic - Income\n",
+					"                WHEN 3 THEN 3  -- POS - International - Income\n",
+					"                ELSE -1  -- Unknown\n",
+					"            END\n",
+					"        WHEN 3  -- POS ONLINE\n",
+					"        THEN CASE lockey.Interchange_Locale_Key \n",
+					"                WHEN 1 THEN 4  -- POS Online - On Us - Income (Theoretical only)\n",
+					"                WHEN 2 THEN 5  -- POS Online - Domestic - Income\n",
+					"                WHEN 3 THEN 6  -- POS Online - International - Income\n",
+					"                ELSE -1  -- Unknown\n",
+					"            END\n",
+					"        WHEN 1  -- ATM\n",
+					"        THEN CASE \n",
+					"                WHEN a.Transaction_Type IN ('30','31') AND lockey.Interchange_Locale_Key = 2 THEN 20  -- ATM - Balance Enquiry - Domestic - Expense\n",
+					"                WHEN a.Transaction_Type IN ('01')  -- cash withdrawal\n",
+					"                THEN CASE lockey.Interchange_Locale_Key \n",
+					"                        WHEN 1 THEN 7  -- ATM - On Us - Expense (Theoretical only)\n",
+					"                        WHEN 2 THEN 8  -- ATM - Domestic - Expense\n",
+					"                        WHEN 3 THEN 9  -- ATM - International\n",
+					"                        ELSE -1\n",
+					"                    END\n",
+					"                ELSE -1  -- Unknown\n",
+					"            END\n",
+					"        ELSE -1\n",
+					"    END AS Interchange_Type_Key\n",
+					"FROM filter_transactions a \n",
+					"LEFT JOIN interchange_locale_key lockey ON a.Transaction_ID = lockey.Transaction_ID\n",
+					"LEFT JOIN interchange_transaction_source_key srckey ON a.Transaction_ID = srckey.Transaction_ID\n",
+					"WHERE srckey.Interchange_Transaction_Source_Key <> -1;\n",
+					"\n",
+					"CACHE TABLE interchange_type_key"
+				],
+				"execution_count": 14
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"## Interchange Amount Calculations\n",
+					"Apply complex fee calculation logic for both income (POS transactions) and expense (ATM transactions)"
+				]
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%sql\n",
+					"-- Calculate interchange income amounts for POS and POS Online transactions (with NULL protection)\n",
+					"CREATE OR REPLACE TEMPORARY VIEW interchange_income_amount AS\n",
+					"SELECT \n",
+					"    A.Transaction_ID,\n",
+					"    CAST(a.RSP_Date_Time AS DATE) AS RSP_Date,\n",
+					"    CASE \n",
+					"        WHEN typekey.Interchange_Type_Key IN (1, 4) \n",
+					"        THEN COALESCE(CAST(a.Settlement_Amount_RSP/100.0 AS DECIMAL(18,2)), 0) * COALESCE(COALESCE(icRate_bw.OnUs_Rate, icRate_dflt.OnUs_Rate), 0)\n",
+					"        WHEN typekey.Interchange_Type_Key IN (2, 5)  \n",
+					"        THEN COALESCE(CAST(a.Settlement_Amount_RSP/100.0 AS DECIMAL(18,2)), 0) * COALESCE(COALESCE(icRate_bw.Domestic_Rate, icRate_dflt.Domestic_Rate), 0)\n",
+					"        WHEN typekey.Interchange_Type_Key IN (3, 6) \n",
+					"        THEN COALESCE(CAST(a.Settlement_Amount_RSP/100.0 AS DECIMAL(18,2)), 0) * COALESCE(COALESCE(icRate_bw.International_Rate, icRate_dflt.International_Rate), 0)\n",
+					"        ELSE 0\n",
+					"    END AS Interchange_Income_Amount,\n",
+					"    CASE \n",
+					"        WHEN typekey.Interchange_Type_Key IN (3, 6)  \n",
+					"        THEN COALESCE(optisfee.Rate_Value, 0) * COALESCE(CAST(a.Settlement_Amount_RSP/100.0 AS DECIMAL(18,2)), 0)\n",
+					"        ELSE 0\n",
+					"    END AS Interchange_Optional_Issuer_Fee\n",
+					"FROM filter_transactions a \n",
+					"INNER JOIN card_rate_source icRate_dflt ON icRate_dflt.Card_Product_Alternative = 'Default'\n",
+					"INNER JOIN rate_source optisfee ON optisfee.Rate_Name = 'Optional Issuer Rate'\n",
+					"LEFT JOIN card_rate_source icRate_bw ON icRate_bw.Card_Product_Alternative = a.Card_Product\n",
+					"LEFT JOIN interchange_type_key typekey ON A.Transaction_ID = typekey.Transaction_ID\n",
+					"WHERE typekey.Interchange_Type_Key IN (1, 2, 3, 4, 5, 6)\n",
+					"    AND a.Message_Type IN ('0100', '0120', '0200')\n",
+					"    AND a.Transaction_Reversed = 0 \n",
+					"    AND a.Card_Product != 'N/A';\n",
+					"\n",
+					"CACHE TABLE interchange_income_amount"
+				],
+				"execution_count": 15
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%sql\n",
+					"-- Calculate interchange expense amounts for ATM transactions (with NULL protection)\n",
+					"CREATE OR REPLACE TEMPORARY VIEW interchange_expense_amount AS\n",
+					"SELECT    \n",
+					"    a.Transaction_ID,\n",
+					"    CAST(a.RSP_Date_Time AS DATE) AS RSP_Date,\n",
+					"    -1 * (  -- -1 because its an expense\n",
+					"        CASE \n",
+					"            WHEN typekey.Interchange_Type_Key IN (7) THEN 0 \n",
+					"            WHEN typekey.Interchange_Type_Key IN (20) THEN COALESCE(ATM_RATE.DOM_Balance_Enquiry, 0)\n",
+					"            WHEN typekey.Interchange_Type_Key IN (8) \n",
+					"            THEN CASE \n",
+					"                    WHEN a.Transaction_Type IN ('01') AND a.RSP_Code_RSP <> '00' THEN COALESCE(ATM_RATE.DOM_Unsuccessfull_Cash_Withdrawal_Fee, 0)  \n",
+					"                    WHEN a.Transaction_Type IN ('01') AND a.RSP_Code_RSP = '00' AND COALESCE(a.Settlement_Amount_RSP/100.0, 0) <= 100 THEN COALESCE(ATM_RATE.DOM_Minimum_Cash_Withdrawal_Fee, 0)  -- Successful cash withdrawals under 100$\n",
+					"                    WHEN a.Transaction_Type IN ('01') AND a.RSP_Code_RSP = '00' AND COALESCE(a.Settlement_Amount_RSP/100.0, 0) > 100 \n",
+					"                    THEN COALESCE(ATM_RATE.DOM_Minimum_Cash_Withdrawal_Fee, 0) + \n",
+					"                         (ROUND((COALESCE(a.Settlement_Amount_RSP/100.0, 0) - 100.0) / 100, 0) * (COALESCE(ATM_RATE.DOM_Percentage_of_Cash_Withdrawal_Fee, 0) / 100 * 100.0))  -- PER 100 DOLLARS\n",
+					"                    ELSE 0\n",
+					"                END\n",
+					"            WHEN typekey.Interchange_Type_Key IN (9) AND COALESCE(a.Settlement_Amount_RSP/100.0, 0) <> 0  \n",
+					"            THEN (COALESCE(A.Settlement_Amount_RSP/100.0, 0) * COALESCE(ATM_RATE.INT_Percentage_of_Cash_Withdrawal_Fee, 0)) + (COALESCE(AVG_USD.AVG_USD_Rate, 0) * COALESCE(ATM_RATE.INT_Flat_Fee, 0))\n",
+					"            ELSE 0\n",
+					"        END\n",
+					"    ) AS Interchange_Expense_Amount\n",
+					"FROM filter_transactions a\n",
+					"INNER JOIN atm_rates ATM_RATE ON ATM_RATE.Rate_Description = 'ATM'\n",
+					"INNER JOIN avg_usd_rate AVG_USD ON CAST(A.Transaction_Requested_Date_Time AS DATE) BETWEEN AVG_USD.Date_Key AND AVG_USD.To_Date_Key\n",
+					"LEFT JOIN interchange_type_key typekey ON A.Transaction_ID = typekey.Transaction_ID\n",
+					"WHERE typekey.Interchange_Type_Key IN (7, 8, 9, 20)\n",
+					"    AND a.Message_Type IN ('0100', '0120', '0200')\n",
+					"    AND a.Transaction_Reversed = 0\n",
+					"    AND a.Card_Product != 'N/A';\n",
+					"\n",
+					"CACHE TABLE interchange_expense_amount"
+				],
+				"execution_count": 16
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%sql\n",
+					"-- Create final result by unioning income and expense amounts (matching SQL approach)\n",
+					"CREATE OR REPLACE TEMPORARY VIEW final_interchange_results AS\n",
+					"SELECT \n",
+					"    main.Transaction_ID,\n",
+					"    main.From_Account_ID AS Account_Number,\n",
+					"    COALESCE(main.Customer_Number, '-2') AS Customer_Number,\n",
+					"    CAST(main.RSP_Date_Time AS DATE) AS RSP_Date,\n",
+					"    inc.Interchange_Income_Amount AS Interchange_Amount,\n",
+					"    'Income' AS Amount_Type,\n",
+					"    main.Card_Product,\n",
+					"    main.Settlement_Amount_RSP,\n",
+					"    main.Transaction_Type,\n",
+					"    main.Message_Type,\n",
+					"    main.Source_Node_Name,\n",
+					"    main.From_Account_ID,\n",
+					"    CURRENT_TIMESTAMP() AS Record_Capture_Date,\n",
+					"    YEAR(CAST(main.RSP_Date_Time AS DATE)) AS Period_End_Year,\n",
+					"    LAST_DAY(CAST(main.RSP_Date_Time AS DATE)) AS Period_End_Date\n",
+					"FROM filter_transactions main  \n",
+					"INNER JOIN interchange_income_amount inc ON main.Transaction_ID = inc.Transaction_ID\n",
+					"\n",
+					"UNION ALL\n",
+					"\n",
+					"SELECT \n",
+					"    main.Transaction_ID,\n",
+					"    main.From_Account_ID AS Account_Number,\n",
+					"    COALESCE(main.Customer_Number, '-2') AS Customer_Number,\n",
+					"    CAST(main.RSP_Date_Time AS DATE) AS RSP_Date,\n",
+					"    exps.Interchange_Expense_Amount AS Interchange_Amount,\n",
+					"    'Expense' AS Amount_Type,\n",
+					"    main.Card_Product,\n",
+					"    main.Settlement_Amount_RSP,\n",
+					"    main.Transaction_Type,\n",
+					"    main.Message_Type,\n",
+					"    main.Source_Node_Name,\n",
+					"    main.From_Account_ID,\n",
+					"    CURRENT_TIMESTAMP() AS Record_Capture_Date,\n",
+					"    YEAR(CAST(main.RSP_Date_Time AS DATE)) AS Period_End_Year,\n",
+					"    LAST_DAY(CAST(main.RSP_Date_Time AS DATE)) AS Period_End_Date\n",
+					"FROM filter_transactions main  \n",
+					"INNER JOIN interchange_expense_amount exps ON main.Transaction_ID = exps.Transaction_ID;\n",
+					"\n",
+					"CACHE TABLE final_interchange_results"
+				],
+				"execution_count": 17
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"## Write to Delta Table\n",
+					"Save final interchange results to partitioned Delta table with schema evolution and optimization"
+				]
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 22: Write final interchange results to Delta table\n",
+					"\n",
+					"try:\n",
+					"    # Read final results from temporary view\n",
+					"    final_interchange_df = spark.sql(\"SELECT * FROM final_interchange_results\")\n",
+					"    \n",
+					"    print(\"Writing interchange results to Delta table...\")\n",
+					"    print(f\"Schema for final results (now includes account dimension fields):\")\n",
+					"    final_interchange_df.printSchema()\n",
+					"    \n",
+					"    # Check if table exists\n",
+					"    table_exists = False\n",
+					"    try:\n",
+					"        existing_schema = spark.read.format(\"delta\").load(output_delta_path).schema\n",
+					"        table_exists = True\n",
+					"        print(\"Table exists, performing partition overwrite with schema evolution\")\n",
+					"        \n",
+					"        # Compare schemas for evolution\n",
+					"        existing_fields = set([field.name for field in existing_schema.fields])\n",
+					"        new_fields = set([field.name for field in final_interchange_df.schema.fields])\n",
+					"        new_columns = new_fields - existing_fields\n",
+					"        removed_columns = existing_fields - new_fields\n",
+					"        \n",
+					"        if new_columns:\n",
+					"            print(f\"Schema evolution detected. New columns: {new_columns}\")\n",
+					"        if removed_columns:\n",
+					"            print(f\"Schema evolution detected. Removed columns: {removed_columns}\")\n",
+					"        \n",
+					"    except Exception as e:\n",
+					"        table_exists = False\n",
+					"        print(f\"Table doesn't exist yet, creating new table: {str(e)}\")\n",
+					"    \n",
+					"    # Set Delta table options for optimal performance\n",
+					"    delta_options = {\n",
+					"        \"delta.logRetentionDuration\": \"30 days\",\n",
+					"        \"delta.autoOptimize.optimizeWrite\": \"true\",\n",
+					"        \"delta.autoOptimize.autoCompact\": \"true\",\n",
+					"        \"mergeSchema\": \"true\"\n",
+					"    }\n",
+					"    \n",
+					"    if table_exists:\n",
+					"        # Overwrite specific partition\n",
+					"        (final_interchange_df.write\n",
+					"            .format(\"delta\")\n",
+					"            .mode(\"overwrite\")\n",
+					"            .options(**delta_options)\n",
+					"            .option(\"replaceWhere\", f\"RSP_Date BETWEEN '{start_date}' AND '{end_date}'\")\n",
+					"            .partitionBy(\"RSP_Date\")\n",
+					"            .save(output_delta_path))\n",
+					"        \n",
+					"        # Optimize table for query performance\n",
+					"        spark.sql(f\"\"\"\n",
+					"        OPTIMIZE delta.`{output_delta_path}`\n",
+					"        ZORDER BY Transaction_ID\n",
+					"        \"\"\")\n",
+					"        \n",
+					"        print(\"Table optimization completed\")\n",
+					"             \n",
+					"    else:\n",
+					"        # Create new table\n",
+					"        (final_interchange_df.write\n",
+					"            .format(\"delta\")\n",
+					"            .options(**delta_options)\n",
+					"            .partitionBy(\"RSP_Date\")\n",
+					"            .save(output_delta_path))\n",
+					"        \n",
+					"        # Create database if it doesn't exist and register table\n",
+					"        try:\n",
+					"            spark.sql(f\"CREATE DATABASE IF NOT EXISTS {database_name}\")\n",
+					"            spark.sql(f\"\"\"\n",
+					"            CREATE TABLE IF NOT EXISTS {database_name}.{table_name}\n",
+					"            USING DELTA\n",
+					"            LOCATION '{output_delta_path}'\n",
+					"            \"\"\")\n",
+					"            print(\"Database created and table registered in metastore\")\n",
+					"        except Exception as e:\n",
+					"            print(f\"Warning: Could not register in metastore: {str(e)}\")\n",
+					"            print(\"Table created successfully as Delta files only\")\n",
+					"     \n",
+					"    # Verify final write\n",
+					"    final_count = spark.read.format(\"delta\").load(output_delta_path).filter(f\"RSP_Date BETWEEN '{start_date}' AND '{end_date}'\").count()\n",
+					"    total_count = spark.read.format(\"delta\").load(output_delta_path).count()\n",
+					"    \n",
+					"    print(f\"\\nWRITE OPERATION SUMMARY:\")\n",
+					"    print(f\"Records for period {start_date} to {end_date}: {final_count:,}\")\n",
+					"    print(f\"Total records in table: {total_count:,}\")\n",
+					"    print(f\"Output base path: {output_base_path}\")\n",
+					"    print(f\"Delta table location: {output_delta_path}\")\n",
+					"    print(f\"Metastore table: {database_name}.{table_name}\")\n",
+					"    print(f\"Schema now includes account dimension fields: From_Account_ID, Account_Number, Customer_Number\")\n",
+					"\n",
+					"except Exception as e:\n",
+					"    logging.error(f\"Error writing to Delta table: {str(e)}\")\n",
+					"    print(f\"Delta table write failed: {str(e)}\")\n",
+					"    raise"
+				],
+				"execution_count": 18
+			}
+		]
+	}
+}
