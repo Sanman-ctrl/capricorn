@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "4434faa6-f4bc-4ace-ac57-c083dc1cd856"
+				"spark.autotune.trackingId": "5d466cc5-81ff-4a38-b33e-bca4e95a6482"
 			}
 		},
 		"metadata": {
@@ -74,7 +74,7 @@
 					"# Configure logging\n",
 					"logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')"
 				],
-				"execution_count": 145
+				"execution_count": 37
 			},
 			{
 				"cell_type": "code",
@@ -85,11 +85,11 @@
 				},
 				"source": [
 					"# Cell 2: Configuration Parameters - BOF/COF Model\n",
-					"reporting_period_end = '2024-02-29'  # Month-end date for BOF/COF calculation\n",
+					"reporting_period_end = '2025-04-30'  # Month-end date for BOF/COF calculation\n",
 					"storage_account_name = \"dlsbwkdlakeencurdev001\"\n",
 					"bronze_storage_account = \"dlsbwkdlakerawdev001\""
 				],
-				"execution_count": 146
+				"execution_count": 38
 			},
 			{
 				"cell_type": "code",
@@ -146,7 +146,10 @@
 					"    'dim_transaction_type': f\"{gold_base_path}/DIM_Transaction_Type\",\n",
 					"    \n",
 					"    # Silver layer - Postilion for acquiring services\n",
-					"    'postilion_customer_overview': f\"{silver_base_path}/postilion_stats/dbo/Postilion_Customer_Overview_Monthly\"\n",
+					"    'postilion_customer_overview': f\"{silver_base_path}/postilion_stats/dbo/Postilion_Customer_Overview_Monthly\",\n",
+					"    \n",
+					"    # Silver layer - Global Account Statistics for top transactional account logic\n",
+					"    'global_account_statistics': f\"{silver_base_path}/phoenix_bwk/dbo/Global_Account_Statistics_Monthly\"\n",
 					"}\n",
 					"\n",
 					"# Initialize Spark Session with optimizations for BOF/COF processing\n",
@@ -172,7 +175,7 @@
 					"logging.info(f\"Output tables: {database_name}.{fund_benefit_cost_table}, {database_name}.{contribution_acquiring_table}, {database_name}.{phoenix_charges_table}\")\n",
 					"logging.info(f\"Output location: {output_base_path}\")"
 				],
-				"execution_count": 147
+				"execution_count": 39
 			},
 			{
 				"cell_type": "code",
@@ -227,7 +230,7 @@
 					"\n",
 					"print(f\"\\nCore Data Loading Summary for Period: {calculation_period}\")"
 				],
-				"execution_count": 148
+				"execution_count": 40
 			},
 			{
 				"cell_type": "code",
@@ -272,12 +275,12 @@
 					"print(f\"Month-end balances extracted for period: {calculation_period}\")\n",
 					"print(\"Combined deposit and loan account statistics with month-end filtering\")"
 				],
-				"execution_count": 149
+				"execution_count": 41
 			},
 			{
 				"cell_type": "code",
 				"source": [
-					"# Cell 5: Load Exchange Rate and Fund Rate Tables - BOF/COF Model\n",
+					"# Cell 5: Load Exchange Rate, Fund Rate and Account Statistics Tables - BOF/COF Model\n",
 					"\n",
 					"print(\"Loading exchange rate and fund rate tables...\")\n",
 					"\n",
@@ -302,9 +305,16 @@
 					"\n",
 					"# Load Silver layer - Postilion Customer Overview for acquiring services\n",
 					"df_postilion_overview = spark.read.format(\"delta\").load(source_paths['postilion_customer_overview'])\n",
-					"df_postilion_overview.createOrReplaceTempView(\"postilion_customer_overview\")"
+					"df_postilion_overview.createOrReplaceTempView(\"postilion_customer_overview\")\n",
+					"\n",
+					"\n",
+					"# Load Silver layer - Global Account Statistics for top transactional account ranking\n",
+					"df_global_account_statistics = spark.read.format(\"delta\").load(source_paths['global_account_statistics'])\n",
+					"df_global_account_statistics.createOrReplaceTempView(\"global_account_statistics\")\n",
+					"\n",
+					"print(\"Exchange rate, fund rate, and account statistics tables loaded successfully\")"
 				],
-				"execution_count": 150
+				"execution_count": 42
 			},
 			{
 				"cell_type": "code",
@@ -398,7 +408,7 @@
 					"\n",
 					"print(\"Historical and current exchange rates consolidated successfully\")"
 				],
-				"execution_count": 151
+				"execution_count": 43
 			},
 			{
 				"cell_type": "code",
@@ -446,7 +456,7 @@
 					"\n",
 					"print(\"Month-end exchange rate extraction completed - latest rate per month selected\")"
 				],
-				"execution_count": 152
+				"execution_count": 44
 			},
 			{
 				"cell_type": "code",
@@ -483,7 +493,7 @@
 					"\n",
 					"print(\"Date logic: uses earlier of Account_Effective_Date or Account_Create_Date_Time\")"
 				],
-				"execution_count": 153
+				"execution_count": 45
 			},
 			{
 				"cell_type": "code",
@@ -525,7 +535,7 @@
 					"print(\"Logic now matches SQL: ABS(DATEDIFF(period_end, open_date)) for accounts opened this month\")\n",
 					"print(\"Uses SCD-compatible account_open_date view while maintaining FACT table surrogate key JOINs\")"
 				],
-				"execution_count": 154
+				"execution_count": 46
 			},
 			{
 				"cell_type": "code",
@@ -627,7 +637,7 @@
 					"print(f\"Enhanced average balance calculation completed for period: {calculation_period}\")\n",
 					"print(\"Includes: currency conversion, current balance fields, and fund rate matching\")"
 				],
-				"execution_count": 155
+				"execution_count": 47
 			},
 			{
 				"cell_type": "code",
@@ -840,45 +850,153 @@
 					"print(\"Enhanced with proper currency conversion for all interest fields\")\n",
 					"print(\"Updated to use NEW Product_Fund_Rate table with Fund_Transfer_Pricing_Rate and Cost_Benefit_Fund_Indicator\")"
 				],
-				"execution_count": 156
+				"execution_count": 48
 			},
 			{
 				"cell_type": "code",
 				"source": [
-					"# Cell 12: Merchant Acquiring Services Calculation - BOF/COF Model (Matched to SQL View)\n",
+					"# Cell 12: Merchant Acquiring Services Calculation - BOF/COF Model (Enhanced with Top Transactional Account Logic + Open_Date Tie-Breaker)\n",
 					"\n",
-					"print(\"Calculating merchant acquiring services contribution (matched to SQL view)...\")\n",
+					"print(\"Calculating merchant acquiring services contribution with top transactional account allocation...\")\n",
 					"\n",
-					"# Create merchant acquiring services calculation view to match vw_Contribution_Acquiring exactly\n",
+					"# Create merchant acquiring services calculation view with top transactional account logic\n",
 					"spark.sql(f\"\"\"\n",
 					"CREATE OR REPLACE TEMPORARY VIEW acquiring_services AS\n",
+					"\n",
+					"-- CTE 1: Base acquiring data from FACT and Postilion\n",
+					"WITH acq AS (\n",
+					"    SELECT \n",
+					"        bm.Account_SKey,\n",
+					"        da.Account_Number,\n",
+					"        bm.Customer_SKey,\n",
+					"        dc.Customer_Number,\n",
+					"        bm.Period_End_Date_SKey,\n",
+					"        dd.Full_Date,\n",
+					"        COALESCE(om.RM_Acquiring_Interchange_Expense, 0) AS Merchant_Acquiring_Services_Expense,\n",
+					"        COALESCE(om.RM_Acquiring_Contribution, 0) AS Merchant_Acquiring_Services\n",
+					"    FROM fact_account_balance_monthly bm\n",
+					"        INNER JOIN dim_account da \n",
+					"            ON bm.Account_SKey = da.Account_SKey\n",
+					"        INNER JOIN dim_customer dc \n",
+					"            ON bm.Customer_SKey = dc.Customer_SKey\n",
+					"        INNER JOIN dim_date dd \n",
+					"            ON bm.Period_End_Date_SKey = dd.Date_SKey\n",
+					"        LEFT JOIN postilion_customer_overview om\n",
+					"            ON om.Customer_Number = dc.Customer_Number\n",
+					"            AND om.Period_Year = dd.Calendar_Year\n",
+					"            AND om.Period_Month = dd.Month_Number_Of_Year\n",
+					"),\n",
+					"\n",
+					"-- CTE 2: Account attributes for temporal joining (WITH OPEN_DATE)\n",
+					"acct AS (\n",
+					"    SELECT \n",
+					"        da.Account_Number,\n",
+					"        da.Customer_Number,\n",
+					"        CONCAT(da.Deposit_Loan_Indicator, da.Account_Type, CAST(da.Account_Class_Code AS STRING)) AS Product_Number,\n",
+					"        da.Record_Start_Date,\n",
+					"        da.Record_End_Date,\n",
+					"        aod.Open_Date\n",
+					"    FROM dim_account da\n",
+					"        LEFT JOIN account_open_date aod\n",
+					"            ON da.Account_Number = aod.Account_Number\n",
+					"),\n",
+					"\n",
+					"-- CTE 3: Product classification with class hierarchy from Global Account Statistics\n",
+					"gp AS (\n",
+					"    SELECT \n",
+					"        Period_End_Date,\n",
+					"        Account_Number,\n",
+					"        CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) AS Product_Number,\n",
+					"        CASE \n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK135' THEN 5\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK112' THEN 10\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPSAV200' THEN 14\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK115' THEN 15\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK131' THEN 17\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK117' THEN 20\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK109' THEN 25\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK110' THEN 30\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK111' THEN 31\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK119' THEN 35\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPSAV220' THEN 40\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK114' THEN 45\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK101' THEN 50\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK107' THEN 55\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK108' THEN 60\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK100' THEN 65\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK133' THEN 68\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK118' THEN 70\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK102' THEN 75\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK127' THEN 80\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK103' THEN 85\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK128' THEN 87\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK106' THEN 90\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK104' THEN 95\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK116' THEN 100\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK132' THEN 101\n",
+					"            WHEN CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Class_Code AS STRING)) = 'DPCHK155' THEN 105\n",
+					"            ELSE 999\n",
+					"        END AS Class_Level\n",
+					"    FROM global_account_statistics\n",
+					"),\n",
+					"\n",
+					"-- CTE 4: Rank accounts by class level within each customer/period (WITH OPEN_DATE TIE-BREAKER)\n",
+					"rank_acct AS (\n",
+					"    SELECT \n",
+					"        gp.Period_End_Date,\n",
+					"        acct.Customer_Number,\n",
+					"        gp.Account_Number,\n",
+					"        ROW_NUMBER() OVER (\n",
+					"            PARTITION BY gp.Period_End_Date, acct.Customer_Number \n",
+					"            ORDER BY gp.Class_Level ASC, acct.Open_Date ASC\n",
+					"        ) AS is_TopTransactionalAccount\n",
+					"    FROM gp\n",
+					"        INNER JOIN acct \n",
+					"            ON gp.Account_Number = acct.Account_Number\n",
+					"            AND gp.Period_End_Date BETWEEN acct.Record_Start_Date AND acct.Record_End_Date\n",
+					"),\n",
+					"\n",
+					"-- CTE 5: Filter to only top transactional accounts (rank = 1)\n",
+					"is_top AS (\n",
+					"    SELECT \n",
+					"        Period_End_Date,\n",
+					"        Customer_Number,\n",
+					"        Account_Number,\n",
+					"        is_TopTransactionalAccount\n",
+					"    FROM rank_acct \n",
+					"    WHERE is_TopTransactionalAccount = 1\n",
+					")\n",
+					"\n",
+					"-- Final SELECT: Allocate acquiring metrics only to top transactional accounts\n",
 					"SELECT \n",
-					"    bm.Account_SKey,  -- Already LongType from fact table\n",
-					"    da.Account_Number,\n",
-					"    bm.Customer_SKey,  -- Already LongType from fact table\n",
-					"    CAST(dc.Customer_Number AS INT) AS Customer_Number,  -- CAST to IntegerType\n",
-					"    bm.Period_End_Date_SKey,\n",
-					"    dd.Full_Date,\n",
-					"    COALESCE(om.RM_Acquiring_Interchange_Expense, 0) AS Merchant_Acquiring_Services_Expense,\n",
-					"    COALESCE(om.RM_Acquiring_Contribution, 0) AS Merchant_Acquiring_Services\n",
-					"FROM fact_account_balance_monthly bm\n",
-					"    JOIN dim_account da  \n",
-					"        ON bm.Account_SKey = da.Account_SKey\n",
-					"    JOIN dim_customer dc \n",
-					"        ON bm.Customer_SKey = dc.Customer_SKey\n",
-					"    JOIN dim_date dd \n",
-					"        ON bm.Period_End_Date_SKey = dd.Date_SKey\n",
-					"    LEFT JOIN postilion_customer_overview om\n",
-					"        ON om.Customer_Number = dc.Customer_Number\t\n",
-					"        AND om.Period_Year = dd.Calendar_Year\n",
-					"        AND om.Period_Month = dd.Month_Number_Of_Year\n",
+					"    a.Account_SKey,\n",
+					"    a.Account_Number,\n",
+					"    a.Customer_SKey,\n",
+					"    a.Customer_Number,\n",
+					"    a.Period_End_Date_SKey,\n",
+					"    a.Full_Date,\n",
+					"    CASE \n",
+					"        WHEN i.is_TopTransactionalAccount = 1 \n",
+					"        THEN COALESCE(a.Merchant_Acquiring_Services_Expense, 0) \n",
+					"        ELSE 0 \n",
+					"    END AS Merchant_Acquiring_Services_Expense,\n",
+					"    CASE \n",
+					"        WHEN i.is_TopTransactionalAccount = 1 \n",
+					"        THEN COALESCE(a.Merchant_Acquiring_Services, 0) \n",
+					"        ELSE 0 \n",
+					"    END AS Merchant_Acquiring_Services\n",
+					"FROM acq a\n",
+					"    LEFT JOIN is_top i\n",
+					"        ON a.Account_Number = i.Account_Number\n",
+					"        AND a.Full_Date = i.Period_End_Date\n",
 					"\"\"\")\n",
 					"\n",
-					"print(\"Merchant acquiring services calculation completed - matches SQL view structure exactly\")\n",
-					"print(\"Customer_Number cast to IntegerType() as required\")\n",
-					"print(\"Account_SKey and Customer_SKey preserved as LongType from fact tables\")"
+					"print(\"Merchant acquiring services calculation completed with top transactional account allocation\")\n",
+					"print(\"Logic applied: Only the top-ranked account per customer receives acquiring metrics\")\n",
+					"print(\"Ranking based on 26-level product class hierarchy (DPCHK135=5 highest, unknown=999 lowest)\")\n",
+					"print(\"TIE-BREAKER: When accounts have same Class_Level, oldest account (earliest Open_Date) wins\")"
 				],
-				"execution_count": 157
+				"execution_count": 49
 			},
 			{
 				"cell_type": "code",
@@ -925,7 +1043,7 @@
 					"GROUP BY Account_Number, Customer_Number, Effective_Date_MonthEnd\n",
 					"\"\"\")"
 				],
-				"execution_count": 158
+				"execution_count": 50
 			},
 			{
 				"cell_type": "code",
@@ -965,7 +1083,6 @@
 					"        ON DC_validation.Customer_Number = DC.Customer_Number\n",
 					"        AND DC_validation.Record_IsCurrent_Flag = 'Y'\n",
 					"WHERE a.Reversal_Indicator = 0 -- ignore reversals (1,2)\n",
-					"    AND DD.Full_Date >= '2024-07-01'\n",
 					"    AND TT.Transaction_Type = 'Charge'\n",
 					"    AND TT.Transaction_Code = 845 -- Numeric value, not string\n",
 					"GROUP BY DA.Account_Number, \n",
@@ -975,7 +1092,7 @@
 					"\n",
 					"print(\"cc_845_merchant_acquiring view created\")"
 				],
-				"execution_count": 159
+				"execution_count": 51
 			},
 			{
 				"cell_type": "code",
@@ -1075,7 +1192,7 @@
 					"\n",
 					"print(f\"Combined acquiring summary calculated for period: {calculation_period}\")"
 				],
-				"execution_count": 160
+				"execution_count": 52
 			},
 			{
 				"cell_type": "code",
@@ -1321,7 +1438,7 @@
 					"\n",
 					"print(\"\\nResults Assembly Summary:\")"
 				],
-				"execution_count": 161
+				"execution_count": 53
 			},
 			{
 				"cell_type": "code",
@@ -1511,7 +1628,7 @@
 					"    \n",
 					"    raise"
 				],
-				"execution_count": 162
+				"execution_count": 54
 			}
 		]
 	}
