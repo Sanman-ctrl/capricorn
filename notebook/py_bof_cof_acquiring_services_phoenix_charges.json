@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "138e4a84-829f-4913-915a-75690be79d24"
+				"spark.autotune.trackingId": "57cd42e4-d2e8-4447-9543-fb7437cd9ebd"
 			}
 		},
 		"metadata": {
@@ -855,7 +855,7 @@
 			{
 				"cell_type": "code",
 				"source": [
-					"# Cell 12: Merchant Acquiring Services Calculation - BOF/COF Model (Enhanced with Top Transactional Account Logic)\n",
+					"# Cell 12: Merchant Acquiring Services Calculation - BOF/COF Model (Enhanced with Top Transactional Account Logic + Open_Date Tie-Breaker)\n",
 					"\n",
 					"print(\"Calculating merchant acquiring services contribution with top transactional account allocation...\")\n",
 					"\n",
@@ -887,15 +887,18 @@
 					"            AND om.Period_Month = dd.Month_Number_Of_Year\n",
 					"),\n",
 					"\n",
-					"-- CTE 2: Account attributes for temporal joining\n",
+					"-- CTE 2: Account attributes for temporal joining (WITH OPEN_DATE)\n",
 					"acct AS (\n",
 					"    SELECT \n",
-					"        Account_Number,\n",
-					"        Customer_Number,\n",
-					"        CONCAT(Deposit_Loan_Indicator, Account_Type, CAST(Account_Class_Code AS STRING)) AS Product_Number,\n",
-					"        Record_Start_Date,\n",
-					"        Record_End_Date\n",
-					"    FROM dim_account\n",
+					"        da.Account_Number,\n",
+					"        da.Customer_Number,\n",
+					"        CONCAT(da.Deposit_Loan_Indicator, da.Account_Type, CAST(da.Account_Class_Code AS STRING)) AS Product_Number,\n",
+					"        da.Record_Start_Date,\n",
+					"        da.Record_End_Date,\n",
+					"        aod.Open_Date\n",
+					"    FROM dim_account da\n",
+					"        LEFT JOIN account_open_date aod\n",
+					"            ON da.Account_Number = aod.Account_Number\n",
 					"),\n",
 					"\n",
 					"-- CTE 3: Product classification with class hierarchy from Global Account Statistics\n",
@@ -937,7 +940,7 @@
 					"    FROM global_account_statistics\n",
 					"),\n",
 					"\n",
-					"-- CTE 4: Rank accounts by class level within each customer/period\n",
+					"-- CTE 4: Rank accounts by class level within each customer/period (WITH OPEN_DATE TIE-BREAKER)\n",
 					"rank_acct AS (\n",
 					"    SELECT \n",
 					"        gp.Period_End_Date,\n",
@@ -945,7 +948,7 @@
 					"        gp.Account_Number,\n",
 					"        ROW_NUMBER() OVER (\n",
 					"            PARTITION BY gp.Period_End_Date, acct.Customer_Number \n",
-					"            ORDER BY gp.Class_Level ASC\n",
+					"            ORDER BY gp.Class_Level ASC, acct.Open_Date ASC\n",
 					"        ) AS is_TopTransactionalAccount\n",
 					"    FROM gp\n",
 					"        INNER JOIN acct \n",
@@ -988,7 +991,10 @@
 					"        AND a.Full_Date = i.Period_End_Date\n",
 					"\"\"\")\n",
 					"\n",
-					"print(\"Merchant acquiring services calculation completed with top transactional account allocation\")"
+					"print(\"Merchant acquiring services calculation completed with top transactional account allocation\")\n",
+					"print(\"Logic applied: Only the top-ranked account per customer receives acquiring metrics\")\n",
+					"print(\"Ranking based on 26-level product class hierarchy (DPCHK135=5 highest, unknown=999 lowest)\")\n",
+					"print(\"TIE-BREAKER: When accounts have same Class_Level, oldest account (earliest Open_Date) wins\")"
 				],
 				"execution_count": 157
 			},
