@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "733cd8f3-fb37-49f3-8bb1-2de04d8f1337"
+				"spark.autotune.trackingId": "0f5824df-7d11-4b46-b61c-4d0f39368a2c"
 			}
 		},
 		"metadata": {
@@ -64,42 +64,26 @@
 					"# Interchange Amount Calculation Model\n",
 					"**Optimized for Azure Synapse Analytics with Delta Lake**\n",
 					"\n",
-					"## Purpose of the Script\n",
-					"This notebook implements the **Interchange Amount Calculation Model**, a comprehensive and automated solution for calculating interchange fees across card transactions. Its core purpose is to process and compute both **income** (from POS transactions) and **expense** (from ATM transactions) interchange amounts, providing a complete view of interchange revenue and costs. The model centralizes complex fee calculations that were previously scattered across multiple systems, establishing a **single source of truth** for interchange financial reporting.\n",
+					"## Purpose\n",
+					"This notebook calculates card interchange fees across POS and ATM transactions, computing both:\n",
+					"- **Income**: POS and POS Online transactions (percentage-based fees)\n",
+					"- **Expense**: ATM transactions (multi-tier fee structure with minimum fees, percentage fees, and international rates)\n",
 					"\n",
-					"The script is engineered for performance and scalability within the **Azure Synapse Analytics** ecosystem, leveraging the power of Apache Spark and the reliability of Delta Lake to process large volumes of transaction data efficiently.\n",
+					"## Key Features\n",
+					"- Processes monthly transaction data from Postilion\n",
+					"- Classifies transactions by locale (On-Us, Domestic, International) and source type (ATM, POS, POS Online)\n",
+					"- Applies complex, tiered interchange fee calculations\n",
+					"- Writes results to partitioned Delta Lake table with schema enforcement\n",
 					"\n",
-					"## Model Overview\n",
-					"The end-to-end process is broken down into several logical steps:\n",
+					"## Data Type Standards\n",
+					"- **Transaction_ID**: LongType (BIGINT)\n",
+					"- **Account_Number**: LongType (BIGINT)\n",
+					"- **Customer_Number**: IntegerType (INT)\n",
+					"- **From_Account_ID**: LongType (BIGINT)\n",
+					"- **Financial Amounts**: DecimalType(21,6)\n",
 					"\n",
-					"1. **Setup and Configuration**: Initializes the Spark environment and defines key parameters, including the reporting period. A flexible date-handling mechanism allows for running the model for either the current or previous periods.\n",
-					"\n",
-					"2. **Data Loading**: Ingests all required source tables from the \"silver\" layer of the Delta Lake into cached temporary views, including transaction data, rate configurations, currency exchanges, and classification lookup tables.\n",
-					"\n",
-					"3. **ATM Rate Preparation**: Transforms the rate configuration data into a structured format optimized for interchange calculations, handling different fee types including minimum fees, percentage-based fees, and international flat fees.\n",
-					"\n",
-					"4. **Currency and Exchange Rate Processing**: Processes historical currency exchange rates, specifically USD rates, creating date-ranged lookup tables for accurate international transaction fee calculations.\n",
-					"\n",
-					"5. **Transaction Filtering and Classification**: Creates a clean, filtered transaction dataset and applies sophisticated business rules to classify transactions by:\n",
-					"   * **Locale**: On-Us, Domestic, or International based on node configuration and merchant location\n",
-					"   * **Source Type**: ATM, POS, or POS Online based on transaction and terminal type codes\n",
-					"   * **Interchange Type**: 20+ granular categories combining locale and source classifications\n",
-					"\n",
-					"6. **Interchange Amount Calculations**: Applies complex, tiered fee calculation logic:\n",
-					"   * **Income Calculations** (POS/POS Online): Percentage-based fees on settlement amounts with optional issuer fees for international transactions\n",
-					"   * **Expense Calculations** (ATM): Multi-tier fee structure including minimum fees, percentage-based fees above thresholds, balance inquiry fees, and international conversion rates\n",
-					"\n",
-					"7. **Final Result Assembly**: Combines income and expense calculations into a unified dataset, maintaining transaction-level detail with proper categorization and metadata.\n",
-					"\n",
-					"8. **Delta Lake Optimization**: Writes results to a partitioned Delta table in the \"gold\" layer with:\n",
-					"   * Automatic schema evolution and merge capabilities\n",
-					"   * Partition-based incremental updates for efficiency\n",
-					"   * Z-ordering optimization for query performance\n",
-					"   * Comprehensive audit trail and metadata capture\n",
-					"\n",
-					"9. **Validation and Quality Assurance**: Provides summary statistics, sample data verification, and record count validation to ensure calculation accuracy and completeness.\n",
-					"\n",
-					"This model enables accurate financial reporting, regulatory compliance, and strategic decision-making around interchange fee structures and card transaction profitability.\n",
+					"## Output\n",
+					"Results are written to: `IDM_Account_Interchange_Amount` (partitioned by Period_End_Date)\n",
 					""
 				]
 			},
@@ -125,7 +109,7 @@
 					"# Configure logging\n",
 					"logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')"
 				],
-				"execution_count": 38
+				"execution_count": 30
 			},
 			{
 				"cell_type": "code",
@@ -139,7 +123,7 @@
 					"reporting_period_end = '2024-10-31'  # Date for interchange calculation period\n",
 					"storage_account_name = \"dlsbwkdlakeencurdev001\""
 				],
-				"execution_count": 39
+				"execution_count": 31
 			},
 			{
 				"cell_type": "code",
@@ -209,7 +193,7 @@
 					"logging.info(f\"Output location: {output_base_path}\")\n",
 					"logging.info(f\"Delta table path: {output_delta_path}\")"
 				],
-				"execution_count": 40
+				"execution_count": 32
 			},
 			{
 				"cell_type": "code",
@@ -268,7 +252,7 @@
 					"print(f\"\\nData Loading Summary for Date: {reporting_period_end}\")\n",
 					"print(\"Lookup tables and phoenix account tables cached, large transaction table left uncached for optimal performance\")"
 				],
-				"execution_count": 41
+				"execution_count": 33
 			},
 			{
 				"cell_type": "code",
@@ -280,11 +264,11 @@
 				},
 				"source": [
 					"%%sql\n",
-					"-- NEW Cell 6: Create Customer Lookup with Historical Date Ranges\n",
+					"-- Cell 6: Create Customer Lookup with Historical Date Ranges (WITH EARLY CASTING)\n",
 					"CREATE OR REPLACE TEMPORARY VIEW customers AS\n",
 					"SELECT \n",
-					"    Account_Number,\n",
-					"    Customer_Number,\n",
+					"    CAST(Account_Number AS BIGINT) AS Account_Number,\n",
+					"    CAST(Customer_Number AS INT) AS Customer_Number,\n",
 					"    RecordEffectiveDate AS Record_Start_Date,\n",
 					"    DATE_SUB(LEAD(RecordEffectiveDate, 1, '2999-12-31') OVER (PARTITION BY Account_Number ORDER BY RecordEffectiveDate), 1) AS Record_End_Date\n",
 					"FROM deposit_account_source\n",
@@ -292,13 +276,13 @@
 					"UNION ALL\n",
 					"\n",
 					"SELECT \n",
-					"    Account_Number,\n",
-					"    Customer_Number,\n",
+					"    CAST(Account_Number AS BIGINT) AS Account_Number,\n",
+					"    CAST(Customer_Number AS INT) AS Customer_Number,\n",
 					"    RecordEffectiveDate AS Record_Start_Date,\n",
 					"    DATE_SUB(LEAD(RecordEffectiveDate, 1, '2999-12-31') OVER (PARTITION BY Account_Number ORDER BY RecordEffectiveDate), 1) AS Record_End_Date\n",
 					"FROM loan_account_source;"
 				],
-				"execution_count": 42
+				"execution_count": 34
 			},
 			{
 				"cell_type": "markdown",
@@ -344,7 +328,7 @@
 					"    'ATM International Interchange - Percentage of Cash Withdrawal Fee'\n",
 					");"
 				],
-				"execution_count": 43
+				"execution_count": 35
 			},
 			{
 				"cell_type": "markdown",
@@ -388,7 +372,7 @@
 					"    GROUP BY Currency_ID, Exchange_Index_ID, Create_Date \n",
 					") dist ON hist.Pt_ID = dist.Pt_ID;"
 				],
-				"execution_count": 44
+				"execution_count": 36
 			},
 			{
 				"cell_type": "code",
@@ -409,7 +393,7 @@
 					"WHERE Currency_ISO_Code = 'USD'    \n",
 					"GROUP BY Date_Key;"
 				],
-				"execution_count": 45
+				"execution_count": 37
 			},
 			{
 				"cell_type": "code",
@@ -429,7 +413,7 @@
 					"    LEAD(Date_Key) OVER (ORDER BY Date_Key) AS To_Date_Key\n",
 					"FROM temp1_avg_usd_rate;"
 				],
-				"execution_count": 46
+				"execution_count": 38
 			},
 			{
 				"cell_type": "code",
@@ -454,7 +438,7 @@
 					"    AVG_USD_Rate\n",
 					"FROM temp2_avg_usd_rate;"
 				],
-				"execution_count": 47
+				"execution_count": 39
 			},
 			{
 				"cell_type": "markdown",
@@ -473,15 +457,28 @@
 			{
 				"cell_type": "code",
 				"source": [
-					"# Cell 15: Filter transactions for the reporting period with customer lookup\n",
+					"# Cell 15: Filter transactions for the reporting period with customer lookup (WITH EARLY CASTING)\n",
 					"spark.sql(f\"\"\"\n",
 					"CREATE OR REPLACE TEMPORARY VIEW filter_transactions AS\n",
 					"SELECT \n",
-					"    b.Customer_Number,\n",
-					"    a.*\n",
+					"    CAST(b.Customer_Number AS INT) AS Customer_Number,\n",
+					"    CAST(a.Transaction_ID AS BIGINT) AS Transaction_ID,\n",
+					"    CAST(a.From_Account_ID AS BIGINT) AS From_Account_ID,\n",
+					"    CAST(a.RSP_Date_Time AS TIMESTAMP) AS RSP_Date_Time,\n",
+					"    a.Settlement_Amount_RSP,\n",
+					"    a.Transaction_Type,\n",
+					"    a.Message_Type,\n",
+					"    a.Source_Node_Name,\n",
+					"    a.Card_Product,\n",
+					"    a.Transaction_Postilion_Originated,\n",
+					"    a.Transaction_Reversed,\n",
+					"    a.Card_Acceptor_Name_Location,\n",
+					"    a.Pos_Terminal_Type,\n",
+					"    a.RSP_Code_RSP,\n",
+					"    a.Transaction_Requested_Date_Time\n",
 					"FROM postilion_transaction_source a\n",
-					"LEFT OUTER JOIN customers b\n",
-					"    ON a.From_Account_ID = b.Account_Number\n",
+					"INNER JOIN customers b\n",
+					"    ON CAST(a.From_Account_ID AS BIGINT) = b.Account_Number\n",
 					"    AND CAST(a.RSP_Date_Time AS DATE) BETWEEN b.Record_Start_Date AND b.Record_End_Date\n",
 					"WHERE a.Transaction_Postilion_Originated = 0\n",
 					"    AND a.From_Account_ID <> -2\n",
@@ -490,7 +487,7 @@
 					"\n",
 					"print(f\"Filtered transactions view created for period: {start_date} to {end_date}\")"
 				],
-				"execution_count": 48
+				"execution_count": 40
 			},
 			{
 				"cell_type": "code",
@@ -515,7 +512,7 @@
 					"FROM filter_transactions a \n",
 					"INNER JOIN node_source nde_Src ON nde_Src.Node_ID = a.Source_Node_Name;"
 				],
-				"execution_count": 49
+				"execution_count": 41
 			},
 			{
 				"cell_type": "code",
@@ -539,7 +536,7 @@
 					"    END AS Interchange_Transaction_Source_Key\n",
 					"FROM filter_transactions a;"
 				],
-				"execution_count": 50
+				"execution_count": 42
 			},
 			{
 				"cell_type": "code",
@@ -589,7 +586,7 @@
 					"LEFT JOIN interchange_transaction_source_key srckey ON a.Transaction_ID = srckey.Transaction_ID\n",
 					"WHERE srckey.Interchange_Transaction_Source_Key <> -1;"
 				],
-				"execution_count": 51
+				"execution_count": 43
 			},
 			{
 				"cell_type": "markdown",
@@ -653,7 +650,7 @@
 					"    AND a.Transaction_Reversed = 0 \n",
 					"    AND a.Card_Product != 'N/A';"
 				],
-				"execution_count": 52
+				"execution_count": 44
 			},
 			{
 				"cell_type": "code",
@@ -698,7 +695,7 @@
 					"    AND a.Card_Product != 'N/A';\n",
 					""
 				],
-				"execution_count": 53
+				"execution_count": 45
 			},
 			{
 				"cell_type": "code",
@@ -710,59 +707,59 @@
 				},
 				"source": [
 					"%%sql\n",
-					"-- Create final result with combined amount, separate columns, and amount type\n",
+					"-- Cell 17: Create final result with combined amount, separate columns, and amount type (WITH PROPER CASTING)\n",
 					"CREATE OR REPLACE TEMPORARY VIEW final_interchange_results AS\n",
 					"SELECT\n",
-					"    main.Transaction_ID,\n",
-					"    main.From_Account_ID AS Account_Number,\n",
-					"    COALESCE(main.Customer_Number, '-2') AS Customer_Number,\n",
+					"    CAST(main.Transaction_ID AS BIGINT) AS Transaction_ID,\n",
+					"    CAST(main.From_Account_ID AS BIGINT) AS Account_Number,\n",
+					"    CAST(COALESCE(main.Customer_Number, -2) AS INT) AS Customer_Number,\n",
 					"    CAST(main.RSP_Date_Time AS DATE) AS RSP_Date,\n",
 					"    -- Add the Amount_Type descriptor back in\n",
 					"    'Income' AS Amount_Type,\n",
-					"    -- Combined amount column\n",
-					"    inc.Interchange_Income_Amount AS Interchange_Amount,\n",
+					"    -- Combined amount column with proper decimal precision\n",
+					"    CAST(inc.Interchange_Income_Amount AS DECIMAL(21,6)) AS Interchange_Amount,\n",
 					"    -- Separate columns for income and expense\n",
-					"    inc.Interchange_Income_Amount AS Card_Interchange_Income,\n",
-					"    0 AS Card_Interchange_Expense,\n",
+					"    CAST(inc.Interchange_Income_Amount AS DECIMAL(21,6)) AS Card_Interchange_Income,\n",
+					"    CAST(0 AS DECIMAL(21,6)) AS Card_Interchange_Expense,\n",
 					"    main.Card_Product,\n",
 					"    main.Settlement_Amount_RSP,\n",
 					"    main.Transaction_Type,\n",
 					"    main.Message_Type,\n",
 					"    main.Source_Node_Name,\n",
-					"    main.From_Account_ID,\n",
+					"    CAST(main.From_Account_ID AS BIGINT) AS From_Account_ID,\n",
 					"    CURRENT_TIMESTAMP() AS Record_Capture_Date,\n",
-					"    YEAR(CAST(main.RSP_Date_Time AS DATE)) AS Period_End_Year,\n",
-					"    LAST_DAY(CAST(main.RSP_Date_Time AS DATE)) AS Period_End_Date\n",
+					"    CAST(YEAR(CAST(main.RSP_Date_Time AS DATE)) AS INT) AS Period_End_Year,\n",
+					"    CAST(LAST_DAY(CAST(main.RSP_Date_Time AS DATE)) AS DATE) AS Period_End_Date\n",
 					"FROM filter_transactions main\n",
 					"INNER JOIN interchange_income_amount inc ON main.Transaction_ID = inc.Transaction_ID\n",
 					"\n",
 					"UNION ALL\n",
 					"\n",
 					"SELECT\n",
-					"    main.Transaction_ID,\n",
-					"    main.From_Account_ID AS Account_Number,\n",
-					"    COALESCE(main.Customer_Number, '-2') AS Customer_Number,\n",
+					"    CAST(main.Transaction_ID AS BIGINT) AS Transaction_ID,\n",
+					"    CAST(main.From_Account_ID AS BIGINT) AS Account_Number,\n",
+					"    CAST(COALESCE(main.Customer_Number, -2) AS INT) AS Customer_Number,\n",
 					"    CAST(main.RSP_Date_Time AS DATE) AS RSP_Date,\n",
 					"    -- Add the Amount_Type descriptor back in\n",
 					"    'Expense' AS Amount_Type,\n",
-					"    -- Combined amount column\n",
-					"    exps.Interchange_Expense_Amount AS Interchange_Amount,\n",
+					"    -- Combined amount column with proper decimal precision\n",
+					"    CAST(exps.Interchange_Expense_Amount AS DECIMAL(21,6)) AS Interchange_Amount,\n",
 					"    -- Separate columns for income and expense\n",
-					"    0 AS Card_Interchange_Income,\n",
-					"    exps.Interchange_Expense_Amount AS Card_Interchange_Expense,\n",
+					"    CAST(0 AS DECIMAL(21,6)) AS Card_Interchange_Income,\n",
+					"    CAST(exps.Interchange_Expense_Amount AS DECIMAL(21,6)) AS Card_Interchange_Expense,\n",
 					"    main.Card_Product,\n",
 					"    main.Settlement_Amount_RSP,\n",
 					"    main.Transaction_Type,\n",
 					"    main.Message_Type,\n",
 					"    main.Source_Node_Name,\n",
-					"    main.From_Account_ID,\n",
+					"    CAST(main.From_Account_ID AS BIGINT) AS From_Account_ID,\n",
 					"    CURRENT_TIMESTAMP() AS Record_Capture_Date,\n",
-					"    YEAR(CAST(main.RSP_Date_Time AS DATE)) AS Period_End_Year,\n",
-					"    LAST_DAY(CAST(main.RSP_Date_Time AS DATE)) AS Period_End_Date\n",
+					"    CAST(YEAR(CAST(main.RSP_Date_Time AS DATE)) AS INT) AS Period_End_Year,\n",
+					"    CAST(LAST_DAY(CAST(main.RSP_Date_Time AS DATE)) AS DATE) AS Period_End_Date\n",
 					"FROM filter_transactions main\n",
 					"INNER JOIN interchange_expense_amount exps ON main.Transaction_ID = exps.Transaction_ID;"
 				],
-				"execution_count": 54
+				"execution_count": 46
 			},
 			{
 				"cell_type": "markdown",
@@ -781,16 +778,41 @@
 			{
 				"cell_type": "code",
 				"source": [
-					"# Cell 18: Write final distinct interchange results to Delta table with monthly partition overwrite\n",
+					"# Cell 18: Write final distinct interchange results to Delta table with monthly partition overwrite (WITH EXPLICIT CASTING)\n",
 					"\n",
 					"try:\n",
 					"    from delta.tables import DeltaTable\n",
 					"    \n",
-					"    # Read final results from temporary view with DISTINCT to eliminate duplicates\n",
-					"    final_interchange_df = spark.sql(\"SELECT DISTINCT * FROM final_interchange_results\")\n",
+					"    # Read final results from temporary view with DISTINCT and apply explicit casting\n",
+					"    final_interchange_df = spark.sql(\"SELECT DISTINCT * FROM final_interchange_results\").select(\n",
+					"        # Primary keys and identifiers\n",
+					"        col(\"Transaction_ID\").cast(LongType()),\n",
+					"        col(\"Account_Number\").cast(LongType()),\n",
+					"        col(\"Customer_Number\").cast(IntegerType()),\n",
+					"        col(\"RSP_Date\").cast(DateType()),\n",
+					"        col(\"Amount_Type\").cast(StringType()),\n",
+					"        \n",
+					"        # Financial amounts with proper decimal precision\n",
+					"        col(\"Interchange_Amount\").cast(DecimalType(21, 6)),\n",
+					"        col(\"Card_Interchange_Income\").cast(DecimalType(21, 6)),\n",
+					"        col(\"Card_Interchange_Expense\").cast(DecimalType(21, 6)),\n",
+					"        \n",
+					"        # Transaction attributes\n",
+					"        col(\"Card_Product\").cast(StringType()),\n",
+					"        col(\"Settlement_Amount_RSP\").cast(LongType()),\n",
+					"        col(\"Transaction_Type\").cast(StringType()),\n",
+					"        col(\"Message_Type\").cast(StringType()),\n",
+					"        col(\"Source_Node_Name\").cast(StringType()),\n",
+					"        col(\"From_Account_ID\").cast(LongType()),\n",
+					"        \n",
+					"        # Metadata and partition columns\n",
+					"        col(\"Record_Capture_Date\").cast(TimestampType()),\n",
+					"        col(\"Period_End_Year\").cast(IntegerType()),\n",
+					"        col(\"Period_End_Date\").cast(DateType())\n",
+					"    )\n",
 					"    \n",
 					"    print(\"Writing distinct interchange results to Delta table...\")\n",
-					"    print(f\"Schema for final results:\")\n",
+					"    print(f\"Schema for final results with explicit casting:\")\n",
 					"    final_interchange_df.printSchema()\n",
 					"    \n",
 					"    # Show record count before write\n",
@@ -873,7 +895,7 @@
 					"    print(f\"Delta table write failed: {str(e)}\")\n",
 					"    raise"
 				],
-				"execution_count": 55
+				"execution_count": 47
 			}
 		]
 	}
