@@ -78,12 +78,15 @@
 				},
 				{
 					"name": "FilterforDeltaGlobalAccountStatisticsMonthly"
+				},
+				{
+					"name": "AlterRowForUpsert"
 				}
 			],
 			"scriptLines": [
 				"parameters{",
-				"     IncrementalFromDateGlobalAccountStatisticsMonthly as string ('2025-03-05T16:07:38.486'),",
-				"     IncrementalToDateGlobalAccountStatisticsMonthly as string ('2025-03-05T16:07:38.486'),",
+				"     IncrementalFromDateGlobalAccountStatisticsMonthly as string ('1900-01-01T00:00:00.000Z'),",
+				"     IncrementalToDateGlobalAccountStatisticsMonthly as string ('2999-12-31T00:00:00.000Z'),",
 				"     IncrementalFromDate as string ('1900-01-01T00:00:00.000Z'),",
 				"     IncrementalToDate as string ('2999-12-31T00:00:00.000Z'),",
 				"     ObjectName as string ('FACT_Account_Balance_Monthly')",
@@ -286,7 +289,7 @@
 				"          Account_Type,",
 				"          Deposit_Loan_Indicator,",
 				"          Class_Code,",
-				"          Pt_ID,",
+				"          Transaction_Pt_ID = Pt_ID,",
 				"          Period_End_Date,",
 				"          Create_Date_Time,",
 				"          Charge_Amount_GL_PTD,",
@@ -375,6 +378,9 @@
 				"          Credit_Amount,",
 				"          Number_Of_Debits,",
 				"          Number_Of_Credits,",
+				"          Transaction_Pt_ID,",
+				"          Period_End_Year,",
+				"          Period_End_Month,",
 				"          TSInserted",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
@@ -382,6 +388,8 @@
 				"selectGlobalAccountStatisticsMonthly derive(Period_End_Date_SKey = toInteger(toString(Period_End_Date, 'yyyyMMdd')),",
 				"          Create_Date_SKey = toInteger(toString(toDate(Create_Date_Time), 'yyyyMMdd')),",
 				"          Product_Number = concat(toString(Deposit_Loan_Indicator),toString(Account_Type),toString(Class_Code)),",
+				"          Period_End_Year = year(Period_End_Date),",
+				"          Period_End_Month = month(Period_End_Date),",
 				"          TSInserted = currentTimestamp()) ~> derivedDateAndBusinessKeys",
 				"lookupDIMProduct derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> derivedUnknownKeys",
 				"lookupDIMCustomer, selectDIMProduct lookup(derivedDateAndBusinessKeys@Product_Number == selectDIMProduct@Product_Number",
@@ -391,7 +399,8 @@
 				"     pickup: 'any',",
 				"     broadcast: 'both')~> lookupDIMProduct",
 				"sourceGlobalAccountStatisticsMonthly filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateGlobalAccountStatisticsMonthly),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateGlobalAccountStatisticsMonthly),19),'T',' ')) ~> FilterforDeltaGlobalAccountStatisticsMonthly",
-				"selectFinalFactColumns sink(allowSchemaDrift: true,",
+				"selectFinalFactColumns alterRow(upsertIf(true())) ~> AlterRowForUpsert",
+				"AlterRowForUpsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     input(",
 				"          Account_Number as long,",
@@ -416,19 +425,26 @@
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
 				"     folderPath: ('FACT_Account_Balance_Monthly'),",
-				"     mergeSchema: false,",
+				"     mergeSchema: true,",
 				"     autoCompact: true,",
 				"     optimizedWrite: true,",
 				"     vacuum: 0,",
 				"     deletable: false,",
-				"     insertable: true,",
+				"     insertable: false,",
 				"     updateable: false,",
-				"     upsertable: false,",
+				"     upsertable: true,",
+				"     keys:['Transaction_Pt_ID'],",
+				"     pruneCondition: ['Period_End_Year' -> ([ toString(year(currentUTC())), toString(year(currentUTC()) - 1) ])],",
 				"     umask: 0022,",
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkFactAccountBalanceMonthly"
+				"     skipDuplicateMapOutputs: true,",
+				"     partitionBy('key',",
+				"          0,",
+				"          Period_End_Year,",
+				"          Period_End_Month",
+				"     )) ~> sinkFactAccountBalanceMonthly"
 			]
 		}
 	}
