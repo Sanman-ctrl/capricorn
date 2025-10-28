@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "42f9a507-5f09-4914-84a0-21967f2a5d86"
+				"spark.autotune.trackingId": "36bacbd3-dca6-4b24-8ae7-cadda7789ff8"
 			}
 		},
 		"metadata": {
@@ -51,6 +51,54 @@
 			"sessionKeepAliveTimeout": 30
 		},
 		"cells": [
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"# Account Contribution Model: BOF/COF, Acquiring & Charges\n",
+					"\n",
+					"## 1. Notebook Purpose\n",
+					"\n",
+					"This notebook executes the complete monthly ETL process for the account-level customer contribution model. Its primary goal is to read data from various silver-layer source systems (core banking and acquiring) and calculate three distinct financial components.\n",
+					"\n",
+					"The final results are written to three separate, partitioned Delta tables, which serve as the foundation for downstream profitability and contribution reporting.\n",
+					"\n",
+					"## 2. Core Calculations\n",
+					"\n",
+					"The script runs three main calculations in parallel:\n",
+					"\n",
+					"1.  **Fund Benefit & Cost (BOF/COF):**\n",
+					"    * Calculates the **Benefit of Funds (BOF)** and **Cost of Funds (COF)** for each account.\n",
+					"    * This logic joins the account's average balance (converted to NAD) with the bank's **Fund Transfer Pricing (FTP) Rate** (from `product_fund_rate`).\n",
+					"    * The final amount is prorated based on the number of days the account was active during the month.\n",
+					"\n",
+					"2.  **Acquiring Contribution:**\n",
+					"    * Identifies and allocates all merchant acquiring revenue and expenses (from `postilion_customer_overview`).\n",
+					"    * This logic is customer-centric: it allocates all acquiring metrics to a single **\"Top Transactional Account\"** for that customer, which is identified using `Class_Level` and `Open_Date` as a tie-breaker.\n",
+					"    * It also includes specific merchant-related charges (Code 845) from the core banking system.\n",
+					"\n",
+					"3.  **Phoenix Charges (Non-Interest Income):**\n",
+					"    * Aggregates all other non-interest income from `deposit_transaction` and `loan_transaction`.\n",
+					"    * It unions all transactions where `Transaction_Type = 'Charge'` (excluding Duty on Debits - Code 836).\n",
+					"    * The final output includes amounts both inclusive and exclusive of VAT.\n",
+					"\n",
+					"## 3. Inputs & Outputs\n",
+					"\n",
+					"* **Source Data:** Reads approximately 20 Delta tables from the silver layer, primarily from `phoenix_bwk` (core banking) and `postilion_stats` (acquiring).\n",
+					"* **Parameters:** The notebook is parameterized by the `reporting_period_end` variable in **Cell 2**, which controls the month being processed.\n",
+					"* **Output Tables:** The script performs a partition-level overwrite (`replaceWhere`) on the following three Delta tables:\n",
+					"    1.  `IDM_Account_Fund_Benefit_Cost_Monthly`\n",
+					"    2.  `IDM_Account_Contribution_Acquiring_Monthly`\n",
+					"    3.  `IDM_Account_Phoenix_Charges_Monthly`\n",
+					""
+				]
+			},
 			{
 				"cell_type": "code",
 				"source": [
