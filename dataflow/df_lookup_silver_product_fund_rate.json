@@ -36,9 +36,6 @@
 					"name": "selectProduct"
 				},
 				{
-					"name": "selectFTPRate"
-				},
-				{
 					"name": "joinProductFTPRateLiabilities"
 				},
 				{
@@ -76,6 +73,12 @@
 				},
 				{
 					"name": "selectFinalColumns"
+				},
+				{
+					"name": "derivedFromTodate"
+				},
+				{
+					"name": "selectFTPRate"
 				}
 			],
 			"scriptLines": [
@@ -87,7 +90,8 @@
 				"          Advances_FTP_Category as string,",
 				"          TSInserted as timestamp,",
 				"          ChangeHash as string,",
-				"          TablePrimaryKey as string",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -121,25 +125,13 @@
 				"          Create_Date = TSInserted,",
 				"          ChangeHash,",
 				"          TablePrimaryKey,",
-				"          RecordEffectiveDate = TSInserted",
+				"          RecordEffectiveDate",
 				"     ),",
 				"     skipDuplicateMapInputs: false,",
 				"     skipDuplicateMapOutputs: true) ~> selectProduct",
-				"sourceFTPRateLiabilities select(mapColumn(",
-				"          Period_End_Date = FTP_Date,",
-				"          Balance_Sheet_Description = Business_Category,",
-				"          Balance_Sheet_Category_Description = Group,",
-				"          Balance_Sheet_Lookup_Category_Description = Lookup_Category,",
-				"          Fund_Transfer_Pricing_Rate = FTP_Rate,",
-				"          Create_Date = FTP_Date,",
-				"          TSInserted,",
-				"          ChangeHash,",
-				"          TablePrimaryKey,",
-				"          RecordEffectiveDate = FTP_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectFTPRate",
-				"selectProduct, selectFTPRate join(trim(Funding_Category_Description) == trim(Balance_Sheet_Lookup_Category_Description),",
+				"selectProduct, selectFTPRate join(trim(Funding_Category_Description) == trim(Balance_Sheet_Lookup_Category_Description)",
+				"     && RecordEffectiveDate >= Record_Valid_From",
+				"     && RecordEffectiveDate <= Record_Valid_To,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -168,7 +160,9 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectLiabilities",
 				"joinProductFTPRateLiabilities filter(Cost_Benefit_Fund_Indicator==1) ~> filter2",
-				"selectProduct, selectFTPRate join(trim(Advance_Category_Description) == trim(Balance_Sheet_Lookup_Category_Description),",
+				"selectProduct, selectFTPRate join(trim(Advance_Category_Description) == trim(Balance_Sheet_Lookup_Category_Description)",
+				"     && RecordEffectiveDate >= Record_Valid_From",
+				"     && RecordEffectiveDate <= Record_Valid_To,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -243,11 +237,28 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"sourceFTPRateLiabilities derive(Record_Valid_From = toDate(substring(toString(FTP_Date),1,8)+ '01'),",
+				"          Record_Valid_To = iifNull(FTP_Date,toDate('1900-01-01'))) ~> derivedFromTodate",
+				"derivedFromTodate select(mapColumn(",
+				"          Period_End_Date = FTP_Date,",
+				"          Balance_Sheet_Description = Business_Category,",
+				"          Balance_Sheet_Category_Description = Group,",
+				"          Balance_Sheet_Lookup_Category_Description = Lookup_Category,",
+				"          Fund_Transfer_Pricing_Rate = FTP_Rate,",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey,",
+				"          Record_Valid_From,",
+				"          Record_Valid_To",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFTPRate",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
-				"     folderPath: 'lookup/dbo/Product_Fund_Rate',",
+				"     folderPath: 'lookup/dbo/Product_Fund_Rate1',",
+				"     overwrite: true,",
 				"     mergeSchema: false,",
 				"     autoCompact: false,",
 				"     optimizedWrite: false,",
