@@ -66,7 +66,7 @@
 					"source": {
 						"type": "AzureSqlSource",
 						"sqlReaderQuery": {
-							"value": "WITH MonthEndPeriods AS (\n    -- Start with the provided date (should be a month end)\n    SELECT \n        CAST('@{pipeline().parameters.pDateFrom}' AS DATE) AS PeriodEndDate,\n        0 AS MonthOffset\n    \n    UNION ALL\n    \n    -- Recursively generate subsequent month ends\n    SELECT \n        EOMONTH(CAST('@{pipeline().parameters.pDateFrom}' AS DATE), MonthOffset + 1) AS PeriodEndDate,\n        MonthOffset + 1\n    FROM MonthEndPeriods\n    WHERE MonthOffset < DATEDIFF(MONTH, \n                                CAST('@{pipeline().parameters.pDateFrom}' AS DATE), \n                                EOMONTH(DATEADD(MONTH, -1, GETDATE())))\n)\nSELECT \n    FORMAT(PeriodEndDate, 'yyyy-MM-dd') AS Period_End_Date\nFROM MonthEndPeriods\nORDER BY PeriodEndDate;",
+							"value": "WITH MonthEndPeriods AS (\n    -- Start with the provided date (should be a month end)\n    SELECT \n        CAST('@{pipeline().parameters.pDateFrom}' AS DATE) AS PeriodEndDate,\n        0 AS MonthOffset\n    \n    UNION ALL\n    \n    -- Recursively generate subsequent month ends\n    SELECT \n        EOMONTH(CAST('@{pipeline().parameters.pDateFrom}' AS DATE), MonthOffset + 1) AS PeriodEndDate,\n        MonthOffset + 1\n    FROM MonthEndPeriods\n    WHERE MonthOffset < DATEDIFF(MONTH, \n                                CAST('@{pipeline().parameters.pDateFrom}' AS DATE), \n                                CASE \n                                    WHEN CAST('@{pipeline().parameters.pDateTo}' AS DATE) = CAST('2099-12-31' AS DATE)\n                                    THEN EOMONTH(DATEADD(MONTH, -1, GETDATE()))\n                                    ELSE CAST('@{pipeline().parameters.pDateTo}' AS DATE)\n                                END)\n)\nSELECT \n    FORMAT(PeriodEndDate, 'yyyy-MM-dd') AS Period_End_Date\nFROM MonthEndPeriods\nORDER BY PeriodEndDate;",
 							"type": "Expression"
 						},
 						"queryTimeout": "02:00:00",
@@ -88,6 +88,10 @@
 			"pDateFrom": {
 				"type": "string",
 				"defaultValue": "2024-07-31"
+			},
+			"pDateTo": {
+				"type": "string",
+				"defaultValue": "2099-12-31"
 			}
 		},
 		"folder": {
