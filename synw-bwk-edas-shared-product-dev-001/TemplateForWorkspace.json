@@ -457,14 +457,7 @@
 					{
 						"name": "02_DIM_All_dimension_gold",
 						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "01_pl_product_fund_rate_silver",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
+						"dependsOn": [],
 						"policy": {
 							"secureInput": false
 						},
@@ -585,13 +578,7 @@
 						"type": "ExecutePipeline",
 						"dependsOn": [
 							{
-								"activity": "pl_FACT_Customer_Segment_Allocation_fact_gold",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "pl_FACT_Customer_Contribution_Monthly_fact_gold",
+								"activity": "03_FACT_All_facts_gold",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -665,95 +652,6 @@
 								"SourceSystemName": "All Sources"
 							}
 						}
-					},
-					{
-						"name": "01_pl_product_fund_rate_silver",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "01_pl_product_fund_rate_silver",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "01_pl_enriched_data_silver",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "03_FACT_All_facts_gold",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "01_pl_enriched_data_silver",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "pl_FACT_Customer_Contribution_Monthly_fact_gold",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "01_pl_enriched_data_silver",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "pl_FACT_Customer_Contribution_Monthly_fact_gold",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "pl_FACT_Customer_Segment_Allocation_fact_gold",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "01_pl_enriched_data_silver",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "pl_FACT_Customer_Segment_Allocation_fact_gold",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
 					}
 				],
 				"policy": {
@@ -775,11 +673,7 @@
 				"[concat(variables('workspaceId'), '/pipelines/pl_Data_Verification_and_Validation_source_bronze')]",
 				"[concat(variables('workspaceId'), '/pipelines/pl_Data_Verification_and_Validation_bronze_silver')]",
 				"[concat(variables('workspaceId'), '/pipelines/pl_Data_Verification_and_Validation_silver_gold')]",
-				"[concat(variables('workspaceId'), '/pipelines/pl_SendEmail')]",
-				"[concat(variables('workspaceId'), '/pipelines/01_pl_product_fund_rate_silver')]",
-				"[concat(variables('workspaceId'), '/pipelines/01_pl_enriched_data_silver')]",
-				"[concat(variables('workspaceId'), '/pipelines/pl_FACT_Customer_Contribution_Monthly_fact_gold')]",
-				"[concat(variables('workspaceId'), '/pipelines/pl_FACT_Customer_Segment_Allocation_fact_gold')]"
+				"[concat(variables('workspaceId'), '/pipelines/pl_SendEmail')]"
 			]
 		},
 		{
@@ -5218,7 +5112,8 @@
 				"annotations": []
 			},
 			"dependsOn": [
-				"[concat(variables('workspaceId'), '/dataflows/df_lookup_silver_product_fund_rate')]"
+				"[concat(variables('workspaceId'), '/dataflows/df_lookup_silver_product_fund_rate')]",
+				"[concat(variables('workspaceId'), '/integrationRuntimes/AutoResolveIntegrationRuntime')]"
 			]
 		},
 		{
@@ -10341,7 +10236,7 @@
 							"source": {
 								"type": "AzureSqlSource",
 								"sqlReaderQuery": {
-									"value": "WITH MonthEndPeriods AS (\n    -- Start with the provided date (should be a month end)\n    SELECT \n        CAST('@{pipeline().parameters.pDateFrom}' AS DATE) AS PeriodEndDate,\n        0 AS MonthOffset\n    \n    UNION ALL\n    \n    -- Recursively generate subsequent month ends\n    SELECT \n        EOMONTH(CAST('@{pipeline().parameters.pDateFrom}' AS DATE), MonthOffset + 1) AS PeriodEndDate,\n        MonthOffset + 1\n    FROM MonthEndPeriods\n    WHERE MonthOffset < DATEDIFF(MONTH, \n                                CAST('@{pipeline().parameters.pDateFrom}' AS DATE), \n                                EOMONTH(DATEADD(MONTH, -1, GETDATE())))\n)\nSELECT \n    FORMAT(PeriodEndDate, 'yyyy-MM-dd') AS Period_End_Date\nFROM MonthEndPeriods\nORDER BY PeriodEndDate;",
+									"value": "WITH MonthEndPeriods AS (\n    -- Start with the provided date (should be a month end)\n    SELECT \n        CAST('@{pipeline().parameters.pDateFrom}' AS DATE) AS PeriodEndDate,\n        0 AS MonthOffset\n    \n    UNION ALL\n    \n    -- Recursively generate subsequent month ends\n    SELECT \n        EOMONTH(CAST('@{pipeline().parameters.pDateFrom}' AS DATE), MonthOffset + 1) AS PeriodEndDate,\n        MonthOffset + 1\n    FROM MonthEndPeriods\n    WHERE MonthOffset < DATEDIFF(MONTH, \n                                CAST('@{pipeline().parameters.pDateFrom}' AS DATE), \n                                CASE \n                                    WHEN CAST('@{pipeline().parameters.pDateTo}' AS DATE) = CAST('2099-12-31' AS DATE)\n                                    THEN EOMONTH(DATEADD(MONTH, -1, GETDATE()))\n                                    ELSE CAST('@{pipeline().parameters.pDateTo}' AS DATE)\n                                END)\n)\nSELECT \n    FORMAT(PeriodEndDate, 'yyyy-MM-dd') AS Period_End_Date\nFROM MonthEndPeriods\nORDER BY PeriodEndDate;",
 									"type": "Expression"
 								},
 								"queryTimeout": "02:00:00",
@@ -10366,6 +10261,10 @@
 					"pDateFrom": {
 						"type": "string",
 						"defaultValue": "2024-07-31"
+					},
+					"pDateTo": {
+						"type": "string",
+						"defaultValue": "2099-12-31"
 					}
 				},
 				"folder": {
@@ -12659,13 +12558,6 @@
 										"type": "Expression"
 									},
 									"type": "string"
-								},
-								"bronze_storage_account": {
-									"value": {
-										"value": "@pipeline().parameters.pBronzeStorageAccountName",
-										"type": "Expression"
-									},
-									"type": "string"
 								}
 							},
 							"snapshot": true,
@@ -12692,10 +12584,6 @@
 					"pStorageAccountName": {
 						"type": "string",
 						"defaultValue": "dlsbwkdlakeencurdev001"
-					},
-					"pBronzeStorageAccountName": {
-						"type": "string",
-						"defaultValue": "dlsbwkdlakerawdev001"
 					}
 				},
 				"folder": {
@@ -12922,14 +12810,7 @@
 					{
 						"name": "pl_Calculate_BOF_COF_Acquiring_Services",
 						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Lookup Bronze Storage",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
+						"dependsOn": [],
 						"policy": {
 							"secureInput": false
 						},
@@ -12947,10 +12828,6 @@
 								},
 								"pStorageAccountName": {
 									"value": "@pipeline().parameters.pStorageAccountName",
-									"type": "Expression"
-								},
-								"pBronzeStorageAccountName": {
-									"value": "@activity('Lookup Bronze Storage').output.firstRow.RawStorageAccount",
 									"type": "Expression"
 								}
 							}
@@ -13007,38 +12884,6 @@
 								}
 							}
 						}
-					},
-					{
-						"name": "Lookup Bronze Storage",
-						"type": "Lookup",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "AzureSqlSource",
-								"sqlReaderQuery": {
-									"value": "SELECT\n       \"RowID\"\n      ,\"Enviroment\"\n      ,\"RawStorageAccount\"\n      ,\"EncurStorageAccount\"\nFROM \"global\".\"Parameters\"\nWHERE \"EncurStorageAccount\" = '@{pipeline().parameters.pStorageAccountName}'",
-									"type": "Expression"
-								},
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
-								"type": "DatasetReference",
-								"parameters": {
-									"SchemaName": "default",
-									"TableName": "default"
-								}
-							}
-						}
 					}
 				],
 				"policy": {
@@ -13062,8 +12907,7 @@
 			"dependsOn": [
 				"[concat(variables('workspaceId'), '/pipelines/pl_Calculate_BOF_COF_Acquiring_Services')]",
 				"[concat(variables('workspaceId'), '/pipelines/pl_Calculate_Commission_Income')]",
-				"[concat(variables('workspaceId'), '/pipelines/pl_Calculate_Interchange_Amount')]",
-				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]"
+				"[concat(variables('workspaceId'), '/pipelines/pl_Calculate_Interchange_Amount')]"
 			]
 		},
 		{
@@ -26189,431 +26033,6 @@
 				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
 				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_FACT_Channel_Manager_Transaction_fact_gold')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('workspaceName'), '/pl_FACT_Customer_Contribution_Monthly_fact_gold')]",
-			"type": "Microsoft.Synapse/workspaces/pipelines",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {
-				"description": "Phoenix BWK Transaction Loads",
-				"activities": [
-					{
-						"name": "LookupNewWaterMarkActivity",
-						"type": "Lookup",
-						"dependsOn": [
-							{
-								"activity": "LookupMetadata",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": {
-									"value": "SELECT\n max(\"Period_End_Date\") WatermarkValue \nFROM \"@{pipeline().parameters.SourceSchema}\".\"@{pipeline().parameters.SourceEntity}\"",
-									"type": "Expression"
-								},
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "ds_SynapseSqlTable_bwk_edas",
-								"type": "DatasetReference",
-								"parameters": {
-									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
-									"DBName": {
-										"value": "@concat('silver','_','phoenix_bwk')",
-										"type": "Expression"
-									},
-									"SchemaName": "default",
-									"TableName": "default"
-								}
-							}
-						}
-					},
-					{
-						"name": "LookupOldWaterMarkActivity",
-						"type": "Lookup",
-						"dependsOn": [
-							{
-								"activity": "LookupMetadata",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "AzureSqlSource",
-								"sqlReaderQuery": {
-									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectName\" = '@{pipeline().parameters.ObjectName}'",
-									"type": "Expression"
-								},
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
-								"type": "DatasetReference",
-								"parameters": {
-									"SchemaName": "default",
-									"TableName": "default"
-								}
-							}
-						}
-					},
-					{
-						"name": "ScriptUpdateWatermark",
-						"type": "Script",
-						"dependsOn": [
-							{
-								"activity": "df_gold_transaction",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"linkedServiceName": {
-							"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
-							"type": "LinkedServiceReference",
-							"parameters": {
-								"DBName": "AdfMetastoreDb",
-								"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
-							}
-						},
-						"typeProperties": {
-							"scripts": [
-								{
-									"type": "NonQuery",
-									"text": {
-										"value": "UPDATE \"gold\".\"TblLoadDimensionalModel\"\nSET\n      \"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n      ,\"WatermarkValue_01\" = '@{activity('LookupNewWaterMark_01Activity').output.firstRow.WatermarkValue_01}'\n      ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = '@{activity('LookupMetadata').output.firstRow.RowID}')",
-										"type": "Expression"
-									}
-								}
-							],
-							"scriptBlockExecutionTimeout": "02:00:00"
-						}
-					},
-					{
-						"name": "ScriptCreateServerlessViewsGold",
-						"type": "Script",
-						"dependsOn": [
-							{
-								"activity": "df_gold_transaction",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"linkedServiceName": {
-							"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
-							"type": "LinkedServiceReference",
-							"parameters": {
-								"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
-								"DBName": {
-									"value": "@concat('gold')",
-									"type": "Expression"
-								}
-							}
-						},
-						"typeProperties": {
-							"scripts": [
-								{
-									"type": "NonQuery",
-									"text": {
-										"value": "CREATE OR ALTER VIEW [dbo].[@{activity('LookupMetadata').output.firstRow.ObjectName}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://@{activity('LookupMetadata').output.firstRow.StorageAccountName}.dfs.core.windows.net/gold/@{activity('LookupMetadata').output.firstRow.ObjectName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
-										"type": "Expression"
-									}
-								}
-							],
-							"scriptBlockExecutionTimeout": "02:00:00"
-						}
-					},
-					{
-						"name": "LookupMetadata",
-						"type": "Lookup",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "AzureSqlSource",
-								"sqlReaderQuery": {
-									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"ObjectType\"\n      ,\"WatermarkValue\"\n      ,\"WatermarkValue_01\"\n      ,\"ComputeType\"\n      ,\"ComputeCoreCount\"\n      ,\"StorageAccountName\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
-									"type": "Expression"
-								},
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
-								"type": "DatasetReference",
-								"parameters": {
-									"SchemaName": "default",
-									"TableName": "default"
-								}
-							}
-						}
-					},
-					{
-						"name": "df_gold_transaction",
-						"type": "ExecuteDataFlow",
-						"dependsOn": [
-							{
-								"activity": "LookupNewWaterMarkActivity",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "LookupOldWaterMarkActivity",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "LookupNewWaterMark_01Activity",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "LookupOldWaterMark_01Activity",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"dataflow": {
-								"referenceName": "df_FACT_Customer_Contribution_Monthly_fact_gold",
-								"type": "DataFlowReference",
-								"parameters": {
-									"IncrementalFromDateGlobalAccountStatisticsMonthly": {
-										"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
-										"type": "Expression"
-									},
-									"IncrementalToDateGlobalAccountStatisticsMonthly": {
-										"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'",
-										"type": "Expression"
-									},
-									"IncrementalFromDate": {
-										"value": "'@{activity('LookupNewWaterMark_01Activity').output.firstRow.WatermarkValue_01}'",
-										"type": "Expression"
-									},
-									"IncrementalToDate": {
-										"value": "'@{activity('LookupOldWaterMark_01Activity').output.firstRow.WatermarkValue_01}'",
-										"type": "Expression"
-									},
-									"ObjectName": {
-										"value": "'@{activity('LookupMetadata').output.firstRow.ObjectName\n}'",
-										"type": "Expression"
-									}
-								},
-								"datasetParameters": {
-									"sourceGlobalAccountStatisticsMonthly": {},
-									"sourceDIMAccount": {},
-									"sourceDIMCustomer": {},
-									"sourceIDMAccountFundBenefitCostMonthly": {},
-									"sourceIDMAccountCommissionIncomeMonthly": {},
-									"sourceIDMAccountContributionAcquiringMonthly": {},
-									"sourceIDMAccountPhoenixChargesMonthly": {},
-									"sourceIDMAccountInterchangeAmount": {},
-									"sourceGlobalAccountStatisticsMonthlyTransactions": {},
-									"sinkFactCustomerContributions": {}
-								}
-							},
-							"staging": {},
-							"compute": {
-								"coreCount": {
-									"value": "@activity('LookupMetadata').output.firstRow.ComputeCoreCount",
-									"type": "Expression"
-								},
-								"computeType": {
-									"value": "@activity('LookupMetadata').output.firstRow.ComputeType",
-									"type": "Expression"
-								}
-							},
-							"traceLevel": "Fine"
-						}
-					},
-					{
-						"name": "LookupNewWaterMark_01Activity",
-						"type": "Lookup",
-						"dependsOn": [
-							{
-								"activity": "LookupMetadata",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": {
-									"value": "SELECT\n '1900-01-01 00:00:00.0000000' WatermarkValue_01 ",
-									"type": "Expression"
-								},
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "ds_SynapseSqlTable_bwk_edas",
-								"type": "DatasetReference",
-								"parameters": {
-									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
-									"DBName": {
-										"value": "@concat('silver','_','phoenix_bwk')",
-										"type": "Expression"
-									},
-									"SchemaName": "default",
-									"TableName": "default"
-								}
-							}
-						}
-					},
-					{
-						"name": "LookupOldWaterMark_01Activity",
-						"type": "Lookup",
-						"dependsOn": [
-							{
-								"activity": "LookupMetadata",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "AzureSqlSource",
-								"sqlReaderQuery": {
-									"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue_01\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectName\" = '@{pipeline().parameters.ObjectName}'",
-									"type": "Expression"
-								},
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
-								"type": "DatasetReference",
-								"parameters": {
-									"SchemaName": "default",
-									"TableName": "default"
-								}
-							}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"parameters": {
-					"ObjectType": {
-						"type": "string",
-						"defaultValue": "Fact"
-					},
-					"ObjectName": {
-						"type": "string",
-						"defaultValue": "FACT_Customer_Contribution_Monthly"
-					},
-					"ObjectLoadFlag": {
-						"type": "string",
-						"defaultValue": "1"
-					},
-					"SourceSchema": {
-						"type": "string",
-						"defaultValue": "dbo"
-					},
-					"SourceEntity": {
-						"type": "string",
-						"defaultValue": "Global_Account_Statistics_Monthly"
-					},
-					"SourceSchema_01": {
-						"type": "string",
-						"defaultValue": "dbo"
-					},
-					"SourceEntity_01": {
-						"type": "string",
-						"defaultValue": "N/A"
-					}
-				},
-				"folder": {
-					"name": "03_gold/fact"
-				},
-				"annotations": []
-			},
-			"dependsOn": [
-				"[concat(variables('workspaceId'), '/datasets/ds_SynapseSqlTable_bwk_edas')]",
-				"[concat(variables('workspaceId'), '/datasets/ds_AzureSqlTable_bwk_edas_AdfMetastoreDb')]",
-				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
-				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
-				"[concat(variables('workspaceId'), '/dataflows/df_FACT_Customer_Contribution_Monthly_fact_gold')]"
 			]
 		},
 		{
@@ -101083,12 +100502,15 @@
 						},
 						{
 							"name": "FilterforDeltaGlobalAccountStatisticsMonthly"
+						},
+						{
+							"name": "AlterRowForUpsert"
 						}
 					],
 					"scriptLines": [
 						"parameters{",
-						"     IncrementalFromDateGlobalAccountStatisticsMonthly as string ('2025-03-05T16:07:38.486'),",
-						"     IncrementalToDateGlobalAccountStatisticsMonthly as string ('2025-03-05T16:07:38.486'),",
+						"     IncrementalFromDateGlobalAccountStatisticsMonthly as string ('1900-01-01T00:00:00.000Z'),",
+						"     IncrementalToDateGlobalAccountStatisticsMonthly as string ('2999-12-31T00:00:00.000Z'),",
 						"     IncrementalFromDate as string ('1900-01-01T00:00:00.000Z'),",
 						"     IncrementalToDate as string ('2999-12-31T00:00:00.000Z'),",
 						"     ObjectName as string ('FACT_Account_Balance_Monthly')",
@@ -101291,7 +100713,7 @@
 						"          Account_Type,",
 						"          Deposit_Loan_Indicator,",
 						"          Class_Code,",
-						"          Pt_ID,",
+						"          Transaction_Pt_ID = Pt_ID,",
 						"          Period_End_Date,",
 						"          Create_Date_Time,",
 						"          Charge_Amount_GL_PTD,",
@@ -101380,6 +100802,9 @@
 						"          Credit_Amount,",
 						"          Number_Of_Debits,",
 						"          Number_Of_Credits,",
+						"          Transaction_Pt_ID,",
+						"          Period_End_Year,",
+						"          Period_End_Month,",
 						"          TSInserted",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
@@ -101387,6 +100812,8 @@
 						"selectGlobalAccountStatisticsMonthly derive(Period_End_Date_SKey = toInteger(toString(Period_End_Date, 'yyyyMMdd')),",
 						"          Create_Date_SKey = toInteger(toString(toDate(Create_Date_Time), 'yyyyMMdd')),",
 						"          Product_Number = concat(toString(Deposit_Loan_Indicator),toString(Account_Type),toString(Class_Code)),",
+						"          Period_End_Year = year(Period_End_Date),",
+						"          Period_End_Month = month(Period_End_Date),",
 						"          TSInserted = currentTimestamp()) ~> derivedDateAndBusinessKeys",
 						"lookupDIMProduct derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> derivedUnknownKeys",
 						"lookupDIMCustomer, selectDIMProduct lookup(derivedDateAndBusinessKeys@Product_Number == selectDIMProduct@Product_Number",
@@ -101396,7 +100823,8 @@
 						"     pickup: 'any',",
 						"     broadcast: 'both')~> lookupDIMProduct",
 						"sourceGlobalAccountStatisticsMonthly filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateGlobalAccountStatisticsMonthly),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateGlobalAccountStatisticsMonthly),19),'T',' ')) ~> FilterforDeltaGlobalAccountStatisticsMonthly",
-						"selectFinalFactColumns sink(allowSchemaDrift: true,",
+						"selectFinalFactColumns alterRow(upsertIf(true())) ~> AlterRowForUpsert",
+						"AlterRowForUpsert sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     input(",
 						"          Account_Number as long,",
@@ -101421,19 +100849,26 @@
 						"     format: 'delta',",
 						"     fileSystem: 'gold',",
 						"     folderPath: ('FACT_Account_Balance_Monthly'),",
-						"     mergeSchema: false,",
+						"     mergeSchema: true,",
 						"     autoCompact: true,",
 						"     optimizedWrite: true,",
 						"     vacuum: 0,",
 						"     deletable: false,",
-						"     insertable: true,",
+						"     insertable: false,",
 						"     updateable: false,",
-						"     upsertable: false,",
+						"     upsertable: true,",
+						"     keys:['Transaction_Pt_ID'],",
+						"     pruneCondition: ['Period_End_Year' -> ([ toString(year(currentUTC())), toString(year(currentUTC()) - 1) ])],",
 						"     umask: 0022,",
 						"     preCommands: [],",
 						"     postCommands: [],",
 						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> sinkFactAccountBalanceMonthly"
+						"     skipDuplicateMapOutputs: true,",
+						"     partitionBy('key',",
+						"          0,",
+						"          Period_End_Year,",
+						"          Period_End_Month",
+						"     )) ~> sinkFactAccountBalanceMonthly"
 					]
 				}
 			},
@@ -102349,9 +101784,7 @@
 						"          Period_End_Date_SKey,",
 						"          Period_End_Date,",
 						"          Account_SKey,",
-						"          Account_Number,",
 						"          Customer_SKey,",
-						"          Customer_Number,",
 						"          Total_Commission_Amount,",
 						"          Total_Commission_Amount_Payable,",
 						"          Total_Net_Commission,",
@@ -106351,960 +105784,6 @@
 						"     postCommands: [],",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> sinkFACTChannelManager"
-					]
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('workspaceId'), '/linkedServices/ls_adls_bwk_dlake_encur')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('workspaceName'), '/df_FACT_Customer_Contribution_Monthly_fact_gold')]",
-			"type": "Microsoft.Synapse/workspaces/dataflows",
-			"apiVersion": "2019-06-01-preview",
-			"properties": {
-				"folder": {
-					"name": "03_gold/fact"
-				},
-				"type": "MappingDataFlow",
-				"typeProperties": {
-					"sources": [
-						{
-							"linkedService": {
-								"referenceName": "ls_adls_bwk_dlake_encur",
-								"type": "LinkedServiceReference"
-							},
-							"name": "sourceGlobalAccountStatisticsMonthly"
-						},
-						{
-							"linkedService": {
-								"referenceName": "ls_adls_bwk_dlake_encur",
-								"type": "LinkedServiceReference"
-							},
-							"name": "sourceDIMAccount"
-						},
-						{
-							"linkedService": {
-								"referenceName": "ls_adls_bwk_dlake_encur",
-								"type": "LinkedServiceReference"
-							},
-							"name": "sourceDIMCustomer"
-						},
-						{
-							"linkedService": {
-								"referenceName": "ls_adls_bwk_dlake_encur",
-								"type": "LinkedServiceReference"
-							},
-							"name": "sourceIDMAccountFundBenefitCostMonthly"
-						},
-						{
-							"linkedService": {
-								"referenceName": "ls_adls_bwk_dlake_encur",
-								"type": "LinkedServiceReference"
-							},
-							"name": "sourceIDMAccountCommissionIncomeMonthly"
-						},
-						{
-							"linkedService": {
-								"referenceName": "ls_adls_bwk_dlake_encur",
-								"type": "LinkedServiceReference"
-							},
-							"name": "sourceIDMAccountContributionAcquiringMonthly"
-						},
-						{
-							"linkedService": {
-								"referenceName": "ls_adls_bwk_dlake_encur",
-								"type": "LinkedServiceReference"
-							},
-							"name": "sourceIDMAccountPhoenixChargesMonthly"
-						},
-						{
-							"linkedService": {
-								"referenceName": "ls_adls_bwk_dlake_encur",
-								"type": "LinkedServiceReference"
-							},
-							"name": "sourceIDMAccountInterchangeAmount"
-						},
-						{
-							"linkedService": {
-								"referenceName": "ls_adls_bwk_dlake_encur",
-								"type": "LinkedServiceReference"
-							},
-							"name": "sourceGlobalAccountStatisticsMonthlyTransactions"
-						}
-					],
-					"sinks": [
-						{
-							"linkedService": {
-								"referenceName": "ls_adls_bwk_dlake_encur",
-								"type": "LinkedServiceReference"
-							},
-							"name": "sinkFactCustomerContributions"
-						}
-					],
-					"transformations": [
-						{
-							"name": "selectDIMAccount"
-						},
-						{
-							"name": "selectGlobalAccountStatisticsMonthly"
-						},
-						{
-							"name": "selectDIMCustomer"
-						},
-						{
-							"name": "lookupDIMAccount"
-						},
-						{
-							"name": "lookupDIMCustomer"
-						},
-						{
-							"name": "selectFinalFactColumns"
-						},
-						{
-							"name": "derivedDateAndBusinessKeys"
-						},
-						{
-							"name": "derivedCustomer"
-						},
-						{
-							"name": "selectColumnsContribution"
-						},
-						{
-							"name": "selectIDMAccountFundBenefitCostMonthly"
-						},
-						{
-							"name": "selectIDMAccountCommissionIncomeMonthly"
-						},
-						{
-							"name": "selectIDMAccountContributionAcquiringMonthly"
-						},
-						{
-							"name": "FilterforDeltaGlobalAccountStatisticsMonthly"
-						},
-						{
-							"name": "FilterforDeltaIDMAccountFundBenefitCostMonthly"
-						},
-						{
-							"name": "FilterforDeltaIDMAccountCommissionIncomeMonthly"
-						},
-						{
-							"name": "FilterforDeltaIDMAccountContributionAcquiringMonthly"
-						},
-						{
-							"name": "derivedRemoveNULL"
-						},
-						{
-							"name": "FilterforDeltaIDMAccountPhoenixChargesMonthly"
-						},
-						{
-							"name": "selectIDMAccountPhoenixChargesMonthly"
-						},
-						{
-							"name": "aggregate2"
-						},
-						{
-							"name": "selectIDMAccountInterchangeAmount"
-						},
-						{
-							"name": "FilterforDeltaIDMAccountInterchangeAmount"
-						},
-						{
-							"name": "derivedColumn1"
-						},
-						{
-							"name": "derivedNetNonIncome"
-						},
-						{
-							"name": "derivedTotalNetIncome"
-						},
-						{
-							"name": "derivedColumn2"
-						},
-						{
-							"name": "derivedColumn3"
-						},
-						{
-							"name": "derivedColumn4"
-						},
-						{
-							"name": "derivedColumn5"
-						},
-						{
-							"name": "AGGRCommissionCustomers"
-						},
-						{
-							"name": "AGGRAcquiringCustomers"
-						},
-						{
-							"name": "AGGRPhoenixChargesCustomers"
-						},
-						{
-							"name": "AGGRInterchangeCustomers"
-						},
-						{
-							"name": "FilterforDeltaGlobalAccountStatistics"
-						},
-						{
-							"name": "selectGlobalAccountTransactions"
-						},
-						{
-							"name": "AGGRBenefitOfFundCustomers"
-						},
-						{
-							"name": "AGGRGlobalAccountCustomers"
-						},
-						{
-							"name": "unionAllAcountsCustomers"
-						},
-						{
-							"name": "AGGRRemoveDuplicates"
-						},
-						{
-							"name": "lookupAccountCustomers"
-						},
-						{
-							"name": "joinGlobalAccountTransactions"
-						},
-						{
-							"name": "joinIDMAccountCommissionIncomeMonthly"
-						},
-						{
-							"name": "joinIDMAccountContributionAcquiring"
-						},
-						{
-							"name": "joinIDMAccountFundBenefitCost"
-						},
-						{
-							"name": "joinIDMAccountInterchangeAmount"
-						},
-						{
-							"name": "joinIDMPhoenixCharges"
-						}
-					],
-					"scriptLines": [
-						"parameters{",
-						"     IncrementalFromDateGlobalAccountStatisticsMonthly as string ('1900-01-01T00:00:00.000Z'),",
-						"     IncrementalToDateGlobalAccountStatisticsMonthly as string ('2999-12-31T00:00:00.000Z'),",
-						"     IncrementalFromDate as string ('1900-01-01T00:00:00.000Z'),",
-						"     IncrementalToDate as string ('2999-12-31T00:00:00.000Z'),",
-						"     ObjectName as string ('FACT_Customer_Contribution_Monthly')",
-						"}",
-						"source(output(",
-						"          Account_Type as string,",
-						"          Period_End_Date as date,",
-						"          Employee_ID as integer,",
-						"          Create_Date_Time as timestamp,",
-						"          Charge_Amount_GL_PTD as decimal(21,2),",
-						"          Charge_Costs_GL_PTD as decimal(21,2),",
-						"          Transaction_Code_Cost_GL_PTD as decimal(21,2),",
-						"          Average_Col_GL_PTD as decimal(21,2),",
-						"          Average_Cur_GL_PTD as decimal(21,2),",
-						"          Interest_Earned_GL_PTD as decimal(21,2),",
-						"          Interest_Expense_GL_PTD as decimal(21,2),",
-						"          Average_Rate as decimal(21,2),",
-						"          Deposit_Loan_Indicator as string,",
-						"          Class_Code as integer,",
-						"          Min_Balance_PTD as decimal(21,2),",
-						"          Max_Balance_PTD as decimal(21,2),",
-						"          Number_Of_Days_Credit_Balance as integer,",
-						"          Number_Of_Days_Debit_Balance as integer,",
-						"          Reserve_1_Amount as decimal(21,2),",
-						"          Reserve_2_Amount as decimal(21,2),",
-						"          Accrued_COF_Amount as decimal(21,2),",
-						"          Accrued_EarnedC_Amount as decimal(21,2),",
-						"          Accrued_EarnedD_Amount as decimal(21,2),",
-						"          Average_Weight_Rate as decimal(21,2),",
-						"          Account_Number as long,",
-						"          Pt_ID as long,",
-						"          Interest_Paid_GL_PTD as decimal(21,2),",
-						"          Interest_Charged_GL_PTD as decimal(21,2),",
-						"          Debit_Amount as decimal(21,2),",
-						"          Credit_Amount as decimal(21,2),",
-						"          Number_Of_Debits as integer,",
-						"          Number_Of_Credits as integer,",
-						"          TSInserted as timestamp,",
-						"          ChangeHash as string,",
-						"          TablePrimaryKey as string",
-						"     ),",
-						"     allowSchemaDrift: true,",
-						"     validateSchema: true,",
-						"     ignoreNoFilesFound: false,",
-						"     format: 'delta',",
-						"     fileSystem: 'silver',",
-						"     folderPath: ('phoenix_bwk/dbo/Global_Account_Statistics_Monthly'",
-						"",
-						")) ~> sourceGlobalAccountStatisticsMonthly",
-						"source(output(",
-						"          Account_SKey as long,",
-						"          Account_Number as long,",
-						"          Account_Title_1 as string,",
-						"          Account_Title_2 as string,",
-						"          Account_Description as string,",
-						"          Account_Status as string,",
-						"          Account_Effective_Date as date,",
-						"          Account_Type as string,",
-						"          Account_Type_Description as string,",
-						"          Account_Deposit_Loan_Indicator as string,",
-						"          Customer_Number as integer,",
-						"          Branch_Number as integer,",
-						"          Relationship_Service_Manager_ID as integer,",
-						"          Account_Class_Code as integer,",
-						"          Account_Class_Description as string,",
-						"          Account_Class_Rank as integer,",
-						"          Account_Restriction_Level as integer,",
-						"          Account_Restriction_Description as string,",
-						"          Account_SIC_Code as integer,",
-						"          Account_SIC_Description as string,",
-						"          Account_Open_Reason as string,",
-						"          Account_Open_Reason_Type as string,",
-						"          Account_Open_Account_Purpose as string,",
-						"          Account_Closing_Reason as string,",
-						"          Account_Closing_Reason_Type as string,",
-						"          Account_Closing_Account_Purpose as string,",
-						"          Collateral_Type as string,",
-						"          Record_Start_Date as date,",
-						"          Record_End_Date as date,",
-						"          Record_IsCurrent_Flag as string,",
-						"          BusinessPrimaryKey as string,",
-						"          ChangeHash as string",
-						"     ),",
-						"     allowSchemaDrift: true,",
-						"     validateSchema: false,",
-						"     ignoreNoFilesFound: false,",
-						"     format: 'delta',",
-						"     fileSystem: 'gold',",
-						"     folderPath: 'DIM_Account') ~> sourceDIMAccount",
-						"source(output(",
-						"          Customer_SKey as long,",
-						"          Customer_Number as integer,",
-						"          Customer_Full_Name as string,",
-						"          Customer_Last_Name as string,",
-						"          Customer_First_Name as string,",
-						"          Customer_Title as string,",
-						"          Customer_Status as string,",
-						"          Branch_Number as integer,",
-						"          Customer_Type as string,",
-						"          RSM_Employee_ID as integer,",
-						"          Customer_ISO_Gender_Code as integer,",
-						"          Customer_Gender as string,",
-						"          Customer_Birth_Date as date,",
-						"          Customer_Primary_Address as string,",
-						"          Customer_Primary_Address_City as string,",
-						"          Customer_Primary_Address_Postal_Code as string,",
-						"          Customer_Primary_Address_Region as string,",
-						"          Customer_Primary_Address_Territory as string,",
-						"          Customer_Primary_Address_Country_Code as string,",
-						"          Customer_Business_Address as string,",
-						"          Customer_Business_Address_City as string,",
-						"          Customer_Business_Address_Postal_Code as string,",
-						"          Customer_Business_Address_Region as string,",
-						"          Customer_Business_Address_Territory as string,",
-						"          Customer_Business_Address_Country_Code as string,",
-						"          Customer_Residential_Address as string,",
-						"          Customer_Residential_Address_City as string,",
-						"          Customer_Residential_Address_Postal_Code as string,",
-						"          Customer_Residential_Address_Region as string,",
-						"          Customer_Residential_Address_Territory as string,",
-						"          Customer_Residential_Address_Country_Code as string,",
-						"          Customer_Primary_Phone_Number_1 as string,",
-						"          Customer_Primary_Phone_Number_2 as string,",
-						"          Customer_Primary_Phone_Number_3 as string,",
-						"          Customer_Business_Phone_Number_1 as string,",
-						"          Customer_Business_Phone_Number_2 as string,",
-						"          Customer_Business_Phone_Number_3 as string,",
-						"          Customer_Residential_Phone_Number_1 as string,",
-						"          Customer_Residential_Phone_Number_2 as string,",
-						"          Customer_Residential_Phone_Number_3 as string,",
-						"          Customer_Marital_Status as string,",
-						"          Customer_Education_Description as string,",
-						"          Customer_Employement_Description as string,",
-						"          Customer_Employement_Type as string,",
-						"          Customer_Class_Code as integer,",
-						"          Customer_Class_Description as string,",
-						"          Customer_Class_Rank as integer,",
-						"          Customer_Restriction_Level as integer,",
-						"          Customer_Restriction_Description as string,",
-						"          Customer_Effective_Date as date,",
-						"          Customer_Closed_Date as date,",
-						"          Customer_Deceased_Date as date,",
-						"          Customer_Identification_Type as string,",
-						"          Customer_ID_Number as string,",
-						"          Customer_Risk_Reason as string,",
-						"          Customer_SIC_Code as integer,",
-						"          Customer_SIC_Description as string,",
-						"          Record_Start_Date as date,",
-						"          Record_End_Date as date,",
-						"          Record_IsCurrent_Flag as string,",
-						"          BusinessPrimaryKey as string,",
-						"          ChangeHash as string",
-						"     ),",
-						"     allowSchemaDrift: true,",
-						"     validateSchema: false,",
-						"     ignoreNoFilesFound: false,",
-						"     format: 'delta',",
-						"     fileSystem: 'gold',",
-						"     folderPath: 'DIM_Customer') ~> sourceDIMCustomer",
-						"source(output(",
-						"          Period_End_Date as date,",
-						"          Account_Number as string,",
-						"          Customer_Number as string,",
-						"          Product_Number as string,",
-						"          Average_Balance_Original as decimal(21,6),",
-						"          Average_Balance_NAD as decimal(21,6),",
-						"          Current_Balance as decimal(21,6),",
-						"          Current_Balance_NAD as decimal(21,6),",
-						"          Average_Balance_NAD_Fund_Rate as decimal(21,6),",
-						"          Benefit_Of_Funds as decimal(21,6),",
-						"          Cost_Of_Funds as decimal(21,6),",
-						"          Interest_Earned_Original as decimal(21,6),",
-						"          Interest_Paid_Original as decimal(21,6),",
-						"          Interest_Earned_Original_NAD as decimal(21,6),",
-						"          Interest_Paid_Original_NAD as decimal(21,6),",
-						"          Interest_Earned as decimal(21,6),",
-						"          Interest_Expense as decimal(21,6),",
-						"          Interest_Paid as decimal(21,6),",
-						"          Interest_Charged as decimal(21,6),",
-						"          Interest_Earned_NAD as decimal(21,6),",
-						"          Interest_Expense_NAD as decimal(21,6),",
-						"          Interest_Paid_NAD as decimal(21,6),",
-						"          Interest_Charged_NAD as decimal(21,6),",
-						"          No_Of_Days_In_Period as integer,",
-						"          Deposit_Loan_Indicator as string,",
-						"          FTP_Rate as decimal(21,6),",
-						"          Has_Cof_Bof as integer,",
-						"          Account_Currency_ISO_Code as string,",
-						"          Account_Type_Description as string,",
-						"          Class_Description as string,",
-						"          Currency_ISO_Code as string,",
-						"          Fund_Rate_Available as integer,",
-						"          Record_Capture_Date as timestamp,",
-						"          Period_End_Year as integer,",
-						"          Period_End_Month as integer,",
-						"          Partition_Date as date",
-						"     ),",
-						"     allowSchemaDrift: true,",
-						"     validateSchema: false,",
-						"     ignoreNoFilesFound: false,",
-						"     format: 'delta',",
-						"     fileSystem: 'silver',",
-						"     folderPath: 'enriched_data/customer_contribution/IDM_Account_Fund_Benefit_Cost_Monthly') ~> sourceIDMAccountFundBenefitCostMonthly",
-						"source(output(",
-						"          Account_Number as long,",
-						"          Customer_Number as integer,",
-						"          Period_End_Date as date,",
-						"          Total_Commission_Amount as decimal(38,6),",
-						"          Total_Commission_Amount_Payable as decimal(38,6),",
-						"          Total_Net_Commission as decimal(38,6),",
-						"          Total_Transaction_Amount as decimal(31,2),",
-						"          Total_Amount_Signed as decimal(31,2),",
-						"          Period_End_Year as integer,",
-						"          Latest_Transaction_Date as date,",
-						"          Earliest_Transaction_Date as date",
-						"     ),",
-						"     allowSchemaDrift: true,",
-						"     validateSchema: false,",
-						"     ignoreNoFilesFound: false,",
-						"     format: 'delta',",
-						"     fileSystem: 'silver',",
-						"     folderPath: ('enriched_data/customer_contribution/IDM_Account_Commission_Income_Monthly')) ~> sourceIDMAccountCommissionIncomeMonthly",
-						"source(output(",
-						"          Account_SKey as integer,",
-						"          Account_Number as string,",
-						"          Customer_SKey as integer,",
-						"          Customer_Number as string,",
-						"          Period_End_Date as date,",
-						"          Merchant_Acquiring_Services_Expense as decimal(18,2),",
-						"          Merchant_Acquiring_Services as decimal(18,2),",
-						"          CC_845_Merchant_Acquiring as decimal(21,6),",
-						"          Record_Capture_Date as timestamp,",
-						"          Period_End_Year as integer,",
-						"          Period_End_Month as integer,",
-						"          Partition_Date as date",
-						"     ),",
-						"     allowSchemaDrift: true,",
-						"     validateSchema: false,",
-						"     ignoreNoFilesFound: false,",
-						"     format: 'delta',",
-						"     fileSystem: 'silver',",
-						"     folderPath: 'enriched_data/customer_contribution/IDM_Account_Contribution_Acquiring_Monthly') ~> sourceIDMAccountContributionAcquiringMonthly",
-						"source(output(",
-						"          Period_End_Date as date,",
-						"          Account_Number as string,",
-						"          Customer_Number as string,",
-						"          NonInterestIncome_Amount as decimal(21,6),",
-						"          NonInterestIncome_Amount_ExclVAT as decimal(21,6),",
-						"          Record_Capture_Date as timestamp,",
-						"          Period_End_Year as integer,",
-						"          Period_End_Month as integer,",
-						"          Partition_Date as date",
-						"     ),",
-						"     allowSchemaDrift: true,",
-						"     validateSchema: false,",
-						"     ignoreNoFilesFound: false,",
-						"     format: 'delta',",
-						"     fileSystem: 'silver',",
-						"     folderPath: 'enriched_data/customer_contribution/IDM_Account_Phoenix_Charges_Monthly') ~> sourceIDMAccountPhoenixChargesMonthly",
-						"source(output(",
-						"          Transaction_ID as long,",
-						"          Account_Number as long,",
-						"          Customer_Number as string,",
-						"          RSP_Date as date,",
-						"          Interchange_Amount as double,",
-						"          Amount_Type as string,",
-						"          Card_Product as string,",
-						"          Settlement_Amount_RSP as decimal(21,2),",
-						"          Transaction_Type as string,",
-						"          Message_Type as string,",
-						"          Source_Node_Name as string,",
-						"          From_Account_ID as long,",
-						"          Record_Capture_Date as timestamp,",
-						"          Period_End_Year as integer,",
-						"          Period_End_Date as date,",
-						"          Card_Interchange_Income as double,",
-						"          Card_Interchange_Expense as double",
-						"     ),",
-						"     allowSchemaDrift: true,",
-						"     validateSchema: false,",
-						"     ignoreNoFilesFound: false,",
-						"     format: 'delta',",
-						"     fileSystem: 'silver',",
-						"     folderPath: 'enriched_data/customer_contribution/IDM_Account_Interchange_Amount') ~> sourceIDMAccountInterchangeAmount",
-						"source(output(",
-						"          Account_Type as string,",
-						"          Period_End_Date as date,",
-						"          Employee_ID as integer,",
-						"          Create_Date_Time as timestamp,",
-						"          Charge_Amount_GL_PTD as decimal(21,2),",
-						"          Charge_Costs_GL_PTD as decimal(21,2),",
-						"          Transaction_Code_Cost_GL_PTD as decimal(21,2),",
-						"          Average_Col_GL_PTD as decimal(21,2),",
-						"          Average_Cur_GL_PTD as decimal(21,2),",
-						"          Interest_Earned_GL_PTD as decimal(21,2),",
-						"          Interest_Expense_GL_PTD as decimal(21,2),",
-						"          Average_Rate as decimal(21,2),",
-						"          Deposit_Loan_Indicator as string,",
-						"          Class_Code as integer,",
-						"          Min_Balance_PTD as decimal(21,2),",
-						"          Max_Balance_PTD as decimal(21,2),",
-						"          Number_Of_Days_Credit_Balance as integer,",
-						"          Number_Of_Days_Debit_Balance as integer,",
-						"          Reserve_1_Amount as decimal(21,2),",
-						"          Reserve_2_Amount as decimal(21,2),",
-						"          Accrued_COF_Amount as decimal(21,2),",
-						"          Accrued_EarnedC_Amount as decimal(21,2),",
-						"          Accrued_EarnedD_Amount as decimal(21,2),",
-						"          Average_Weight_Rate as decimal(21,2),",
-						"          Account_Number as long,",
-						"          Pt_ID as long,",
-						"          Interest_Paid_GL_PTD as decimal(21,2),",
-						"          Interest_Charged_GL_PTD as decimal(21,2),",
-						"          Debit_Amount as decimal(21,2),",
-						"          Credit_Amount as decimal(21,2),",
-						"          Number_Of_Debits as integer,",
-						"          Number_Of_Credits as integer,",
-						"          TSInserted as timestamp,",
-						"          ChangeHash as string,",
-						"          TablePrimaryKey as string",
-						"     ),",
-						"     allowSchemaDrift: true,",
-						"     validateSchema: false,",
-						"     ignoreNoFilesFound: false,",
-						"     format: 'delta',",
-						"     fileSystem: 'silver',",
-						"     folderPath: ('phoenix_bwk/dbo/Global_Account_Statistics_Monthly')) ~> sourceGlobalAccountStatisticsMonthlyTransactions",
-						"sourceDIMAccount select(mapColumn(",
-						"          Account_SKey,",
-						"          Account_Number,",
-						"          Account_Type,",
-						"          Account_Deposit_Loan_Indicator,",
-						"          Customer_Number,",
-						"          Relationship_Service_Manager_ID,",
-						"          Account_Class_Code,",
-						"          Record_Start_Date,",
-						"          Record_End_Date",
-						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> selectDIMAccount",
-						"joinGlobalAccountTransactions select(mapColumn(",
-						"          Fact_Account_Number = Account_Number,",
-						"          Account_Type,",
-						"          Deposit_Loan_Indicator,",
-						"          Class_Code,",
-						"          Pt_ID,",
-						"          Fact_Period_End_Date = Period_End_Date,",
-						"          Create_Date_Time,",
-						"          Charge_Amount_GL_PTD,",
-						"          Charge_Costs_GL_PTD,",
-						"          Transaction_Code_Cost_GL_PTD,",
-						"          Average_Col_GL_PTD,",
-						"          Average_Cur_GL_PTD,",
-						"          Interest_Earned_GL_PTD,",
-						"          Interest_Expense_GL_PTD,",
-						"          Average_Rate,",
-						"          Min_Balance_PTD,",
-						"          Max_Balance_PTD,",
-						"          Number_Of_Days_Credit_Balance,",
-						"          Number_Of_Days_Debit_Balance,",
-						"          Reserve_1_Amount,",
-						"          Reserve_2_Amount,",
-						"          Accrued_COF_Amount,",
-						"          Accrued_EarnedC_Amount,",
-						"          Accrued_EarnedD_Amount,",
-						"          Average_Weight_Rate,",
-						"          Interest_Paid_GL_PTD,",
-						"          Interest_Charged_GL_PTD,",
-						"          Debit_Amount,",
-						"          Credit_Amount,",
-						"          Number_Of_Debits,",
-						"          Number_Of_Credits",
-						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> selectGlobalAccountStatisticsMonthly",
-						"sourceDIMCustomer select(mapColumn(",
-						"          Customer_SKey,",
-						"          Customer_Number,",
-						"          Record_Start_Date,",
-						"          Record_End_Date",
-						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> selectDIMCustomer",
-						"derivedDateAndBusinessKeys, selectDIMAccount lookup(Fact_Account_Number == Account_Number",
-						"     && Fact_Period_End_Date >= Record_Start_Date",
-						"     && Fact_Period_End_Date <= Record_End_Date,",
-						"     multiple: false,",
-						"     pickup: 'any',",
-						"     broadcast: 'right')~> lookupDIMAccount",
-						"lookupDIMAccount, selectDIMCustomer lookup(selectDIMAccount@Customer_Number == selectDIMCustomer@Customer_Number",
-						"     && Fact_Period_End_Date >= selectDIMCustomer@Record_Start_Date",
-						"     && Fact_Period_End_Date <= selectDIMCustomer@Record_End_Date,",
-						"     multiple: false,",
-						"     pickup: 'any',",
-						"     broadcast: 'right')~> lookupDIMCustomer",
-						"derivedTotalNetIncome select(mapColumn(",
-						"          Period_End_Date_SKey,",
-						"          Period_End_Date,",
-						"          Account_SKey,",
-						"          Account_Number = Fact_Account_Number,",
-						"          Customer_SKey,",
-						"          Customer_Number,",
-						"          Total_Commission_Amount,",
-						"          Total_Commission_Amount_Payable,",
-						"          Total_Net_Commission,",
-						"          Total_Amount_Signed,",
-						"          Merchant_Acquiring_Services_Expense,",
-						"          Merchant_Acquiring_Services,",
-						"          Average_Balance_Original,",
-						"          Average_Balance_NAD,",
-						"          Average_Balance_NAD_Fund_Rate,",
-						"          Benefit_Of_Funds,",
-						"          Cost_Of_Funds,",
-						"          Interest_Paid_NAD,",
-						"          Interest_Earned_NAD,",
-						"          Total_Interchange_Amount,",
-						"          Card_Interchange_Income,",
-						"          Card_Interchange_Expense,",
-						"          Total_Settlement_Amount_RSP,",
-						"          Phoenix_Charges_Amount = NonInterestIncome_Amount,",
-						"          Phoenix_Charges_Amount_ExclVAT = NonInterestIncome_Amount_ExclVAT,",
-						"          Non_Interest_Income,",
-						"          Net_Income_Contribution = Total_Net_Income,",
-						"          TSInserted",
-						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> selectFinalFactColumns",
-						"selectGlobalAccountStatisticsMonthly derive(Period_End_Date_SKey = toInteger(toString(Fact_Period_End_Date, 'yyyyMMdd')),",
-						"          Create_Date_SKey = toInteger(toString(toDate(Create_Date_Time), 'yyyyMMdd')),",
-						"          TSInserted = currentTimestamp()) ~> derivedDateAndBusinessKeys",
-						"selectColumnsContribution derive(Customer_Number = toLong(Customer_Number)) ~> derivedCustomer",
-						"joinIDMPhoenixCharges select(mapColumn(",
-						"          Fact_Account_Number,",
-						"          Period_End_Date_SKey,",
-						"          Period_End_Date = Fact_Period_End_Date,",
-						"          Account_SKey,",
-						"          Account_Number = Fact_Account_Number,",
-						"          Customer_SKey,",
-						"          Customer_Number = selectDIMCustomer@Customer_Number,",
-						"          Total_Commission_Amount,",
-						"          Total_Commission_Amount_Payable,",
-						"          Total_Net_Commission,",
-						"          Total_Amount_Signed,",
-						"          Merchant_Acquiring_Services_Expense,",
-						"          Merchant_Acquiring_Services,",
-						"          Average_Balance_Original,",
-						"          Average_Balance_NAD,",
-						"          Average_Balance_NAD_Fund_Rate,",
-						"          Benefit_Of_Funds,",
-						"          Cost_Of_Funds,",
-						"          Interest_Paid_NAD,",
-						"          Interest_Earned_NAD,",
-						"          Account_Currency_ISO_Code,",
-						"          Total_Interchange_Amount,",
-						"          Card_Interchange_Income,",
-						"          Card_Interchange_Expense,",
-						"          Total_Settlement_Amount_RSP,",
-						"          NonInterestIncome_Amount,",
-						"          NonInterestIncome_Amount_ExclVAT,",
-						"          TSInserted",
-						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> selectColumnsContribution",
-						"FilterforDeltaIDMAccountFundBenefitCostMonthly select(mapColumn(",
-						"          FundBenefitCostPeriod_End_Date = Period_End_Date,",
-						"          FundBenefitCostAccount_Number = Account_Number,",
-						"          FundBenefitCostCustomer_Number = Customer_Number,",
-						"          Average_Balance_Original,",
-						"          Average_Balance_NAD,",
-						"          Deposit_Loan_Indicator,",
-						"          Average_Balance_NAD_Fund_Rate,",
-						"          Benefit_Of_Funds,",
-						"          Cost_Of_Funds,",
-						"          Interest_Paid_NAD,",
-						"          Interest_Earned_NAD,",
-						"          Account_Currency_ISO_Code",
-						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> selectIDMAccountFundBenefitCostMonthly",
-						"FilterforDeltaIDMAccountCommissionIncomeMonthly select(mapColumn(",
-						"          Period_End_Date_CI = Period_End_Date,",
-						"          Account_Number_CI = Account_Number,",
-						"          Customer_Number_CI = Customer_Number,",
-						"          Total_Commission_Amount,",
-						"          Total_Commission_Amount_Payable,",
-						"          Total_Net_Commission,",
-						"          Total_Amount_Signed",
-						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> selectIDMAccountCommissionIncomeMonthly",
-						"FilterforDeltaIDMAccountContributionAcquiringMonthly select(mapColumn(",
-						"          Period_End_Date_MA = Period_End_Date,",
-						"          Account_Number_MA = Account_Number,",
-						"          Customer_Number_MA = Customer_Number,",
-						"          Merchant_Acquiring_Services_Expense,",
-						"          Merchant_Acquiring_Services",
-						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> selectIDMAccountContributionAcquiringMonthly",
-						"sourceGlobalAccountStatisticsMonthly filter(Period_End_Date > toDate($IncrementalFromDateGlobalAccountStatisticsMonthly) && Period_End_Date <= toDate($IncrementalToDateGlobalAccountStatisticsMonthly)) ~> FilterforDeltaGlobalAccountStatisticsMonthly",
-						"derivedColumn2 filter(Period_End_Date > toDate($IncrementalFromDateGlobalAccountStatisticsMonthly) && Period_End_Date <= toDate($IncrementalToDateGlobalAccountStatisticsMonthly)) ~> FilterforDeltaIDMAccountFundBenefitCostMonthly",
-						"sourceIDMAccountCommissionIncomeMonthly filter(Period_End_Date > toDate($IncrementalFromDateGlobalAccountStatisticsMonthly) && Period_End_Date <= toDate($IncrementalToDateGlobalAccountStatisticsMonthly)) ~> FilterforDeltaIDMAccountCommissionIncomeMonthly",
-						"derivedColumn3 filter(Period_End_Date > toDate($IncrementalFromDateGlobalAccountStatisticsMonthly) && Period_End_Date <= toDate($IncrementalToDateGlobalAccountStatisticsMonthly)) ~> FilterforDeltaIDMAccountContributionAcquiringMonthly",
-						"derivedCustomer derive(Total_Commission_Amount = iif(isNull(Total_Commission_Amount),toDecimal(0),toDecimal(Total_Commission_Amount,38,6)),",
-						"          Total_Commission_Amount_Payable = iif(isNull(Total_Commission_Amount_Payable),toDecimal(0),toDecimal(Total_Commission_Amount_Payable,38,6)),",
-						"          Total_Net_Commission = iif(isNull(Total_Net_Commission),toDecimal(0),toDecimal(Total_Net_Commission,38,6)),",
-						"          Total_Amount_Signed = iif(isNull(Total_Amount_Signed),toDecimal(0),toDecimal(Total_Amount_Signed,38,6)),",
-						"          Benefit_Of_Funds = iif(isNull(Benefit_Of_Funds),toDecimal(0),toDecimal(Benefit_Of_Funds,38,6)),",
-						"          each(match(type=='long'), $$ = coalesce($$,toLong(-1))),",
-						"          each(match(type=='decimal'), $$ = coalesce($$,toDecimal(-1))),",
-						"          Interest_Earned_NAD = iif(isNull(Interest_Earned_NAD),toDecimal(0),toDecimal(Interest_Earned_NAD,38,6)),",
-						"          Cost_Of_Funds = iif(isNull(Cost_Of_Funds),toDecimal(0),toDecimal(Cost_Of_Funds,38,6)),",
-						"          Interest_Paid_NAD = iif(isNull(Interest_Paid_NAD),toDecimal(0),toDecimal(Interest_Paid_NAD,38,6)),",
-						"          Total_Interchange_Amount = iif(isNull(Total_Interchange_Amount),toDecimal(0),toDecimal(Total_Interchange_Amount,38,6)),",
-						"          Card_Interchange_Income = iif(isNull(Card_Interchange_Income),toDecimal(0),toDecimal(Card_Interchange_Income,38,6)),",
-						"          Card_Interchange_Expense = iif(isNull(Card_Interchange_Expense),toDecimal(0),toDecimal(Card_Interchange_Expense,38,6)),",
-						"          Total_Settlement_Amount_RSP = iif(isNull(Total_Settlement_Amount_RSP),toDecimal(0),toDecimal(Total_Settlement_Amount_RSP,38,6)),",
-						"          NonInterestIncome_Amount = iif(isNull(NonInterestIncome_Amount),toDecimal(0),toDecimal(NonInterestIncome_Amount,38,6)),",
-						"          NonInterestIncome_Amount_ExclVAT = iif(isNull(NonInterestIncome_Amount_ExclVAT),toDecimal(0),toDecimal(NonInterestIncome_Amount_ExclVAT,38,6)),",
-						"          Merchant_Acquiring_Services_Expense = iif(isNull(Merchant_Acquiring_Services_Expense),toDecimal(0),toDecimal(Merchant_Acquiring_Services_Expense,38,6)),",
-						"          Merchant_Acquiring_Services = iif(isNull(Merchant_Acquiring_Services),toDecimal(0),toDecimal(Merchant_Acquiring_Services,38,6)),",
-						"          Average_Balance_Original = iif(isNull(Average_Balance_Original),toDecimal(0),toDecimal(Average_Balance_Original,38,6)),",
-						"          Average_Balance_NAD = iif(isNull(Average_Balance_NAD),toDecimal(0),toDecimal(Average_Balance_NAD,38,6)),",
-						"          Average_Balance_NAD_Fund_Rate = iif(isNull(Average_Balance_NAD_Fund_Rate),toDecimal(0),toDecimal(Average_Balance_NAD_Fund_Rate,38,6))) ~> derivedRemoveNULL",
-						"derivedColumn4 filter(Period_End_Date > toDate($IncrementalFromDateGlobalAccountStatisticsMonthly) && Period_End_Date <= toDate($IncrementalToDateGlobalAccountStatisticsMonthly)) ~> FilterforDeltaIDMAccountPhoenixChargesMonthly",
-						"FilterforDeltaIDMAccountPhoenixChargesMonthly select(mapColumn(",
-						"          Period_End_Date,",
-						"          Account_Number,",
-						"          Customer_Number,",
-						"          NonInterestIncome_Amount,",
-						"          NonInterestIncome_Amount_ExclVAT",
-						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> selectIDMAccountPhoenixChargesMonthly",
-						"FilterforDeltaIDMAccountInterchangeAmount aggregate(groupBy(Period_End_Date,",
-						"          Account_Number,",
-						"          Customer_Number),",
-						"     Total_Interchange_Amount = sum(Interchange_Amount),",
-						"          Total_Settlement_Amount_RSP = sum(Settlement_Amount_RSP),",
-						"          Card_Interchange_Income = sum(Card_Interchange_Income),",
-						"          Card_Interchange_Expense = sum(Card_Interchange_Expense)) ~> aggregate2",
-						"derivedColumn1 select(mapColumn(",
-						"          Period_End_Date,",
-						"          Account_Number,",
-						"          Customer_Number,",
-						"          Total_Interchange_Amount,",
-						"          Total_Settlement_Amount_RSP,",
-						"          Card_Interchange_Income,",
-						"          Card_Interchange_Expense",
-						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> selectIDMAccountInterchangeAmount",
-						"derivedColumn5 filter(Period_End_Date > toDate($IncrementalFromDateGlobalAccountStatisticsMonthly) && Period_End_Date <= toDate($IncrementalToDateGlobalAccountStatisticsMonthly)) ~> FilterforDeltaIDMAccountInterchangeAmount",
-						"aggregate2 derive(Total_Interchange_Amount = toDecimal(Total_Interchange_Amount,38,6)) ~> derivedColumn1",
-						"derivedRemoveNULL derive(Net_Income = add(minus(Benefit_Of_Funds ,Interest_Paid_NAD) , (Interest_Earned_NAD-Cost_Of_Funds)),",
-						"          Non_Interest_Income = minus(add(add(Total_Net_Commission,NonInterestIncome_Amount),add(iif(isNull(Total_Interchange_Amount), toDecimal('0',38,6), Total_Interchange_Amount) ,iif(isNull(Merchant_Acquiring_Services), toDecimal('0',38,6), Merchant_Acquiring_Services))),Merchant_Acquiring_Services_Expense)) ~> derivedNetNonIncome",
-						"derivedNetNonIncome derive(Total_Net_Income = iif(isNull(add(Net_Income,Non_Interest_Income)), toDecimal('0',38,6), add(Net_Income,Non_Interest_Income))) ~> derivedTotalNetIncome",
-						"sourceIDMAccountFundBenefitCostMonthly derive(Account_Number = toLong(Account_Number),",
-						"          Customer_Number = toLong(Customer_Number)) ~> derivedColumn2",
-						"sourceIDMAccountContributionAcquiringMonthly derive(Customer_Number = toLong(Customer_Number),",
-						"          Account_Number = toLong(Account_Number)) ~> derivedColumn3",
-						"sourceIDMAccountPhoenixChargesMonthly derive(Customer_Number = toLong(Customer_Number),",
-						"          Account_Number = toLong(Account_Number)) ~> derivedColumn4",
-						"sourceIDMAccountInterchangeAmount derive(Customer_Number = toLong(Customer_Number)) ~> derivedColumn5",
-						"FilterforDeltaIDMAccountCommissionIncomeMonthly aggregate(groupBy(Account_Number,",
-						"          Customer_Number,",
-						"          Period_End_Date),",
-						"     Count = count()) ~> AGGRCommissionCustomers",
-						"FilterforDeltaIDMAccountContributionAcquiringMonthly aggregate(groupBy(Account_Number,",
-						"          Customer_Number,",
-						"          Period_End_Date),",
-						"     Count = count()) ~> AGGRAcquiringCustomers",
-						"FilterforDeltaIDMAccountPhoenixChargesMonthly aggregate(groupBy(Account_Number,",
-						"          Customer_Number,",
-						"          Period_End_Date),",
-						"     Count = count()) ~> AGGRPhoenixChargesCustomers",
-						"FilterforDeltaIDMAccountInterchangeAmount aggregate(groupBy(Account_Number,",
-						"          Customer_Number,",
-						"          Period_End_Date),",
-						"     Count = count()) ~> AGGRInterchangeCustomers",
-						"sourceGlobalAccountStatisticsMonthlyTransactions filter(Period_End_Date > toDate($IncrementalFromDateGlobalAccountStatisticsMonthly) && Period_End_Date <= toDate($IncrementalToDateGlobalAccountStatisticsMonthly)) ~> FilterforDeltaGlobalAccountStatistics",
-						"FilterforDeltaGlobalAccountStatistics select(mapColumn(",
-						"          Fact_Account_Number = Account_Number,",
-						"          Account_Type,",
-						"          Deposit_Loan_Indicator,",
-						"          Class_Code,",
-						"          Pt_ID,",
-						"          Fact_Period_End_Date = Period_End_Date,",
-						"          Create_Date_Time,",
-						"          Charge_Amount_GL_PTD,",
-						"          Charge_Costs_GL_PTD,",
-						"          Transaction_Code_Cost_GL_PTD,",
-						"          Average_Col_GL_PTD,",
-						"          Average_Cur_GL_PTD,",
-						"          Interest_Earned_GL_PTD,",
-						"          Interest_Expense_GL_PTD,",
-						"          Average_Rate,",
-						"          Min_Balance_PTD,",
-						"          Max_Balance_PTD,",
-						"          Number_Of_Days_Credit_Balance,",
-						"          Number_Of_Days_Debit_Balance,",
-						"          Reserve_1_Amount,",
-						"          Reserve_2_Amount,",
-						"          Accrued_COF_Amount,",
-						"          Accrued_EarnedC_Amount,",
-						"          Accrued_EarnedD_Amount,",
-						"          Average_Weight_Rate,",
-						"          Interest_Paid_GL_PTD,",
-						"          Interest_Charged_GL_PTD,",
-						"          Debit_Amount,",
-						"          Credit_Amount,",
-						"          Number_Of_Debits,",
-						"          Number_Of_Credits",
-						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> selectGlobalAccountTransactions",
-						"FilterforDeltaIDMAccountFundBenefitCostMonthly aggregate(groupBy(Account_Number,",
-						"          Customer_Number,",
-						"          Period_End_Date),",
-						"     Count = count()) ~> AGGRBenefitOfFundCustomers",
-						"lookupAccountCustomers aggregate(groupBy(sourceGlobalAccountStatisticsMonthly@Account_Number,",
-						"          Customer_Number,",
-						"          Period_End_Date),",
-						"     Count = count()) ~> AGGRGlobalAccountCustomers",
-						"AGGRGlobalAccountCustomers, AGGRCommissionCustomers, AGGRBenefitOfFundCustomers, AGGRAcquiringCustomers, AGGRPhoenixChargesCustomers, AGGRInterchangeCustomers union(byName: true)~> unionAllAcountsCustomers",
-						"unionAllAcountsCustomers aggregate(groupBy(Account_Number,",
-						"          Customer_Number,",
-						"          Period_End_Date),",
-						"     Count = count()) ~> AGGRRemoveDuplicates",
-						"FilterforDeltaGlobalAccountStatisticsMonthly, selectDIMAccount lookup(sourceGlobalAccountStatisticsMonthly@Account_Number == selectDIMAccount@Account_Number",
-						"     && Period_End_Date >= Record_Start_Date",
-						"     && Period_End_Date <= Record_End_Date,",
-						"     multiple: false,",
-						"     pickup: 'any',",
-						"     broadcast: 'right')~> lookupAccountCustomers",
-						"AGGRRemoveDuplicates, selectGlobalAccountTransactions join(Account_Number == Fact_Account_Number",
-						"     && Period_End_Date == Fact_Period_End_Date,",
-						"     joinType:'left',",
-						"     matchType:'exact',",
-						"     ignoreSpaces: false,",
-						"     broadcast: 'right')~> joinGlobalAccountTransactions",
-						"lookupDIMCustomer, selectIDMAccountCommissionIncomeMonthly join(Fact_Period_End_Date == Period_End_Date_CI",
-						"     && Fact_Account_Number == Account_Number_CI,",
-						"     joinType:'left',",
-						"     matchType:'exact',",
-						"     ignoreSpaces: false,",
-						"     broadcast: 'auto')~> joinIDMAccountCommissionIncomeMonthly",
-						"joinIDMAccountCommissionIncomeMonthly, selectIDMAccountContributionAcquiringMonthly join(Fact_Period_End_Date == Period_End_Date_MA",
-						"     && Fact_Account_Number == Account_Number_MA,",
-						"     joinType:'left',",
-						"     matchType:'exact',",
-						"     ignoreSpaces: false,",
-						"     broadcast: 'auto')~> joinIDMAccountContributionAcquiring",
-						"joinIDMAccountContributionAcquiring, selectIDMAccountFundBenefitCostMonthly join(Fact_Period_End_Date == FundBenefitCostPeriod_End_Date",
-						"     && Fact_Account_Number == FundBenefitCostAccount_Number,",
-						"     joinType:'left',",
-						"     matchType:'exact',",
-						"     ignoreSpaces: false,",
-						"     broadcast: 'auto')~> joinIDMAccountFundBenefitCost",
-						"joinIDMAccountFundBenefitCost, selectIDMAccountInterchangeAmount join(Fact_Period_End_Date == Period_End_Date",
-						"     && Fact_Account_Number == selectIDMAccountInterchangeAmount@Account_Number,",
-						"     joinType:'left',",
-						"     matchType:'exact',",
-						"     ignoreSpaces: false,",
-						"     broadcast: 'auto')~> joinIDMAccountInterchangeAmount",
-						"joinIDMAccountInterchangeAmount, selectIDMAccountPhoenixChargesMonthly join(Fact_Period_End_Date == selectIDMAccountPhoenixChargesMonthly@Period_End_Date",
-						"     && Fact_Account_Number == selectIDMAccountPhoenixChargesMonthly@Account_Number,",
-						"     joinType:'left',",
-						"     matchType:'exact',",
-						"     ignoreSpaces: false,",
-						"     broadcast: 'auto')~> joinIDMPhoenixCharges",
-						"selectFinalFactColumns sink(allowSchemaDrift: true,",
-						"     validateSchema: false,",
-						"     format: 'delta',",
-						"     fileSystem: 'gold',",
-						"     folderPath: ('FACT_Customer_Contribution_Monthly'),",
-						"     mergeSchema: false,",
-						"     autoCompact: true,",
-						"     optimizedWrite: true,",
-						"     vacuum: 0,",
-						"     deletable: false,",
-						"     insertable: true,",
-						"     updateable: false,",
-						"     upsertable: false,",
-						"     umask: 0022,",
-						"     preCommands: [],",
-						"     postCommands: [],",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true,",
-						"     mapColumn(",
-						"          Period_End_Date_SKey,",
-						"          Period_End_Date,",
-						"          Account_SKey,",
-						"          Account_Number,",
-						"          Customer_SKey,",
-						"          Customer_Number,",
-						"          Total_Commission_Amount,",
-						"          Total_Commission_Amount_Payable,",
-						"          Total_Net_Commission,",
-						"          Total_Amount_Signed,",
-						"          Merchant_Acquiring_Services_Expense,",
-						"          Merchant_Acquiring_Services,",
-						"          Average_Balance_Original,",
-						"          Average_Balance_NAD,",
-						"          Average_Balance_NAD_Fund_Rate,",
-						"          Benefit_Of_Funds,",
-						"          Cost_Of_Funds,",
-						"          Interest_Paid_NAD,",
-						"          Interest_Earned_NAD,",
-						"          Total_Interchange_Amount,",
-						"          Card_Interchange_Income,",
-						"          Card_Interchange_Expense,",
-						"          Total_Settlement_Amount_RSP,",
-						"          Phoenix_Charges_Amount,",
-						"          Phoenix_Charges_Amount_ExclVAT,",
-						"          Non_Interest_Income,",
-						"          Net_Income_Contribution,",
-						"          TSInserted",
-						"     )) ~> sinkFactCustomerContributions"
 					]
 				}
 			},
@@ -186691,9 +185170,6 @@
 							"name": "selectProduct"
 						},
 						{
-							"name": "selectFTPRate"
-						},
-						{
 							"name": "joinProductFTPRateLiabilities"
 						},
 						{
@@ -186731,6 +185207,12 @@
 						},
 						{
 							"name": "selectFinalColumns"
+						},
+						{
+							"name": "derivedFromTodate"
+						},
+						{
+							"name": "selectFTPRate"
 						}
 					],
 					"scriptLines": [
@@ -186742,7 +185224,8 @@
 						"          Advances_FTP_Category as string,",
 						"          TSInserted as timestamp,",
 						"          ChangeHash as string,",
-						"          TablePrimaryKey as string",
+						"          TablePrimaryKey as string,",
+						"          RecordEffectiveDate as date",
 						"     ),",
 						"     allowSchemaDrift: true,",
 						"     validateSchema: false,",
@@ -186776,25 +185259,13 @@
 						"          Create_Date = TSInserted,",
 						"          ChangeHash,",
 						"          TablePrimaryKey,",
-						"          RecordEffectiveDate = TSInserted",
+						"          RecordEffectiveDate",
 						"     ),",
 						"     skipDuplicateMapInputs: false,",
 						"     skipDuplicateMapOutputs: true) ~> selectProduct",
-						"sourceFTPRateLiabilities select(mapColumn(",
-						"          Period_End_Date = FTP_Date,",
-						"          Balance_Sheet_Description = Business_Category,",
-						"          Balance_Sheet_Category_Description = Group,",
-						"          Balance_Sheet_Lookup_Category_Description = Lookup_Category,",
-						"          Fund_Transfer_Pricing_Rate = FTP_Rate,",
-						"          Create_Date = FTP_Date,",
-						"          TSInserted,",
-						"          ChangeHash,",
-						"          TablePrimaryKey,",
-						"          RecordEffectiveDate = FTP_Date",
-						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> selectFTPRate",
-						"selectProduct, selectFTPRate join(trim(Funding_Category_Description) == trim(Balance_Sheet_Lookup_Category_Description),",
+						"selectProduct, selectFTPRate join(trim(Funding_Category_Description) == trim(Balance_Sheet_Lookup_Category_Description)",
+						"     && RecordEffectiveDate >= Record_Valid_From",
+						"     && RecordEffectiveDate <= Record_Valid_To,",
 						"     joinType:'inner',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
@@ -186823,7 +185294,9 @@
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectLiabilities",
 						"joinProductFTPRateLiabilities filter(Cost_Benefit_Fund_Indicator==1) ~> filter2",
-						"selectProduct, selectFTPRate join(trim(Advance_Category_Description) == trim(Balance_Sheet_Lookup_Category_Description),",
+						"selectProduct, selectFTPRate join(trim(Advance_Category_Description) == trim(Balance_Sheet_Lookup_Category_Description)",
+						"     && RecordEffectiveDate >= Record_Valid_From",
+						"     && RecordEffectiveDate <= Record_Valid_To,",
 						"     joinType:'inner',",
 						"     matchType:'exact',",
 						"     ignoreSpaces: false,",
@@ -186898,11 +185371,28 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+						"sourceFTPRateLiabilities derive(Record_Valid_From = toDate(substring(toString(FTP_Date),1,8)+ '01'),",
+						"          Record_Valid_To = iifNull(FTP_Date,toDate('1900-01-01'))) ~> derivedFromTodate",
+						"derivedFromTodate select(mapColumn(",
+						"          Period_End_Date = FTP_Date,",
+						"          Balance_Sheet_Description = Business_Category,",
+						"          Balance_Sheet_Category_Description = Group,",
+						"          Balance_Sheet_Lookup_Category_Description = Lookup_Category,",
+						"          Fund_Transfer_Pricing_Rate = FTP_Rate,",
+						"          TSInserted,",
+						"          ChangeHash,",
+						"          TablePrimaryKey,",
+						"          Record_Valid_From,",
+						"          Record_Valid_To",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> selectFTPRate",
 						"selectFinalColumns sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
 						"     fileSystem: 'silver',",
-						"     folderPath: 'lookup/dbo/Product_Fund_Rate',",
+						"     folderPath: 'lookup/dbo/Product_Fund_Rate1',",
+						"     overwrite: true,",
 						"     mergeSchema: false,",
 						"     autoCompact: false,",
 						"     optimizedWrite: false,",
@@ -219510,7 +218000,7 @@
 						"spark.dynamicAllocation.enabled": "false",
 						"spark.dynamicAllocation.minExecutors": "2",
 						"spark.dynamicAllocation.maxExecutors": "2",
-						"spark.autotune.trackingId": "647a6c6d-d09b-48e6-9031-d6d26307933d"
+						"spark.autotune.trackingId": "a87d56c4-bb6d-43c1-9aed-f0f007fef8c3"
 					}
 				},
 				"metadata": {
@@ -219540,6 +218030,54 @@
 					"sessionKeepAliveTimeout": 30
 				},
 				"cells": [
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"# Account Contribution Model: BOF/COF, Acquiring & Charges\n",
+							"\n",
+							"## 1. Notebook Purpose\n",
+							"\n",
+							"This notebook executes the complete monthly ETL process for the account-level customer contribution model. Its primary goal is to read data from various silver-layer source systems (core banking and acquiring) and calculate three distinct financial components.\n",
+							"\n",
+							"The final results are written to three separate, partitioned Delta tables, which serve as the foundation for downstream profitability and contribution reporting.\n",
+							"\n",
+							"## 2. Core Calculations\n",
+							"\n",
+							"The script runs three main calculations in parallel:\n",
+							"\n",
+							"1.  **Fund Benefit & Cost (BOF/COF):**\n",
+							"    * Calculates the **Benefit of Funds (BOF)** and **Cost of Funds (COF)** for each account.\n",
+							"    * This logic joins the account's average balance (converted to NAD) with the bank's **Fund Transfer Pricing (FTP) Rate** (from `product_fund_rate`).\n",
+							"    * The final amount is prorated based on the number of days the account was active during the month.\n",
+							"\n",
+							"2.  **Acquiring Contribution:**\n",
+							"    * Identifies and allocates all merchant acquiring revenue and expenses (from `postilion_customer_overview`).\n",
+							"    * This logic is customer-centric: it allocates all acquiring metrics to a single **\"Top Transactional Account\"** for that customer, which is identified using `Class_Level` and `Open_Date` as a tie-breaker.\n",
+							"    * It also includes specific merchant-related charges (Code 845) from the core banking system.\n",
+							"\n",
+							"3.  **Phoenix Charges (Non-Interest Income):**\n",
+							"    * Aggregates all other non-interest income from `deposit_transaction` and `loan_transaction`.\n",
+							"    * It unions all transactions where `Transaction_Type = 'Charge'` (excluding Duty on Debits - Code 836).\n",
+							"    * The final output includes amounts both inclusive and exclusive of VAT.\n",
+							"\n",
+							"## 3. Inputs & Outputs\n",
+							"\n",
+							"* **Source Data:** Reads approximately 20 Delta tables from the silver layer, primarily from `phoenix_bwk` (core banking) and `postilion_stats` (acquiring).\n",
+							"* **Parameters:** The notebook is parameterized by the `reporting_period_end` variable in **Cell 2**, which controls the month being processed.\n",
+							"* **Output Tables:** The script performs a partition-level overwrite (`replaceWhere`) on the following three Delta tables:\n",
+							"    1.  `IDM_Account_Fund_Benefit_Cost_Monthly`\n",
+							"    2.  `IDM_Account_Contribution_Acquiring_Monthly`\n",
+							"    3.  `IDM_Account_Phoenix_Charges_Monthly`\n",
+							""
+						]
+					},
 					{
 						"cell_type": "code",
 						"source": [
@@ -219576,8 +218114,7 @@
 						"source": [
 							"# Cell 2: Configuration Parameters - BOF/COF Model\n",
 							"reporting_period_end = '2024-07-31'  # Month-end date for BOF/COF calculation\n",
-							"storage_account_name = \"dlsbwkdlakeencurdev001\"\n",
-							"bronze_storage_account = \"dlsbwkdlakerawdev001\""
+							"storage_account_name = \"dlsbwkdlakeencurdev001\""
 						],
 						"outputs": [],
 						"execution_count": null
@@ -219592,10 +218129,9 @@
 							"database_name = \"customer_contribution_model\"\n",
 							"\n",
 							"\n",
-							"# Dynamic bronze storage account assignment based on environment\n",
+							"# Dynamic storage account assignment based on environment\n",
 							"silver_container = \"silver\"\n",
 							"gold_container = \"gold\"\n",
-							"bronze_container = \"bronze\"\n",
 							"\n",
 							"# Output table configuration - Three separate tables\n",
 							"fund_benefit_cost_table = \"IDM_Account_Fund_Benefit_Cost_Monthly\"\n",
@@ -219603,7 +218139,6 @@
 							"phoenix_charges_table = \"IDM_Account_Phoenix_Charges_Monthly\"\n",
 							"\n",
 							"# Construct Delta Lake paths\n",
-							"bronze_base_path = f\"abfss://{bronze_container}@{bronze_storage_account}.dfs.core.windows.net\"\n",
 							"silver_base_path = f\"abfss://{silver_container}@{storage_account_name}.dfs.core.windows.net\"\n",
 							"gold_base_path = f\"abfss://{gold_container}@{storage_account_name}.dfs.core.windows.net\"\n",
 							"\n",
@@ -219615,12 +218150,10 @@
 							"\n",
 							"# Source table paths\n",
 							"source_paths = {\n",
-							"    # Bronze layer - Exchange rates and fund rates\n",
-							"    'exchange_rate_hist': f\"{bronze_base_path}/phoenix_bwk/dbo/ad_gb_exch_r_hist\",\n",
-							"    'currency': f\"{bronze_base_path}/phoenix_bwk/dbo/ad_gb_crncy\", \n",
-							"    'exchange_rate_current': f\"{bronze_base_path}/phoenix_bwk/dbo/ad_gb_exch_rate\",\n",
+							"    # Silver layer - Exchange rates (consolidated from bronze hist + current)\n",
+							"    'exchange_rate': f\"{silver_base_path}/phoenix_bwk/dbo/Exchange_Rate\",\n",
 							"    \n",
-							"    # Silver layer - Product Fund Rates (NEW TABLE)\n",
+							"    # Silver layer - Product Fund Rates\n",
 							"    'product_fund_rate': f\"{silver_base_path}/lookup/dbo/Product_Fund_Rate\",\n",
 							"    \n",
 							"    # Silver layer - Phoenix BWK statistics tables for current balance\n",
@@ -219670,7 +218203,6 @@
 							"\n",
 							"# Log the configuration\n",
 							"logging.info(f\"BOF/COF calculation configured for period: {calculation_period}\")\n",
-							"logging.info(f\"Bronze storage account: {bronze_storage_account}\")\n",
 							"logging.info(f\"Silver/Gold storage account: {storage_account_name}\")\n",
 							"logging.info(f\"Output tables: {database_name}.{fund_benefit_cost_table}, {database_name}.{contribution_acquiring_table}, {database_name}.{phoenix_charges_table}\")\n",
 							"logging.info(f\"Output location: {output_base_path}\")"
@@ -219681,7 +218213,7 @@
 					{
 						"cell_type": "code",
 						"source": [
-							"# Cell 4: Load Core Source Tables, Exchange Rate and Fund Rate Tables - BOF/COF Model and\n",
+							"# Cell 4: Load Core Source Tables, Exchange Rate and Fund Rate Tables - BOF/COF Model\n",
 							"\n",
 							"print(\"Loading core source tables for BOF/COF calculation...\")\n",
 							"\n",
@@ -219741,30 +218273,20 @@
 							"\n",
 							"print(\"Loading exchange rate and fund rate tables...\")\n",
 							"\n",
-							"# Load Bronze layer - Exchange rate historical data\n",
-							"df_exchange_rate_hist = spark.read.format(\"delta\").load(source_paths['exchange_rate_hist'])\n",
-							"df_exchange_rate_hist.createOrReplaceTempView(\"exchange_rate_hist_source\")\n",
+							"# Load Silver layer - Exchange Rate (consolidated historical + current)\n",
+							"df_exchange_rate = spark.read.format(\"delta\").load(source_paths['exchange_rate'])\n",
+							"df_exchange_rate.createOrReplaceTempView(\"exchange_rate_source\")\n",
 							"\n",
-							"# Load Bronze layer - Currency master data\n",
-							"df_currency = spark.read.format(\"delta\").load(source_paths['currency'])\n",
-							"df_currency.createOrReplaceTempView(\"currency_source\")\n",
-							"\n",
-							"\n",
-							"# Load Bronze layer - Current exchange rates\n",
-							"df_exchange_rate_current = spark.read.format(\"delta\").load(source_paths['exchange_rate_current'])\n",
-							"df_exchange_rate_current.createOrReplaceTempView(\"exchange_rate_current_source\")\n",
-							"\n",
-							"\n",
-							"# Load Silver layer - Product Fund Rates (NEW TABLE)\n",
+							"# Load Silver layer - Product Fund Rates\n",
 							"df_product_fund_rate = spark.read.format(\"delta\").load(source_paths['product_fund_rate'])\n",
 							"df_product_fund_rate.createOrReplaceTempView(\"product_fund_rate\")\n",
-							"\n",
 							"\n",
 							"# Load Silver layer - Postilion Customer Overview for acquiring services\n",
 							"df_postilion_overview = spark.read.format(\"delta\").load(source_paths['postilion_customer_overview'])\n",
 							"df_postilion_overview.createOrReplaceTempView(\"postilion_customer_overview\")\n",
 							"\n",
-							"print(f\"Loaded exchange rate and fund rate tables for Period: {calculation_period}\")"
+							"print(f\"Loaded exchange rate and fund rate tables for Period: {calculation_period}\")\n",
+							"print(\"Silver layer migration: Exchange rates consolidated from bronze to silver\")"
 						],
 						"outputs": [],
 						"execution_count": null
@@ -220331,92 +218853,56 @@
 						"source": [
 							"# Cell 19: Historical Exchange Rate Consolidation - BOF/COF Model\n",
 							"\n",
-							"print(\"Consolidating historical and current exchange rates...\")\n",
+							"print(\"Consolidating exchange rates from silver layer...\")\n",
 							"\n",
-							"# Step 1: Get the latest entry by day for each currency and exchange index (historical)\n",
+							"# Step 1: Get the latest rate per day for each currency and exchange index\n",
 							"spark.sql(\"\"\"\n",
-							"CREATE OR REPLACE TEMPORARY VIEW max_hist AS\n",
+							"CREATE OR REPLACE TEMPORARY VIEW max_rates AS\n",
 							"SELECT\n",
-							"    create_dt,\n",
-							"    crncy_id,\n",
-							"    exch_index_id,\n",
-							"    MAX(index_hist_ptid) AS MAX_index_hist_ptid\n",
-							"FROM exchange_rate_hist_source\n",
+							"    Create_Date,\n",
+							"    Currency_ID,\n",
+							"    Exchange_Index_ID,\n",
+							"    MAX(Pt_ID) AS MAX_Pt_ID\n",
+							"FROM exchange_rate_source\n",
 							"GROUP BY \n",
-							"    create_dt,\n",
-							"    crncy_id,\n",
-							"    exch_index_id\n",
+							"    Create_Date,\n",
+							"    Currency_ID,\n",
+							"    Exchange_Index_ID\n",
 							"\"\"\")\n",
 							"\n",
-							"# Step 2: Create historical rates view with currency information\n",
-							"spark.sql(\"\"\"\n",
-							"CREATE OR REPLACE TEMPORARY VIEW hist_rates AS\n",
-							"SELECT \n",
-							"    ex.index_hist_ptid,\n",
-							"    ex.create_dt,\n",
-							"    ex.crncy_id,\n",
-							"    ex.exch_index_id,\n",
-							"    CASE \n",
-							"        WHEN ex.exch_index_id = 7 THEN 'Selling'\n",
-							"        WHEN ex.exch_index_id = 9 THEN 'Buying'\n",
-							"    END AS Buying_Selling,\n",
-							"    cur.iso_code AS Currency_ISO_Code,\n",
-							"    cur.description AS Currency_Description,\n",
-							"    ex.create_dt AS Date_Key,\n",
-							"    ex.rate_1 AS Rate_1,\n",
-							"    ex.rate_2 AS Rate_2,\n",
-							"    ex.rate_3 AS Rate_3,\n",
-							"    ex.rate_4 AS Rate_4,\n",
-							"    ex.rate_5 AS Rate_5,\n",
-							"    ex.rate_6 AS Rate_6,\n",
-							"    ex.rate_type AS Rate_Conversion_Type,\n",
-							"    'H' AS Source_Table\n",
-							"FROM exchange_rate_hist_source ex \n",
-							"    INNER JOIN currency_source cur  \n",
-							"        ON ex.crncy_id = cur.crncy_id\n",
-							"\"\"\")\n",
-							"\n",
-							"# Step 3: Create consolidated currency rates view (historical + current)\n",
+							"# Step 2: Create consolidated currency rates view with latest rates per date\n",
 							"spark.sql(\"\"\"\n",
 							"CREATE OR REPLACE TEMPORARY VIEW currency_rates AS\n",
-							"-- Historical rates (latest per day)\n",
-							"SELECT hist.* \n",
-							"FROM hist_rates hist\n",
-							"    INNER JOIN max_hist  \n",
-							"        ON hist.index_hist_ptid = max_hist.MAX_index_hist_ptid \n",
-							"        AND hist.create_dt = max_hist.create_dt\n",
-							"        AND hist.crncy_id = max_hist.crncy_id\t\n",
-							"        AND hist.exch_index_id = max_hist.exch_index_id\n",
-							"\n",
-							"UNION \n",
-							"\n",
-							"-- Current rates\n",
 							"SELECT \n",
-							"    -1 AS index_hist_ptid,\n",
-							"    ex.create_dt,\n",
-							"    ex.crncy_id,\n",
-							"    ex.exch_index_id,\t\n",
+							"    ex.Create_Date AS Date_Key,\n",
+							"    ex.Create_Date AS create_dt,\n",
+							"    ex.Currency_ID AS crncy_id,\n",
+							"    ex.Exchange_Index_ID AS exch_index_id,\n",
 							"    CASE \n",
-							"        WHEN ex.exch_index_id = 7 THEN 'Selling'\n",
-							"        WHEN ex.exch_index_id = 9 THEN 'Buying'\n",
+							"        WHEN ex.Exchange_Index_ID = 7 THEN 'Selling'\n",
+							"        WHEN ex.Exchange_Index_ID = 9 THEN 'Buying'\n",
 							"    END AS Buying_Selling,\n",
-							"    cur.iso_code AS Currency_ISO_Code,\n",
-							"    cur.description AS Currency_Description,\n",
-							"    ex.create_dt AS Date_Key,\n",
-							"    ex.rate_1 AS Rate_1,\n",
-							"    ex.rate_2 AS Rate_2,\n",
-							"    ex.rate_3 AS Rate_3,\n",
-							"    ex.rate_4 AS Rate_4,\n",
-							"    ex.rate_5 AS Rate_5,\n",
-							"    ex.rate_6 AS Rate_6,\n",
-							"    ex.rate_type AS Rate_Conversion_Type,\n",
-							"    'C' AS Source_Table\n",
-							"FROM exchange_rate_current_source ex \n",
-							"    INNER JOIN currency_source cur \n",
-							"        ON ex.crncy_id = cur.crncy_id\n",
+							"    cur.Currency_ISO_Code AS Currency_ISO_Code,\n",
+							"    cur.Currency_Description AS Currency_Description,\n",
+							"    ex.Rate_1 AS Rate_1,\n",
+							"    ex.Rate_2 AS Rate_2,\n",
+							"    ex.Rate_3 AS Rate_3,\n",
+							"    ex.Rate_4 AS Rate_4,\n",
+							"    ex.Rate_5 AS Rate_5,\n",
+							"    ex.Rate_6 AS Rate_6,\n",
+							"    ex.Rate_Type AS Rate_Conversion_Type\n",
+							"FROM exchange_rate_source ex \n",
+							"    INNER JOIN max_rates mr\n",
+							"        ON ex.Create_Date = mr.Create_Date\n",
+							"        AND ex.Currency_ID = mr.Currency_ID\n",
+							"        AND ex.Exchange_Index_ID = mr.Exchange_Index_ID\n",
+							"        AND ex.Pt_ID = mr.MAX_Pt_ID\n",
+							"    INNER JOIN currency_silver cur  \n",
+							"        ON ex.Currency_ID = cur.Currency_ID\n",
 							"\"\"\")\n",
 							"\n",
-							"print(\"Historical and current exchange rates consolidated successfully\")"
+							"print(\"Exchange rates consolidated successfully from silver layer\")\n",
+							"print(\"Deduplication: Using MAX(Pt_ID) for latest rate per date/currency/index\")"
 						],
 						"outputs": [],
 						"execution_count": null
@@ -221668,7 +220154,7 @@
 						"spark.dynamicAllocation.enabled": "false",
 						"spark.dynamicAllocation.minExecutors": "2",
 						"spark.dynamicAllocation.maxExecutors": "2",
-						"spark.autotune.trackingId": "db51d11f-3e21-46ef-aba4-e52547d7ae73"
+						"spark.autotune.trackingId": "14239387-02f3-4615-8431-18a21cfcb0e7"
 					}
 				},
 				"metadata": {
@@ -221686,31 +220172,37 @@
 				"cells": [
 					{
 						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
 						"source": [
-							"# Consolidated Commission Income Model\n",
-							"**Optimized for Azure Synapse Analytics with Delta Lake**\n",
+							"# Commission Income Model (Daily & Monthly)\n",
 							"\n",
-							"## Purpose of the Script\n",
-							"This notebook implements the **Consolidated Commission Income Model**, a robust and automated solution for calculating commission revenue across a diverse range of services. Its core purpose is to replace disparate, service-specific calculation methods with a single, unified workflow. Centralizing the logic for MTC Prepaid, MTC Contract, Electricity, and DSTV transactions, this model establishes a **single source of truth** for commission income, ensuring consistency, accuracy, and maintainability.\n",
+							"## 1. Notebook Purpose\n",
 							"\n",
-							"The script is engineered for performance and scalability within the **Azure Synapse Analytics** ecosystem, leveraging the power of Apache Spark and the reliability of Delta Lake to process large volumes of data efficiently.\n",
+							"This notebook calculates commission income from specific digital channel transactions (like airtime, electricity, and DSTV).\n",
 							"\n",
-							"## Model Overview\n",
-							"The end-to-end process is broken down into several logical steps:\n",
+							"## 2. Core Logic & Attribution\n",
 							"\n",
-							"1. **Setup and Configuration**: Initializes the Spark environment and defines key parameters, including the reporting period. A flexible date-handling mechanism allows for running the model for either the current or the previous month.\n",
+							"The model executes the following steps:\n",
 							"\n",
-							"2. **Data Loading**: Ingests all required source tables from the \"silver\" layer of the Delta Lake into cached temporary views to accelerate query performance.\n",
+							"1.  **Identify Transactions:** It scans `channel_transaction` data to find four types of commissionable events:\n",
+							"    * MTC Prepaid Airtime\n",
+							"    * MTC Contract Payments\n",
+							"    * Prepaid Electricity\n",
+							"    * DSTV / Multichoice\n",
 							"\n",
-							"3. **Base Transaction Preparation**: Creates a unified and filtered base transaction view. This crucial step prepares a clean, standardized dataset that serves as the foundation for all subsequent commission calculations.\n",
+							"2.  **Calculate Commission:** For each event, it joins with the `commission_rate` table to find the appropriate rate (percentage or flat fee) and calculates the `Commission_Amount`.\n",
 							"\n",
-							"4. **Commission Calculation per Service**: Sequentially calculates commissions for each service type (e.g., MTC Prepaid, DSTV), applying the unique business rules, rate structures, and calculation logic specific to each.\n",
+							"## 3. Outputs\n",
 							"\n",
-							"5. **Aggregation and Final Table Creation**: Combines the commission results from all services into a comprehensive final dataset. This unified data is then written to two partitioned Delta tables in the \"gold\" layer:\n",
-							"   * `model_commission_income_daily`: Contains detailed, transaction-level commission data.\n",
-							"   * `model_commission_income_monthly`: Provides a customer-level monthly summary, aggregating totals and providing valuable insights.\n",
-							"\n",
-							"6. **Validation and Analysis**: The resulting gold-layer tables are optimized for querying, enabling straightforward validation, business intelligence reporting, and in-depth analysis of commission trends.\n",
+							"* **Output Tables:** The script performs a partition-level overwrite (`replaceWhere`) on two tables:\n",
+							"    1.  `IDM_Account_Commission_Income`: The **daily** table, containing one record for *each individual commission transaction* linked to its customer account.\n",
+							"    2.  `IDM_Account_Commission_Income_Monthly`: The **monthly** table, which aggregates the daily data to create a single summary record per account for the entire month.\n",
 							""
 						]
 					},
@@ -221857,94 +220349,66 @@
 							"collapsed": false
 						},
 						"source": [
-							"# Cell 4: Load all required source data into cached temporary views for hybrid account lookup + Amount_Signed calculation\n",
+							"print(\"Loading source tables for commission income calculation\")\n",
 							"\n",
-							"print(\"Loading source tables for hybrid commission income calculation with Amount_Signed support...\")\n",
-							"\n",
-							"# Channel Transaction data\n",
 							"df_channel_transaction = spark.read.format(\"delta\").load(source_paths['channel_transaction'])\n",
 							"df_channel_transaction.createOrReplaceTempView(\"channel_transaction_source\")\n",
 							"print(\"channel_transaction_source loaded\")\n",
 							"\n",
-							"# Transaction Type data (NEW - for Debit_Credit_Indicator)\n",
 							"df_transaction_type = spark.read.format(\"delta\").load(source_paths['transaction_type'])\n",
 							"df_transaction_type.createOrReplaceTempView(\"transaction_type_source\")\n",
-							"spark.sql(\"CACHE TABLE transaction_type_source\")\n",
-							"print(\"transaction_type_source loaded and cached\")\n",
+							"print(\"transaction_type_source loaded\")\n",
 							"\n",
-							"# Deposit Account data  \n",
 							"df_deposit_account = spark.read.format(\"delta\").load(source_paths['deposit_account'])\n",
 							"df_deposit_account.createOrReplaceTempView(\"deposit_account_source\")\n",
-							"spark.sql(\"CACHE TABLE deposit_account_source\")\n",
-							"print(\"deposit_account_source loaded and cached\")\n",
+							"print(\"deposit_account_source loaded\")\n",
 							"\n",
-							"# Loan Account data\n",
 							"df_loan_account = spark.read.format(\"delta\").load(source_paths['loan_account'])\n",
 							"df_loan_account.createOrReplaceTempView(\"loan_account_source\")\n",
-							"spark.sql(\"CACHE TABLE loan_account_source\")\n",
-							"print(\"loan_account_source loaded and cached\")\n",
+							"print(\"loan_account_source loaded\")\n",
 							"\n",
-							"# Deposit Transaction data (NEW - for complete transaction dataset)\n",
 							"df_deposit_transaction = spark.read.format(\"delta\").load(source_paths['deposit_transaction'])\n",
 							"df_deposit_transaction.createOrReplaceTempView(\"deposit_transaction_source\")\n",
-							"print(\"deposit_transaction_source loaded (not cached due to size)\")\n",
+							"print(\"deposit_transaction_source loaded\")\n",
 							"\n",
-							"# Loan Transaction data (NEW - for complete transaction dataset) \n",
 							"df_loan_transaction = spark.read.format(\"delta\").load(source_paths['loan_transaction'])\n",
 							"df_loan_transaction.createOrReplaceTempView(\"loan_transaction_source\")\n",
-							"print(\"loan_transaction_source loaded (not cached due to size)\")\n",
+							"print(\"loan_transaction_source loaded\")\n",
 							"\n",
-							"# Deposit Account Class data\n",
 							"df_deposit_account_class = spark.read.format(\"delta\").load(source_paths['deposit_account_class'])\n",
 							"df_deposit_account_class.createOrReplaceTempView(\"deposit_account_class_source\")\n",
-							"spark.sql(\"CACHE TABLE deposit_account_class_source\")\n",
-							"print(\"deposit_account_class_source loaded and cached\")\n",
+							"print(\"deposit_account_class_source loaded\")\n",
 							"\n",
-							"# Commission Rate data\n",
 							"df_commission_rate = spark.read.format(\"delta\").load(source_paths['commission_rate'])\n",
 							"df_commission_rate.createOrReplaceTempView(\"commission_rate_source\")\n",
-							"spark.sql(\"CACHE TABLE commission_rate_source\")\n",
-							"print(\"commission_rate_source loaded and cached\")\n",
+							"print(\"commission_rate_source loaded\")\n",
 							"\n",
-							"# Channel Service data\n",
 							"df_channel_service = spark.read.format(\"delta\").load(source_paths['channel_service'])\n",
 							"df_channel_service.createOrReplaceTempView(\"channel_service_source\")\n",
-							"spark.sql(\"CACHE TABLE channel_service_source\")\n",
-							"print(\"channel_service_source loaded and cached\")\n",
+							"print(\"channel_service_source loaded\")\n",
 							"\n",
-							"# Channel Service Type data\n",
 							"df_channel_service_type = spark.read.format(\"delta\").load(source_paths['channel_service_type'])\n",
 							"df_channel_service_type.createOrReplaceTempView(\"channel_service_type_source\")\n",
-							"spark.sql(\"CACHE TABLE channel_service_type_source\")\n",
-							"print(\"channel_service_type_source loaded and cached\")\n",
+							"print(\"channel_service_type_source loaded\")\n",
 							"\n",
-							"# Transaction Channel data\n",
 							"df_transaction_channel = spark.read.format(\"delta\").load(source_paths['transaction_channel'])\n",
 							"df_transaction_channel.createOrReplaceTempView(\"transaction_channel_source\")\n",
-							"spark.sql(\"CACHE TABLE transaction_channel_source\")\n",
-							"print(\"transaction_channel_source loaded and cached\")\n",
+							"print(\"transaction_channel_source loaded\")\n",
 							"\n",
-							"# FACT_Banking_Transaction data from gold layer - DO NOT CACHE (large table)\n",
 							"df_fact_banking_transaction = spark.read.format(\"delta\").load(source_paths['fact_banking_transaction'])\n",
 							"df_fact_banking_transaction.createOrReplaceTempView(\"fact_banking_transaction_source\")\n",
-							"print(\"fact_banking_transaction_source loaded (not cached due to size)\")\n",
+							"print(\"fact_banking_transaction_source loaded\")\n",
 							"\n",
-							"# DIM_Account data from gold container (needed for fallback logic)\n",
 							"df_dim_account = spark.read.format(\"delta\").load(source_paths['dim_account'])\n",
 							"df_dim_account.createOrReplaceTempView(\"dim_account_source\")\n",
-							"spark.sql(\"CACHE TABLE dim_account_source\")\n",
-							"print(\"dim_account_source loaded and cached\")\n",
+							"print(\"dim_account_source loaded\")\n",
 							"\n",
-							"# DIM_Customer data from gold container (still needed for some lookups)\n",
 							"dim_customer_path = f\"abfss://gold@{storage_account_name}.dfs.core.windows.net/DIM_Customer\"\n",
 							"df_dim_customer = spark.read.format(\"delta\").load(dim_customer_path)\n",
 							"df_dim_customer.createOrReplaceTempView(\"dim_customer_source\")\n",
-							"spark.sql(\"CACHE TABLE dim_customer_source\")\n",
-							"print(\"dim_customer_source loaded and cached\")\n",
+							"print(\"dim_customer_source loaded\")\n",
 							"\n",
-							"print(f\"\\nData Loading Summary for Period: {start_date} to {end_date}\")\n",
-							"print(\"Enhanced approach: FACT_Banking_Transaction + Complete Transaction Data (Deposit/Loan) + DIM_Account (fallback) + Transaction_Type (Amount_Signed)\")\n",
-							"print(\"All source tables loaded - ready for proper customer account attribution with Amount_Signed calculation\")"
+							"print(f\"\\nData Loading Summary for Period: {start_date} to {end_date}\")"
 						],
 						"outputs": [],
 						"execution_count": 4
