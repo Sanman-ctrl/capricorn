@@ -10789,6 +10789,7 @@
 				"[concat(variables('workspaceId'), '/linkedServices/ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb')]",
 				"[concat(variables('workspaceId'), '/linkedServices/ls_serverless_sql_pool_bwk_edas_shared_product')]",
 				"[concat(variables('workspaceId'), '/dataflows/df_silver_master_main')]",
+				"[concat(variables('workspaceId'), '/integrationRuntimes/AutoResolveIntegrationRuntime')]",
 				"[concat(variables('workspaceId'), '/pipelines/pl_SendEmail')]"
 			]
 		},
@@ -102861,6 +102862,9 @@
 						},
 						{
 							"name": "alterCardMerchantDescription"
+						},
+						{
+							"name": "FilterforDeltaDPTransaction2"
 						}
 					],
 					"scriptLines": [
@@ -103366,7 +103370,7 @@
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectDIMChannelServiceType",
-						"sourceChannelTransaction select(mapColumn(",
+						"FilterforDeltaDPTransaction2 select(mapColumn(",
 						"          Channel_Service_ID = Service_ID,",
 						"          XAPI_Transaction_Code,",
 						"          Pt_ID,",
@@ -103466,12 +103470,21 @@
 						"     && Transaction_Effective_Date <= Record_End_Date,",
 						"     multiple: false,",
 						"     pickup: 'any',",
+						"     partitionBy('fixed', 3,",
+						"          UnionAllTransaction@Account_Type==selectDIMAccount@Account_Type,",
+						"          Transaction_Effective_Date==Record_Start_Date,",
+						"          Transaction_Effective_Date==Record_End_Date",
+						"     ),",
 						"     broadcast: 'right')~> LKPDIMAccount",
 						"LKPDIMTransferringAccount, selectDIMCustomer lookup(selectDIMAccount@Customer_Number == selectDIMCustomer@Customer_Number",
 						"     && Transaction_Effective_Date >= selectDIMCustomer@Record_Start_Date",
 						"     && Transaction_Effective_Date <= selectDIMCustomer@Record_End_Date,",
 						"     multiple: false,",
 						"     pickup: 'any',",
+						"     partitionBy('fixed', 2,",
+						"          Transaction_Effective_Date==selectDIMCustomer@Record_Start_Date,",
+						"          Transaction_Effective_Date==selectDIMCustomer@Record_End_Date",
+						"     ),",
 						"     broadcast: 'right')~> LKPDIMCustomer",
 						"sourceDIMBranch select(mapColumn(",
 						"          Branch_SKey,",
@@ -103736,6 +103749,10 @@
 						"     && Transaction_Effective_Date <= selectDIMTransferringAccount@Record_End_Date,",
 						"     multiple: false,",
 						"     pickup: 'any',",
+						"     partitionBy('fixed', 2,",
+						"          Transaction_Effective_Date==selectDIMTransferringAccount@Record_Start_Date,",
+						"          Transaction_Effective_Date==selectDIMTransferringAccount@Record_End_Date",
+						"     ),",
 						"     broadcast: 'right')~> LKPDIMTransferringAccount",
 						"sourceDIMCustomer select(mapColumn(",
 						"          Transaction_Customer_SKey = Customer_SKey,",
@@ -103750,6 +103767,10 @@
 						"     && Transaction_Effective_Date <= selectDIMTransactionCustomer@Record_End_Date,",
 						"     multiple: false,",
 						"     pickup: 'any',",
+						"     partitionBy('fixed', 2,",
+						"          Transaction_Effective_Date==selectDIMTransactionCustomer@Record_Start_Date,",
+						"          Transaction_Effective_Date==selectDIMTransactionCustomer@Record_End_Date",
+						"     ),",
 						"     broadcast: 'right')~> LKPDIMTransactionCustomer",
 						"dcHandleSKeyNULLValues alterRow(upsertIf(true())) ~> AlterRowForUpsert",
 						"selectChannelTransaction select(mapColumn(",
@@ -103767,6 +103788,7 @@
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> selectDimCardMerchant",
 						"selectDimCardMerchant alterRow(upsertIf(true())) ~> alterCardMerchantDescription",
+						"sourceChannelTransaction filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateDPTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateDPTransaction),19),'T',' ')) ~> FilterforDeltaDPTransaction2",
 						"AlterRowForUpsert sink(allowSchemaDrift: true,",
 						"     validateSchema: false,",
 						"     format: 'delta',",
