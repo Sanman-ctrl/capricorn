@@ -1,5 +1,5 @@
 {
-	"name": "df_FACT_Transaction_Post_Internal_fact_gold_Increment",
+	"name": "df_FACT_Transaction_Post_Internal_fact_gold_increment",
 	"properties": {
 		"folder": {
 			"name": "03_gold/fact"
@@ -204,7 +204,7 @@
 				"     IncrementalToDatePostilionTransaction as string ('2999-12-31T00:00:00.000Z'),",
 				"     IncrementalFromDate as string ('1900-01-01T00:00:00.000Z'),",
 				"     IncrementalToDate as string ('2999-12-31T00:00:00.000Z'),",
-				"     ObjectName as string ('Fact_Account_Balance_Monthly')",
+				"     ObjectName as string ('Fact_Account_Balance_Monthly1')",
 				"}",
 				"source(output(",
 				"          Transaction_ID as long,",
@@ -643,7 +643,8 @@
 				"          Transaction_Type,",
 				"          RSP_Code_RSP,",
 				"          Message_Reason_Code,",
-				"          Pos_Terminal_Type",
+				"          Pos_Terminal_Type,",
+				"          Card_Acceptor_Name_Location",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectPostilionTransaction",
@@ -714,6 +715,7 @@
 				"          RSP_Date_SKey,",
 				"          Business_Date_SKey,",
 				"          Recon_Business_Date_SKey,",
+				"          Card_Merchant_SKey,",
 				"          Requested_Transaction_Amount,",
 				"          RSP_Transaction_Amount,",
 				"          Settlement_Impact_Amount,",
@@ -740,7 +742,8 @@
 				"          Business_Date_SKey = toInteger(toString(toDate(Business_Date), 'yyyyMMdd')),",
 				"          Recon_Business_Date_SKey = toInteger(toString(toDate(Recon_Business_Date), 'yyyyMMdd')),",
 				"          RSP_Date = toDate(RSP_Date),",
-				"          TSInserted = currentTimestamp()) ~> derivedDateKeys",
+				"          TSInserted = currentTimestamp(),",
+				"          Card_Merchant_SKey = sha2(256,Card_Acceptor_Name_Location)) ~> derivedDateKeys",
 				"LKPTerrminalType derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> derivedUnknownKeys",
 				"LKPDIMCard, selectDIMReversal lookup(Transaction_Reversed == Reversal",
 				"     && RSP_Date >= selectDIMReversal@Record_Start_Date",
@@ -748,7 +751,7 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKPDIMReversal",
-				"sourcePostilionTransaction filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDatePostilionTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDatePostilionTransaction),19),'T',' ')) ~> FilterforDeltaPostilionTransaction",
+				"sourcePostilionTransaction filter(toDate(RSP_Date_Time) >=toDate('2025-01-01')) ~> FilterforDeltaPostilionTransaction",
 				"sourceDIMCardAcceptor select(mapColumn(",
 				"          Card_Acceptor_SKey,",
 				"          Card_Acceptor_Code,",
