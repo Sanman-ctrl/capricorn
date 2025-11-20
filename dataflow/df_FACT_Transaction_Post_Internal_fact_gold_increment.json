@@ -85,6 +85,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sinkFactTransactionPostInternal"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SinkDIMDescription"
 				}
 			],
 			"transformations": [
@@ -191,10 +198,13 @@
 					"name": "aggDeviceLocation"
 				},
 				{
-					"name": "select1"
+					"name": "selectDimCardMerchant"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "dcHashCardMerchant"
+				},
+				{
+					"name": "AlterCardMerchantDescription"
 				}
 			],
 			"scriptLines": [
@@ -848,13 +858,14 @@
 				"     skipDuplicateMapOutputs: true) ~> selectDeviceLocation",
 				"selectDeviceLocation aggregate(groupBy(Device_Location),",
 				"     Count = count(1)) ~> aggDeviceLocation",
-				"derivedColumn1 select(mapColumn(",
-				"          Device_Location,",
-				"          Count",
+				"dcHashCardMerchant select(mapColumn(",
+				"          Card_Merchant_SKey,",
+				"          Card_Merchant_Description = Device_Location",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
-				"aggDeviceLocation derive(column1 = sha2(256,Device_Location)) ~> derivedColumn1",
+				"     skipDuplicateMapOutputs: true) ~> selectDimCardMerchant",
+				"aggDeviceLocation derive(Card_Merchant_SKey = sha2(256,Device_Location)) ~> dcHashCardMerchant",
+				"selectDimCardMerchant alterRow(upsertIf(true())) ~> AlterCardMerchantDescription",
 				"selectFinalFactColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -872,7 +883,26 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkFactTransactionPostInternal"
+				"     skipDuplicateMapOutputs: true) ~> sinkFactTransactionPostInternal",
+				"AlterCardMerchantDescription sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: 'DIM_Card_Merchant_Description_1',",
+				"     mergeSchema: false,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: false,",
+				"     upsertable: true,",
+				"     keys:['Card_Merchant_SKey'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> SinkDIMDescription"
 			]
 		}
 	}
