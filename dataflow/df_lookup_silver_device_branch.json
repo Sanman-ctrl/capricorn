@@ -15,16 +15,27 @@
 					"name": "sourceEvent"
 				}
 			],
-			"sinks": [],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sinkDeviceBranch"
+				}
+			],
 			"transformations": [
 				{
 					"name": "selectDeviceID"
 				},
 				{
-					"name": "der"
+					"name": "derColmns"
 				},
 				{
-					"name": "aggregateDistinctDeviceID"
+					"name": "aggDistinctDeviceID"
+				},
+				{
+					"name": "selectFinalColoumns"
 				}
 			],
 			"scriptLines": [
@@ -49,7 +60,7 @@
 				"     fileSystem: 'silver',",
 				"     folderPath: 'vynamic/dbo/Event',",
 				"     partitionBy('key',",
-				"          1,",
+				"          0,",
 				"          Device_Id",
 				"     )) ~> sourceEvent",
 				"sourceEvent select(mapColumn(",
@@ -57,7 +68,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDeviceID",
-				"aggregateDistinctDeviceID derive(Branch_Number = case(\r",
+				"aggDistinctDeviceID derive(Branch_Number = case(\r",
 				"   Device_ID == 'BWSSK001', 255,\r",
 				"   Device_ID == 'BWSSK002', 75,\r",
 				"   Device_ID == 'BWSSK003', 0,  \r",
@@ -100,8 +111,7 @@
 				"   Device_ID == 'BWSSK040', 210,\r",
 				"   Device_ID == 'BWSSK042', 290,\r",
 				"   Device_ID == 'BWSSK043', 290,\r",
-				"    0  )\r",
-				",",
+				"    0  ),",
 				"          Device_Name = case(\r",
 				"    Device_ID == 'BWSSK001', 'Maerua Mall SSK',\r",
 				"    Device_ID == 'BWSSK002', 'Rehoboth SSK',\r",
@@ -146,8 +156,7 @@
 				"    Device_ID == 'BWSSK043', 'Ondangwa SSK 3',\r",
 				"    Device_ID == 'BWSSK042', 'Ondangwa SSK 2',\r",
 				"    'NA'\r",
-				")\r",
-				",",
+				"),",
 				"          Report = iif(in(['BWSSK001',\r",
 				"                                         'BWSSK002',\r",
 				"                                         'BWSSK003',\r",
@@ -190,9 +199,35 @@
 				"                                         'BWSSK040',\r",
 				"                                         'BWSSK043',\r",
 				"                                         'BWSSK042'\r",
-				"                                         ],Device_ID),1,0)) ~> der",
+				"                                         ],Device_ID),1,0)) ~> derColmns",
 				"selectDeviceID aggregate(groupBy(Device_ID),",
-				"     column1 = count(1)) ~> aggregateDistinctDeviceID"
+				"     column1 = count(1)) ~> aggDistinctDeviceID",
+				"derColmns select(mapColumn(",
+				"          Device_ID,",
+				"          Branch_Number,",
+				"          Device_Name,",
+				"          Report",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColoumns",
+				"selectFinalColoumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'lookup/dbo/DeviceBranch',",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sinkDeviceBranch"
 			]
 		}
 	}
