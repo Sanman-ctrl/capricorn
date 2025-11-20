@@ -47,13 +47,6 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sourceDIMCardAcceptor"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
 					"name": "sourceDIMCardMessageType"
 				},
 				{
@@ -135,12 +128,6 @@
 					"name": "FilterforDeltaPostilionTransaction"
 				},
 				{
-					"name": "selectDIMCardAcceptor"
-				},
-				{
-					"name": "LKPDIMCardAcceptor"
-				},
-				{
 					"name": "selectDIMCardMessageType"
 				},
 				{
@@ -196,6 +183,18 @@
 				},
 				{
 					"name": "filterDIMRSPCode"
+				},
+				{
+					"name": "selectDeviceLocation"
+				},
+				{
+					"name": "aggDeviceLocation"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "derivedColumn1"
 				}
 			],
 			"scriptLines": [
@@ -477,30 +476,6 @@
 				"     fileSystem: 'gold',",
 				"     folderPath: 'DIM_Card') ~> sourceDIMCard",
 				"source(output(",
-				"          Card_Acceptor_SKey as long,",
-				"          Card_Acceptor_Code as string,",
-				"          Card_Acceptor_Name as string,",
-				"          Card_Acceptor_City as string,",
-				"          Card_Acceptor_Address as string,",
-				"          Card_Acceptor_Country_Code as string,",
-				"          Card_Acceptor_Country_Description as string,",
-				"          Card_Acceptor_Currency_Number as string,",
-				"          Card_Acceptor_Currency_Code as string,",
-				"          Card_Acceptor_Currency_Name as string,",
-				"          Record_Start_Date as date,",
-				"          Record_End_Date as date,",
-				"          Record_IsCurrent_Flag as string,",
-				"          BusinessPrimaryKey as string,",
-				"          ChangeHash as string,",
-				"          TSInserted as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'gold',",
-				"     folderPath: 'DIM_Card_Acceptor') ~> sourceDIMCardAcceptor",
-				"source(output(",
 				"          Message_Type_SKey as long,",
 				"          Message_Type as string,",
 				"          Message_Description as string,",
@@ -686,9 +661,9 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMCard",
-				"LKPDIMCustomer, selectDIMCard lookup(selectPostilionTransaction@Card_Pan_Reference == selectDIMCard@Card_Pan_Reference",
-				"     && selectPostilionTransaction@Card_Sequence_Number == selectDIMCard@Card_Sequence_Number",
-				"     && selectPostilionTransaction@Card_Expiry_Period == selectDIMCard@Card_Expiry_Period",
+				"LKPDIMCustomer, selectDIMCard lookup(select1@Card_Pan_Reference == selectDIMCard@Card_Pan_Reference",
+				"     && select1@Card_Sequence_Number == selectDIMCard@Card_Sequence_Number",
+				"     && select1@Card_Expiry_Period == selectDIMCard@Card_Expiry_Period",
 				"     && RSP_Date >= selectDIMCard@Record_Start_Date",
 				"     && RSP_Date <= selectDIMCard@Record_End_Date,",
 				"     multiple: false,",
@@ -700,7 +675,6 @@
 				"          Customer_SKey,",
 				"          Card_SKey,",
 				"          Reversal_SKey,",
-				"          Card_Acceptor_SKey,",
 				"          Message_Type_SKey,",
 				"          Source_Node_SKey,",
 				"          Sink_Node_SKey,",
@@ -752,20 +726,6 @@
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKPDIMReversal",
 				"sourcePostilionTransaction filter(toDate(RSP_Date_Time) >=toDate('2025-01-01')) ~> FilterforDeltaPostilionTransaction",
-				"sourceDIMCardAcceptor select(mapColumn(",
-				"          Card_Acceptor_SKey,",
-				"          Card_Acceptor_Code,",
-				"          Record_Start_Date,",
-				"          Record_End_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectDIMCardAcceptor",
-				"LKPDIMReversal, selectDIMCardAcceptor lookup(Card_Acceptor_ID_Code == Card_Acceptor_Code",
-				"     && RSP_Date >= selectDIMCardAcceptor@Record_Start_Date",
-				"     && RSP_Date <= selectDIMCardAcceptor@Record_End_Date,",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     broadcast: 'right')~> LKPDIMCardAcceptor",
 				"sourceDIMCardMessageType select(mapColumn(",
 				"          Message_Type_SKey,",
 				"          Message_Type,",
@@ -774,7 +734,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMCardMessageType",
-				"LKPDIMCardAcceptor, selectDIMCardMessageType lookup(selectPostilionTransaction@Message_Type == selectDIMCardMessageType@Message_Type",
+				"LKPDIMReversal, selectDIMCardMessageType lookup(select1@Message_Type == selectDIMCardMessageType@Message_Type",
 				"     && RSP_Date >= selectDIMCardMessageType@Record_Start_Date",
 				"     && RSP_Date <= selectDIMCardMessageType@Record_End_Date,",
 				"     multiple: false,",
@@ -788,7 +748,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMSinkCardNode",
-				"LKPDIMCardMessageType, selectDIMSinkCardNode lookup(selectPostilionTransaction@Sink_Node_Name == selectDIMSinkCardNode@Sink_Node_Name",
+				"LKPDIMCardMessageType, selectDIMSinkCardNode lookup(select1@Sink_Node_Name == selectDIMSinkCardNode@Sink_Node_Name",
 				"     && RSP_Date >= selectDIMSinkCardNode@Record_Start_Date",
 				"     && RSP_Date <= selectDIMSinkCardNode@Record_End_Date,",
 				"     multiple: false,",
@@ -816,7 +776,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMSourceCardNode",
-				"LKPDIMSinkCardNode, selectDIMSourceCardNode lookup(selectPostilionTransaction@Source_Node_Name == selectDIMSourceCardNode@Source_Node_Name",
+				"LKPDIMSinkCardNode, selectDIMSourceCardNode lookup(select1@Source_Node_Name == selectDIMSourceCardNode@Source_Node_Name",
 				"     && RSP_Date >= selectDIMSourceCardNode@Record_Start_Date",
 				"     && RSP_Date <= selectDIMSourceCardNode@Record_End_Date,",
 				"     multiple: false,",
@@ -844,7 +804,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMRSPCode",
-				"LKPDIMCardTransactionType, selectDIMRSPCode lookup(selectPostilionTransaction@RSP_Code_RSP == selectDIMRSPCode@RSP_Code_RSP",
+				"LKPDIMCardTransactionType, selectDIMRSPCode lookup(select1@RSP_Code_RSP == selectDIMRSPCode@RSP_Code_RSP",
 				"     && RSP_Date >= selectDIMRSPCode@Record_Start_Date",
 				"     && RSP_Date <= selectDIMRSPCode@Record_End_Date,",
 				"     multiple: false,",
@@ -858,7 +818,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMMessageReasonCode",
-				"LKPDIMRSPCode, selectDIMMessageReasonCode lookup(selectPostilionTransaction@Message_Reason_Code == selectDIMMessageReasonCode@Message_Reason_Code",
+				"LKPDIMRSPCode, selectDIMMessageReasonCode lookup(select1@Message_Reason_Code == selectDIMMessageReasonCode@Message_Reason_Code",
 				"     && RSP_Date >= selectDIMMessageReasonCode@Record_Start_Date",
 				"     && RSP_Date <= selectDIMMessageReasonCode@Record_End_Date,",
 				"     multiple: false,",
@@ -872,7 +832,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMTerminalType",
-				"LKPDIMMessageReasonCode, selectDIMTerminalType lookup(selectPostilionTransaction@Pos_Terminal_Type == selectDIMTerminalType@Pos_Terminal_Type",
+				"LKPDIMMessageReasonCode, selectDIMTerminalType lookup(select1@Pos_Terminal_Type == selectDIMTerminalType@Pos_Terminal_Type",
 				"     && RSP_Date >= selectDIMTerminalType@Record_Start_Date",
 				"     && RSP_Date <= selectDIMTerminalType@Record_End_Date,",
 				"     multiple: false,",
@@ -881,6 +841,20 @@
 				"sourceDIMPostillionGenericCode filter(Generic_Category_Name == 'TerminalType') ~> filterTerminalType",
 				"sourceDIMPostillionGenericCode filter(Generic_Category_Name == 'MessageReasonCode') ~> filterDIMMessageReasonCode",
 				"sourceDIMPostillionGenericCode filter(Generic_Category_Name == 'ResponseCode') ~> filterDIMRSPCode",
+				"selectPostilionTransaction select(mapColumn(",
+				"          Device_Location = Card_Acceptor_Name_Location",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectDeviceLocation",
+				"selectDeviceLocation aggregate(groupBy(Device_Location),",
+				"     Count = count(1)) ~> aggDeviceLocation",
+				"derivedColumn1 select(mapColumn(",
+				"          Device_Location,",
+				"          Count",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"aggDeviceLocation derive(column1 = sha2(256,Device_Location)) ~> derivedColumn1",
 				"selectFinalFactColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
