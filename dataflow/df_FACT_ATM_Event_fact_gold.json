@@ -56,6 +56,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sourceDimBranch"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sourceDimTransactionStage"
 				}
 			],
 			"sinks": [
@@ -114,13 +121,22 @@
 					"name": "derivedDateTimeColumns"
 				},
 				{
-					"name": "selectDimTime"
+					"name": "selectDIMTime"
 				},
 				{
 					"name": "dcHandleUnassignedBranch"
 				},
 				{
 					"name": "LKPDIMBranch"
+				},
+				{
+					"name": "LKPDIMTransactionStage"
+				},
+				{
+					"name": "selectDIMBranch"
+				},
+				{
+					"name": "selectDIMTransactionStage"
 				}
 			],
 			"scriptLines": [
@@ -308,6 +324,22 @@
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
 				"     folderPath: 'DIM_Branch') ~> sourceDimBranch",
+				"source(output(",
+				"          Transaction_Stage_SKey as long,",
+				"          Stage_Code as integer,",
+				"          Stage_Description as string,",
+				"          Record_Start_Date as date,",
+				"          Record_End_Date as date,",
+				"          Record_IsCurrent_Flag as string,",
+				"          BusinessPrimaryKey as string,",
+				"          ChangeHash as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: 'DIM_Transaction_Stage') ~> sourceDimTransactionStage",
 				"sourceDIMDate select(mapColumn(",
 				"          Date_SKey,",
 				"          Full_Date",
@@ -333,11 +365,12 @@
 				"          Device_Message_SKey,",
 				"          Text_Number,",
 				"          Record_Start_Date,",
-				"          Record_End_Date",
+				"          Record_End_Date,",
+				"          Message_Text",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMDeviceMessage",
-				"LKPDIMDate, selectDimTime lookup(EventTime == Time24_Business_Key,",
+				"LKPDIMDate, selectDIMTime lookup(EventTime == Time24_Business_Key,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKPDIMTime",
@@ -366,6 +399,7 @@
 				"          Device_SKey,",
 				"          Device_Message_SKey,",
 				"          Branch_SKey,",
+				"          Transaction_Stage_SKey,",
 				"          Event_Count,",
 				"          TSInserted",
 				"     ),",
@@ -390,16 +424,44 @@
 				"          Time24_Business_Key",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectDimTime",
+				"     skipDuplicateMapOutputs: true) ~> selectDIMTime",
 				"LKPBranchNumber derive(dcBranch_Number = iif(Branch_Number == 0\r",
 				"    ,-2\r",
-				"    ,Branch_Number)) ~> dcHandleUnassignedBranch",
-				"dcHandleUnassignedBranch, sourceDimBranch lookup(dcBranch_Number == sourceDimBranch@Branch_Number",
-				"     && EventDate >= sourceDimBranch@Record_Start_Date",
-				"     && EventDate <= sourceDimBranch@Record_End_Date,",
+				"    ,Branch_Number),",
+				"          dcTransactionCode = case(\r",
+				"    like(Message_Text, '%TRANSACTION START%'), 1,\r",
+				"    like(Message_Text, '%TRANSACTION END%'), 2,\r",
+				"    0\r",
+				")\r",
+				") ~> dcHandleUnassignedBranch",
+				"LKPDIMTransactionStage, selectDIMBranch lookup(dcBranch_Number == selectDIMBranch@Branch_Number",
+				"     && EventDate >= selectDIMBranch@Record_Start_Date",
+				"     && EventDate <= selectDIMBranch@Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKPDIMBranch",
+				"dcHandleUnassignedBranch, selectDIMTransactionStage lookup(dcTransactionCode == Stage_Code",
+				"     && EventDate >= selectDIMTransactionStage@Record_Start_Date",
+				"     && EventDate <= selectDIMTransactionStage@Record_End_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'right')~> LKPDIMTransactionStage",
+				"sourceDimBranch select(mapColumn(",
+				"          Branch_SKey,",
+				"          Branch_Number,",
+				"          Record_Start_Date,",
+				"          Record_End_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectDIMBranch",
+				"sourceDimTransactionStage select(mapColumn(",
+				"          Transaction_Stage_SKey,",
+				"          Stage_Code,",
+				"          Record_Start_Date,",
+				"          Record_End_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectDIMTransactionStage",
 				"dcHandleSKeyNULLValues sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
