@@ -1,0 +1,357 @@
+{
+	"name": "01_pl_transaction_vynamic_silver",
+	"properties": {
+		"description": "Vynamic Transaction Loads",
+		"activities": [
+			{
+				"name": "ForEachEntity",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "LookupEntity",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('LookupEntity').output.value",
+						"type": "Expression"
+					},
+					"activities": [
+						{
+							"name": "LookupNewWaterMarkActivity",
+							"type": "Lookup",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "SqlDWSource",
+									"sqlReaderQuery": {
+										"value": "SELECT\n max(\"TSInserted\") WatermarkValue \nFROM \"@{item().SourceSchemaName01}\".\"@{item().SourceTableName01}\"",
+										"type": "Expression"
+									},
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"dataset": {
+									"referenceName": "ds_SynapseSqlTable_bwk_edas",
+									"type": "DatasetReference",
+									"parameters": {
+										"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+										"DBName": {
+											"value": "@concat('bronze','_',item().SourceSystemName)",
+											"type": "Expression"
+										},
+										"SchemaName": "default",
+										"TableName": "default"
+									}
+								}
+							}
+						},
+						{
+							"name": "LookupOldWaterMarkActivity",
+							"type": "Lookup",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "AzureSqlSource",
+									"sqlReaderQuery": {
+										"value": "SELECT\n       \"RowID\"\n      ,\"EntityName\"\n      ,\"WatermarkValue\"\nFROM \"silver\".\"TblLoadEntity\"\nWHERE \"SourceSystemName\" = '@{item().SourceSystemName}' AND \"EntityName\" = '@{item().EntityName}'",
+										"type": "Expression"
+									},
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"dataset": {
+									"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+									"type": "DatasetReference",
+									"parameters": {
+										"SchemaName": "default",
+										"TableName": "default"
+									}
+								}
+							}
+						},
+						{
+							"name": "ScriptUpdateWatermark",
+							"type": "Script",
+							"dependsOn": [
+								{
+									"activity": "df_silver_transaction_main_01",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"linkedServiceName": {
+								"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+								"type": "LinkedServiceReference",
+								"parameters": {
+									"DBName": "AdfMetastoreDb",
+									"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+								}
+							},
+							"typeProperties": {
+								"scripts": [
+									{
+										"type": "NonQuery",
+										"text": {
+											"value": "UPDATE \"silver\".\"TblLoadEntity\"\nSET\n      \"WatermarkValue\" = '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n     ,\"LoadStatusMessage\" = '@{activity('df_silver_transaction_main_01').output.reportLineageToPurview.status}'\n     ,\"CopyDuration\" = '@{activity('df_silver_transaction_main_01').output.reportLineageToPurview.durationInSecond}'\n     ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = '@{item().RowID}')",
+											"type": "Expression"
+										}
+									}
+								],
+								"scriptBlockExecutionTimeout": "02:00:00"
+							}
+						},
+						{
+							"name": "df_silver_transaction_main_01",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [
+								{
+									"activity": "LookupOldWaterMarkActivity",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								},
+								{
+									"activity": "LookupNewWaterMarkActivity",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_silver_transaction_main",
+									"type": "DataFlowReference",
+									"parameters": {
+										"SourceSystemName": {
+											"value": "'@{item().SourceSystemName}'",
+											"type": "Expression"
+										},
+										"SourceSchemaName01": {
+											"value": "'@{item().SourceSchemaName01}'",
+											"type": "Expression"
+										},
+										"SourceTableName01": {
+											"value": "'@{item().SourceTableName01}'",
+											"type": "Expression"
+										},
+										"EntityPrimaryKey": {
+											"value": "'@{item().EntityPrimaryKey}'",
+											"type": "Expression"
+										},
+										"SourceColumnToSelect": {
+											"value": "@item().SourceColumnToSelect",
+											"type": "Expression"
+										},
+										"SourceColumnCastToDate": {
+											"value": "@item().SourceColumnCastToDate",
+											"type": "Expression"
+										},
+										"SourceColumnCastToTimestamp": {
+											"value": "@item().SourceColumnCastToTimestamp",
+											"type": "Expression"
+										},
+										"SourceColumnCastToLong": {
+											"value": "@item().SourceColumnCastToLong",
+											"type": "Expression"
+										},
+										"TargetSchemaName": {
+											"value": "'@{item().TargetSchemaName}'",
+											"type": "Expression"
+										},
+										"EntityName": {
+											"value": "'@{item().EntityName}'",
+											"type": "Expression"
+										},
+										"SourceColumnCastToDecimal21Two": {
+											"value": "@item().SourceColumnCastToDecimal21Two",
+											"type": "Expression"
+										},
+										"SourceColumnCastToInteger": {
+											"value": "@item().SourceColumnCastToInteger",
+											"type": "Expression"
+										},
+										"SourceColumnCastToString": {
+											"value": "@item().SourceColumnCastToString",
+											"type": "Expression"
+										},
+										"SourceColumnCastToDecimal21Three": {
+											"value": "@item().SourceColumnCastToDecimal21Three",
+											"type": "Expression"
+										},
+										"IncrementalFromDate": {
+											"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
+											"type": "Expression"
+										},
+										"IncrementalToDate": {
+											"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'",
+											"type": "Expression"
+										},
+										"SourceColumnCastToDecimal21Four": {
+											"value": "@item().SourceColumnCastToDecimal21Four",
+											"type": "Expression"
+										}
+									},
+									"linkedServiceParameters": {
+										"SourceSQLColumnMapping": {
+											"linkedService": {
+												"DBName": "AdfMetastoreDb",
+												"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+											}
+										}
+									}
+								},
+								"compute": {
+									"coreCount": {
+										"value": "@item().ComputeCoreCount",
+										"type": "Expression"
+									},
+									"computeType": {
+										"value": "@item().ComputeType",
+										"type": "Expression"
+									}
+								},
+								"traceLevel": "Fine"
+							}
+						},
+						{
+							"name": "ScriptCreateServerlessViewsSilver",
+							"type": "Script",
+							"dependsOn": [
+								{
+									"activity": "df_silver_transaction_main_01",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"linkedServiceName": {
+								"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+								"type": "LinkedServiceReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": {
+										"value": "@concat('silver','_',item().SourceSystemName)",
+										"type": "Expression"
+									}
+								}
+							},
+							"typeProperties": {
+								"scripts": [
+									{
+										"type": "NonQuery",
+										"text": {
+											"value": "CREATE OR ALTER VIEW [@{item().TargetSchemaName}].[@{item().EntityName}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://@{item().StorageAccountName}.dfs.core.windows.net/silver/@{item().SourceSystemName}/@{item().TargetSchemaName}/@{item().EntityName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
+											"type": "Expression"
+										}
+									}
+								],
+								"scriptBlockExecutionTimeout": "02:00:00"
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "LookupEntity",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "SELECT\n       \"RowID\"\n      ,\"SourceSystemName\"\n      ,\"SourceSchemaName01\"\n      ,\"SourceTableName01\"\n      ,\"StorageAccountName\"\n      ,\"TargetSchemaName\"\n      ,\"EntityName\"\n      ,\"EntityPrimaryKey\"\n      ,\"WatermarkValue\"\n      ,\"ComputeType\"\n      ,\"ComputeCoreCount\"\n      ,\"SourceColumnToSelect\"\n      ,\"SourceColumnCastToDate\"\n      ,\"SourceColumnCastToTimestamp\"\n      ,\"SourceColumnCastToLong\"\n      ,\"SourceColumnCastToDecimal21Two\"\n      ,\"SourceColumnCastToDecimal21Three\"\n      ,\"SourceColumnCastToDecimal21Four\"\n      ,\"SourceColumnCastToInteger\"\n      ,\"SourceColumnCastToString\"\nFROM \"silver\".\"LoadEntity\"\nWHERE \"EntityLoadFlag\" = '@{pipeline().parameters.EntityLoadFlag}' AND \"EntityType\" = '@{pipeline().parameters.EntityType}' AND \"SourceSystemName\" = '@{pipeline().parameters.SourceSystemName}' AND \"EntityName\" like '@{pipeline().parameters.EntityName}'",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					},
+					"firstRowOnly": false
+				}
+			}
+		],
+		"parameters": {
+			"SourceSystemName": {
+				"type": "string",
+				"defaultValue": "vynamic"
+			},
+			"EntityType": {
+				"type": "string",
+				"defaultValue": "transaction"
+			},
+			"EntityName": {
+				"type": "string",
+				"defaultValue": "%"
+			},
+			"EntityLoadFlag": {
+				"type": "string",
+				"defaultValue": "1"
+			}
+		},
+		"folder": {
+			"name": "02_silver/vynamic/transaction"
+		},
+		"annotations": []
+	}
+}
