@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "5dc4b392-f782-428f-9618-73c627de1ad5"
+				"spark.autotune.trackingId": "f277191b-b286-4fca-ba6e-b86973120226"
 			}
 		},
 		"metadata": {
@@ -89,14 +89,53 @@
 				"metadata": {
 					"microsoft": {
 						"language": "python"
-					}
+					},
+					"collapsed": false
 				},
 				"source": [
 					"%%pyspark\n",
-					"df = spark.read.load('abfss://bronze@dlsbwkdlakerawdev001.dfs.core.windows.net/vynamic/dbo/geographic_node/', format='delta')\n",
-					"display(df.limit(10))"
+					"\n",
+					"from pyspark.sql.functions import col\n",
+					"\n",
+					"df_GeoNodeRaw = spark.read.load('abfss://bronze@dlsbwkdlakerawdev001.dfs.core.windows.net/vynamic/dbo/geographic_node/', format='delta')\n",
+					"\n",
+					"df_GeoNode = df_GeoNodeRaw.withColumn(\"geographicNodeLatitude\", col(\"geographicNodeLatitude\").cast(\"double\")).withColumn(\"geographicNodeLongitude\", col(\"geographicNodeLongitude\").cast(\"double\"))\n",
+					"\n",
+					"display(df_GeoNode.limit(10))"
 				],
-				"execution_count": 10
+				"execution_count": 23
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Print schema\n",
+					"df_GeoNode.printSchema()"
+				],
+				"execution_count": 15
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"import pandas as pd\n",
+					"from pyspark.sql.functions import pandas_udf\n",
+					"from pyspark.sql.types import StringType\n",
+					"\n",
+					"@pandas_udf(StringType())\n",
+					"def get_address(lat_series: pd.Series, lon_series: pd.Series) -> pd.Series:\n",
+					"    addresses = []\n",
+					"    for lat, lon in zip(lat_series, lon_series):\n",
+					"        try:\n",
+					"            location = geolocator.reverse((lat, lon), language='en')\n",
+					"            addresses.append(location.address if location else \"Unknown\")\n",
+					"        except Exception:\n",
+					"            addresses.append(\"Error\")\n",
+					"    return pd.Series(addresses)\n",
+					"\n",
+					"# Add address column\n",
+					"dfGeoNode_with_address = dfGeoNode.withColumn(\"address\", get_address(dfGeoNode[\"geoprahicNodeLatitude\"], dfGeoNode[\"geoprahicNodeLongitude\"]))\n",
+					"dfGeoNode_with_address.show(truncate=False)"
+				],
+				"execution_count": 16
 			}
 		]
 	}
