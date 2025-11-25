@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "75025322-a082-47a6-8c7b-42f4a2de8d35"
+				"spark.autotune.trackingId": "7185cdd1-0409-41a2-a91a-ac7f4efee5fe"
 			}
 		},
 		"metadata": {
@@ -56,24 +56,114 @@
 				"source": [
 					"print (\"Hallo World!\")"
 				],
-				"execution_count": 53
+				"execution_count": 64
 			},
 			{
 				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
 				"source": [
-					"%pip install geopy pandas"
+					"%%pyspark\n",
+					"# Install requests if not already available\n",
+					"%pip install requests\n",
+					""
 				],
 				"execution_count": null
 			},
 			{
 				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					},
+					"collapsed": false
+				},
 				"source": [
+					"%%pyspark\n",
+					"from pyspark.sql import SparkSession\n",
+					"\n",
+					"spark = SparkSession.builder.getOrCreate()\n",
+					"\n",
+					"# Example data\n",
+					"data = [( -26.2041, 28.0473 ), ( -33.9249, 18.4241 )]  # Johannesburg & Cape Town\n",
+					"columns = [\"latitude\", \"longitude\"]\n",
+					"\n",
+					"df = spark.createDataFrame(data, columns)\n",
+					"##df.show()\n",
+					"display(df)\n",
+					""
+				],
+				"execution_count": 73
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Print schema\n",
+					"df.printSchema()"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"## Install Geopy"
+				]
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					"%pip install geopy"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"##  Import and Configure Nominatim"
+				]
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark\n",
 					"from geopy.geocoders import Nominatim\n",
-					"import pandas as pd\n",
 					"\n",
-					"# Initialize geocoder\n",
-					"geolocator = Nominatim(user_agent=\"synapse_geocoder\")\n",
-					"\n",
+					"# Create a geolocator instance with a custom user agent\n",
+					"geolocator = Nominatim(user_agent=\"synapse_geopy_example\")"
+				],
+				"execution_count": 74
+			},
+			{
+				"cell_type": "code",
+				"source": [
 					"# Example coordinates\n",
 					"latitude = -22.576194\n",
 					"longitude = 17.086662\n",
@@ -88,7 +178,77 @@
 					"\n",
 					""
 				],
-				"execution_count": 56
+				"execution_count": 71
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					"from geopy.geocoders import Nominatim\n",
+					"from geopy.extra.rate_limiter import RateLimiter\n",
+					"\n",
+					"# Create geolocator\n",
+					"geolocator = Nominatim(user_agent=\"synapse_geopy_example\", timeout=10)\n",
+					"\n",
+					"# Add rate limiter (1 request per second to comply with Nominatim policy)\n",
+					"reverse = RateLimiter(geolocator.reverse, min_delay_seconds=1)\n",
+					"\n",
+					"# Test with one coordinate\n",
+					"location = reverse((-26.2041, 28.0473))  # Johannesburg\n",
+					"print(location.address)\n",
+					"\n",
+					""
+				],
+				"execution_count": 78
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"pdf = df.toPandas()\n",
+					"\n",
+					"def get_address(lat, lon):\n",
+					"    try:\n",
+					"        location = reverse((lat, lon))\n",
+					"        return location.address if location else None\n",
+					"    except:\n",
+					"        return None\n",
+					"\n",
+					"pdf[\"address\"] = pdf.apply(lambda row: get_address(row[\"latitude\"], row[\"longitude\"]), axis=1)\n",
+					"pdf\n",
+					""
+				],
+				"execution_count": 79
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					"from pyspark.sql.functions import udf\n",
+					"from pyspark.sql.types import StringType\n",
+					"\n",
+					"def reverse_geocode(lat, lon):\n",
+					"    try:\n",
+					"        location = geolocator.reverse((lat, lon))\n",
+					"        return location.address if location else None\n",
+					"    except:\n",
+					"        return None\n",
+					"\n",
+					"reverse_geocode_udf = udf(reverse_geocode, StringType())\n",
+					"\n",
+					"enriched_df = df.withColumn(\"address\", reverse_geocode_udf(df.latitude, df.longitude))\n",
+					"enriched_df.show(truncate=False)"
+				],
+				"execution_count": null
 			},
 			{
 				"cell_type": "code",
@@ -109,7 +269,7 @@
 					"\n",
 					"display(df_GeoNode.limit(10))"
 				],
-				"execution_count": null
+				"execution_count": 80
 			},
 			{
 				"cell_type": "code",
@@ -118,6 +278,42 @@
 					"df_GeoNode.printSchema()"
 				],
 				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"collapsed": false
+				},
+				"source": [
+					"pdf = df_GeoNode.toPandas()\n",
+					"\n",
+					"def get_address(lat, lon):\n",
+					"    try:\n",
+					"        location = reverse((lat, lon))\n",
+					"        return location.address if location else None\n",
+					"    except:\n",
+					"        return None\n",
+					"\n",
+					"pdf[\"address\"] = pdf.apply(lambda row: get_address(row[\"geographicNodeLatitude\"], row[\"geographicNodeLongitude\"]), axis=1)\n",
+					"##display(pdf)\n",
+					"\n",
+					"output_path = \"abfss://bronze@dlsbwkdlakerawdev001.dfs.core.windows.net/vynamic/dbo/geographic_node_enriched/\"\n",
+					"\n",
+					"pdf.write.format(\"delta\").mode(\"overwrite\").save(output_path)"
+				],
+				"execution_count": 85
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"\n",
+					"# Assume `enriched_df` is your Spark DataFrame\n",
+					"output_path = \"abfss://bronze@dlsbwkdlakerawdev001.dfs.core.windows.net/vynamic/dbo/geographic_node_enriched/\"\n",
+					"\n",
+					"pdf.write.format(\"delta\").mode(\"overwrite\").save(output_path)\n",
+					""
+				],
+				"execution_count": 84
 			},
 			{
 				"cell_type": "code",
@@ -150,7 +346,7 @@
 					"##dfGeoNode_with_address.show(truncate=False)\n",
 					"display(dfGeoNode_with_address.limit(10))"
 				],
-				"execution_count": 51
+				"execution_count": null
 			}
 		]
 	}
