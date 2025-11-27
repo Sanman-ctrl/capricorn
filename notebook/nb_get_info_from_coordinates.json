@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "11a380cd-0bf4-4dc3-8ace-b5bae6cfdd98"
+				"spark.autotune.trackingId": "becdc283-b4b8-4ee0-afa9-e50ff07c690e"
 			}
 		},
 		"metadata": {
@@ -209,7 +209,7 @@
 					"\n",
 					"display(df_GeoNode_selected.limit(10))"
 				],
-				"execution_count": 8
+				"execution_count": 16
 			},
 			{
 				"cell_type": "markdown",
@@ -240,10 +240,9 @@
 			{
 				"cell_type": "code",
 				"source": [
-					"pdf = df_GeoNode_selected.toPandas()\n",
-					"pdf"
+					"pdf = df_GeoNode_selected.toPandas()"
 				],
-				"execution_count": 10
+				"execution_count": 17
 			},
 			{
 				"cell_type": "code",
@@ -273,7 +272,85 @@
 					"pdf['Address'] = addresses\n",
 					""
 				],
-				"execution_count": 11
+				"execution_count": 19
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"collapsed": false
+				},
+				"source": [
+					"enriched_df = spark.createDataFrame(pdf)\n",
+					"display(enriched_df)"
+				],
+				"execution_count": 21
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					"import requests\n",
+					"\n",
+					"subscription_key = \"Wz4jhcK865oMutyOUa6AEPR2WjgbqsxPaUK5yjO8PLAOMXGCBK8EJQQJ99BKACi5YpzaEudAAAAgAZMP3Iuh\"\n",
+					"addresses = []\n",
+					"addresses = []\n",
+					"streets = []\n",
+					"numbers = []\n",
+					"municipalities = []\n",
+					"provinces = []\n",
+					"postal_codes = []\n",
+					"countries = []\n",
+					"\n",
+					"for _, row in pdf.iterrows():\n",
+					"    lat, lon = row['geographicNodeLatitude'], row['\"geographicNodeLongitude']\n",
+					"    url = f\"https://atlas.microsoft.com/search/address/reverse/json?api-version=1.0&subscription-key={subscription_key}&query={lat},{lon}\"\n",
+					"    response = requests.get(url)\n",
+					"    data = response.json()\n",
+					"    if 'addresses' in data:\n",
+					"        addr = data['addresses'][0]['address']\n",
+					"        addresses.append(addr.get('freeformAddress', ''))\n",
+					"        streets.append(addr.get('streetName', ''))\n",
+					"        numbers.append(addr.get('streetNumber', ''))\n",
+					"        municipalities.append(addr.get('municipality', ''))\n",
+					"        provinces.append(addr.get('countrySubdivision', ''))\n",
+					"        postal_codes.append(addr.get('postalCode', ''))\n",
+					"        countries.append(addr.get('country', ''))\n",
+					"    else:\n",
+					"        addresses.append(None)\n",
+					"        streets.append(None)\n",
+					"        numbers.append(None)\n",
+					"        municipalities.append(None)\n",
+					"        provinces.append(None)\n",
+					"        postal_codes.append(None)\n",
+					"        countries.append(None)\n",
+					"\n",
+					"pdf['Address'] = addresses\n",
+					"pdf['Street'] = streets\n",
+					"pdf['Number'] = numbers\n",
+					"pdf['Municipality'] = municipalities\n",
+					"pdf['Province'] = provinces\n",
+					"pdf['PostalCode'] = postal_codes\n",
+					""
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"## Convert pandas dataframe to Spark Dataframe"
+				]
 			},
 			{
 				"cell_type": "code",
