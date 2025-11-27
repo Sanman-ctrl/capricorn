@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "bd82efa6-30ed-41ba-9de0-a684ae9f0f3e"
+				"spark.autotune.trackingId": "11a380cd-0bf4-4dc3-8ace-b5bae6cfdd98"
 			}
 		},
 		"metadata": {
@@ -90,7 +90,6 @@
 			{
 				"cell_type": "code",
 				"source": [
-					"\n",
 					"import pandas as pd\n",
 					"\n",
 					"# Example DataFrame\n",
@@ -210,7 +209,103 @@
 					"\n",
 					"display(df_GeoNode_selected.limit(10))"
 				],
-				"execution_count": 3
+				"execution_count": 8
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"## Convert Spark DataFrame to Pandas for easier API calls:"
+				]
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					""
+				]
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"pdf = df_GeoNode_selected.toPandas()\n",
+					"pdf"
+				],
+				"execution_count": 10
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					"import requests\n",
+					"\n",
+					"subscription_key = \"Wz4jhcK865oMutyOUa6AEPR2WjgbqsxPaUK5yjO8PLAOMXGCBK8EJQQJ99BKACi5YpzaEudAAAAgAZMP3Iuh\"\n",
+					"addresses = []\n",
+					"\n",
+					"for _, row in pdf.iterrows():\n",
+					"    lat = row['geographicNodeLatitude']\n",
+					"    lon = row['geographicNodeLongitude']\n",
+					"    url = f\"https://atlas.microsoft.com/search/address/reverse/json?api-version=1.0&subscription-key={subscription_key}&query={lat},{lon}\"\n",
+					"    response = requests.get(url)\n",
+					"    data = response.json()\n",
+					"    if 'addresses' in data:\n",
+					"        addresses.append(data['addresses'][0]['address']['freeformAddress'])\n",
+					"    else:\n",
+					"        addresses.append(None)\n",
+					"\n",
+					"pdf['Address'] = addresses\n",
+					""
+				],
+				"execution_count": 11
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"collapsed": false
+				},
+				"source": [
+					"enriched_df = spark.createDataFrame(pdf)\n",
+					"display(enriched_df)"
+				],
+				"execution_count": 12
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"\n",
+					"import requests\n",
+					"\n",
+					"subscription_key = \"Wz4jhcK865oMutyOUa6AEPR2WjgbqsxPaUK5yjO8PLAOMXGCBK8EJQQJ99BKACi5YpzaEudAAAAgAZMP3Iuh\"\n",
+					"latitude = -26.2041\n",
+					"longitude = 28.0473\n",
+					"\n",
+					"url = f\"https://atlas.microsoft.com/search/address/reverse/json?api-version=1.0&subscription-key={subscription_key}&query={latitude},{longitude}\"\n",
+					"\n",
+					"response = requests.get(url)\n",
+					"data = response.json()\n",
+					"\n",
+					"address = data['addresses'][0]['address']['freeformAddress']\n",
+					"print(\"Address:\", address)\n",
+					""
+				],
+				"execution_count": 9
 			},
 			{
 				"cell_type": "code",
