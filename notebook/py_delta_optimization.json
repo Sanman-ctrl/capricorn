@@ -16,7 +16,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "b6fd6b49-b7fe-49cb-8571-783fbd73fc61"
+				"spark.autotune.trackingId": "df5e2dbd-4978-492b-8f3c-57c94c99f717"
 			}
 		},
 		"metadata": {
@@ -91,6 +91,47 @@
 					"\n",
 					"logging.info(f\"Optimization configured for storage account: {storage_account_name}\")\n",
 					"logging.info(f\"Target file size for OPTIMIZE set to 1 GB.\")"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 4: Delta Table Optimization Logic - Execution\n",
+					"\n",
+					"print(f\"Starting weekly maintenance process for {len(TARGETED_TABLES_CONFIG)} targeted Fact Tables.\")\n",
+					"print(\"-\" * 50)\n",
+					"\n",
+					"# --- Optimization Loop ---\n",
+					"for table_folder, zorder_cols in TARGETED_TABLES_CONFIG.items():\n",
+					"    \n",
+					"    DELTA_TABLE_PATH = f\"{ADLS_BASE_PATH}/{table_folder}\"\n",
+					"    ZORDER_COLUMNS_STR = ', '.join(zorder_cols)\n",
+					"\n",
+					"    logging.info(f\"Processing table: {table_folder}\")\n",
+					"    \n",
+					"    try:\n",
+					"        # Get the DeltaTable instance via path\n",
+					"        deltaTable = DeltaTable.forPath(spark, DELTA_TABLE_PATH)\n",
+					"\n",
+					"        # 1. File Compaction and 2. Z-Ordering\n",
+					"        print(f\"  -> Running OPTIMIZE (Compaction) with ZORDER BY: {ZORDER_COLUMNS_STR}\")\n",
+					"        \n",
+					"        # Executes the combined compaction and clustering operation within existing partitions.\n",
+					"        # This resolves the small file issue (if new files were created) and enhances Data Skipping.\n",
+					"        deltaTable.optimize().zOrderBy(*zorder_cols).execute()\n",
+					"        \n",
+					"        print(f\"  -> SUCCESS: {table_folder} optimized and clustered.\")\n",
+					"        \n",
+					"    except Exception as e:\n",
+					"        # Log failure but continue to the next table\n",
+					"        logging.error(f\"FAILURE: Maintenance failed for {table_folder}. Error: {e}\")\n",
+					"        continue \n",
+					"        \n",
+					"# --- End of Script ---\n",
+					"print(\"\\n\" + \"=\" * 50)\n",
+					"print(\"Weekly Targeted Fact Table Maintenance Script Finished.\")\n",
+					"print(\"=\" * 50)"
 				],
 				"execution_count": null
 			}
