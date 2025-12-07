@@ -16,7 +16,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "d2f40764-b257-4147-9a98-ec3f386c352d"
+				"spark.autotune.trackingId": "55e6eed5-0fd3-47c5-be7f-030313dbf718"
 			}
 		},
 		"metadata": {
@@ -58,7 +58,8 @@
 					"# Map of tables to their intended Yearly Partition Column\n",
 					"TABLES_TO_MAINTAIN = {\n",
 					"    \"FACT_Account_Balance_Monthly\": \"Period_End_Year\",\n",
-					"    \"FACT_Banking_Transaction\": \"Effective_Year\"\n",
+					"    \"FACT_Banking_Transaction\": \"Effective_Year\",\n",
+					"    \"FACT_Account_Contribution_Monthly\": None \n",
 					"}"
 				],
 				"execution_count": null
@@ -131,7 +132,7 @@
 			{
 				"cell_type": "code",
 				"source": [
-					"# Cell 5: Clean Physical Rewrite & Cluster Execution\n",
+					"# Cell 5: Adaptive Physical Rewrite & Cluster Execution\n",
 					"\n",
 					"try:\n",
 					"    for table, partition_col in TABLES_TO_MAINTAIN.items():\n",
@@ -146,27 +147,32 @@
 					"        # 1. Read unclustered baseline data from the renamed backup\n",
 					"        df_source = spark.read.format(\"delta\").load(backup_uri)\n",
 					"\n",
-					"        # 2. Structural Rewrite: Apply single-level Yearly Partitioning\n",
-					"        # Eliminating monthly partitions solves the small file problem\n",
-					"        print(f\"  -> Rewriting table physically to consolidated '{partition_col}' structure...\")\n",
-					"        (df_source.write\n",
-					"            .format(\"delta\")\n",
-					"            .mode(\"overwrite\") \n",
-					"            .partitionBy(partition_col) \n",
-					"            .save(production_uri))\n",
+					"        # 2. Conditional Rewrite (Apply partitioning only if defined)\n",
+					"        if partition_col:\n",
+					"            print(f\"  -> Rewriting table to consolidated '{partition_col}' partitions...\")\n",
+					"            (df_source.write\n",
+					"                .format(\"delta\")\n",
+					"                .mode(\"overwrite\") \n",
+					"                .partitionBy(partition_col) \n",
+					"                .save(production_uri))\n",
+					"        else:\n",
+					"            print(f\"  -> Global compaction requested (No partitioning applied)...\")\n",
+					"            (df_source.write\n",
+					"                .format(\"delta\")\n",
+					"                .mode(\"overwrite\") \n",
+					"                .save(production_uri))\n",
 					"        \n",
-					"        # 3. Clustering Execution (Z-Ordering)\n",
-					"        # PASS Surrogate Keys into builder block to enable Data Skipping\n",
+					"        # 3. Clustering Execution (Z-Ordering) on surrogate keys\n",
 					"        deltaTable = DeltaTable.forPath(spark, production_uri)\n",
 					"        print(f\"  -> Clustering (Z-Ordering) on: {', '.join(ZORDER_KEYS)}...\")\n",
 					"        \n",
-					"        # FIXED: Correct builder syntax to resolve image_aae53c attribute error\n",
+					"        # FIXED: Correct builder chain syntax\n",
 					"        deltaTable.optimize().executeZOrderBy(*ZORDER_KEYS)\n",
 					"        \n",
-					"        print(f\"SUCCESS: {table} consolidated and structural overhead fixed.\")\n",
+					"        print(f\"SUCCESS: {table} maintenance finalized.\")\n",
 					"\n",
 					"except Exception as e:\n",
-					"    logging.error(f\"FAILURE: structural rewrite or clustering failed! Error: {e}\")\n",
+					"    logging.error(f\"FAILURE: maintenance failed during structural fix! Error: {e}\")\n",
 					"    raise"
 				],
 				"execution_count": null
