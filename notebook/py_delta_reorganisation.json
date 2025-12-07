@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "721e104b-a5da-4b80-b8f3-1fc0527819a3"
+				"spark.autotune.trackingId": "0036090e-0c07-45bb-a84d-b05cf239491b"
 			}
 		},
 		"metadata": {
@@ -75,9 +75,11 @@
 					"storage_account_name = \"dlsbwkdlakeencurdev001\"\n",
 					"\n",
 					"# Map of tables to their intended Yearly Partition Column\n",
+					"# FACT_Account_Contribution_Monthly is unpartitioned (image_a6b55a), so we specify None\n",
 					"TABLES_TO_MAINTAIN = {\n",
 					"    \"FACT_Account_Balance_Monthly\": \"Period_End_Year\",\n",
-					"    \"FACT_Banking_Transaction\": \"Effective_Year\"\n",
+					"    \"FACT_Banking_Transaction\": \"Effective_Year\",\n",
+					"    \"FACT_Account_Contribution_Monthly\": None \n",
 					"}"
 				],
 				"execution_count": 54
@@ -85,21 +87,7 @@
 			{
 				"cell_type": "code",
 				"source": [
-					"# Cell 3: Storage Setup & Cluster Performance Configuration\n",
-					"gold_container = \"gold\"\n",
-					"ADLS_BASE_PATH = f\"abfss://{gold_container}@{storage_account_name}.dfs.core.windows.net\"\n",
-					"\n",
-					"# Clustered keys confirmed for performance in joins/benchmarks\n",
-					"ZORDER_KEYS = [\"Account_Skey\", \"Customer_Skey\"]\n",
-					"\n",
-					"spark = SparkSession.builder \\\n",
-					"    .appName(\"Multi-Table Clean Reorg\") \\\n",
-					"    .config(\"spark.sql.extensions\", \"io.delta.sql.DeltaSparkSessionExtension\") \\\n",
-					"    .config(\"spark.sql.catalog.spark_catalog\", \"org.apache.spark.sql.delta.catalog.DeltaCatalog\") \\\n",
-					"    .config(\"spark.databricks.delta.optimize.maxFileSize\", \"1073741824\") \\\n",
-					"    .getOrCreate()\n",
-					"\n",
-					"print(\"Session ready. Target chunk size set to 1GB.\")"
+					""
 				],
 				"execution_count": 55
 			},
@@ -150,7 +138,7 @@
 			{
 				"cell_type": "code",
 				"source": [
-					"# Cell 5: Clean Physical Rewrite & Cluster Execution\n",
+					"# Cell 5: Adaptive Physical Rewrite & Cluster Execution\n",
 					"\n",
 					"try:\n",
 					"    for table, partition_col in TABLES_TO_MAINTAIN.items():\n",
@@ -165,27 +153,32 @@
 					"        # 1. Read unclustered baseline data from the renamed backup\n",
 					"        df_source = spark.read.format(\"delta\").load(backup_uri)\n",
 					"\n",
-					"        # 2. Structural Rewrite: Apply single-level Yearly Partitioning\n",
-					"        # Eliminating monthly partitions solves the small file problem\n",
-					"        print(f\"  -> Rewriting table physically to consolidated '{partition_col}' structure...\")\n",
-					"        (df_source.write\n",
-					"            .format(\"delta\")\n",
-					"            .mode(\"overwrite\") \n",
-					"            .partitionBy(partition_col) \n",
-					"            .save(production_uri))\n",
+					"        # 2. Conditional Rewrite (Apply partitioning only if defined)\n",
+					"        if partition_col:\n",
+					"            print(f\"  -> Rewriting table to consolidated '{partition_col}' partitions...\")\n",
+					"            (df_source.write\n",
+					"                .format(\"delta\")\n",
+					"                .mode(\"overwrite\") \n",
+					"                .partitionBy(partition_col) \n",
+					"                .save(production_uri))\n",
+					"        else:\n",
+					"            print(f\"  -> Global compaction requested (No partitioning applied)...\")\n",
+					"            (df_source.write\n",
+					"                .format(\"delta\")\n",
+					"                .mode(\"overwrite\") \n",
+					"                .save(production_uri))\n",
 					"        \n",
-					"        # 3. Clustering Execution (Z-Ordering)\n",
-					"        # PASS Surrogate Keys into builder block to enable Data Skipping\n",
+					"        # 3. Clustering Execution (Z-Ordering) on surrogate keys\n",
 					"        deltaTable = DeltaTable.forPath(spark, production_uri)\n",
 					"        print(f\"  -> Clustering (Z-Ordering) on: {', '.join(ZORDER_KEYS)}...\")\n",
 					"        \n",
-					"        # FIXED: Correct builder syntax to resolve image_aae53c attribute error\n",
+					"        # FIXED: Correct builder chain syntax\n",
 					"        deltaTable.optimize().executeZOrderBy(*ZORDER_KEYS)\n",
 					"        \n",
-					"        print(f\"SUCCESS: {table} consolidated and structural overhead fixed.\")\n",
+					"        print(f\"SUCCESS: {table} maintenance finalized.\")\n",
 					"\n",
 					"except Exception as e:\n",
-					"    logging.error(f\"FAILURE: structural rewrite or clustering failed! Error: {e}\")\n",
+					"    logging.error(f\"FAILURE: maintenance failed during structural fix! Error: {e}\")\n",
 					"    raise"
 				],
 				"execution_count": 57
