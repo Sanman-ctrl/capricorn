@@ -1,0 +1,124 @@
+{
+	"name": "py_delta_reorganisation",
+	"properties": {
+		"folder": {
+			"name": "housekeeping"
+		},
+		"nbformat": 4,
+		"nbformat_minor": 2,
+		"sessionProperties": {
+			"driverMemory": "28g",
+			"driverCores": 4,
+			"executorMemory": "28g",
+			"executorCores": 4,
+			"numExecutors": 2,
+			"conf": {
+				"spark.dynamicAllocation.enabled": "false",
+				"spark.dynamicAllocation.minExecutors": "2",
+				"spark.dynamicAllocation.maxExecutors": "2",
+				"spark.autotune.trackingId": "25c45fd8-9a1b-4ff3-8b1d-725ba1259779"
+			}
+		},
+		"metadata": {
+			"saveOutput": true,
+			"enableDebugMode": false,
+			"kernelspec": {
+				"name": "synapse_pyspark",
+				"display_name": "python"
+			},
+			"language_info": {
+				"name": "python"
+			},
+			"sessionKeepAliveTimeout": 30
+		},
+		"cells": [
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 1: Imports and Logging Setup - Delta Reorganization\n",
+					"from pyspark.sql import SparkSession\n",
+					"from delta.tables import DeltaTable\n",
+					"from pyspark.sql.functions import col\n",
+					"import logging\n",
+					"\n",
+					"# Configure logging\n",
+					"logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')\n",
+					"print(\"Imports and logging configured.\")"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 2: Configuration Parameters - Delta Reorganization\n",
+					"# Pipeline will inject the storage account name\n",
+					"storage_account_name = \"dlsbwkdlakeencurdev001\"\n",
+					"table_to_reorganize = \"FACT_Account_Balance_Monthly\""
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 3: Storage Configuration and Spark Session\n",
+					"\n",
+					"gold_container = \"gold\"\n",
+					"ADLS_BASE_PATH = f\"abfss://{gold_container}@{storage_account_name}.dfs.core.windows.net\"\n",
+					"TABLE_PATH = f\"{ADLS_BASE_PATH}/{table_to_reorganize}\"\n",
+					"\n",
+					"# Z-Order keys derived from your standard optimization requirements\n",
+					"ZORDER_KEYS = [\"Account_Skey\", \"Customer_Skey\"]\n",
+					"\n",
+					"# Initialize Spark Session with target file size for reorganization write\n",
+					"spark = SparkSession.builder \\\n",
+					"    .appName(\"Delta Table Reorganization\") \\\n",
+					"    .config(\"spark.sql.extensions\", \"io.delta.sql.DeltaSparkSessionExtension\") \\\n",
+					"    .config(\"spark.sql.catalog.spark_catalog\", \"org.apache.spark.sql.delta.catalog.DeltaCatalog\") \\\n",
+					"    .config(\"spark.databricks.delta.optimize.maxFileSize\", \"1073741824\") \\\n",
+					"    .getOrCreate()\n",
+					"\n",
+					"logging.info(f\"Configured for reorganization of {table_to_reorganize}. Target: 1 GB files.\")"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 4: Physical Reorganization Execution\n",
+					"\n",
+					"try:\n",
+					"    print(f\"Reading fragmented data from: {TABLE_PATH}\")\n",
+					"    # Load the existing unoptimized data\n",
+					"    df_source = spark.read.format(\"delta\").load(TABLE_PATH)\n",
+					"\n",
+					"    # 1. Physical Reorganization (Single-Level Partitioning)\n",
+					"    # This overwrites the existing Year/Month folders with a single Year-level folder structure.\n",
+					"    print(f\"Applying physical re-partitioning by 'Period_End_Year'...\")\n",
+					"    \n",
+					"    (df_source.write\n",
+					"        .format(\"delta\")\n",
+					"        .mode(\"overwrite\") \n",
+					"        .option(\"overwriteSchema\", \"true\")\n",
+					"        .partitionBy(\"Period_End_Year\") # Applying new single-level strategy\n",
+					"        .save(TABLE_PATH))\n",
+					"    \n",
+					"    print(f\"SUCCESS: Rewrote table structure to consolidated Yearly partitions.\")\n",
+					"\n",
+					"    # 2. Z-Ordering for Final Read Performance\n",
+					"    # Clustering data within the new large Year folders to maximize Data Skipping efficiency.\n",
+					"    print(f\"Running OPTIMIZE ZORDER BY: {', '.join(ZORDER_KEYS)}...\")\n",
+					"    \n",
+					"    deltaTable = DeltaTable.forPath(spark, TABLE_PATH)\n",
+					"    deltaTable.optimize().zOrderBy(*ZORDER_KEYS).execute()\n",
+					"    \n",
+					"    print(f\"SUCCESS: {table_to_reorganize} is consolidated, reorganized, and clustered.\")\n",
+					"\n",
+					"except Exception as e:\n",
+					"    logging.error(f\"FAILURE: Reorganization process failed. Error: {e}\")\n",
+					"    raise"
+				],
+				"execution_count": null
+			}
+		]
+	}
+}
