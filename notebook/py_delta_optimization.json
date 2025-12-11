@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "41b7135c-92ae-4662-bf4e-b5a77443e29d"
+				"spark.autotune.trackingId": "bde368d1-fc0e-41cb-9902-be1405012f41"
 			}
 		},
 		"metadata": {
@@ -109,7 +109,18 @@
 			{
 				"cell_type": "code",
 				"source": [
-					"# Cell 4: SIMPLIFIED - SQL-Based Optimization\n",
+					"# Cell 4A: Capture Pre-Optimization Timestamp\n",
+					"from datetime import datetime\n",
+					"\n",
+					"pre_optimize_time = datetime.now()\n",
+					"print(f\"Pre-optimization timestamp captured: {pre_optimize_time}\")"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 4B: SIMPLIFIED - SQL-Based Optimization\n",
 					"\n",
 					"try:\n",
 					"    if not DeltaTable.isDeltaTable(spark, ADLS_PATH):\n",
@@ -149,7 +160,7 @@
 			{
 				"cell_type": "code",
 				"source": [
-					"# Cell 6: Safe VACUUM (Checks Last Optimization Date)\n",
+					"# Cell 6: Safe VACUUM (Uses Pre-Optimization Timestamp)\n",
 					"from delta.tables import DeltaTable\n",
 					"from datetime import datetime, timedelta\n",
 					"import pyspark.sql.functions as F\n",
@@ -161,9 +172,10 @@
 					"try:\n",
 					"    dt = DeltaTable.forPath(spark, table_path)\n",
 					"    \n",
-					"    # Check when last OPTIMIZE occurred\n",
+					"    # Check for optimizations BEFORE today's run\n",
 					"    history = dt.history().filter(\n",
-					"        F.col(\"operation\").isin([\"OPTIMIZE\", \"ZORDER\"])\n",
+					"        (F.col(\"operation\").isin([\"OPTIMIZE\", \"ZORDER\"])) &\n",
+					"        (F.col(\"timestamp\") < pre_optimize_time)\n",
 					"    ).select(\"timestamp\").limit(1)\n",
 					"    \n",
 					"    if history.count() > 0:\n",
@@ -185,9 +197,9 @@
 					"            dt.vacuum(retention_hours)\n",
 					"            logging.info(f\"SUCCESS: Vacuumed {objectName}\")\n",
 					"    else:\n",
-					"        print(f\"No recent optimization found - proceeding with VACUUM\")\n",
-					"        dt.vacuum(retention_hours)\n",
-					"        logging.info(f\"SUCCESS: Vacuumed {objectName}\")\n",
+					"        print(f\"No previous optimization found - skipping VACUUM\")\n",
+					"        print(f\"(First-time optimization scenario)\")\n",
+					"        logging.warning(f\"Skipped VACUUM - no previous optimization history\")\n",
 					"        \n",
 					"except Exception as e:\n",
 					"    logging.error(f\"VACUUM operation failed: {e}\")\n",
@@ -198,7 +210,7 @@
 			{
 				"cell_type": "code",
 				"source": [
-					"# Cell 5: Completion\n",
+					"# Cell 7: Completion\n",
 					"print(\"=\"*50)\n",
 					"print(f\"OPTIMIZATION COMPLETE: {objectName}\")\n",
 					"print(\"=\"*50)"
