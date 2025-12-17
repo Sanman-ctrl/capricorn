@@ -27,6 +27,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sourceitckafka"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sourceDIMCustomerCreditScoreBand"
 				}
 			],
 			"sinks": [
@@ -74,6 +81,15 @@
 				},
 				{
 					"name": "aggregateITCKafka"
+				},
+				{
+					"name": "lookupCreditScoreBandSKs"
+				},
+				{
+					"name": "filterActive"
+				},
+				{
+					"name": "selectCustomerCreditScoreBandNeeded"
 				}
 			],
 			"scriptLines": [
@@ -198,6 +214,24 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: ('itc_kafka/dbo/ITC_Kafka')) ~> sourceitckafka",
+				"source(output(",
+				"          Customer_Credit_Score_Band_SKey as long,",
+				"          Min_Score as integer,",
+				"          Max_Score as integer,",
+				"          Band_Name as string,",
+				"          Description as string,",
+				"          Record_Start_Date as date,",
+				"          Record_End_Date as date,",
+				"          Record_IsCurrent_Flag as string,",
+				"          BusinessPrimaryKey as string,",
+				"          ChangeHash as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: 'DIM_Customer_Credit_Score_Band') ~> sourceDIMCustomerCreditScoreBand",
 				"sourceDIMCustomer select(mapColumn(",
 				"          Customer_SKey,",
 				"          Customer_Number,",
@@ -207,10 +241,11 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMCustomer",
-				"derivedColumnCustomerSKey select(mapColumn(",
+				"lookupCreditScoreBandSKs select(mapColumn(",
 				"          Customer_SKey,",
 				"          Credit_Score_Date_SKey,",
 				"          Credit_Score_Time_SKey,",
+				"          Customer_Credit_Score_Band_SKey,",
 				"          Empirica_Credit_Score,",
 				"          Current_Balance,",
 				"          Source_System,",
@@ -257,6 +292,22 @@
 				"          Empirica_Credit_Score = Empirica_Score,",
 				"          Current_Balance),",
 				"     Credit_Score_Date_Max = max(toTimestamp(Event_Processed_Utc_Time, 'yyyy-MM-dd\\'T\\'HH:mm:sssssss', 'Z'))) ~> aggregateITCKafka",
+				"derivedColumnCustomerSKey, selectCustomerCreditScoreBandNeeded lookup(Empirica_Credit_Score >= Min_Score",
+				"     && Empirica_Credit_Score <= Max_Score,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'right')~> lookupCreditScoreBandSKs",
+				"sourceDIMCustomerCreditScoreBand filter(Record_IsCurrent_Flag=='Y') ~> filterActive",
+				"filterActive select(mapColumn(",
+				"          Customer_Credit_Score_Band_SKey,",
+				"          Min_Score,",
+				"          Max_Score,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_IsCurrent_Flag",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectCustomerCreditScoreBandNeeded",
 				"selectFinalIfris sink(allowSchemaDrift: true,",
 				"     validateSchema: true,",
 				"     format: 'delta',",
@@ -279,6 +330,7 @@
 				"          Customer_SKey,",
 				"          Credit_Score_Date_SKey,",
 				"          Credit_Score_Time_SKey,",
+				"          Customer_Credit_Score_Band_SKey,",
 				"          Empirica_Credit_Score,",
 				"          Current_Balance,",
 				"          Source_System,",
