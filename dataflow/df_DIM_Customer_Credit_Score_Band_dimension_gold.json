@@ -1,0 +1,320 @@
+{
+	"name": "df_DIM_Customer_Credit_Score_Band_dimension_gold",
+	"properties": {
+		"folder": {
+			"name": "03_gold/dimension"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourceSilverLookupCustomerCreditScoreBand"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "ExistingDimensionTable"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourceSKey"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SinkDimensionTable"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SinkFirstMember",
+					"description": "First -1 record"
+				}
+			],
+			"transformations": [
+				{
+					"name": "window01SCD"
+				},
+				{
+					"name": "Filter01ForDate"
+				},
+				{
+					"name": "select01Columns"
+				},
+				{
+					"name": "AddDimensionColumns",
+					"description": "Creating/updating the columns 'ChangeHash, BusinessPrimaryKey, Branch_SKey, MaxSurrogateKey, Record_Start_Date, Record_End_Date, Record_IsCurrent_Flag'.\n\nIt is important to change the Surrogate Key to the correct name for the Dimension."
+				},
+				{
+					"name": "AddSKey",
+					"description": "Adding new Surrogate Key starting from 1 with step 1"
+				},
+				{
+					"name": "FilterForActive"
+				},
+				{
+					"name": "GetMaxSurrogateKey"
+				},
+				{
+					"name": "AddHashInput"
+				},
+				{
+					"name": "NewAndUpdatedRows"
+				},
+				{
+					"name": "FilterForUpdatedValues",
+					"description": "Filtering rows which are matching based on the BusinessKey."
+				},
+				{
+					"name": "JoinWithMaxSurrogateKey"
+				},
+				{
+					"name": "selectFinalColumns",
+					"description": "This is to ensure that only the relevant columns are selected in the correct order."
+				},
+				{
+					"name": "UpdateObsolete"
+				},
+				{
+					"name": "MarkAsUpdate"
+				},
+				{
+					"name": "derivedDummyColumn"
+				},
+				{
+					"name": "selectDefaultSkeyColumns"
+				},
+				{
+					"name": "joinCheckForBusinessKeyExistance",
+					"description": "Check for the existence of the Business Key in the current dimension table. If it does not exist, the left outer join will return a NULL which can be used in the next transform to determine if the Record_Start_Date should be 1900-01-01."
+				},
+				{
+					"name": "MarkAsUpsert"
+				},
+				{
+					"name": "selectSkey"
+				},
+				{
+					"name": "MarkAsInsert"
+				},
+				{
+					"name": "DropUnwantedColumns"
+				},
+				{
+					"name": "UnionAllData"
+				},
+				{
+					"name": "selectBusinessPrimaryKeyOnly",
+					"description": "This is very important to calculate the Record_Start_Date in AddDimensionColumns and set it to 1900-01-01 if the BusinessParimaryKey does not exist. Do NOT delete it."
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     LoadDate as string ('2025-12-10T00:00:00Z'),",
+				"     BusinessKey as string ('Band_Name'),",
+				"     SurrogateKey as string ('Customer_Credit_Score_Band_SKey'),",
+				"     DimensionName as string ('DIM_Customer_Credit_Score_Band'),",
+				"     SCD1Columns as string[] (['default'])",
+				"}",
+				"source(output(",
+				"          Min_Score as integer,",
+				"          Max_Score as integer,",
+				"          Band_Name as string,",
+				"          Description as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'lookup/dbo/Credit_Score_Band') ~> SourceSilverLookupCustomerCreditScoreBand",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: ($DimensionName)) ~> ExistingDimensionTable",
+				"source(useSchema: false,",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delimited',",
+				"     fileSystem: 'silver',",
+				"     columnDelimiter: ',',",
+				"     escapeChar: '\\\\',",
+				"     quoteChar: '\\\"',",
+				"     columnNamesAsHeader: true,",
+				"     wildcardPaths:['Global/dbo/SurrogateKey.csv']) ~> SourceSKey",
+				"SourceSilverLookupCustomerCreditScoreBand window(over(TablePrimaryKey),",
+				"     asc(RecordEffectiveDate, true),",
+				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> window01SCD",
+				"window01SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter01ForDate",
+				"Filter01ForDate select(mapColumn(",
+				"          Min_Score,",
+				"          Max_Score,",
+				"          Band_Name,",
+				"          Description,",
+				"          RecordStartDate,",
+				"          RecordEndDate,",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey,",
+				"          RecordEffectiveDate",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select01Columns",
+				"joinCheckForBusinessKeyExistance derive(Record_Start_Date = iif(isNull(toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly'))),toDate('1900-01-01'),toDate($LoadDate)),",
+				"          Record_End_Date = toDate('2999-12-31'),",
+				"          Record_IsCurrent_Flag = 'Y',",
+				"          Customer_Credit_Score_Band_SKey = iif(isNull(MaxSurrogateKey),toLong(byName($SurrogateKey)),toLong(byName($SurrogateKey))+MaxSurrogateKey)) ~> AddDimensionColumns",
+				"NewAndUpdatedRows keyGenerate(output(Customer_Credit_Score_Band_SKey as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> AddSKey",
+				"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
+				"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName($SurrogateKey)))) ~> GetMaxSurrogateKey",
+				"select01Columns derive(ChangeHash = sha2(256, toString(columns())),",
+				"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
+				"AddHashInput, FilterForActive exists(BusinessPrimaryKey == toString(byName('BusinessPrimaryKey','FilterForActive'))",
+				"&& ChangeHash == toString(byName('ChangeHash','FilterForActive')),",
+				"     negate:true,",
+				"     broadcast: 'right')~> NewAndUpdatedRows",
+				"FilterForActive, NewAndUpdatedRows exists(toString(byName('BusinessPrimaryKey', 'FilterForActive')) == BusinessPrimaryKey,",
+				"     negate:false,",
+				"     broadcast: 'right')~> FilterForUpdatedValues",
+				"AddSKey, GetMaxSurrogateKey join(toLong(byName($SurrogateKey)) == MaxSurrogateKey || true(),",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> JoinWithMaxSurrogateKey",
+				"AddDimensionColumns select(mapColumn(",
+				"          each(match(in(['Customer_Credit_Score_Band_SKey'],name))),",
+				"          each(match(in(['Min_Score'],name))),",
+				"          each(match(in(['Max_Score'],name))),",
+				"          each(match(in(['Band_Name'],name))),",
+				"          each(match(in(['Description'],name))),",
+				"          each(match(in(['Record_Start_Date'],name))),",
+				"          each(match(in(['Record_End_Date'],name))),",
+				"          each(match(in(['Record_IsCurrent_Flag'],name))),",
+				"          each(match(in(['BusinessPrimaryKey'],name))),",
+				"          each(match(in(['ChangeHash'],name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"selectSkey derive(Record_End_Date = addDays(toDate($LoadDate),-1),",
+				"          Record_IsCurrent_Flag = 'N') ~> UpdateObsolete",
+				"UpdateObsolete alterRow(updateIf(true())) ~> MarkAsUpdate",
+				"SourceSKey derive(Customer_Credit_Score_Band_SKey = toLong(byName('SKey')),",
+				"          Min_Score = toInteger(-2),",
+				"          Max_Score = toInteger(-2),",
+				"          Band_Name = 'No Band Assigned',",
+				"          Description = 'InActive',",
+				"          Record_Start_Date = toDate('1900-01-01'),",
+				"          Record_End_Date = toDate('2999-12-31'),",
+				"          Record_IsCurrent_Flag = 'Y',",
+				"          BusinessPrimaryKey = toString('-2'),",
+				"          ChangeHash = 'No Change Hash') ~> derivedDummyColumn",
+				"derivedDummyColumn select(mapColumn(",
+				"          each(match(!in(['SKey'],name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectDefaultSkeyColumns",
+				"JoinWithMaxSurrogateKey, selectBusinessPrimaryKeyOnly join(BusinessPrimaryKey == toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly')),",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinCheckForBusinessKeyExistance",
+				"selectDefaultSkeyColumns alterRow(upsertIf(true())) ~> MarkAsUpsert",
+				"FilterForUpdatedValues select(mapColumn(",
+				"          each(match(!in(['xxx'],name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectSkey",
+				"selectFinalColumns alterRow(insertIf(true())) ~> MarkAsInsert",
+				"MarkAsUpdate select(mapColumn(",
+				"          each(match(!in(['xxx'],name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
+				"MarkAsInsert, DropUnwantedColumns union(byName: true)~> UnionAllData",
+				"FilterForActive select(mapColumn(",
+				"          each(match(in(['BusinessPrimaryKey'],name)),",
+				"               concat('Existing_',$$) = $$)",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectBusinessPrimaryKeyOnly",
+				"UnionAllData sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: ($DimensionName),",
+				"     mergeSchema: false,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: true,",
+				"     upsertable: false,",
+				"     keys:[($SurrogateKey)],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     saveOrder: 1,",
+				"     mapColumn(",
+				"          Customer_Credit_Score_Band_SKey,",
+				"          Min_Score,",
+				"          Max_Score,",
+				"          Band_Name,",
+				"          Description,",
+				"          Record_Start_Date,",
+				"          Record_End_Date,",
+				"          Record_IsCurrent_Flag,",
+				"          BusinessPrimaryKey,",
+				"          ChangeHash",
+				"     )) ~> SinkDimensionTable",
+				"MarkAsUpsert sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: ($DimensionName),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: false,",
+				"     upsertable: true,",
+				"     keys:[($SurrogateKey)],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     saveOrder: 2) ~> SinkFirstMember"
+			]
+		}
+	}
+}
