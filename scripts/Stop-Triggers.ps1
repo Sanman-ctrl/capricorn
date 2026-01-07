@@ -38,7 +38,7 @@ try {
     # 3. Critical Verification: Polling loop to handle asynchronous spin-down
     Write-Host "Entering polling loop to verify trigger states..."
     $allStopped = $false
-    $timeoutSeconds = 300 
+    $timeoutSeconds = 600 
     $elapsedSeconds = 0
     $interval = 10
 
