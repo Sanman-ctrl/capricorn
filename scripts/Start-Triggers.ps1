@@ -1,8 +1,5 @@
 <#
-.SYNOPSIS
-    Restarts triggers in an Azure Synapse Workspace after deployment.
-.DESCRIPTION
-    This script iterates through triggers and starts them to restore operational state.
+Author: Thulani Mngadi
 #>
 
 param (
