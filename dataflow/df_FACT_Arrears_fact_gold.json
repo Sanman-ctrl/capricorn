@@ -63,7 +63,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sinkFactTransactionEverest"
+					"name": "sink1"
 				}
 			],
 			"transformations": [
@@ -110,9 +110,6 @@
 					"name": "selectFinalColumns"
 				},
 				{
-					"name": "FilterforDeltaEverestTransactions"
-				},
-				{
 					"name": "derivedUnknownKeys"
 				},
 				{
@@ -126,9 +123,6 @@
 				},
 				{
 					"name": "aggregateMaxTransdateAccount"
-				},
-				{
-					"name": "filterStatusClosed"
 				},
 				{
 					"name": "filterPeriodTransactionDate"
@@ -201,6 +195,9 @@
 				},
 				{
 					"name": "union1"
+				},
+				{
+					"name": "filterClosed"
 				}
 			],
 			"scriptLines": [
@@ -582,7 +579,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMAccount",
-				"FilterforDeltaEverestTransactions select(mapColumn(",
+				"sourceLoanAccountStatistics select(mapColumn(",
 				"          Account_Number,",
 				"          Account_Type,",
 				"          Account_Create_Date,",
@@ -755,7 +752,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
-				"sourceLoanAccountStatistics filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateLoanAccountStatistics),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateLoanAccountStatistics),19),'T',' ')) ~> FilterforDeltaEverestTransactions",
 				"lookupDIMCustomerTo derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1))),",
 				"          TSInserted = currentUTC()) ~> derivedUnknownKeys",
 				"selectAccountTransactionDate filter(toString(Transaction_Date,'MMyyyy')==toString('072025')) ~> filterPeriod",
@@ -769,9 +765,8 @@
 				"     MTransaction_Date = max(Transaction_Date)) ~> aggregateMaxTransactionDate",
 				"aggregateMaxTransactionDate aggregate(groupBy(Account_Number),",
 				"     maxMTransaction_Date = max(MTransaction_Date)) ~> aggregateMaxTransdateAccount",
-				"selectLoanAccountStatistics filter(Status == 'Closed') ~> filterStatusClosed",
-				"filterStatusClosed filter(toString(Transaction_Date,'MMyyyy')==toString('072025')) ~> filterPeriodTransactionDate",
-				"filterPeriodTransactionDate, selectLoanAccountStatisticsMTDACC exists(selectLoanAccountStatistics@Transaction_Date == selectLoanAccountStatisticsMTDACC@Transaction_Date",
+				"selectLoanAccountStatistics filter(Account_Closed_Date >= toDate('2025-07-01') && Account_Closed_Date <= toDate('2025-07-31')) ~> filterPeriodTransactionDate",
+				"filterClosed, selectLoanAccountStatisticsMTDACC exists(selectLoanAccountStatistics@Transaction_Date == selectLoanAccountStatisticsMTDACC@Transaction_Date",
 				"     && selectLoanAccountStatistics@Account_Number == selectLoanAccountStatisticsMTDACC@Account_Number,",
 				"     negate:false,",
 				"     broadcast: 'right')~> existsClosedTransactiondate",
@@ -929,11 +924,12 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectIn",
 				"selectIn, selectNotIn, selectClosed union(byName: true)~> union1",
-				"selectFinalColumns sink(allowSchemaDrift: true,",
+				"filterPeriodTransactionDate filter(Status == 'Closed') ~> filterClosed",
+				"selectClosed sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
-				"     folderPath: 'FACT_Transaction_Everest',",
+				"     folderPath: 'closedArrears',",
 				"     mergeSchema: false,",
 				"     autoCompact: true,",
 				"     optimizedWrite: true,",
@@ -946,7 +942,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkFactTransactionEverest"
+				"     skipDuplicateMapOutputs: true) ~> sink1"
 			]
 		}
 	}
