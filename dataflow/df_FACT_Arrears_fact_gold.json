@@ -40,7 +40,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sourceDIMBranch"
+					"name": "sourceSilverLoanInterest"
 				},
 				{
 					"linkedService": {
@@ -70,10 +70,10 @@
 					"name": "selectLoanAccountStatistics"
 				},
 				{
-					"name": "selectDIMCustomer"
+					"name": "selectLoanAccount"
 				},
 				{
-					"name": "selectDIMBranch"
+					"name": "selectLoanInterest"
 				},
 				{
 					"name": "selectDIMEmployee"
@@ -109,13 +109,28 @@
 					"name": "derivedUnknownKeys"
 				},
 				{
-					"name": "filter1"
+					"name": "filterPeriod"
+				},
+				{
+					"name": "selectAccountTransactionDate"
+				},
+				{
+					"name": "aggregateMaxTransactionDate"
+				},
+				{
+					"name": "aggregateMaxTransdateAccount"
+				},
+				{
+					"name": "filterStatusClosed"
+				},
+				{
+					"name": "filterPeriodTransactionDate"
+				},
+				{
+					"name": "existsTransactiondate"
 				},
 				{
 					"name": "select1"
-				},
-				{
-					"name": "aggregate1"
 				}
 			],
 			"scriptLines": [
@@ -327,8 +342,8 @@
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: false,",
 				"     format: 'delta',",
-				"     fileSystem: 'gold',",
-				"     folderPath: 'DIM_Branch') ~> sourceDIMBranch",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'phoenix_bwk/dbo/Loan_Interest') ~> sourceSilverLoanInterest",
 				"source(output(",
 				"          Employee_SKey as long,",
 				"          Employee_ID as integer,",
@@ -410,20 +425,33 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectLoanAccountStatistics",
-				"aggregate1 select(mapColumn(",
+				"aggregateMaxTransdateAccount select(mapColumn(",
 				"          Account_Number,",
-				"          Transaction_Date = MTransaction_Date",
+				"          Transaction_Date = maxMTransaction_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectDIMCustomer",
-				"sourceDIMBranch select(mapColumn(",
+				"     skipDuplicateMapOutputs: true) ~> selectLoanAccount",
+				"sourceSilverLoanInterest select(mapColumn(",
 				"          Branch_SKey,",
 				"          Branch_Number,",
+				"          Branch_Name,",
+				"          Branch_Short_Name,",
+				"          Branch_Status,",
+				"          Effective_Date,",
+				"          Address_Line_1,",
+				"          Address_Line_2,",
+				"          Address_Line_3,",
+				"          Branch_City,",
+				"          Branch_Region,",
+				"          Routing_Number,",
 				"          Record_Start_Date,",
-				"          Record_End_Date",
+				"          Record_End_Date,",
+				"          Record_IsCurrent_Flag,",
+				"          BusinessPrimaryKey,",
+				"          ChangeHash",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectDIMBranch",
+				"     skipDuplicateMapOutputs: true) ~> selectLoanInterest",
 				"sourceDIMEmployee select(mapColumn(",
 				"          Employee_SKey,",
 				"          Employee_ID,",
@@ -497,7 +525,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectNeededColumns3",
-				"selectNeededColumns3, selectDIMCustomer lookup(From_Customer_Number == Customer_Number",
+				"selectNeededColumns3, selectLoanAccount lookup(From_Customer_Number == Customer_Number",
 				"     && RSP_Date >= Record_Start_Date",
 				"     && RSP_Date <= Record_End_Date,",
 				"     multiple: false,",
@@ -532,7 +560,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectNeededColumns4",
-				"selectNeededColumns4, selectDIMCustomer lookup(To_Customer_Number == Customer_Number",
+				"selectNeededColumns4, selectLoanAccount lookup(To_Customer_Number == Customer_Number",
 				"     && RSP_Date >= Record_Start_Date",
 				"     && RSP_Date <= Record_End_Date,",
 				"     multiple: false,",
@@ -555,16 +583,42 @@
 				"sourceLoanAccountStatistics filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateLoanAccountStatistics),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateLoanAccountStatistics),19),'T',' ')) ~> FilterforDeltaEverestTransactions",
 				"lookupDIMCustomerTo derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1))),",
 				"          TSInserted = currentUTC()) ~> derivedUnknownKeys",
-				"select1 filter(toString(Transaction_Date,'MMyyyy')==toString('072025') ) ~> filter1",
+				"selectAccountTransactionDate filter(toString(Transaction_Date,'MMyyyy')==toString('072025') ) ~> filterPeriod",
 				"sourceLoanAccountStatisticsMTDACC select(mapColumn(",
 				"          Account_Number,",
 				"          Transaction_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectAccountTransactionDate",
+				"filterPeriod aggregate(groupBy(Account_Number),",
+				"     MTransaction_Date = max(Transaction_Date)) ~> aggregateMaxTransactionDate",
+				"aggregateMaxTransactionDate aggregate(groupBy(Account_Number),",
+				"     maxMTransaction_Date = max(MTransaction_Date)) ~> aggregateMaxTransdateAccount",
+				"selectLoanAccountStatistics filter(Status == 'Closed' ",
+				"",
+				") ~> filterStatusClosed",
+				"filterStatusClosed filter(toString(Transaction_Date,'MMyyyy')==toString('072025') ) ~> filterPeriodTransactionDate",
+				"filterPeriodTransactionDate, selectLoanAccount exists(selectLoanAccountStatistics@Transaction_Date == selectLoanAccount@Transaction_Date",
+				"     && selectLoanAccountStatistics@Account_Number == selectLoanAccount@Account_Number,",
+				"     negate:false,",
+				"     broadcast: 'right')~> existsTransactiondate",
+				"existsTransactiondate select(mapColumn(",
+				"          Account_Number,",
+				"          Account_Type,",
+				"          Loan_Amount,",
+				"          Account_Closed_Date,",
+				"          Next_Payment_Amount,",
+				"          Status,",
+				"          Class_Code,",
+				"          Delquent_Amount,",
+				"          Delq_Date,",
+				"          Current_Balance,",
+				"          Loan_Maturity_Date,",
+				"          Late_Fees_Due,",
+				"          Loan_Fees_Due",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
-				"filter1 aggregate(groupBy(Account_Number,",
-				"          Transaction_Date),",
-				"     MTransaction_Date = max(Transaction_Date)) ~> aggregate1",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
