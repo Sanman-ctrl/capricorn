@@ -245,7 +245,16 @@
 					"name": "select1"
 				},
 				{
-					"name": "derivedColumn3"
+					"name": "derivedPayment"
+				},
+				{
+					"name": "derivedColumn4"
+				},
+				{
+					"name": "derivedArrearsCalcs"
+				},
+				{
+					"name": "derivedArrearsZero"
 				}
 			],
 			"scriptLines": [
@@ -764,7 +773,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectLoanAccount",
-				"select1 derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1))),",
+				"derivedColumn4 derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1))),",
 				"          TSInserted = currentUTC()) ~> derivedUnknownKeys",
 				"selectAccountTransactionDate filter(toString(Transaction_Date,'MMyyyy')==toString('072025')) ~> filterPeriod",
 				"sourceLoanAccountStatisticsMTDACC select(mapColumn(",
@@ -1049,7 +1058,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinPaymentbuild",
-				"derivedColumn3 select(mapColumn(",
+				"derivedArrearsZero select(mapColumn(",
 				"          Account_Number = selectScheduleNo1@Account_Number,",
 				"          Account_Type,",
 				"          Loan_Amount,",
@@ -1080,11 +1089,18 @@
 				"          Escrow_Balance,",
 				"          Escrow_Balance1,",
 				"          Account_Number = selectPaymentBuild@Account_Number,",
-				"          Payment",
+				"          Payment,",
+				"          Payment1",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
-				"joinPaymentbuild derive(Payment1 = iifNull(Payment,0)) ~> derivedColumn3"
+				"joinPaymentbuild derive(Payment1 = iifNull(Payment,0)) ~> derivedPayment",
+				"select1 derive() ~> derivedColumn4",
+				"derivedPayment derive(Arrears_Number = iif(Arrears_Amount1 > 0 && Payment1> 0 && Report_Date==toString('Jul 2025')\r",
+				"                , round(Arrears_Amount1/Payment1,6)\r",
+				"               , toDouble(0.00)),",
+				"          Arrears_No_days_Calc =  iif(Arrears_Amount1 > 0 ,minus(toDate('2025-07-01 00:00:00')+1,Delq_Date_Stat),0)) ~> derivedArrearsCalcs",
+				"derivedArrearsCalcs derive(Arrears_Amount_Upd1_zero = iif(Arrears_Number == 0 && Arrears_Amount1  > 0 && Arrears_No_days_Calc == 0 && Class_Code ==554 , 0.0 , toFloat(Arrears_Amount1))) ~> derivedArrearsZero"
 			]
 		}
 	}
