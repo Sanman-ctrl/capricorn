@@ -256,7 +256,7 @@
 					"name": "joinPaymentbuild"
 				},
 				{
-					"name": "select1"
+					"name": "selectArrearsAmtUpd"
 				},
 				{
 					"name": "derivedPayment"
@@ -268,7 +268,7 @@
 					"name": "derivedArrearsZero"
 				},
 				{
-					"name": "derivedColumn3"
+					"name": "derivedArrearsAmtUpd"
 				},
 				{
 					"name": "joinExch"
@@ -289,7 +289,28 @@
 					"name": "selectRate1"
 				},
 				{
-					"name": "join1"
+					"name": "joinExchange"
+				},
+				{
+					"name": "filterCurrency"
+				},
+				{
+					"name": "joinCurrency"
+				},
+				{
+					"name": "filterCurrentBalance"
+				},
+				{
+					"name": "selectCurrent"
+				},
+				{
+					"name": "derivedCurrent"
+				},
+				{
+					"name": "joinCurrentBalCol"
+				},
+				{
+					"name": "selectFinalCurrent"
 				}
 			],
 			"scriptLines": [
@@ -858,7 +879,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectLoanAccount",
-				"select1 derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1))),",
+				"selectArrearsAmtUpd derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1))),",
 				"          TSInserted = currentUTC()) ~> derivedUnknownKeys",
 				"selectAccountTransactionDate filter(toString(Transaction_Date,'MMyyyy')==toString('072025')) ~> filterPeriod",
 				"sourceLoanAccountStatisticsMTDACC select(mapColumn(",
@@ -1143,7 +1164,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinPaymentbuild",
-				"derivedColumn3 select(mapColumn(",
+				"derivedArrearsAmtUpd select(mapColumn(",
 				"          Account_Number = selectScheduleNo1@Account_Number,",
 				"          Account_Type,",
 				"          Loan_Amount,",
@@ -1178,7 +1199,7 @@
 				"          Payment1",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
+				"     skipDuplicateMapOutputs: true) ~> selectArrearsAmtUpd",
 				"joinPaymentbuild derive(Payment1 = iifNull(Payment,0)) ~> derivedPayment",
 				"derivedPayment derive(Arrears_Number = iif(Arrears_Amount1 > 0 && Payment1> 0 && Report_Date==toString('Jul 2025')\r",
 				"                , round(Arrears_Amount1/Payment1,6)\r",
@@ -1188,7 +1209,7 @@
 				"derivedArrearsZero derive(Arrears_Amount_Upd1_zero1 = iif(Delquent_Indicator== 0\r",
 				"                         && Delquent_Indicator == 0\r",
 				"                         && Arrears_Amount1 > 0, 0.00 \r",
-				"          , Arrears_Amount_Upd1_zero)) ~> derivedColumn3",
+				"          , Arrears_Amount_Upd1_zero)) ~> derivedArrearsAmtUpd",
 				"sourceExchangeRate, sourceCurrency join(sourceExchangeRate@Currency_ID == sourceCurrency@Currency_ID,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
@@ -1223,7 +1244,41 @@
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'right')~> join1"
+				"     broadcast: 'right')~> joinExchange",
+				"joinExchange filter(Currency_ISO_Code != 'NAD') ~> filterCurrency",
+				"filterCurrency, selectArrearsAmtUpd join(sourceLoanAccountStatisticsMTDACC@Account_Number == selectArrearsAmtUpd@Account_Number",
+				"     && sourceLoanAccountStatisticsMTDACC@Account_Type == selectArrearsAmtUpd@Account_Type,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinCurrency",
+				"joinCurrency filter(selectArrearsAmtUpd@Current_Balance !=0) ~> filterCurrentBalance",
+				"filterCurrentBalance select(mapColumn(",
+				"          Account_Number = selectArrearsAmtUpd@Account_Number,",
+				"          Account_Type = selectArrearsAmtUpd@Account_Type,",
+				"          Current_Balance = selectArrearsAmtUpd@Current_Balance,",
+				"          Report_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectCurrent",
+				"selectCurrent derive(Current_Balance_FX = Current_Balance,",
+				"          Current_Balance1 = toString('null')) ~> derivedCurrent",
+				"derivedUnknownKeys, selectFinalCurrent join(Account_Number == Account_Number_FX",
+				"     && Account_Type == Account_Type_FX,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinCurrentBalCol",
+				"derivedCurrent select(mapColumn(",
+				"          Account_Number_FX = Account_Number,",
+				"          Account_Type_FX = Account_Type,",
+				"          Current_Balance_FX = Current_Balance,",
+				"          Report_Date_FX = Report_Date,",
+				"          Current_Balance_FX,",
+				"          Current_Balance1_FX = Current_Balance1",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalCurrent"
 			]
 		}
 	}
