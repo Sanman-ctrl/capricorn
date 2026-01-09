@@ -69,6 +69,20 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sourceLoanPaymentSchedule"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sourceExchangeRate"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sourceCurrency"
 				}
 			],
 			"sinks": [],
@@ -248,13 +262,34 @@
 					"name": "derivedPayment"
 				},
 				{
-					"name": "derivedColumn4"
-				},
-				{
 					"name": "derivedArrearsCalcs"
 				},
 				{
 					"name": "derivedArrearsZero"
+				},
+				{
+					"name": "derivedColumn3"
+				},
+				{
+					"name": "joinExch"
+				},
+				{
+					"name": "aggregateMaxPtID"
+				},
+				{
+					"name": "joinPtID"
+				},
+				{
+					"name": "select2"
+				},
+				{
+					"name": "derivedColumn4"
+				},
+				{
+					"name": "selectRate1"
+				},
+				{
+					"name": "join1"
 				}
 			],
 			"scriptLines": [
@@ -701,6 +736,56 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: 'phoenix_bwk/dbo/Loan_Payment_Schedule') ~> sourceLoanPaymentSchedule",
+				"source(output(",
+				"          Currency_ID as integer,",
+				"          Exchange_Index_ID as integer,",
+				"          Rate_1 as decimal(21,6),",
+				"          Rate_2 as decimal(21,6),",
+				"          Rate_3 as decimal(21,6),",
+				"          Rate_4 as decimal(21,6),",
+				"          Rate_5 as decimal(21,6),",
+				"          Rate_6 as decimal(21,6),",
+				"          Verified as string,",
+				"          Threshold as decimal(21,6),",
+				"          Rate_Type as string,",
+				"          Employee_ID as integer,",
+				"          Create_Date as date,",
+				"          Row_Version as integer,",
+				"          Pt_ID as integer,",
+				"          SourceSystemName as string,",
+				"          BusinessDate as date,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'phoenix_bwk/dbo/Exchange_Rate') ~> sourceExchangeRate",
+				"source(output(",
+				"          Currency_ID as integer,",
+				"          Currency_ISO_Code as string,",
+				"          Currency_Symbol as string,",
+				"          Effective_Date as date,",
+				"          Currency_Status as string,",
+				"          Currency_Description as string,",
+				"          Employee_ID as integer,",
+				"          Create_Date_Time as timestamp,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'phoenix_bwk/dbo/Currency') ~> sourceCurrency",
 				"sourceDIMDate select(mapColumn(",
 				"          Date_SKey,",
 				"          Full_Date",
@@ -773,7 +858,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectLoanAccount",
-				"derivedColumn4 derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1))),",
+				"select1 derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1))),",
 				"          TSInserted = currentUTC()) ~> derivedUnknownKeys",
 				"selectAccountTransactionDate filter(toString(Transaction_Date,'MMyyyy')==toString('072025')) ~> filterPeriod",
 				"sourceLoanAccountStatisticsMTDACC select(mapColumn(",
@@ -1058,7 +1143,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinPaymentbuild",
-				"derivedArrearsZero select(mapColumn(",
+				"derivedColumn3 select(mapColumn(",
 				"          Account_Number = selectScheduleNo1@Account_Number,",
 				"          Account_Type,",
 				"          Loan_Amount,",
@@ -1095,12 +1180,50 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
 				"joinPaymentbuild derive(Payment1 = iifNull(Payment,0)) ~> derivedPayment",
-				"select1 derive() ~> derivedColumn4",
 				"derivedPayment derive(Arrears_Number = iif(Arrears_Amount1 > 0 && Payment1> 0 && Report_Date==toString('Jul 2025')\r",
 				"                , round(Arrears_Amount1/Payment1,6)\r",
 				"               , toDouble(0.00)),",
 				"          Arrears_No_days_Calc =  iif(Arrears_Amount1 > 0 ,minus(toDate('2025-07-01 00:00:00')+1,Delq_Date_Stat),0)) ~> derivedArrearsCalcs",
-				"derivedArrearsCalcs derive(Arrears_Amount_Upd1_zero = iif(Arrears_Number == 0 && Arrears_Amount1  > 0 && Arrears_No_days_Calc == 0 && Class_Code ==554 , 0.0 , toFloat(Arrears_Amount1))) ~> derivedArrearsZero"
+				"derivedArrearsCalcs derive(Arrears_Amount_Upd1_zero = iif(Arrears_Number == 0 && Arrears_Amount1  > 0 && Arrears_No_days_Calc == 0 && Class_Code ==554 , 0.0 , toFloat(Arrears_Amount1))) ~> derivedArrearsZero",
+				"derivedArrearsZero derive(Arrears_Amount_Upd1_zero1 = iif(Delquent_Indicator== 0\r",
+				"                         && Delquent_Indicator == 0\r",
+				"                         && Arrears_Amount1 > 0, 0.00 \r",
+				"          , Arrears_Amount_Upd1_zero)) ~> derivedColumn3",
+				"sourceExchangeRate, sourceCurrency join(sourceExchangeRate@Currency_ID == sourceCurrency@Currency_ID,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinExch",
+				"joinExch aggregate(groupBy(sourceExchangeRate@Currency_ID,",
+				"          Currency_ISO_Code),",
+				"     MaxPt_ID = max(Pt_ID)) ~> aggregateMaxPtID",
+				"aggregateMaxPtID, sourceExchangeRate join(MaxPt_ID == Pt_ID,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinPtID",
+				"joinPtID select(mapColumn(",
+				"          Currency_ID = aggregateMaxPtID@Currency_ID,",
+				"          Currency_ISO_Code,",
+				"          MaxPt_ID,",
+				"          Rate_1",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select2",
+				"select2 derive(R1 = toDecimal(Rate_1, 19, 1)) ~> derivedColumn4",
+				"derivedColumn4 select(mapColumn(",
+				"          Currency_ID,",
+				"          Currency_ISO_Code,",
+				"          MaxPt_ID,",
+				"          R1",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectRate1",
+				"sourceLoanAccountStatisticsMTDACC, selectRate1 join(sourceLoanAccountStatisticsMTDACC@Currency_ID == selectRate1@Currency_ID,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> join1"
 			]
 		}
 	}
