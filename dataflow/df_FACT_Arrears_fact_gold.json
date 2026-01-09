@@ -55,17 +55,16 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sourceSilverLoanRisk"
-				}
-			],
-			"sinks": [
+				},
 				{
 					"linkedService": {
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "sourceLoanAccStatArrears"
 				}
 			],
+			"sinks": [],
 			"transformations": [
 				{
 					"name": "selectDIMDate"
@@ -174,6 +173,15 @@
 				},
 				{
 					"name": "filterClosed"
+				},
+				{
+					"name": "join1"
+				},
+				{
+					"name": "selectLoanAccStatArrears"
+				},
+				{
+					"name": "exists1"
 				}
 			],
 			"scriptLines": [
@@ -536,6 +544,12 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: 'phoenix_bwk/dbo/Loan_Risk') ~> sourceSilverLoanRisk",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'phoenix_bwk/dbo/Loan_Account_Statistics') ~> sourceLoanAccStatArrears",
 				"sourceDIMDate select(mapColumn(",
 				"          Date_SKey,",
 				"          Full_Date",
@@ -608,7 +622,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectLoanAccount",
-				"union1 derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1))),",
+				"join1 derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1))),",
 				"          TSInserted = currentUTC()) ~> derivedUnknownKeys",
 				"selectAccountTransactionDate filter(toString(Transaction_Date,'MMyyyy')==toString('072025')) ~> filterPeriod",
 				"sourceLoanAccountStatisticsMTDACC select(mapColumn(",
@@ -677,7 +691,7 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinLoanRiskNotIn",
 				"joinLoanRiskNotIn filter(toString(Transaction_Date,'MMyyyy')==toString('072025')) ~> filterfilterPeriodTransactionDateNotIn",
-				"filterfilterPeriodTransactionDateNotIn filter(!in(['Closed','NonAccrual', 'Active Charge-Off', 'Inactive Charge-Off'],Status)) ~> filterStatusNotIn",
+				"filterfilterPeriodTransactionDateNotIn filter(Status=='Active') ~> filterStatusNotIn",
 				"filterStatusNotIn, selectLoanAccountStatisticsMTDACC exists(selectLoanAccountStatistics@Transaction_Date == selectLoanAccountStatisticsMTDACC@Transaction_Date",
 				"     && selectLoanAccountStatistics@Account_Number == selectLoanAccountStatisticsMTDACC@Account_Number,",
 				"     negate:false,",
@@ -777,24 +791,16 @@
 				"     skipDuplicateMapOutputs: true) ~> selectIn",
 				"selectIn, selectNotIn, selectClosed union(byName: true)~> union1",
 				"filterPeriodTransactionDate filter(Status == 'Closed') ~> filterClosed",
-				"union1 sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'gold',",
-				"     folderPath: 'Arrears',",
-				"     mergeSchema: false,",
-				"     autoCompact: false,",
-				"     optimizedWrite: false,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: true,",
-				"     updateable: false,",
-				"     upsertable: false,",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"union1 join(ERROR_FUNCTION('') == ERROR_FUNCTION(''),",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> join1",
+				"sourceLoanAccStatArrears select(skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectLoanAccStatArrears",
+				"selectLoanAccStatArrears, selectLoanAccountStatisticsMTDACC exists(ERROR_FUNCTION('') == Transaction_Date,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> exists1"
 			]
 		}
 	}
