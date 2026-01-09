@@ -62,6 +62,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sourceSilverEscrow"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sourceLoanPaymentSchedule"
 				}
 			],
 			"sinks": [],
@@ -194,6 +201,51 @@
 				},
 				{
 					"name": "joinEscrow"
+				},
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "selectScheduleNo1"
+				},
+				{
+					"name": "selectLoanPaymentSchedule"
+				},
+				{
+					"name": "filterStatusActive"
+				},
+				{
+					"name": "aggregatePaySchedule"
+				},
+				{
+					"name": "joinSheduleNo2"
+				},
+				{
+					"name": "selectSheduleNo2"
+				},
+				{
+					"name": "derivedColumn2"
+				},
+				{
+					"name": "selectScheduleEscrow"
+				},
+				{
+					"name": "joinPayment"
+				},
+				{
+					"name": "filterPayment"
+				},
+				{
+					"name": "selectPaymentBuild"
+				},
+				{
+					"name": "joinPaymentbuild"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "derivedColumn3"
 				}
 			],
 			"scriptLines": [
@@ -614,6 +666,32 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: 'phoenix_bwk/dbo/Loan_Escrow') ~> sourceSilverEscrow",
+				"source(output(",
+				"          Account_Number as long,",
+				"          Account_Type as string,",
+				"          Payment_Schedule_Id_Number as integer,",
+				"          Effective_Date as timestamp,",
+				"          Status_Sort as integer,",
+				"          Status as string,",
+				"          Row_Version as integer,",
+				"          Pt_Id as integer,",
+				"          Last_Payment_Number as integer,",
+				"          Payment_Due_Date as timestamp,",
+				"          Amount as decimal(21,6),",
+				"          Transfer_Account_Number as string,",
+				"          Transfer_Account_Type as string,",
+				"          Transfer_Routing_Number as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'phoenix_bwk/dbo/Loan_Payment_Schedule') ~> sourceLoanPaymentSchedule",
 				"sourceDIMDate select(mapColumn(",
 				"          Date_SKey,",
 				"          Full_Date",
@@ -686,7 +764,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectLoanAccount",
-				"joinEscrow derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1))),",
+				"select1 derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1))),",
 				"          TSInserted = currentUTC()) ~> derivedUnknownKeys",
 				"selectAccountTransactionDate filter(toString(Transaction_Date,'MMyyyy')==toString('072025')) ~> filterPeriod",
 				"sourceLoanAccountStatisticsMTDACC select(mapColumn(",
@@ -885,7 +963,128 @@
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'right')~> joinEscrow"
+				"     broadcast: 'right')~> joinEscrow",
+				"joinEscrow derive(Escrow_Balance1 = iifNull(-Escrow_Balance,0),",
+				"          Art_6C = (Current_Balance+Interest+iifNull(-Escrow_Balance,0)+Late_Fees_Due+Loan_Fees_Due),",
+				"          Maturity_Indicator = iif(Loan_Maturity_Date < toDate('2025-07-01 00:00:00'), 1 , 0),",
+				"          Arrears_Amount_Upd1 = iif(Loan_Maturity_Date < toDate('2025-07-01 00:00:00'), (Current_Balance+Interest+iifNull(-Escrow_Balance,0)+Late_Fees_Due+Loan_Fees_Due) , iifNull(Arrears_Amount1,0))) ~> derivedColumn1",
+				"derivedColumn1 select(mapColumn(",
+				"          Account_Number = unionAllStatuses@Account_Number,",
+				"          Account_Type,",
+				"          Loan_Amount,",
+				"          Period,",
+				"          Account_Closed_Date,",
+				"          Effective_Date,",
+				"          Next_Payment_Amount,",
+				"          Status,",
+				"          Class_Code,",
+				"          Delquent_Amount,",
+				"          Delq_Date,",
+				"          Loan_Maturity_Date,",
+				"          Arrears_no_days,",
+				"          Arrears_Amount,",
+				"          Delquent_Indicator,",
+				"          Current_Balance,",
+				"          Interest,",
+				"          Late_Fees_Due,",
+				"          Loan_Fees_Due,",
+				"          Risk_Code,",
+				"          Report_Date,",
+				"          Account_Number_Stat,",
+				"          Delquent_Amount_Stat,",
+				"          Delq_Date_Stat,",
+				"          Delq_Flag_Stat,",
+				"          Arrears_Amount1,",
+				"          delq_ind1,",
+				"          Account_Number = selectLoanEscrow@Account_Number,",
+				"          Escrow_Balance,",
+				"          Escrow_Balance1",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectScheduleNo1",
+				"aggregatePaySchedule select(mapColumn(",
+				"          Account_Number,",
+				"          Schedule_Id",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectLoanPaymentSchedule",
+				"sourceLoanPaymentSchedule filter(Status=='Active') ~> filterStatusActive",
+				"filterStatusActive aggregate(groupBy(Account_Number),",
+				"     Schedule_Id = min(Payment_Schedule_Id_Number)) ~> aggregatePaySchedule",
+				"selectLoanPaymentSchedule, sourceLoanPaymentSchedule join(Schedule_Id == Payment_Schedule_Id_Number",
+				"     && selectLoanPaymentSchedule@Account_Number == sourceLoanPaymentSchedule@Account_Number",
+				"     && toString('Active') == Status,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'left')~> joinSheduleNo2",
+				"joinSheduleNo2 select(mapColumn(",
+				"          Account_Number = selectLoanPaymentSchedule@Account_Number,",
+				"          Amount",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectSheduleNo2",
+				"selectSheduleNo2 derive(Escrow_Amount = 'NULL') ~> derivedColumn2",
+				"derivedColumn2 select(mapColumn(",
+				"          Account_Number,",
+				"          Payment = Amount,",
+				"          Escrow_Amount",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectScheduleEscrow",
+				"selectScheduleEscrow, selectScheduleNo1 join(selectScheduleEscrow@Account_Number == selectScheduleNo1@Account_Number,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinPayment",
+				"joinPayment filter(isNull(Next_Payment_Amount) || Next_Payment_Amount < Payment) ~> filterPayment",
+				"filterPayment select(mapColumn(",
+				"          Account_Number = selectScheduleEscrow@Account_Number,",
+				"          Payment",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectPaymentBuild",
+				"selectScheduleNo1, selectPaymentBuild join(selectScheduleNo1@Account_Number == selectPaymentBuild@Account_Number,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinPaymentbuild",
+				"derivedColumn3 select(mapColumn(",
+				"          Account_Number = selectScheduleNo1@Account_Number,",
+				"          Account_Type,",
+				"          Loan_Amount,",
+				"          Period,",
+				"          Account_Closed_Date,",
+				"          Effective_Date,",
+				"          Next_Payment_Amount,",
+				"          Status,",
+				"          Class_Code,",
+				"          Delquent_Amount,",
+				"          Delq_Date,",
+				"          Loan_Maturity_Date,",
+				"          Arrears_no_days,",
+				"          Arrears_Amount,",
+				"          Delquent_Indicator,",
+				"          Current_Balance,",
+				"          Interest,",
+				"          Late_Fees_Due,",
+				"          Loan_Fees_Due,",
+				"          Risk_Code,",
+				"          Report_Date,",
+				"          Account_Number_Stat,",
+				"          Delquent_Amount_Stat,",
+				"          Delq_Date_Stat,",
+				"          Delq_Flag_Stat,",
+				"          Arrears_Amount1,",
+				"          delq_ind1,",
+				"          Escrow_Balance,",
+				"          Escrow_Balance1,",
+				"          Account_Number = selectPaymentBuild@Account_Number,",
+				"          Payment",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"joinPaymentbuild derive(Payment1 = iifNull(Payment,0)) ~> derivedColumn3"
 			]
 		}
 	}
