@@ -183,13 +183,13 @@
 					"name": "existsInTransactiondate"
 				},
 				{
-					"name": "derivedColumnClosed"
+					"name": "derivedClosed"
 				},
 				{
-					"name": "derivedColumnNotIn"
+					"name": "derivedNotIn"
 				},
 				{
-					"name": "derivedColumnIn"
+					"name": "derivedIn"
 				},
 				{
 					"name": "selectIn"
@@ -318,22 +318,31 @@
 					"name": "selectFinalCurrent"
 				},
 				{
-					"name": "joinLAS"
+					"name": "joinLoanAccountStats"
 				},
 				{
 					"name": "joinCurrRate"
 				},
 				{
-					"name": "select3"
+					"name": "selectNeededColumns"
 				},
 				{
 					"name": "derivedUnknownKeys"
 				},
 				{
-					"name": "derivedColumn5"
+					"name": "derivedForeignExchangeColumn"
 				},
 				{
-					"name": "select4"
+					"name": "selectFinalColumns"
+				},
+				{
+					"name": "lookupAccountSKs"
+				},
+				{
+					"name": "lookupDateSKs"
+				},
+				{
+					"name": "lookupAccountClosedDate"
 				}
 			],
 			"scriptLines": [
@@ -342,7 +351,7 @@
 				"     IncrementalToDateLoanAccountStatistics as string ('2999-12-31T00:00:00.000Z'),",
 				"     IncrementalFromDate as string ('1900-01-01T00:00:00.000Z'),",
 				"     IncrementalToDate as string ('2999-12-31T00:00:00.000Z'),",
-				"     ObjectName as string ('FACT_Transaction_Everest')",
+				"     ObjectName as string ('FACT_Arrears')",
 				"}",
 				"source(output(",
 				"          Account_Number as long,",
@@ -918,7 +927,7 @@
 				"     && selectLoanAccountStatistics@Account_Number == selectLoanAccountStatisticsMTDACC@Account_Number,",
 				"     negate:false,",
 				"     broadcast: 'right')~> existsClosedTransactiondate",
-				"derivedColumnClosed select(mapColumn(",
+				"derivedClosed select(mapColumn(",
 				"          Account_Number,",
 				"          Account_Type,",
 				"          Loan_Amount,",
@@ -974,7 +983,7 @@
 				"     && selectLoanAccountStatistics@Account_Number == selectLoanAccountStatisticsMTDACC@Account_Number,",
 				"     negate:false,",
 				"     broadcast: 'right')~> existsNotInTransactiondate",
-				"derivedColumnNotIn select(mapColumn(",
+				"derivedNotIn select(mapColumn(",
 				"          Account_Number = selectLoanAccountStatistics@Account_Number,",
 				"          Account_Type = selectLoanAccountStatistics@Account_Type,",
 				"          Loan_Amount,",
@@ -1026,22 +1035,22 @@
 				"          Delquent_Indicator_der = 1,",
 				"          Interest_der = 0,",
 				"          Risk_Code_der = iifNull(toInteger(''),0),",
-				"          Report_Date_der = toString(Transaction_Date,'MMM YYYY')) ~> derivedColumnClosed",
+				"          Report_Date_der = toString(Transaction_Date,'MMM YYYY')) ~> derivedClosed",
 				"existsNotInTransactiondate derive(Period_der = toString(Account_Closed_Date,'MMYYYY'),",
 				"          Effective_date_der = toDate(toString('2025-07-01')),",
 				"          Arrears_no_days_der = minus(Account_Closed_Date,Delq_Date)+1,",
 				"          Delquent_Indicator_der = 1,",
 				"          Arrears_Amount_der = 0,",
 				"          Risk_Code_der = iifNull(Risk_Code,0),",
-				"          Report_Date_der = toString(Transaction_Date,'MMM YYYY')) ~> derivedColumnNotIn",
+				"          Report_Date_der = toString(Transaction_Date,'MMM YYYY')) ~> derivedNotIn",
 				"existsInTransactiondate derive(Period_der = toString(Account_Closed_Date,'MMYYYY'),",
 				"          Effective_Date_der = toDate(toString('2025-07-01')),",
 				"          Arrears_no_days_der = minus(Account_Closed_Date,Delq_Date)+1,",
 				"          Delquent_Indicator_der = 1,",
 				"          Arrears_Amount_der = 0,",
 				"          Risk_Code_der = iifNull(Risk_Code,0),",
-				"          Report_Date_der = toString(Transaction_Date,'MMM YYYY')) ~> derivedColumnIn",
-				"derivedColumnIn select(mapColumn(",
+				"          Report_Date_der = toString(Transaction_Date,'MMM YYYY')) ~> derivedIn",
+				"derivedIn select(mapColumn(",
 				"          Account_Number = selectLoanAccountStatistics@Account_Number,",
 				"          Account_Type = selectLoanAccountStatistics@Account_Type,",
 				"          Loan_Amount,",
@@ -1233,7 +1242,7 @@
 				"derivedPayment derive(Arrears_Number = iif(Arrears_Amount_Upd1 > 0 && Payment1> 0 && Report_Date==toString('Jul 2025')\r",
 				"                , round(Arrears_Amount_Upd1/Payment1,6)\r",
 				"               , toDouble(0.00)),",
-				"          Arrears_No_days_Calc =  iif(Arrears_Amount_Upd1 > 0 ,minus(toDate('2025-07-01 00:00:00')+1,Delq_Date_Stat),0)) ~> derivedArrearsCalcs",
+				"          Arrears_No_days_Calc = iif(Arrears_Amount_Upd1 > 0 ,minus(toDate('2025-07-01 00:00:00')+1,Delq_Date_Stat),0)) ~> derivedArrearsCalcs",
 				"derivedArrearsCalcs derive(Arrears_Amount_Upd1_zero = iif(Arrears_Number == 0 && Arrears_Amount_Upd1  > 0 && Arrears_No_days_Calc == 0 && Class_Code ==554 , 0.0 , toFloat(Arrears_Amount_Upd1))) ~> derivedArrearsZero",
 				"derivedArrearsZero derive(Arrears_Amount_Upd1_zero1 = iif(Delquent_Indicator== 0\r",
 				"                         && Delquent_Indicator == 0\r",
@@ -1313,8 +1322,8 @@
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinLAS",
-				"joinLAS, selectRate1 join(sourceLoanAccountStatistics@Currency_ID == selectRate1@Currency_ID,",
+				"     broadcast: 'auto')~> joinLoanAccountStats",
+				"joinLoanAccountStats, selectRate1 join(sourceLoanAccountStatistics@Currency_ID == selectRate1@Currency_ID,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -1360,28 +1369,30 @@
 				"          Currency_ISO_Code",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select3",
-				"derivedColumn5 derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> derivedUnknownKeys",
-				"select3 derive(Current_Balance_NEW = iif(Currency_ISO_Code != 'NAD' && isNull(Current_Balance1) , (Current_Balance_FX * FX_rate) , toDecimal(Current_Balance1,38,6)),",
+				"     skipDuplicateMapOutputs: true) ~> selectNeededColumns",
+				"lookupAccountClosedDate derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> derivedUnknownKeys",
+				"selectNeededColumns derive(Current_Balance_NEW = iif(Currency_ISO_Code != 'NAD' && isNull(Current_Balance1) , (Current_Balance_FX * FX_rate) , toDecimal(Current_Balance1,38,6)),",
 				"          Loan_Amount_NEW = iif(Currency_ISO_Code != 'NAD' && isNull(Current_Balance1) , (Loan_Amount * FX_rate) , toDecimal(Loan_Amount,38,6)),",
 				"          Arrears_Amount_NEW = iif(Currency_ISO_Code != 'NAD' && isNull(Current_Balance1) , (Arrears_Amount_Upd1_zero1 * FX_rate) , toDecimal(Arrears_Amount_Upd1_zero1,38,6)),",
 				"          Payment1 = iif(Currency_ISO_Code != 'NAD' && isNull(Current_Balance1) , (Payment1 * FX_rate) , toDecimal(Payment1,38,6)),",
 				"          Art_6C_NEW = iif(Currency_ISO_Code != 'NAD' && isNull(Current_Balance1) , (Art_6C * FX_rate) , toDecimal(Art_6C,38,6)),",
 				"          Arrears_Amount1_NEW = iif(Currency_ISO_Code != 'NAD' && isNull(Current_Balance1) , (Arrears_Amount_Upd1 * FX_rate) , toDecimal(Arrears_Amount_Upd1,38,6)),",
 				"          Arrears_Amount2_NEW = iif(Currency_ISO_Code != 'NAD' && isNull(Current_Balance1) , (Arrears_Amount_Upd1_zero1 * FX_rate) , toDecimal(Arrears_Amount_Upd1_zero1,38,6)),",
-				"          Delquent_Amount_NEW = iif(Currency_ISO_Code != 'NAD' && isNull(Current_Balance1) , (Delquent_Amount * FX_rate) , toDecimal(Delquent_Amount,38,6))) ~> derivedColumn5",
+				"          Delquent_Amount_NEW = iif(Currency_ISO_Code != 'NAD' && isNull(Current_Balance1) , (Delquent_Amount * FX_rate) , toDecimal(Delquent_Amount,38,6))) ~> derivedForeignExchangeColumn",
 				"derivedUnknownKeys select(mapColumn(",
+				"          Account_SKey,",
 				"          Account_Number,",
-				"          Account_Type,",
+				"          Account_Type = selectNeededColumns@Account_Type,",
 				"          Loan_Amount,",
 				"          Period,",
 				"          Account_Closed_Date,",
+				"          Effective_Date_SKey = Date_SKey,",
 				"          Effective_Date,",
 				"          Next_Payment_Amount,",
 				"          Status,",
 				"          Class_Code,",
 				"          Delquent_Amount,",
-				"          Delq_Date,",
+				"          Delquent_Date = Delq_Date,",
 				"          Loan_Maturity_Date,",
 				"          Arrears_Amount,",
 				"          Current_Balance,",
@@ -1415,8 +1426,23 @@
 				"          Delquent_Amount_NEW",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select4",
-				"select4 sink(allowSchemaDrift: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"derivedForeignExchangeColumn, selectDIMAccount lookup(selectNeededColumns@Account_Number == selectDIMAccount@Account_Number",
+				"     && selectNeededColumns@Account_Type == selectDIMAccount@Account_Type",
+				"     && Effective_Date >= Record_Start_Date",
+				"     && Effective_Date <= Record_End_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'right')~> lookupAccountSKs",
+				"lookupAccountSKs, selectDIMDate lookup(Effective_Date == Full_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'right')~> lookupDateSKs",
+				"lookupDateSKs, selectDIMDate lookup(Account_Closed_Date == selectDIMDate@Full_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'right')~> lookupAccountClosedDate",
+				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
