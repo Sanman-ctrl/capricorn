@@ -141,18 +141,6 @@
 					"name": "aggregateLoanRisk"
 				},
 				{
-					"name": "joinLoanInterestNotIn"
-				},
-				{
-					"name": "joinLoanAccountNotIn"
-				},
-				{
-					"name": "joinLoanRiskNotIn"
-				},
-				{
-					"name": "selectNotIn"
-				},
-				{
 					"name": "joinLoanInterestIN"
 				},
 				{
@@ -160,9 +148,6 @@
 				},
 				{
 					"name": "derivedClosed"
-				},
-				{
-					"name": "derivedNotIn"
 				},
 				{
 					"name": "derivedIn"
@@ -339,31 +324,22 @@
 					"name": "selectMaxRiskCode"
 				},
 				{
-					"name": "filterPeriodTransactionDateNotIn"
-				},
-				{
-					"name": "filterStatusNotIn"
-				},
-				{
 					"name": "joinInTransactiondate"
 				},
 				{
 					"name": "joinClosedTransactiondate"
 				},
 				{
-					"name": "joinNotInTransactiondate"
-				},
-				{
 					"name": "filterPeriodTransactionDateIn"
-				},
-				{
-					"name": "filterStatusIn"
 				},
 				{
 					"name": "joinLoanRiskIn"
 				},
 				{
 					"name": "joinLoanAccountStatisticsMTDACC"
+				},
+				{
+					"name": "splitInvsNotIn"
 				}
 			],
 			"scriptLines": [
@@ -978,48 +954,7 @@
 				"sourceSilverLoanRisk filter(Loan_Risk_Status=='Active') ~> filterActiveStatus",
 				"selectLoanRisk aggregate(groupBy(Account_Number),",
 				"     MaxRiskCode = max(Risk_Code)) ~> aggregateLoanRisk",
-				"filterStatusNotIn, selectLoanInterest join(selectLoanAccountStatistics@Account_Number == selectLoanInterest@Account_Number,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'right')~> joinLoanInterestNotIn",
-				"joinLoanInterestNotIn, selectLoanAccount join(selectLoanAccountStatistics@Account_Number == selectLoanAccount@Account_Number",
-				"     && selectLoanAccountStatistics@Account_Type == selectLoanAccount@Account_Type,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'right')~> joinLoanAccountNotIn",
-				"joinNotInTransactiondate, selectLoanRisk join(selectLoanAccountStatistics@Account_Number == selectLoanRisk@Account_Number,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'right')~> joinLoanRiskNotIn",
-				"derivedNotIn select(mapColumn(",
-				"          Account_Number = selectLoanAccountStatistics@Account_Number,",
-				"          Account_Type = selectLoanAccountStatistics@Account_Type,",
-				"          Loan_Amount,",
-				"          Period = Period_der,",
-				"          Account_Closed_Date,",
-				"          Effective_Date = Effective_date_der,",
-				"          Next_Payment_Amount,",
-				"          Status,",
-				"          Class_Code = selectLoanAccountStatistics@Class_Code,",
-				"          Delquent_Amount,",
-				"          Delq_Date,",
-				"          Loan_Maturity_Date,",
-				"          Arrears_no_days = Arrears_no_days_der,",
-				"          Arrears_Amount = Arrears_Amount_der,",
-				"          Delquent_Indicator = Delquent_Indicator_der,",
-				"          Current_Balance,",
-				"          Interest = Accr_Debit,",
-				"          Late_Fees_Due,",
-				"          Loan_Fees_Due,",
-				"          Risk_Code = Risk_Code_der,",
-				"          Report_Date = Report_Date_der",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectNotIn",
-				"filterStatusIn, selectLoanInterest join(selectLoanAccountStatistics@Account_Number == selectLoanInterest@Account_Number,",
+				"filterPeriodTransactionDateIn, selectLoanInterest join(selectLoanAccountStatistics@Account_Number == selectLoanInterest@Account_Number,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -1036,13 +971,6 @@
 				"          Interest_der = 0,",
 				"          Risk_Code_der = iifNull(toInteger(''),0),",
 				"          Report_Date_der = toString(Transaction_Date,'MMM YYYY')) ~> derivedClosed",
-				"joinLoanRiskNotIn derive(Period_der = toString(Account_Closed_Date,'MMYYYY'),",
-				"          Effective_date_der = toDate(toString('2025-07-01')),",
-				"          Arrears_no_days_der = minus(Account_Closed_Date,Delq_Date)+1,",
-				"          Delquent_Indicator_der = 1,",
-				"          Arrears_Amount_der = 0,",
-				"          Risk_Code_der = iifNull(Risk_Code,0),",
-				"          Report_Date_der = toString(Transaction_Date,'MMM YYYY')) ~> derivedNotIn",
 				"joinLoanRiskIn derive(Period_der = toString(Account_Closed_Date,'MMYYYY'),",
 				"          Effective_Date_der = toDate(toString('2025-07-01')),",
 				"          Arrears_no_days_der = minus(Account_Closed_Date,Delq_Date)+1,",
@@ -1076,7 +1004,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectIn",
-				"selectIn, selectNotIn, selectClosed union(byName: true)~> unionAllStatuses",
+				"splitInvsNotIn@SplitNotIn, splitInvsNotIn@SplitIn, selectClosed union(byName: true)~> unionAllStatuses",
 				"filterPeriodTransactionDate filter(Status == 'Closed') ~> filterClosed",
 				"unionAllStatuses, selectColumnsForArrears join(Account_Number == Account_Number_Stat,",
 				"     joinType:'inner',",
@@ -1673,8 +1601,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectMaxRiskCode",
-				"selectLoanAccountStatistics filter(Transaction_Date >= toDate('2025-07-01') && Transaction_Date <= toDate('2025-07-31')) ~> filterPeriodTransactionDateNotIn",
-				"filterPeriodTransactionDateNotIn filter(!in(['NonAccrual', 'Active Charge-Off', 'Inactive Charge-Off'],Status)) ~> filterStatusNotIn",
 				"joinLoanAccountIn, aggregateMaxTransdateAccount join(selectLoanAccountStatistics@Account_Number == aggregateMaxTransdateAccount@Account_Number",
 				"     && Transaction_Date == maxMTransaction_Date,",
 				"     joinType:'inner',",
@@ -1687,14 +1613,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> joinClosedTransactiondate",
-				"joinLoanAccountNotIn, aggregateMaxTransdateAccount join(selectLoanAccountStatistics@Account_Number == aggregateMaxTransdateAccount@Account_Number",
-				"     && Transaction_Date == maxMTransaction_Date,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'right')~> joinNotInTransactiondate",
 				"selectLoanAccountStatistics filter(Transaction_Date >= toDate('2025-07-01') && Transaction_Date <= toDate('2025-07-31')) ~> filterPeriodTransactionDateIn",
-				"filterPeriodTransactionDateIn filter(in(['NonAccrual', 'Active Charge-Off', 'Inactive Charge-Off'],Status)) ~> filterStatusIn",
 				"joinInTransactiondate, selectLoanRisk join(selectLoanAccountStatistics@Account_Number == selectLoanRisk@Account_Number,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
@@ -1706,6 +1625,9 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> joinLoanAccountStatisticsMTDACC",
+				"selectIn split(!in(['NonAccrual', 'Active Charge-Off', 'Inactive Charge-Off'],Status),",
+				"     in(['NonAccrual', 'Active Charge-Off', 'Inactive Charge-Off'],Status),",
+				"     disjoint: false) ~> splitInvsNotIn@(SplitNotIn, SplitIn, SplitOther)",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
