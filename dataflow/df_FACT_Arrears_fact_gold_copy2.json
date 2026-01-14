@@ -1,5 +1,5 @@
 {
-	"name": "df_FACT_Arrears_fact_gold_copy3",
+	"name": "df_FACT_Arrears_fact_gold_copy2",
 	"properties": {
 		"folder": {
 			"name": "03_gold/fact"
@@ -84,7 +84,7 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sink1"
+					"name": "sinkStatustIn"
 				}
 			],
 			"transformations": [
@@ -152,15 +152,6 @@
 					"name": "selectScheduleEscrow"
 				},
 				{
-					"name": "joinPayment"
-				},
-				{
-					"name": "filterPayment"
-				},
-				{
-					"name": "selectPaymentBuild"
-				},
-				{
 					"name": "joinExch"
 				},
 				{
@@ -209,27 +200,6 @@
 					"name": "selectLoanAccountStatisticsMAXDATEACC"
 				},
 				{
-					"name": "joinExchange"
-				},
-				{
-					"name": "filterCurrency"
-				},
-				{
-					"name": "joinCurrency"
-				},
-				{
-					"name": "filterCurrentBalance"
-				},
-				{
-					"name": "selectCurrent"
-				},
-				{
-					"name": "derivedCurrent"
-				},
-				{
-					"name": "selectFinalCurrent"
-				},
-				{
 					"name": "joinLoanAccountStatisticsMTDACC"
 				},
 				{
@@ -255,6 +225,12 @@
 				},
 				{
 					"name": "joinClosed"
+				},
+				{
+					"name": "selectStatusNotIn"
+				},
+				{
+					"name": "selectStatusIn"
 				}
 			],
 			"scriptLines": [
@@ -779,18 +755,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectScheduleEscrow",
-				"selectScheduleEscrow, splitInvsNotIn@SplitNotIn join(selectScheduleEscrow@Account_Number == selectScheduleNo@Account_Number,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'right')~> joinPayment",
-				"joinPayment filter(isNull(Next_Payment_Amount) || Next_Payment_Amount < Payment) ~> filterPayment",
-				"filterPayment select(mapColumn(",
-				"          Account_Number = selectScheduleEscrow@Account_Number,",
-				"          Payment",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectPaymentBuild",
 				"sourceExchangeRate, sourceCurrency join(sourceExchangeRate@Currency_ID == sourceCurrency@Currency_ID,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
@@ -864,39 +828,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectLoanAccountStatisticsMAXDATEACC",
-				"sourceLoanAccountStatistics, selectRate1 join(sourceLoanAccountStatistics@Currency_ID == selectRate1@Currency_ID,",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinExchange",
-				"joinExchange filter(Currency_ISO_Code != 'NAD') ~> filterCurrency",
-				"filterCurrency, splitInvsNotIn@SplitNotIn join(sourceLoanAccountStatistics@Account_Number == selectArrearsAmtUpd@Account_Number",
-				"     && sourceLoanAccountStatistics@Account_Type == selectArrearsAmtUpd@Account_Type,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'right')~> joinCurrency",
-				"joinCurrency filter(selectArrearsAmtUpd@Current_Balance !=0) ~> filterCurrentBalance",
-				"filterCurrentBalance select(mapColumn(",
-				"          Account_Number = selectArrearsAmtUpd@Account_Number,",
-				"          Account_Type = selectArrearsAmtUpd@Account_Type,",
-				"          Current_Balance = selectArrearsAmtUpd@Current_Balance,",
-				"          Report_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectCurrent",
-				"selectCurrent derive(Current_BalanceFX = Current_Balance,",
-				"          Current_Balance1 = toString('null')) ~> derivedCurrent",
-				"derivedCurrent select(mapColumn(",
-				"          Account_Number,",
-				"          Account_Type,",
-				"          Current_Balance,",
-				"          Report_Date,",
-				"          Current_BalanceFX,",
-				"          Current_Balance1",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectFinalCurrent",
 				"filterPeriodTransactionDate, selectLoanAccountStatisticsMAXDATEACC join(Account_Number == MAccount_Number",
 				"     && Transaction_Date == MTDTransaction_Date,",
 				"     joinType:'inner',",
@@ -1075,6 +1006,56 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinClosed",
+				"splitInvsNotIn@SplitNotIn select(mapColumn(",
+				"          Account_Number,",
+				"          Account_Type,",
+				"          Loan_Amount,",
+				"          Period,",
+				"          Account_Closed_Date,",
+				"          Effective_Date,",
+				"          Next_Payment_Amount,",
+				"          Status,",
+				"          Class_Code,",
+				"          Delquent_Amount,",
+				"          Delq_Date,",
+				"          Loan_Maturity_Date,",
+				"          Arrears_no_days,",
+				"          Arrears_Amount,",
+				"          Delquent_Indicator,",
+				"          Current_Balance,",
+				"          Interest,",
+				"          Late_Fees_Due,",
+				"          Loan_Fees_Due,",
+				"          Risk_Code,",
+				"          Report_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectStatusNotIn",
+				"splitInvsNotIn@SplitIn select(mapColumn(",
+				"          Account_Number,",
+				"          Account_Type,",
+				"          Loan_Amount,",
+				"          Period,",
+				"          Account_Closed_Date,",
+				"          Effective_Date,",
+				"          Next_Payment_Amount,",
+				"          Status,",
+				"          Class_Code,",
+				"          Delquent_Amount,",
+				"          Delq_Date,",
+				"          Loan_Maturity_Date,",
+				"          Arrears_no_days,",
+				"          Arrears_Amount,",
+				"          Delquent_Indicator,",
+				"          Current_Balance,",
+				"          Interest,",
+				"          Late_Fees_Due,",
+				"          Loan_Fees_Due,",
+				"          Risk_Code,",
+				"          Report_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectStatusIn",
 				"selectClosed sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -1093,7 +1074,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> sinkStatusClosed",
-				"splitInvsNotIn@SplitNotIn sink(allowSchemaDrift: true,",
+				"selectStatusNotIn sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
@@ -1111,7 +1092,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> sinkStatusNotIn",
-				"splitInvsNotIn@SplitIn sink(allowSchemaDrift: true,",
+				"selectStatusIn sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
@@ -1128,7 +1109,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sink1"
+				"     skipDuplicateMapOutputs: true) ~> sinkStatustIn"
 			]
 		}
 	}
