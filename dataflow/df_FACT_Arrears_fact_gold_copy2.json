@@ -120,6 +120,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sinkjoinArrears"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sinkFinalCurrent"
 				}
 			],
 			"transformations": [
@@ -404,6 +411,9 @@
 				},
 				{
 					"name": "filterPeriodTransactionDateExchange"
+				},
+				{
+					"name": "aggregate1"
 				}
 			],
 			"scriptLines": [
@@ -1655,13 +1665,14 @@
 				"          Account_Type = selectArrearsAmtUpd@Account_Type,",
 				"          Current_Balance = selectArrearsAmtUpd@Current_Balance,",
 				"          Report_Date,",
-				"          Currency_ID = selectRate1@Currency_ID",
+				"          Currency_ID = selectRate1@Currency_ID,",
+				"          Transaction_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectCurrent",
 				"selectCurrent derive(Current_BalanceFX = Current_Balance,",
 				"          Current_Balance1 = toString('null')) ~> derivedCurrent",
-				"derivedCurrent select(mapColumn(",
+				"aggregate1 select(mapColumn(",
 				"          Account_Number,",
 				"          Account_Type,",
 				"          Current_Balance,",
@@ -2064,6 +2075,14 @@
 				"aggregateLoanRisk aggregate(groupBy(Risk_Account_Number),",
 				"     MaxRiskCode = max(MaxRiskCode)) ~> aggregateLoanRisk1",
 				"sourceLoanAccountStatistics filter(Transaction_Date >= toDate('2025-07-01') && Transaction_Date <= toDate('2025-07-31')) ~> filterPeriodTransactionDateExchange",
+				"derivedCurrent aggregate(groupBy(Account_Number,",
+				"          Account_Type,",
+				"          Current_Balance,",
+				"          Report_Date,",
+				"          Current_BalanceFX,",
+				"          Current_Balance1,",
+				"          Currency_ID),",
+				"     MTransaction_Date = max(Transaction_Date)) ~> aggregate1",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -2177,7 +2196,25 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkjoinArrears"
+				"     skipDuplicateMapOutputs: true) ~> sinkjoinArrears",
+				"selectFinalCurrent sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: 'FinalCurrent',",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sinkFinalCurrent"
 			]
 		}
 	}
