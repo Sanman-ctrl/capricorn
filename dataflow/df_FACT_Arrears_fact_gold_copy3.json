@@ -85,13 +85,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sinkArrears"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "sinkLoanAccountStats"
 				}
 			],
 			"transformations": [
@@ -229,9 +222,6 @@
 				},
 				{
 					"name": "joinCurrentBalColumn"
-				},
-				{
-					"name": "joinLoanAccountStats"
 				},
 				{
 					"name": "selectMaxRiskCode"
@@ -1123,12 +1113,6 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> joinCurrentBalColumn",
-				"joinCurrentBalColumn, sourceLoanAccountStatistics join(selectArrearsAmtUpd@Account_Number == sourceLoanAccountStatistics@Account_Number",
-				"     && selectArrearsAmtUpd@Account_Type == sourceLoanAccountStatistics@Account_Type,",
-				"     joinType:'inner',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'auto')~> joinLoanAccountStats",
 				"aggregateLoanRisk select(mapColumn(",
 				"          Account_Number = Risk_Account_Number,",
 				"          Max_RiskCode = MaxRiskCode",
@@ -1187,6 +1171,7 @@
 				"joinCurrency filter(selectArrearsAmtUpd@Current_Balance !=0) ~> filterCurrentBalance",
 				"filterCurrentBalance select(mapColumn(",
 				"          Account_Number = selectArrearsAmtUpd@Account_Number,",
+				"          Currency_ID = selectRate1@Currency_ID,",
 				"          Account_Type = selectArrearsAmtUpd@Account_Type,",
 				"          Current_Balance = selectArrearsAmtUpd@Current_Balance,",
 				"          Report_Date",
@@ -1201,7 +1186,8 @@
 				"          Current_Balance,",
 				"          Report_Date,",
 				"          Current_BalanceFX,",
-				"          Current_Balance1",
+				"          Current_Balance1,",
+				"          Currency_ID",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalCurrent",
@@ -1261,7 +1247,7 @@
 				"          Contract_Date,",
 				"          Loan_Maturity_Date,",
 				"          Collateral_Count,",
-				"          Accr_Debit,",
+				"          Interest = Accr_Debit,",
 				"          AVG_Current_Cycle_Balance,",
 				"          AVG_Current_GL_Balance,",
 				"          Average_Rate,",
@@ -1292,7 +1278,7 @@
 				"          Contract_Date = selectLoanInterestIN@Contract_Date,",
 				"          Loan_Maturity_Date,",
 				"          Collateral_Count,",
-				"          Accr_Debit,",
+				"          Interest,",
 				"          AVG_Current_Cycle_Balance,",
 				"          AVG_Current_GL_Balance,",
 				"          Average_Rate,",
@@ -1323,7 +1309,7 @@
 				"          Contract_Date,",
 				"          Loan_Maturity_Date,",
 				"          Collateral_Count,",
-				"          Accr_Debit,",
+				"          Interest,",
 				"          AVG_Current_Cycle_Balance,",
 				"          AVG_Current_GL_Balance,",
 				"          Average_Rate,",
@@ -1354,7 +1340,7 @@
 				"          Contract_Date,",
 				"          Loan_Maturity_Date,",
 				"          Collateral_Count,",
-				"          Accr_Debit,",
+				"          Interest,",
 				"          AVG_Current_Cycle_Balance,",
 				"          AVG_Current_GL_Balance,",
 				"          Average_Rate,",
@@ -1475,7 +1461,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectPaymentBuildAcc",
-				"joinLoanAccountStats select(mapColumn(",
+				"joinCurrentBalColumn select(mapColumn(",
 				"          Account_Number = selectArrearsAmtUpd@Account_Number,",
 				"          Account_Type = selectArrearsAmtUpd@Account_Type,",
 				"          Loan_Amount = selectArrearsAmtUpd@Loan_Amount,",
@@ -1562,25 +1548,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkArrears",
-				"joinLoanAccountStats sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'gold',",
-				"     folderPath: 'LoanAccountStats',",
-				"     mergeSchema: false,",
-				"     autoCompact: false,",
-				"     optimizedWrite: false,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: true,",
-				"     updateable: false,",
-				"     upsertable: false,",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkLoanAccountStats"
+				"     skipDuplicateMapOutputs: true) ~> sinkArrears"
 			]
 		}
 	}
