@@ -400,13 +400,16 @@
 					"name": "selectSplitIn"
 				},
 				{
-					"name": "aggregateLoanRisk1"
-				},
-				{
 					"name": "filterPeriodTransactionDateExchange"
 				},
 				{
 					"name": "aggTransactionDateM"
+				},
+				{
+					"name": "windowRemoveDuplicates"
+				},
+				{
+					"name": "filterrowNum"
 				}
 			],
 			"scriptLines": [
@@ -1597,7 +1600,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectAllColumns",
-				"aggregateLoanRisk1 select(mapColumn(",
+				"filterrowNum select(mapColumn(",
 				"          Account_Number = Risk_Account_Number,",
 				"          Max_RiskCode = MaxRiskCode",
 				"     ),",
@@ -2065,8 +2068,6 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSplitIn",
-				"aggregateLoanRisk aggregate(groupBy(Risk_Account_Number),",
-				"     MaxRiskCode = max(MaxRiskCode)) ~> aggregateLoanRisk1",
 				"sourceLoanAccountStatistics filter(Transaction_Date >= toDate('2025-07-01') && Transaction_Date <= toDate('2025-07-31')) ~> filterPeriodTransactionDateExchange",
 				"derivedCurrent aggregate(groupBy(Account_Number,",
 				"          Account_Type,",
@@ -2076,6 +2077,10 @@
 				"          Current_Balance1,",
 				"          Currency_ID),",
 				"     MTransaction_Date = max(Transaction_Date)) ~> aggTransactionDateM",
+				"aggregateLoanRisk window(over(Risk_Account_Number),",
+				"     desc(MaxRiskCode, true),",
+				"     rowNum = rowNumber()) ~> windowRemoveDuplicates",
+				"windowRemoveDuplicates filter(rowNum ==1) ~> filterrowNum",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
