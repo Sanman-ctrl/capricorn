@@ -402,6 +402,21 @@
 				},
 				{
 					"name": "unionISOCurrency"
+				},
+				{
+					"name": "filterCurrencyActive"
+				},
+				{
+					"name": "selectCurrencyExchange"
+				},
+				{
+					"name": "aggregateCurrency"
+				},
+				{
+					"name": "derivedNAD"
+				},
+				{
+					"name": "select1"
 				}
 			],
 			"scriptLines": [
@@ -2296,6 +2311,31 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectNotBlankCurrency",
 				"selectBlankCurrency, splitCurrency@NotBlankCurrency union(byName: true)~> unionISOCurrency",
+				"joinExch filter(Currency_Status=='Active' && Create_Date >=  toDate('2025-07-01') && Create_Date <= toDate('2025-07-31') && Exchange_Index_ID==7) ~> filterCurrencyActive",
+				"filterCurrencyActive select(mapColumn(",
+				"          Currency_ISO_Code,",
+				"          Currency_ID = sourceExchangeRate@Currency_ID,",
+				"          Rate_1,",
+				"          Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectCurrencyExchange",
+				"selectCurrencyExchange aggregate(groupBy(Currency_ISO_Code,",
+				"          Currency_ID),",
+				"     M_Rate_1 = max(Rate_1),",
+				"          M_Create_Date = max(Create_Date)) ~> aggregateCurrency",
+				"aggregateCurrency derive(Currency_ISO_Code = 'NAD',",
+				"          Currency_ID = 21,",
+				"          M_Rate_1 = 1,",
+				"          M_Create_Date = toDate('2025-07-31') ) ~> derivedNAD",
+				"derivedNAD select(mapColumn(",
+				"          Currency_ISO_Code,",
+				"          Currency_ID,",
+				"          M_Rate_1,",
+				"          M_Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
