@@ -413,10 +413,19 @@
 					"name": "aggregateCurrency"
 				},
 				{
-					"name": "derivedNAD"
+					"name": "selectClosedRate"
 				},
 				{
-					"name": "select1"
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "selectNADCurrency"
+				},
+				{
+					"name": "aggNADCurrency"
+				},
+				{
+					"name": "unionNADCurrency"
 				}
 			],
 			"scriptLines": [
@@ -2322,20 +2331,34 @@
 				"     skipDuplicateMapOutputs: true) ~> selectCurrencyExchange",
 				"selectCurrencyExchange aggregate(groupBy(Currency_ISO_Code,",
 				"          Currency_ID),",
-				"     M_Rate_1 = max(Rate_1),",
+				"     M_Rate = max(Rate_1),",
 				"          M_Create_Date = max(Create_Date)) ~> aggregateCurrency",
-				"aggregateCurrency derive(Currency_ISO_Code = 'NAD',",
-				"          Currency_ID = 21,",
-				"          M_Rate_1 = 1,",
-				"          M_Create_Date = toDate('2025-07-31') ) ~> derivedNAD",
-				"derivedNAD select(mapColumn(",
+				"unionNADCurrency select(mapColumn(",
 				"          Currency_ISO_Code,",
 				"          Currency_ID,",
-				"          M_Rate_1,",
+				"          M_Rate_1 = M_Rate,",
 				"          M_Create_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select1",
+				"     skipDuplicateMapOutputs: true) ~> selectClosedRate",
+				"filterCurrencyActive derive(Currency_ISO_Code_NAD = 'NAD',",
+				"          Currency_ID_NAD = 21,",
+				"          MRate_NAD = toDecimal(1),",
+				"          M_Create_Date_NAD = toDate('2025-07-31')) ~> derivedColumn1",
+				"derivedColumn1 select(mapColumn(",
+				"          Currency_ISO_Code = Currency_ISO_Code_NAD,",
+				"          Currency_ID = Currency_ID_NAD,",
+				"          MRate = MRate_NAD,",
+				"          M_Create_Date = M_Create_Date_NAD",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectNADCurrency",
+				"selectNADCurrency aggregate(groupBy(Currency_ISO_Code,",
+				"          Currency_ID,",
+				"          MRate,",
+				"          M_Create_Date),",
+				"     column1 = count(1)) ~> aggNADCurrency",
+				"aggregateCurrency, aggNADCurrency union(byName: true)~> unionNADCurrency",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
