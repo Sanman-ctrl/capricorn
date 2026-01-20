@@ -426,6 +426,12 @@
 				},
 				{
 					"name": "unionNADCurrency"
+				},
+				{
+					"name": "selectNADCurrencyFinal"
+				},
+				{
+					"name": "join1"
 				}
 			],
 			"scriptLines": [
@@ -1057,13 +1063,13 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'auto')~> joinLoanAccountIn",
-				"filterClosed derive(Period_der = toString(Account_Closed_Date,'MMYYYY'),",
+				"join1 derive(Period_der = toString(Account_Closed_Date,'MMYYYY'),",
 				"          Arrears_no_days_der = minus(Account_Closed_Date,Delq_Date)+1,",
 				"          Delquent_Indicator_der = 1,",
 				"          Interest_der = 0,",
 				"          Risk_Code_der = iifNull(toInteger(''),0),",
 				"          Report_Date_der = toString(Transaction_Date,'MMM YYYY'),",
-				"          Rate = toDecimal(0,21,4)) ~> derivedClosed",
+				"          Rate = toDecimal(M_Rate,21,4)) ~> derivedClosed",
 				"selectLoanRiskIn derive(Period_der = toString(Account_Closed_Date,'MMYYYY'),",
 				"          Effective_Date_der = toDate(toString('2025-07-31')),",
 				"          Arrears_no_days_der = minus(Account_Closed_Date,Delq_Date)+1,",
@@ -2336,7 +2342,7 @@
 				"unionNADCurrency select(mapColumn(",
 				"          Currency_ISO_Code,",
 				"          Currency_ID,",
-				"          M_Rate_1 = M_Rate,",
+				"          M_Rate,",
 				"          M_Create_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
@@ -2358,7 +2364,20 @@
 				"          M_Rate,",
 				"          M_Create_Date),",
 				"     column1 = count(1)) ~> aggNADCurrency",
-				"aggregateCurrency, aggNADCurrency union(byName: true)~> unionNADCurrency",
+				"aggregateCurrency, selectNADCurrencyFinal union(byName: true)~> unionNADCurrency",
+				"aggNADCurrency select(mapColumn(",
+				"          Currency_ISO_Code,",
+				"          Currency_ID,",
+				"          M_Rate,",
+				"          M_Create_Date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectNADCurrencyFinal",
+				"filterClosed, selectClosedRate join(sourceLoanAccountStatistics@Currency_ID == selectClosedRate@Currency_ID,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> join1",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
