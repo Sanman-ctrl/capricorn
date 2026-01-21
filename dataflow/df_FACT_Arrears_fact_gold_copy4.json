@@ -85,41 +85,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sinkArrears"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "sinkB4split"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "sinkBlankISO"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "sinkNOtBlank"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "sinkAfterUnion"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "sinkCurr"
 				}
 			],
 			"transformations": [
@@ -433,7 +398,7 @@
 					"name": "selectBlankCurrency"
 				},
 				{
-					"name": "selectNotBlankCurrency"
+					"name": "selectNotNullCurrency"
 				},
 				{
 					"name": "unionISOCurrency"
@@ -2222,16 +2187,16 @@
 				"          Currency_ISO_Coden = iifNull(Currency_ISO_Code,''),",
 				"          Current_Balance_NEWn = iifNull(Current_Balance_NEW,0.00)) ~> derivedRemoveNulls",
 				"selectNeededColumns split(isNull(Currency_ISO_Code),",
-				"     disjoint: false) ~> splitCurrency@(BlankCurrency, NotBlankCurrency)",
-				"splitCurrency@BlankCurrency, selectDIMAccount lookup(splitCurrency@BlankCurrency@Account_Number == selectDIMAccount@Account_Number",
+				"     disjoint: false) ~> splitCurrency@(NullCurrency, NotNullCurrency)",
+				"splitCurrency@NullCurrency, selectDIMAccount lookup(splitCurrency@NullCurrency@Account_Number == selectDIMAccount@Account_Number",
 				"     && Effective_Date >= Record_Start_Date",
 				"     && Effective_Date <= Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> lookupAccountForCurrencyISO",
 				"lookupAccountForCurrencyISO select(mapColumn(",
-				"          Account_Number = splitCurrency@BlankCurrency@Account_Number,",
-				"          Account_Type = splitCurrency@BlankCurrency@Account_Type,",
+				"          Account_Number = splitCurrency@NullCurrency@Account_Number,",
+				"          Account_Type = splitCurrency@NullCurrency@Account_Type,",
 				"          Loan_Amount,",
 				"          Period,",
 				"          Account_Closed_Date,",
@@ -2320,7 +2285,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectBlankCurrency",
-				"splitCurrency@NotBlankCurrency select(mapColumn(",
+				"splitCurrency@NotNullCurrency select(mapColumn(",
 				"          Account_Number,",
 				"          Account_Type,",
 				"          Loan_Amount,",
@@ -2363,8 +2328,8 @@
 				"          Exch_ptid",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectNotBlankCurrency",
-				"selectBlankCurrency, splitCurrency@NotBlankCurrency union(byName: true)~> unionISOCurrency",
+				"     skipDuplicateMapOutputs: true) ~> selectNotNullCurrency",
+				"selectBlankCurrency, splitCurrency@NotNullCurrency union(byName: true)~> unionISOCurrency",
 				"joinExch filter(Currency_Status=='Active' && Create_Date >=  toDate('2025-07-01') && Create_Date <= toDate('2025-07-31') && Exchange_Index_ID==7) ~> filterCurrencyActive",
 				"filterCurrencyActive select(mapColumn(",
 				"          Currency_ISO_Code,",
@@ -2436,97 +2401,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkArrears",
-				"selectNeededColumns sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'gold',",
-				"     folderPath: 'sinkB4split',",
-				"     mergeSchema: false,",
-				"     autoCompact: false,",
-				"     optimizedWrite: false,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: true,",
-				"     updateable: false,",
-				"     upsertable: false,",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkB4split",
-				"selectAccountISO sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'gold',",
-				"     folderPath: 'sinkBlankISO',",
-				"     mergeSchema: false,",
-				"     autoCompact: false,",
-				"     optimizedWrite: false,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: true,",
-				"     updateable: false,",
-				"     upsertable: false,",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkBlankISO",
-				"selectNotBlankCurrency sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'gold',",
-				"     folderPath: 'sinkNOtBlank',",
-				"     mergeSchema: false,",
-				"     autoCompact: false,",
-				"     optimizedWrite: false,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: true,",
-				"     updateable: false,",
-				"     upsertable: false,",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkNOtBlank",
-				"unionISOCurrency sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'gold',",
-				"     folderPath: 'sinkAfterUnion',",
-				"     mergeSchema: false,",
-				"     autoCompact: false,",
-				"     optimizedWrite: false,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: true,",
-				"     updateable: false,",
-				"     upsertable: false,",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkAfterUnion",
-				"derivedForeignExchangeColumn sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'gold',",
-				"     folderPath: 'sinkCurr',",
-				"     mergeSchema: false,",
-				"     autoCompact: false,",
-				"     optimizedWrite: false,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: true,",
-				"     updateable: false,",
-				"     upsertable: false,",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkCurr"
+				"     skipDuplicateMapOutputs: true) ~> sinkArrears"
 			]
 		}
 	}
