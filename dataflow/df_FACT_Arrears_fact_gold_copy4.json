@@ -85,6 +85,41 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sinkArrears"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sinkB4split"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sinkBlankISO"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sinkNOtBlank"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sinkAfterUnion"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sinkCurr"
 				}
 			],
 			"transformations": [
@@ -386,7 +421,7 @@
 					"name": "splitCurrency"
 				},
 				{
-					"name": "lookupAccountISO"
+					"name": "lookupAccountForCurrencyISO"
 				},
 				{
 					"name": "selectAccountISO"
@@ -432,6 +467,9 @@
 				},
 				{
 					"name": "joinClosedRate"
+				},
+				{
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
@@ -2113,7 +2151,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectSplitIn",
-				"sourceLoanAccountStatistics filter(Transaction_Date >= toDate('2025-07-01') && Transaction_Date <= toDate('2025-07-31')) ~> filterPeriodTransactionDateExchange",
+				"filter1 filter(Transaction_Date >= toDate('2025-07-01') && Transaction_Date <= toDate('2025-07-31')) ~> filterPeriodTransactionDateExchange",
 				"derivedCurrent aggregate(groupBy(Account_Number,",
 				"          Account_Type,",
 				"          Current_Balance,",
@@ -2190,8 +2228,8 @@
 				"     && Effective_Date <= Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
-				"     broadcast: 'right')~> lookupAccountISO",
-				"lookupAccountISO select(mapColumn(",
+				"     broadcast: 'right')~> lookupAccountForCurrencyISO",
+				"lookupAccountForCurrencyISO select(mapColumn(",
 				"          Account_Number = splitCurrency@BlankCurrency@Account_Number,",
 				"          Account_Type = splitCurrency@BlankCurrency@Account_Type,",
 				"          Loan_Amount,",
@@ -2378,6 +2416,7 @@
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> joinClosedRate",
+				"sourceLoanAccountStatistics filter(toLong(Account_Number)==toLong(1187024001)) ~> filter1",
 				"selectFinalColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -2396,7 +2435,97 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkArrears"
+				"     skipDuplicateMapOutputs: true) ~> sinkArrears",
+				"selectNeededColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: 'sinkB4split',",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sinkB4split",
+				"selectAccountISO sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: 'sinkBlankISO',",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sinkBlankISO",
+				"selectNotBlankCurrency sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: 'sinkNOtBlank',",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sinkNOtBlank",
+				"unionISOCurrency sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: 'sinkAfterUnion',",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sinkAfterUnion",
+				"derivedForeignExchangeColumn sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: 'sinkCurr',",
+				"     mergeSchema: false,",
+				"     autoCompact: false,",
+				"     optimizedWrite: false,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sinkCurr"
 			]
 		}
 	}
