@@ -125,7 +125,7 @@
 					"name": "derivedClosed"
 				},
 				{
-					"name": "derivedIn"
+					"name": "derInStatus"
 				},
 				{
 					"name": "selectIn"
@@ -140,7 +140,7 @@
 					"name": "joinArrearsRules"
 				},
 				{
-					"name": "DerArrearsColumn"
+					"name": "derArrearsColumn"
 				},
 				{
 					"name": "selectLoanEscrow"
@@ -191,7 +191,7 @@
 					"name": "selectArrearsAmtUpd"
 				},
 				{
-					"name": "derivedPaymentSetToZero"
+					"name": "derivedPaymentNullRemoved"
 				},
 				{
 					"name": "derivedArrearsCalcs"
@@ -218,7 +218,7 @@
 					"name": "derivedRateColumn"
 				},
 				{
-					"name": "selectRate1"
+					"name": "selectRateFinal"
 				},
 				{
 					"name": "joinCurrentBalColumn"
@@ -374,7 +374,7 @@
 					"name": "windowRemoveDuplicates"
 				},
 				{
-					"name": "filterrowNum"
+					"name": "filterRowNum"
 				},
 				{
 					"name": "selectFinalColumns"
@@ -416,7 +416,7 @@
 					"name": "selectClosedRate"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "derCurrency"
 				},
 				{
 					"name": "selectNADCurrency"
@@ -1079,8 +1079,8 @@
 				"          Delquent_Indicator_der = 1,",
 				"          Arrears_Amount_der = 0,",
 				"          Risk_Code_der = iifNull(Risk_Code,0),",
-				"          Report_Date_der = toString(Transaction_Date,'MMM YYYY')) ~> derivedIn",
-				"derivedIn select(mapColumn(",
+				"          Report_Date_der = toString(Transaction_Date,'MMM YYYY')) ~> derInStatus",
+				"derInStatus select(mapColumn(",
 				"          Account_Number,",
 				"          Account_Type,",
 				"          Loan_Amount,",
@@ -1116,7 +1116,7 @@
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> joinArrearsRules",
 				"joinArrearsRules derive(Arrears_Amount1 = case((Delq_Flag_Stat==1 || Delq_Date_Stat >= toDate('2025-06-30 00:00:00')),Delquent_Amount_Stat,Arrears_Amount),",
-				"          delq_ind1 = iifNull(1,0)) ~> DerArrearsColumn",
+				"          delq_ind1 = iifNull(1,0)) ~> derArrearsColumn",
 				"sourceSilverEscrow select(mapColumn(",
 				"          Account_Number,",
 				"          Escrow_Balance",
@@ -1256,8 +1256,8 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectArrearsAmtUpd",
-				"selectPaymentBuildAcc derive(Payment1 = iifNull(Payment,0)) ~> derivedPaymentSetToZero",
-				"derivedPaymentSetToZero derive(Arrears_Number = iif(Arrears_Amount_Upd1 > 0 && Payment1> 0 && Report_Date==toString('Jul 2025')\r",
+				"selectPaymentBuildAcc derive(Payment1 = iifNull(Payment,0)) ~> derivedPaymentNullRemoved",
+				"derivedPaymentNullRemoved derive(Arrears_Number = iif(Arrears_Amount_Upd1 > 0 && Payment1> 0 && Report_Date==toString('Jul 2025')\r",
 				"                , round(Arrears_Amount_Upd1/Payment1,6)\r",
 				"               , toDouble(0.00)),",
 				"          Arrears_No_days_Calc = iif(Arrears_Amount_Upd1 > 0 ,minus(toDate('2025-07-31 00:00:00')+1,Delq_Date_Stat),0)) ~> derivedArrearsCalcs",
@@ -1294,14 +1294,14 @@
 				"          R1",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectRate1",
+				"     skipDuplicateMapOutputs: true) ~> selectRateFinal",
 				"selectArrearsAmtUpd, selectFinalCurrent join(selectArrearsAmtUpd@Account_Number == selectFinalCurrent@Account_Number",
 				"     && selectArrearsAmtUpd@Account_Type == selectFinalCurrent@Account_Type,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
 				"     broadcast: 'right')~> joinCurrentBalColumn",
-				"selectCurrentBalColumn, selectRate1 join(selectCurrentBalColumn@Currency_ID == selectRate1@Currency_ID,",
+				"selectCurrentBalColumn, selectRateFinal join(selectCurrentBalColumn@Currency_ID == selectRateFinal@Currency_ID,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -1343,7 +1343,7 @@
 				"          Delq_Date_Stat,",
 				"          Delq_Flag_Stat,",
 				"          Escrow_Balance,",
-				"          Currency_ID = selectRate1@Currency_ID,",
+				"          Currency_ID = selectRateFinal@Currency_ID,",
 				"          Currency_ISO_Code,",
 				"          FX_Rate = R1,",
 				"          Exch_ptid = MaxPt_ID",
@@ -1637,7 +1637,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectAllColumns",
-				"filterrowNum select(mapColumn(",
+				"filterRowNum select(mapColumn(",
 				"          Account_Number = Risk_Account_Number,",
 				"          Max_RiskCode = MaxRiskCode",
 				"     ),",
@@ -1680,7 +1680,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectLoanAccountStatisticsMAXDATEACC",
-				"filterPeriodTransactionDateExchange, selectRate1 join(sourceLoanAccountStatistics@Currency_ID == selectRate1@Currency_ID,",
+				"filterPeriodTransactionDateExchange, selectRateFinal join(sourceLoanAccountStatistics@Currency_ID == selectRateFinal@Currency_ID,",
 				"     joinType:'left',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -1698,7 +1698,7 @@
 				"          Account_Type = selectArrearsAmtUpd@Account_Type,",
 				"          Current_Balance = selectArrearsAmtUpd@Current_Balance,",
 				"          Report_Date,",
-				"          Currency_ID = selectRate1@Currency_ID,",
+				"          Currency_ID = selectRateFinal@Currency_ID,",
 				"          Transaction_Date",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
@@ -1891,7 +1891,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectLoanRiskIn",
-				"DerArrearsColumn select(mapColumn(",
+				"derArrearsColumn select(mapColumn(",
 				"          Account_Number,",
 				"          Account_Type,",
 				"          Loan_Amount,",
@@ -2128,7 +2128,7 @@
 				"aggregateLoanRisk window(over(Risk_Account_Number),",
 				"     desc(MaxRiskCode, true),",
 				"     rowNum = rowNumber()) ~> windowRemoveDuplicates",
-				"windowRemoveDuplicates filter(rowNum ==1) ~> filterrowNum",
+				"windowRemoveDuplicates filter(rowNum ==1) ~> filterRowNum",
 				"derivedRemoveNulls select(mapColumn(",
 				"          Account_SKey,",
 				"          Account_Number,",
@@ -2354,8 +2354,8 @@
 				"filterCurrencyActive derive(Currency_ISO_Code_NAD = 'NAD',",
 				"          Currency_ID_NAD = 21,",
 				"          MRate_NAD = toDecimal(1),",
-				"          M_Create_Date_NAD = toDate('2025-07-31')) ~> derivedColumn1",
-				"derivedColumn1 select(mapColumn(",
+				"          M_Create_Date_NAD = toDate('2025-07-31')) ~> derCurrency",
+				"derCurrency select(mapColumn(",
 				"          Currency_ISO_Code = Currency_ISO_Code_NAD,",
 				"          Currency_ID = Currency_ID_NAD,",
 				"          M_Rate = MRate_NAD,",
