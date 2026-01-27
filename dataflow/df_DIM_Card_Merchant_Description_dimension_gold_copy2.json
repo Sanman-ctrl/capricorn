@@ -28,52 +28,10 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "SinkDimensionTable"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
 					"name": "sink1"
 				}
 			],
 			"transformations": [
-				{
-					"name": "window01SCD"
-				},
-				{
-					"name": "Filter01ForDate"
-				},
-				{
-					"name": "select01Columns"
-				},
-				{
-					"name": "AddDimensionColumns",
-					"description": "Creating/updating the columns 'ChangeHash, BusinessPrimaryKey, Branch_SKey, MaxSurrogateKey, Record_Start_Date, Record_End_Date, Record_IsCurrent_Flag'.\n\nIt is important to change the Surrogate Key to the correct name for the Dimension."
-				},
-				{
-					"name": "AddHashInput"
-				},
-				{
-					"name": "selectFinalColumns",
-					"description": "This is to ensure that only the relevant columns are selected in the correct order."
-				},
-				{
-					"name": "MarkAsInsert"
-				},
-				{
-					"name": "derSourceSystem"
-				},
-				{
-					"name": "selectColumsnForUnion"
-				},
-				{
-					"name": "derCardMerchantSKey"
-				},
-				{
-					"name": "aggChannel"
-				},
 				{
 					"name": "der01DeviceLocation"
 				},
@@ -271,50 +229,6 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: ('postilion_office/dbo/Postilion_Transaction')) ~> sourcePostilionTransaction",
-				"unionDeviceLocation window(over(TablePrimaryKey = concat(Device_Location,Source_System)),",
-				"     asc(Effective_Date, true),",
-				"     RecordStartDate = iif ( isNull(addDays(lag(Effective_Date),1)), toDate('1900-01-01'),Effective_Date),",
-				"          RecordEndDate = coalesce(addDays(lead(Effective_Date),-1),toDate('2999-12-31'))) ~> window01SCD",
-				"window01SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter01ForDate",
-				"Filter01ForDate select(mapColumn(",
-				"          Device_Location,",
-				"          RecordStartDate,",
-				"          RecordEndDate",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> select01Columns",
-				"derCardMerchantSKey derive(Record_Start_Date = iif(isNull(toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly'))),toDate('1900-01-01'),toDate($LoadDate)),",
-				"          Record_End_Date = toDate('2999-12-31'),",
-				"          Record_IsCurrent_Flag = 'Y',",
-				"          Card_Merchant_SKey = Card_Merchant_SKey) ~> AddDimensionColumns",
-				"selectColumsnForUnion derive(ChangeHash = sha2(256, toString(columns())),",
-				"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
-				"AddDimensionColumns select(mapColumn(",
-				"          each(match(in(['Card_Merchant_SKey'],name))),",
-				"          each(match(in(['Card_Merchant_Description'],name))),",
-				"          each(match(in(['Record_Start_Date'],name))),",
-				"          each(match(in(['Record_End_Date'],name))),",
-				"          each(match(in(['Record_IsCurrent_Flag'],name))),",
-				"          each(match(in(['BusinessPrimaryKey'],name))),",
-				"          each(match(in(['ChangeHash'],name)))",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
-				"selectFinalColumns alterRow(insertIf(true())) ~> MarkAsInsert",
-				"aggChannel derive(SourceSystem = 'Channel') ~> derSourceSystem",
-				"derSourceSystem select(mapColumn(",
-				"          Card_Merchant_Description = Device_Location,",
-				"          RecordStartDate,",
-				"          RecordEndDate,",
-				"          SourceSystem",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectColumsnForUnion",
-				"AddHashInput derive(Card_Merchant_SKey = sha2(256,Card_Merchant_Description)) ~> derCardMerchantSKey",
-				"select01Columns aggregate(groupBy(Device_Location,",
-				"          RecordStartDate,",
-				"          RecordEndDate),",
-				"     Average = avg(1)) ~> aggChannel",
 				"sourceChannelTransaction derive(Device_Location = initCap(replace(regexReplace(Device_Location, '[\\\\s]+', ''),'N/A','')),",
 				"          Source_System = 'Channel') ~> der01DeviceLocation",
 				"der01DeviceLocation select(mapColumn(",
@@ -347,26 +261,6 @@
 				"          Source_System),",
 				"     RowCount = count()) ~> aggregate1",
 				"aggregate1 filter(RowCount>1) ~> filter1",
-				"MarkAsInsert sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'gold',",
-				"     folderPath: ($DimensionName),",
-				"     mergeSchema: false,",
-				"     autoCompact: true,",
-				"     optimizedWrite: true,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: true,",
-				"     updateable: true,",
-				"     upsertable: false,",
-				"     keys:[($SurrogateKey)],",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 1) ~> SinkDimensionTable",
 				"filter1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
