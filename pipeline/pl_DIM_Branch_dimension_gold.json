@@ -31,7 +31,7 @@
 					"source": {
 						"type": "AzureSqlSource",
 						"sqlReaderQuery": {
-							"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey BETWEEN '@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}' AND  '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n ORDER BY TheDay",
+							"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate1]\n WHERE FullDateAlternateKey BETWEEN '@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}' AND  '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n ORDER BY TheDay",
 							"type": "Expression"
 						},
 						"queryTimeout": "02:00:00",
@@ -51,6 +51,8 @@
 			{
 				"name": "ForEachDate",
 				"type": "ForEach",
+				"state": "Inactive",
+				"onInactiveMarkAs": "Failed",
 				"dependsOn": [
 					{
 						"activity": "LookupDates",
@@ -296,6 +298,46 @@
 							"SchemaName": "default",
 							"TableName": "default"
 						}
+					}
+				}
+			},
+			{
+				"name": "pl_SendEmail_Failure_Dim_Branch",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "ForEachDate",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_SendEmail",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"ErrorMessage": "N/A",
+						"Status": "Failure - Dim_Branch",
+						"RunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"TableName": "N/A",
+						"FileName": "N/A",
+						"MessageType": "OnFailure",
+						"MedallionLayer": "gold",
+						"SourceSystemName": "All Sources"
 					}
 				}
 			}
