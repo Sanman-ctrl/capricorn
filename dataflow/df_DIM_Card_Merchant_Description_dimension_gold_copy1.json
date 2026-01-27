@@ -29,13 +29,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "SinkDimensionTable"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "sink1"
 				}
 			],
 			"transformations": [
@@ -61,9 +54,6 @@
 				},
 				{
 					"name": "MarkAsInsert"
-				},
-				{
-					"name": "derSourceSystem"
 				},
 				{
 					"name": "selectColumsnForUnion"
@@ -94,9 +84,6 @@
 				},
 				{
 					"name": "unionDeviceLocation"
-				},
-				{
-					"name": "aggregate1"
 				},
 				{
 					"name": "filter1"
@@ -271,7 +258,7 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: ('postilion_office/dbo/Postilion_Transaction')) ~> sourcePostilionTransaction",
-				"unionDeviceLocation window(over(TablePrimaryKey = concat(Device_Location,Source_System)),",
+				"filter1 window(over(TablePrimaryKey = concat(Device_Location,toString(Effective_Date))),",
 				"     asc(Effective_Date, true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(Effective_Date),1)), toDate('1900-01-01'),Effective_Date),",
 				"          RecordEndDate = coalesce(addDays(lead(Effective_Date),-1),toDate('2999-12-31'))) ~> window01SCD",
@@ -301,12 +288,10 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
 				"selectFinalColumns alterRow(insertIf(true())) ~> MarkAsInsert",
-				"aggChannel derive(SourceSystem = 'Channel') ~> derSourceSystem",
-				"derSourceSystem select(mapColumn(",
+				"aggChannel select(mapColumn(",
 				"          Card_Merchant_Description = Device_Location,",
 				"          RecordStartDate,",
-				"          RecordEndDate,",
-				"          SourceSystem",
+				"          RecordEndDate",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectColumsnForUnion",
@@ -319,34 +304,27 @@
 				"          Source_System = 'Channel') ~> der01DeviceLocation",
 				"der01DeviceLocation select(mapColumn(",
 				"          Effective_Date,",
-				"          Device_Location,",
-				"          Source_System",
+				"          Device_Location",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01DeviceLocation",
 				"select01DeviceLocation aggregate(groupBy(Device_Location,",
-				"          Effective_Date,",
-				"          Source_System),",
+				"          Effective_Date),",
 				"     column1 = avg(1)) ~> agg01DeviceLocation",
 				"sourcePostilionTransaction derive(Device_Location = initCap(replace(regexReplace(Card_Acceptor_Name_Location, '[\\\\s]+', ''),'N/A','')),",
 				"          RSP_Date = toDate(RSP_Date_Time),",
 				"          Source_System = 'Postilion') ~> der02DeviceLocation",
 				"der02DeviceLocation select(mapColumn(",
 				"          Effective_Date = RSP_Date,",
-				"          Device_Location,",
-				"          Source_System",
+				"          Device_Location",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select02DeviceLocation",
 				"select02DeviceLocation aggregate(groupBy(Device_Location,",
-				"          Effective_Date,",
-				"          Source_System),",
+				"          Effective_Date),",
 				"     column1 = avg(1)) ~> agg02DeviceLocation",
 				"agg01DeviceLocation, agg02DeviceLocation union(byName: true)~> unionDeviceLocation",
-				"unionDeviceLocation aggregate(groupBy(Device_Location,",
-				"          Source_System),",
-				"     RowCount = count()) ~> aggregate1",
-				"aggregate1 filter(RowCount>1) ~> filter1",
+				"unionDeviceLocation filter(Device_Location=='Thecrazystorek81922namibianana') ~> filter1",
 				"MarkAsInsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -366,29 +344,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 1) ~> SinkDimensionTable",
-				"filter1 sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'gold',",
-				"     folderPath: 'DeviceLocation',",
-				"     mergeSchema: false,",
-				"     autoCompact: true,",
-				"     optimizedWrite: true,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: true,",
-				"     updateable: false,",
-				"     upsertable: false,",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true,",
-				"     mapColumn(",
-				"          Device_Location,",
-				"          Effective_Date",
-				"     )) ~> sink1"
+				"     saveOrder: 0) ~> SinkDimensionTable"
 			]
 		}
 	}
