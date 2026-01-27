@@ -29,6 +29,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "SinkDimensionTable"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sink1"
 				}
 			],
 			"transformations": [
@@ -84,6 +91,9 @@
 				},
 				{
 					"name": "unionDeviceLocation"
+				},
+				{
+					"name": "aggregate1"
 				},
 				{
 					"name": "filter1"
@@ -258,7 +268,7 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: ('postilion_office/dbo/Postilion_Transaction')) ~> sourcePostilionTransaction",
-				"filter1 window(over(TablePrimaryKey = concat(Device_Location,toString(Effective_Date))),",
+				"unionDeviceLocation window(over(TablePrimaryKey = concat(Device_Location,toString(Effective_Date))),",
 				"     asc(Effective_Date, true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(Effective_Date),1)), toDate('1900-01-01'),Effective_Date),",
 				"          RecordEndDate = coalesce(addDays(lead(Effective_Date),-1),toDate('2999-12-31'))) ~> window01SCD",
@@ -324,7 +334,9 @@
 				"          Effective_Date),",
 				"     column1 = avg(1)) ~> agg02DeviceLocation",
 				"agg01DeviceLocation, agg02DeviceLocation union(byName: true)~> unionDeviceLocation",
-				"unionDeviceLocation filter(Device_Location=='Thecrazystorek81922namibianana') ~> filter1",
+				"selectFinalColumns aggregate(groupBy(Card_Merchant_Description),",
+				"     RowCount = count()) ~> aggregate1",
+				"aggregate1 filter(RowCount>1) ~> filter1",
 				"MarkAsInsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -344,7 +356,25 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 0) ~> SinkDimensionTable"
+				"     saveOrder: 0) ~> SinkDimensionTable",
+				"filter1 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: 'DimCardMercDup',",
+				"     mergeSchema: false,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> sink1"
 			]
 		}
 	}
