@@ -92,13 +92,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sinkFactTransactionPostInternal"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "SinkCardMerchantDescription"
 				}
 			],
 			"transformations": [
@@ -197,21 +190,6 @@
 				},
 				{
 					"name": "filterDIMRSPCode"
-				},
-				{
-					"name": "selectDeviceLocation"
-				},
-				{
-					"name": "aggDeviceLocation"
-				},
-				{
-					"name": "selectDimCardMerchant"
-				},
-				{
-					"name": "dcHashCardMerchant"
-				},
-				{
-					"name": "AlterCardMerchantDescription"
 				},
 				{
 					"name": "selectDIMCardMerchantDescription"
@@ -727,7 +705,7 @@
 				"          RSP_Date_SKey,",
 				"          Business_Date_SKey,",
 				"          Recon_Business_Date_SKey,",
-				"          Card_Merchant_SKey = derivedDateKeys@Card_Merchant_SKey,",
+				"          Card_Merchant_SKey = selectDIMCardMerchantDescription@Card_Merchant_SKey,",
 				"          Requested_Transaction_Amount,",
 				"          RSP_Transaction_Amount,",
 				"          Settlement_Impact_Amount,",
@@ -879,21 +857,6 @@
 				"sourceDIMPostillionGenericCode filter(Generic_Category_Name == 'TerminalType') ~> filterTerminalType",
 				"sourceDIMPostillionGenericCode filter(Generic_Category_Name == 'MessageReasonCode') ~> filterDIMMessageReasonCode",
 				"sourceDIMPostillionGenericCode filter(Generic_Category_Name == 'ResponseCode') ~> filterDIMRSPCode",
-				"selectPostilionTransaction select(mapColumn(",
-				"          Device_Location = Card_Acceptor_Name_Location",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectDeviceLocation",
-				"selectDeviceLocation aggregate(groupBy(Device_Location),",
-				"     Count = count(1)) ~> aggDeviceLocation",
-				"dcHashCardMerchant select(mapColumn(",
-				"          Card_Merchant_SKey,",
-				"          Card_Merchant_Description = Device_Location",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectDimCardMerchant",
-				"aggDeviceLocation derive(Card_Merchant_SKey = sha2(256,Device_Location)) ~> dcHashCardMerchant",
-				"selectDimCardMerchant alterRow(upsertIf(true())) ~> AlterCardMerchantDescription",
 				"sourceDIMCardMerchantDescription select(mapColumn(",
 				"          Card_Merchant_SKey,",
 				"          Card_Merchant_Description,",
@@ -926,26 +889,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkFactTransactionPostInternal",
-				"AlterCardMerchantDescription sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'gold',",
-				"     folderPath: 'DIM_Card_Merchant_Description',",
-				"     mergeSchema: false,",
-				"     autoCompact: true,",
-				"     optimizedWrite: true,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: false,",
-				"     updateable: false,",
-				"     upsertable: true,",
-				"     keys:['Card_Merchant_SKey'],",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> SinkCardMerchantDescription"
+				"     skipDuplicateMapOutputs: true) ~> sinkFactTransactionPostInternal"
 			]
 		}
 	}
