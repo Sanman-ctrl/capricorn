@@ -114,13 +114,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "SinkDIMDescription"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "sinkDIMCardMerchantDescription"
 				}
 			],
 			"transformations": [
@@ -255,21 +248,6 @@
 				},
 				{
 					"name": "AlterRowForUpsert"
-				},
-				{
-					"name": "selectDeviceLocation"
-				},
-				{
-					"name": "aggCardMerchant"
-				},
-				{
-					"name": "dcHashCardMerchant"
-				},
-				{
-					"name": "selectDimCardMerchant"
-				},
-				{
-					"name": "alterCardMerchantDescription"
 				},
 				{
 					"name": "FilterforDeltaDPTransaction2"
@@ -1083,7 +1061,7 @@
 				"          Posting_Date_Skey = toLong(toString(Transaction_Posting_Date_Time,'yyyyMMdd')),",
 				"          Posting_Time_Skey = toLong(toString(Transaction_Posting_Date_Time,'HHmmss')),",
 				"          Value_Date_SKey = toLong(toString(Transaction_Value_Date,'yyyyMMdd')),",
-				"          Card_Merchant_SKey = sha2(256,Device_Location),",
+				"          Card_Merchant_SKey = sha2(256,initCap(replace(regexReplace(Device_Location, '[\\\\s]+', ''),'N/A',''))),",
 				"          Effective_Year = year(Transaction_Effective_Date),",
 				"          Effective_Month = month(Transaction_Effective_Date)) ~> DCBankingTransactionAugment",
 				"sourceDPTransaction filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateDPTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateDPTransaction),19),'T',' ')) ~> FilterforDeltaDPTransaction",
@@ -1181,21 +1159,6 @@
 				"     ),",
 				"     broadcast: 'right')~> LKPDIMTransactionCustomer",
 				"dcHandleSKeyNULLValues alterRow(upsertIf(true())) ~> AlterRowForUpsert",
-				"selectChannelTransaction select(mapColumn(",
-				"          Device_Location",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectDeviceLocation",
-				"selectDeviceLocation aggregate(groupBy(Device_Location),",
-				"     Cnt_DeviceLocations = count(Device_Location)) ~> aggCardMerchant",
-				"aggCardMerchant derive(Card_Merchant_SKey = sha2(256,Device_Location)) ~> dcHashCardMerchant",
-				"dcHashCardMerchant select(mapColumn(",
-				"          Card_Merchant_SKey,",
-				"          Card_Merchant_Description = Device_Location",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectDimCardMerchant",
-				"selectDimCardMerchant alterRow(upsertIf(true())) ~> alterCardMerchantDescription",
 				"sourceChannelTransaction filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateDPTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateDPTransaction),19),'T',' ')) ~> FilterforDeltaDPTransaction2",
 				"AlterRowForUpsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
@@ -1240,26 +1203,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> SinkDIMDescription",
-				"alterCardMerchantDescription sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'gold',",
-				"     folderPath: 'DIM_Card_Merchant_Description',",
-				"     mergeSchema: false,",
-				"     autoCompact: true,",
-				"     optimizedWrite: true,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: false,",
-				"     updateable: false,",
-				"     upsertable: true,",
-				"     keys:['Card_Merchant_SKey'],",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkDIMCardMerchantDescription"
+				"     skipDuplicateMapOutputs: true) ~> SinkDIMDescription"
 			]
 		}
 	}
