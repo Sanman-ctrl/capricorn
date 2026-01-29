@@ -237,6 +237,68 @@
 								},
 								"traceLevel": "Fine"
 							}
+						},
+						{
+							"name": "Capture Error Details",
+							"type": "SetVariable",
+							"dependsOn": [
+								{
+									"activity": "LookupMetadata",
+									"dependencyConditions": [
+										"Failed"
+									]
+								},
+								{
+									"activity": "df_dim_account",
+									"dependencyConditions": [
+										"Failed"
+									]
+								},
+								{
+									"activity": "ScriptCreateServerlessViewsSilver",
+									"dependencyConditions": [
+										"Failed"
+									]
+								},
+								{
+									"activity": "ScriptUpdateWatermark",
+									"dependencyConditions": [
+										"Failed"
+									]
+								}
+							],
+							"policy": {
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "ErrorMessage",
+								"value": {
+									"value": "@concat('Error processing date ', item().TheDay, ': ', coalesce(activity('LookupMetadata').Error.message, activity('df_dim_branch').Error.message, activity('ScriptUpdateWatermark').Error.message, activity('ScriptCreateServerlessViewsSilver').Error.message, 'Unknown error'))",
+									"type": "Expression"
+								}
+							}
+						},
+						{
+							"name": "Fail Pipeline on Error",
+							"type": "Fail",
+							"dependsOn": [
+								{
+									"activity": "Capture Error Details",
+									"dependencyConditions": [
+										"Completed"
+									]
+								}
+							],
+							"userProperties": [],
+							"typeProperties": {
+								"message": {
+									"value": "@variables('ErrorMessage')",
+									"type": "Expression"
+								},
+								"errorCode": "500"
+							}
 						}
 					]
 				}
@@ -304,6 +366,183 @@
 						}
 					}
 				}
+			},
+			{
+				"name": "pl_SendEmail_Failure_Dim_Branch",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "ForEachDate",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_SendEmail",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"ErrorMessage": {
+							"value": "@variables('ErrorMessage')",
+							"type": "Expression"
+						},
+						"Status": {
+							"value": "@activity('ForEachDate').Status",
+							"type": "Expression"
+						},
+						"RunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"TableName": "N/A",
+						"FileName": "N/A",
+						"MessageType": "OnFailure",
+						"MedallionLayer": "gold",
+						"SourceSystemName": "All Sources"
+					}
+				}
+			},
+			{
+				"name": "pl_SendEmail_Failure_LookupOldWatermark",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "LookupOldWaterMarkActivity",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_SendEmail",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"ErrorMessage": {
+							"value": "@concat('LookupOldWaterMarkActivity failed: ', activity('LookupOldWaterMarkActivity').Error.message)",
+							"type": "Expression"
+						},
+						"Status": {
+							"value": "@activity('LookupOldWaterMarkActivity').Status",
+							"type": "Expression"
+						},
+						"RunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"TableName": "N/A",
+						"FileName": "N/A",
+						"MessageType": "OnFailure",
+						"MedallionLayer": "gold",
+						"SourceSystemName": "All Sources"
+					}
+				}
+			},
+			{
+				"name": "pl_SendEmail_Failure_LookupNewWatermark",
+				"type": "ExecutePipeline",
+				"dependsOn": [],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_SendEmail",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"ErrorMessage": {
+							"value": "@concat('LookupNewWaterMarkActivity failed: ', activity('LookupNewWaterMarkActivity').Error.message)",
+							"type": "Expression"
+						},
+						"Status": {
+							"value": "@activity('LookupNewWaterMarkActivity').Status",
+							"type": "Expression"
+						},
+						"RunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"TableName": "N/A",
+						"FileName": "N/A",
+						"MessageType": "OnFailure",
+						"MedallionLayer": "gold",
+						"SourceSystemName": "All Sources"
+					}
+				}
+			},
+			{
+				"name": "pl_SendEmail_Failure_LookupDates",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "LookupDates",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_SendEmail",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"ErrorMessage": {
+							"value": "@concat('LookupDates failed: ', activity('LookupDates').Error.message)",
+							"type": "Expression"
+						},
+						"Status": {
+							"value": "@activity('LookupDates').Status",
+							"type": "Expression"
+						},
+						"RunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"TableName": "N/A",
+						"FileName": "N/A",
+						"MessageType": "OnFailure",
+						"MedallionLayer": "gold",
+						"SourceSystemName": "All Sources"
+					}
+				}
 			}
 		],
 		"parameters": {
@@ -318,6 +557,11 @@
 			"ObjectLoadFlag": {
 				"type": "string",
 				"defaultValue": "1"
+			}
+		},
+		"variables": {
+			"ErrorMessage": {
+				"type": "String"
 			}
 		},
 		"folder": {
