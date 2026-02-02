@@ -1,0 +1,582 @@
+{
+	"name": "df_DIM_Device_dimension_gold",
+	"properties": {
+		"folder": {
+			"name": "03_gold/dimension"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourceVynamicDevice"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "ExistingDimensionTable"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourceSKey"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourceVynamicDeviceBranchMapping",
+					"description": "Import data from ls_adls_bwk_dlake_encur"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourceVynamicDeviceProfile"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourceVynamicGeographicNodeDevice"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourceVynamicGeographicNodeEnriched"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SinkDimensionTable"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SinkFirstMember",
+					"description": "First -1 record"
+				}
+			],
+			"transformations": [
+				{
+					"name": "window01SCD"
+				},
+				{
+					"name": "Filter01ForDate"
+				},
+				{
+					"name": "select01Columns"
+				},
+				{
+					"name": "AddDimensionColumns",
+					"description": "Creating/updating the columns 'ChangeHash, BusinessPrimaryKey, Branch_SKey, MaxSurrogateKey, Record_Start_Date, Record_End_Date, Record_IsCurrent_Flag'.\n\nIt is important to change the Surrogate Key to the correct name for the Dimension."
+				},
+				{
+					"name": "AddSKey",
+					"description": "Adding new Surrogate Key starting from 1 with step 1"
+				},
+				{
+					"name": "FilterForActive"
+				},
+				{
+					"name": "GetMaxSurrogateKey"
+				},
+				{
+					"name": "AddHashInput"
+				},
+				{
+					"name": "NewAndUpdatedRows"
+				},
+				{
+					"name": "FilterForUpdatedValues",
+					"description": "Filtering rows which are matching based on the BusinessKey."
+				},
+				{
+					"name": "JoinWithMaxSurrogateKey"
+				},
+				{
+					"name": "selectFinalColumns",
+					"description": "This is to ensure that only the relevant columns are selected in the correct order."
+				},
+				{
+					"name": "UpdateObsolete"
+				},
+				{
+					"name": "MarkAsUpdate"
+				},
+				{
+					"name": "derivedDummyColumn"
+				},
+				{
+					"name": "selectDefaultSkeyColumns"
+				},
+				{
+					"name": "joinCheckForBusinessKeyExistance",
+					"description": "Check for the existence of the Business Key in the current dimension table. If it does not exist, the left outer join will return a NULL which can be used in the next transform to determine if the Record_Start_Date should be 1900-01-01."
+				},
+				{
+					"name": "MarkAsUpsert"
+				},
+				{
+					"name": "selectSkey"
+				},
+				{
+					"name": "MarkAsInsert"
+				},
+				{
+					"name": "DropUnwantedColumns"
+				},
+				{
+					"name": "UnionAllData"
+				},
+				{
+					"name": "selectBusinessPrimaryKeyOnly",
+					"description": "This is very important to calculate the Record_Start_Date in AddDimensionColumns and set it to 1900-01-01 if the BusinessParimaryKey does not exist. Do NOT delete it."
+				},
+				{
+					"name": "SelectDeviceNameColumns"
+				},
+				{
+					"name": "LKPDeviceName"
+				},
+				{
+					"name": "DeviceProfileColumns"
+				},
+				{
+					"name": "DeviceProfileSCD"
+				},
+				{
+					"name": "DeviceProfileForDates"
+				},
+				{
+					"name": "joinDeviceProfile"
+				},
+				{
+					"name": "selectColumns"
+				},
+				{
+					"name": "DCHandleNULLS"
+				},
+				{
+					"name": "selectGeographicNodeDevice"
+				},
+				{
+					"name": "selectGeographicNodeEnriched"
+				},
+				{
+					"name": "joinEnrichedToDevice"
+				},
+				{
+					"name": "selectGeoEnrichedColumns"
+				},
+				{
+					"name": "joinGeoEnriched"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     LoadDate as string ('2025-11-21T00:00:00Z'),",
+				"     BusinessKey as string ('Device_ID'),",
+				"     SurrogateKey as string ('Device_SKey'),",
+				"     DimensionName as string ('DIM_Device'),",
+				"     SCD1Columns as string[] (['default'])",
+				"}",
+				"source(output(",
+				"          Device_ID as string,",
+				"          Hierarchy_Level as string,",
+				"          Device_Type as integer,",
+				"          Act_Transport as string,",
+				"          Transport_1 as string,",
+				"          Transport_Identity_1 as string,",
+				"          Agent_Type as integer,",
+				"          Customer_Contact_ID as string,",
+				"          Technical_Contact_ID as string,",
+				"          Supplier_Contact_ID as string,",
+				"          Multiplexer as string,",
+				"          Outgoing_Calls as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'vynamic/dbo/Device') ~> SourceVynamicDevice",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: ($DimensionName)) ~> ExistingDimensionTable",
+				"source(useSchema: false,",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delimited',",
+				"     fileSystem: 'silver',",
+				"     columnDelimiter: ',',",
+				"     escapeChar: '\\\\',",
+				"     quoteChar: '\\\"',",
+				"     columnNamesAsHeader: true,",
+				"     wildcardPaths:['Global/dbo/SurrogateKey.csv']) ~> SourceSKey",
+				"source(output(",
+				"          Device_ID as string,",
+				"          Branch_Number as integer,",
+				"          Device_Name as string,",
+				"          Report as integer",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'lookup/dbo/Device_Branch_Mapping') ~> SourceVynamicDeviceBranchMapping",
+				"source(output(",
+				"          Device_Type as integer,",
+				"          Device_Description as string,",
+				"          Manufacturer as string,",
+				"          Device_Class as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'vynamic/dbo/Device_Profile') ~> SourceVynamicDeviceProfile",
+				"source(output(",
+				"          Geographic_Node_Level as string,",
+				"          Device_Name as string,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'vynamic/dbo/Geographic_Node_Device') ~> SourceVynamicGeographicNodeDevice",
+				"source(output(",
+				"          Geographic_Node_Level_ID as string,",
+				"          Geographic_Node_Latitude as double,",
+				"          Geographic_Node_Longitude as double,",
+				"          Address as string,",
+				"          Street as string,",
+				"          Number as string,",
+				"          City as string,",
+				"          Suburb as string,",
+				"          Province as string,",
+				"          Country as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string,",
+				"          RecordEffectiveDate as date",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'vynamic/dbo/Geographic_Node_Enriched') ~> SourceVynamicGeographicNodeEnriched",
+				"SourceVynamicDevice window(over(TablePrimaryKey),",
+				"     asc(RecordEffectiveDate, true),",
+				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> window01SCD",
+				"window01SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter01ForDate",
+				"Filter01ForDate select(mapColumn(",
+				"          Device_ID,",
+				"          Device_Type,",
+				"          Multiplexer,",
+				"          Outgoing_Calls,",
+				"          SourceSystemName,",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey,",
+				"          RecordEffectiveDate,",
+				"          RecordStartDate,",
+				"          RecordEndDate",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select01Columns",
+				"joinCheckForBusinessKeyExistance derive(Record_Start_Date = iif(isNull(toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly'))),toDate('1900-01-01'),toDate($LoadDate)),",
+				"          Record_End_Date = toDate('2999-12-31'),",
+				"          Record_IsCurrent_Flag = 'Y',",
+				"          Device_SKey = iif(isNull(MaxSurrogateKey),toLong(byName($SurrogateKey)),toLong(byName($SurrogateKey))+MaxSurrogateKey)) ~> AddDimensionColumns",
+				"NewAndUpdatedRows keyGenerate(output(Device_SKey as long),",
+				"     startAt: 1L,",
+				"     stepValue: 1L) ~> AddSKey",
+				"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
+				"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName($SurrogateKey)))) ~> GetMaxSurrogateKey",
+				"DCHandleNULLS derive(ChangeHash = sha2(256, toString(columns())),",
+				"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
+				"AddHashInput, FilterForActive exists(BusinessPrimaryKey == toString(byName('BusinessPrimaryKey','FilterForActive'))",
+				"&& ChangeHash == toString(byName('ChangeHash','FilterForActive')),",
+				"     negate:true,",
+				"     broadcast: 'right')~> NewAndUpdatedRows",
+				"FilterForActive, NewAndUpdatedRows exists(toString(byName('BusinessPrimaryKey', 'FilterForActive')) == BusinessPrimaryKey,",
+				"     negate:false,",
+				"     broadcast: 'auto')~> FilterForUpdatedValues",
+				"AddSKey, GetMaxSurrogateKey join(toLong(byName($SurrogateKey)) == MaxSurrogateKey || true(),",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> JoinWithMaxSurrogateKey",
+				"AddDimensionColumns select(mapColumn(",
+				"          each(match(in(['Device_SKey'],name))),",
+				"          each(match(in(['Device_ID'],name))),",
+				"          each(match(in(['Device_Name'],name))),",
+				"          each(match(in(['Device_Description'],name))),",
+				"          each(match(in(['Device_Manufacturer'],name))),",
+				"          each(match(in(['Device_Class'],name))),",
+				"          each(match(in(['Multiplexer'],name))),",
+				"          each(match(in(['Outgoing_Calls'],name))),",
+				"          each(match(in(['Latitude'],name))),",
+				"          each(match(in(['Longitude'],name))),",
+				"          each(match(in(['Address'],name))),",
+				"          each(match(in(['Street'],name))),",
+				"          each(match(in(['Number'],name))),",
+				"          each(match(in(['City'],name))),",
+				"          each(match(in(['Suburb'],name))),",
+				"          each(match(in(['Province'],name))),",
+				"          each(match(in(['Country'],name))),",
+				"          each(match(in(['Record_Start_Date'],name))),",
+				"          each(match(in(['Record_End_Date'],name))),",
+				"          each(match(in(['Record_IsCurrent_Flag'],name))),",
+				"          each(match(in(['BusinessPrimaryKey'],name))),",
+				"          each(match(in(['ChangeHash'],name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"selectSkey derive(Record_End_Date = addDays(toDate($LoadDate),-1),",
+				"          Record_IsCurrent_Flag = 'N') ~> UpdateObsolete",
+				"UpdateObsolete alterRow(updateIf(true())) ~> MarkAsUpdate",
+				"SourceSKey derive(Device_SKey = toLong(byName('SKey')),",
+				"          Device_ID = 'No Device Assigned',",
+				"          Device_Name = 'No Device Assigned',",
+				"          Device_Description = 'No Device Assigned',",
+				"          Device_Manufacturer = 'No Device Assigned',",
+				"          Device_Class = 'No Device Assigned',",
+				"          Multiplexer = 'No Device Assigned',",
+				"          Outgoing_Calls = 'No Device Assigned',",
+				"          Latitude = toFloat(-2),",
+				"          Longitude = toFloat(-2),",
+				"          Address = 'No Address',",
+				"          Street = 'No Street Address',",
+				"          Number = 'No Number',",
+				"          City = 'No City',",
+				"          Suburb = 'No Suburb',",
+				"          Province = 'No Province',",
+				"          Country = 'No Country',",
+				"          Record_Start_Date = toDate('1900-01-01'),",
+				"          Record_End_Date = toDate('2999-12-31'),",
+				"          Record_IsCurrent_Flag = 'Y',",
+				"          BusinessPrimaryKey = toString('-2'),",
+				"          ChangeHash = 'No Change Hash') ~> derivedDummyColumn",
+				"derivedDummyColumn select(mapColumn(",
+				"          each(match(!in(['SKey'],name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectDefaultSkeyColumns",
+				"JoinWithMaxSurrogateKey, selectBusinessPrimaryKeyOnly join(BusinessPrimaryKey == toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly')),",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinCheckForBusinessKeyExistance",
+				"selectDefaultSkeyColumns alterRow(upsertIf(true())) ~> MarkAsUpsert",
+				"FilterForUpdatedValues select(mapColumn(",
+				"          each(match(!in(['xxx'],name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectSkey",
+				"selectFinalColumns alterRow(insertIf(true())) ~> MarkAsInsert",
+				"MarkAsUpdate select(mapColumn(",
+				"          each(match(!in(['xxx'],name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
+				"MarkAsInsert, DropUnwantedColumns union(byName: true)~> UnionAllData",
+				"FilterForActive select(mapColumn(",
+				"          each(match(in(['BusinessPrimaryKey'],name)),",
+				"               concat('Existing_',$$) = $$)",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectBusinessPrimaryKeyOnly",
+				"SourceVynamicDeviceBranchMapping select(mapColumn(",
+				"          Device_ID,",
+				"          Device_Name",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> SelectDeviceNameColumns",
+				"select01Columns, SelectDeviceNameColumns lookup(select01Columns@Device_ID == SelectDeviceNameColumns@Device_ID,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'right')~> LKPDeviceName",
+				"DeviceProfileForDates select(mapColumn(",
+				"          Device_Type,",
+				"          Device_Description,",
+				"          Device_Manufacturer = Manufacturer,",
+				"          Device_Class",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> DeviceProfileColumns",
+				"SourceVynamicDeviceProfile window(over(TablePrimaryKey),",
+				"     asc(RecordEffectiveDate, true),",
+				"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
+				"          RecordEndDate = coalesce(addDays(lead(RecordEffectiveDate),-1),toDate('2999-12-31'))) ~> DeviceProfileSCD",
+				"DeviceProfileSCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> DeviceProfileForDates",
+				"LKPDeviceName, DeviceProfileColumns join(select01Columns@Device_Type == DeviceProfileColumns@Device_Type,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> joinDeviceProfile",
+				"joinGeoEnriched select(mapColumn(",
+				"          Device_ID = select01Columns@Device_ID,",
+				"          Device_Name = SelectDeviceNameColumns@Device_Name,",
+				"          Device_Description,",
+				"          Device_Manufacturer,",
+				"          Device_Class,",
+				"          Multiplexer,",
+				"          Outgoing_Calls,",
+				"          Latitude = Geographic_Node_Latitude,",
+				"          Longitude = Geographic_Node_Longitude,",
+				"          Address,",
+				"          Street,",
+				"          Number,",
+				"          City,",
+				"          Suburb,",
+				"          Province,",
+				"          Country",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectColumns",
+				"selectColumns derive(each(match(type=='string'), $$ = case\r",
+				"(\r",
+				"    isNull($$), 'N/A'\r",
+				", toString($$) == '', 'N/A',\r",
+				"toString($$)\r",
+				")),",
+				"          each(match(type=='integer'), $$ = case\r",
+				"(\r",
+				"     isNull($$), -2\r",
+				"    ,toString($$) == '', -2,\r",
+				"     toInteger($$)\r",
+				")),",
+				"          each(match(type=='date'), $$ = coalesce($$,toDate('1900-01-01'))),",
+				"          each(match(type==\"double\"), $$ = iif(isNull($$), toDouble(-2), toDouble($$)))) ~> DCHandleNULLS",
+				"SourceVynamicGeographicNodeDevice select(mapColumn(",
+				"          Geographic_Node_Level,",
+				"          Device_Name",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectGeographicNodeDevice",
+				"SourceVynamicGeographicNodeEnriched select(mapColumn(",
+				"          Geographic_Node_Level_ID,",
+				"          Geographic_Node_Latitude,",
+				"          Geographic_Node_Longitude,",
+				"          Address,",
+				"          Street,",
+				"          Number,",
+				"          City,",
+				"          Suburb,",
+				"          Province,",
+				"          Country",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectGeographicNodeEnriched",
+				"selectGeographicNodeEnriched, SourceVynamicGeographicNodeDevice join(Geographic_Node_Level_ID == Geographic_Node_Level,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinEnrichedToDevice",
+				"joinEnrichedToDevice select(mapColumn(",
+				"          Device_Name,",
+				"          Geographic_Node_Latitude,",
+				"          Geographic_Node_Longitude,",
+				"          Address,",
+				"          Street,",
+				"          Number,",
+				"          City,",
+				"          Suburb,",
+				"          Province,",
+				"          Country",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectGeoEnrichedColumns",
+				"joinDeviceProfile, selectGeoEnrichedColumns join(select01Columns@Device_ID == selectGeoEnrichedColumns@Device_Name,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinGeoEnriched",
+				"UnionAllData sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: ($DimensionName),",
+				"     mergeSchema: false,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: true,",
+				"     upsertable: false,",
+				"     keys:[($SurrogateKey)],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     saveOrder: 1) ~> SinkDimensionTable",
+				"MarkAsUpsert sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: ($DimensionName),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: false,",
+				"     upsertable: true,",
+				"     keys:[($SurrogateKey)],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     saveOrder: 2) ~> SinkFirstMember"
+			]
+		}
+	}
+}
