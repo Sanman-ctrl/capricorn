@@ -47,13 +47,6 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "sourceDIMCardAcceptor"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
 					"name": "sourceDIMCardMessageType"
 				},
 				{
@@ -92,6 +85,13 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sinkFactTransactionPostInternal"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SinkCardMerchantDescription"
 				}
 			],
 			"transformations": [
@@ -133,12 +133,6 @@
 				},
 				{
 					"name": "FilterforDeltaPostilionTransaction"
-				},
-				{
-					"name": "selectDIMCardAcceptor"
-				},
-				{
-					"name": "LKPDIMCardAcceptor"
 				},
 				{
 					"name": "selectDIMCardMessageType"
@@ -196,6 +190,21 @@
 				},
 				{
 					"name": "filterDIMRSPCode"
+				},
+				{
+					"name": "selectDeviceLocation"
+				},
+				{
+					"name": "aggDeviceLocation"
+				},
+				{
+					"name": "selectDimCardMerchant"
+				},
+				{
+					"name": "dcHashCardMerchant"
+				},
+				{
+					"name": "AlterCardMerchantDescription"
 				}
 			],
 			"scriptLines": [
@@ -477,30 +486,6 @@
 				"     fileSystem: 'gold',",
 				"     folderPath: 'DIM_Card') ~> sourceDIMCard",
 				"source(output(",
-				"          Card_Acceptor_SKey as long,",
-				"          Card_Acceptor_Code as string,",
-				"          Card_Acceptor_Name as string,",
-				"          Card_Acceptor_City as string,",
-				"          Card_Acceptor_Address as string,",
-				"          Card_Acceptor_Country_Code as string,",
-				"          Card_Acceptor_Country_Description as string,",
-				"          Card_Acceptor_Currency_Number as string,",
-				"          Card_Acceptor_Currency_Code as string,",
-				"          Card_Acceptor_Currency_Name as string,",
-				"          Record_Start_Date as date,",
-				"          Record_End_Date as date,",
-				"          Record_IsCurrent_Flag as string,",
-				"          BusinessPrimaryKey as string,",
-				"          ChangeHash as string,",
-				"          TSInserted as timestamp",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'gold',",
-				"     folderPath: 'DIM_Card_Acceptor') ~> sourceDIMCardAcceptor",
-				"source(output(",
 				"          Message_Type_SKey as long,",
 				"          Message_Type as string,",
 				"          Message_Description as string,",
@@ -643,7 +628,8 @@
 				"          Transaction_Type,",
 				"          RSP_Code_RSP,",
 				"          Message_Reason_Code,",
-				"          Pos_Terminal_Type",
+				"          Pos_Terminal_Type,",
+				"          Card_Acceptor_Name_Location",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectPostilionTransaction",
@@ -699,7 +685,6 @@
 				"          Customer_SKey,",
 				"          Card_SKey,",
 				"          Reversal_SKey,",
-				"          Card_Acceptor_SKey,",
 				"          Message_Type_SKey,",
 				"          Source_Node_SKey,",
 				"          Sink_Node_SKey,",
@@ -714,6 +699,7 @@
 				"          RSP_Date_SKey,",
 				"          Business_Date_SKey,",
 				"          Recon_Business_Date_SKey,",
+				"          Card_Merchant_SKey,",
 				"          Requested_Transaction_Amount,",
 				"          RSP_Transaction_Amount,",
 				"          Settlement_Impact_Amount,",
@@ -740,7 +726,8 @@
 				"          Business_Date_SKey = toInteger(toString(toDate(Business_Date), 'yyyyMMdd')),",
 				"          Recon_Business_Date_SKey = toInteger(toString(toDate(Recon_Business_Date), 'yyyyMMdd')),",
 				"          RSP_Date = toDate(RSP_Date),",
-				"          TSInserted = currentTimestamp()) ~> derivedDateKeys",
+				"          TSInserted = currentTimestamp(),",
+				"          Card_Merchant_SKey = sha2(256,Card_Acceptor_Name_Location)) ~> derivedDateKeys",
 				"LKPTerrminalType derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> derivedUnknownKeys",
 				"LKPDIMCard, selectDIMReversal lookup(Transaction_Reversed == Reversal",
 				"     && RSP_Date >= selectDIMReversal@Record_Start_Date",
@@ -749,20 +736,6 @@
 				"     pickup: 'any',",
 				"     broadcast: 'right')~> LKPDIMReversal",
 				"sourcePostilionTransaction filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDatePostilionTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDatePostilionTransaction),19),'T',' ')) ~> FilterforDeltaPostilionTransaction",
-				"sourceDIMCardAcceptor select(mapColumn(",
-				"          Card_Acceptor_SKey,",
-				"          Card_Acceptor_Code,",
-				"          Record_Start_Date,",
-				"          Record_End_Date",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectDIMCardAcceptor",
-				"LKPDIMReversal, selectDIMCardAcceptor lookup(Card_Acceptor_ID_Code == Card_Acceptor_Code",
-				"     && RSP_Date >= selectDIMCardAcceptor@Record_Start_Date",
-				"     && RSP_Date <= selectDIMCardAcceptor@Record_End_Date,",
-				"     multiple: false,",
-				"     pickup: 'any',",
-				"     broadcast: 'right')~> LKPDIMCardAcceptor",
 				"sourceDIMCardMessageType select(mapColumn(",
 				"          Message_Type_SKey,",
 				"          Message_Type,",
@@ -771,7 +744,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectDIMCardMessageType",
-				"LKPDIMCardAcceptor, selectDIMCardMessageType lookup(selectPostilionTransaction@Message_Type == selectDIMCardMessageType@Message_Type",
+				"LKPDIMReversal, selectDIMCardMessageType lookup(selectPostilionTransaction@Message_Type == selectDIMCardMessageType@Message_Type",
 				"     && RSP_Date >= selectDIMCardMessageType@Record_Start_Date",
 				"     && RSP_Date <= selectDIMCardMessageType@Record_End_Date,",
 				"     multiple: false,",
@@ -878,12 +851,27 @@
 				"sourceDIMPostillionGenericCode filter(Generic_Category_Name == 'TerminalType') ~> filterTerminalType",
 				"sourceDIMPostillionGenericCode filter(Generic_Category_Name == 'MessageReasonCode') ~> filterDIMMessageReasonCode",
 				"sourceDIMPostillionGenericCode filter(Generic_Category_Name == 'ResponseCode') ~> filterDIMRSPCode",
+				"selectPostilionTransaction select(mapColumn(",
+				"          Device_Location = Card_Acceptor_Name_Location",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectDeviceLocation",
+				"selectDeviceLocation aggregate(groupBy(Device_Location),",
+				"     Count = count(1)) ~> aggDeviceLocation",
+				"dcHashCardMerchant select(mapColumn(",
+				"          Card_Merchant_SKey,",
+				"          Card_Merchant_Description = Device_Location",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectDimCardMerchant",
+				"aggDeviceLocation derive(Card_Merchant_SKey = sha2(256,Device_Location)) ~> dcHashCardMerchant",
+				"selectDimCardMerchant alterRow(upsertIf(true())) ~> AlterCardMerchantDescription",
 				"selectFinalFactColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
 				"     folderPath: ('FACT_Transaction_Post_Internal'),",
-				"     mergeSchema: false,",
+				"     mergeSchema: true,",
 				"     autoCompact: true,",
 				"     optimizedWrite: true,",
 				"     vacuum: 0,",
@@ -895,7 +883,26 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkFactTransactionPostInternal"
+				"     skipDuplicateMapOutputs: true) ~> sinkFactTransactionPostInternal",
+				"AlterCardMerchantDescription sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: 'DIM_Card_Merchant_Description',",
+				"     mergeSchema: false,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: false,",
+				"     upsertable: true,",
+				"     keys:['Card_Merchant_SKey'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> SinkCardMerchantDescription"
 			]
 		}
 	}

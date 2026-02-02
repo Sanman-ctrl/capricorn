@@ -16,7 +16,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "e8101cae-6381-4d5b-9570-96476435b672"
+				"spark.autotune.trackingId": "0db75bbc-856a-454f-855d-1409952196eb"
 			}
 		},
 		"metadata": {
@@ -117,6 +117,11 @@
 					"%%sql\n",
 					"-- Create a view for CTE_Main\n",
 					"CREATE OR REPLACE TEMPORARY VIEW View_Main_01 AS\n",
+					"SELECT main.*, ROW_NUMBER() OVER (\n",
+					"            PARTITION BY main.Period_End_Date, main.Customer_Number \n",
+					"            ORDER BY main.Class_Level DESC, main.TSInserted DESC, main.Account_Number\n",
+					"        ) AS is_Top_Transactional_Account\n",
+					"FROM (\n",
 					"SELECT \n",
 					"    gam.Account_Number,\n",
 					"    gam.Account_type,\n",
@@ -139,6 +144,21 @@
 					"        OR Customer_Full_Name LIKE '% t/a%'\n",
 					"        OR Customer_Full_Name LIKE '% trading as %'\n",
 					"        OR Customer_Full_Name LIKE '% t\\a%'\n",
+					"\t\tOR Customer_Full_Name LIKE '% T /A %'\n",
+					"\t\tOR Customer_Full_Name LIKE '% T/ A %'\n",
+					"\t\tOR Customer_Full_Name LIKE '% T/ A'\n",
+					"\t\tOR Customer_Full_Name LIKE '% T / A %'\n",
+					"\t\tOR Customer_Full_Name LIKE '% T/A %'\n",
+					"\t\tOR Customer_Full_Name LIKE '%T/A %'\n",
+					"\t\tOR Customer_Full_Name LIKE 'T/A%'\n",
+					"\t\tOR Customer_Full_Name LIKE '%T/A,%'\n",
+					"\t\tOR Customer_Full_Name LIKE '%T/ A %'\n",
+					"\t\tOR Customer_Full_Name LIKE '% T/A%'\n",
+					"\t\tOR Customer_Full_Name LIKE '% Trading as %'\n",
+					"\t\tOR Customer_Full_Name LIKE '% Trading As %'\n",
+					"\t\tOR Customer_Full_Name LIKE '% T\\A%'\n",
+					"\t\tOR Customer_Full_Name LIKE '% T/a%'\n",
+					"\t\tOR Customer_Full_Name LIKE 'T/A %'\n",
 					"    THEN 'Personal (T/A)'\n",
 					"    ELSE Customer_Type\n",
 					"    END AS Type_Correction,\n",
@@ -215,6 +235,40 @@
 					"\t\t\tTHEN gam.Account_Type\n",
 					"\t\tELSE 'Unknown'\n",
 					"\t\tEND AS Account_Type_Group,\n",
+					"\t\tCASE\tWHEN gam.Deposit_Loan_Indicator = 'DP' AND gam.Account_Type IN ('CHK','SAV')\n",
+					"\t\t\tTHEN \n",
+					"\t\t\t\tCASE gam.Class_Code\n",
+					"\t\t\t\t\tWHEN 135 THEN 5\n",
+					"\t\t\t\t\tWHEN 112 THEN 10\n",
+					"\t\t\t\t\tWHEN 200 THEN 14\t--20200220 - added solo savings to the same level as solo cheque\n",
+					"\t\t\t\t\tWHEN 115 THEN 15\n",
+					"\t\t\t\t\tWHEN 131 THEN 17\t--20191013 - additional accounts created (RSM)\n",
+					"\t\t\t\t\tWHEN 117 THEN 20\n",
+					"\t\t\t\t\tWHEN 109 THEN 25\n",
+					"\t\t\t\t\tWHEN 110 THEN 30\n",
+					"\t\t\t\t\twhen 111 then 31 -- rsm 20190909 - request 260094 Change to top transaction account hierarchy \n",
+					"\t\t\t\t\tWHEN 119 THEN 35\n",
+					"\t\t\t\t\tWHEN 220 THEN 40 -- rsm 20190909 - request 260094 Change to top transaction account hierarchy \n",
+					"\t\t\t\t\tWHEN 114 THEN 45 -- rsm 20190909 - request 260094 Change to top transaction account hierarchy \n",
+					"\t\t\t\t\tWHEN 101 THEN 50\n",
+					"\t\t\t\t\tWHEN 107 THEN 55\n",
+					"\t\t\t\t\tWHEN 108 THEN 60\n",
+					"\t\t\t\t\tWHEN 100 THEN 65\n",
+					"\t\t\t\t\tWHEN 118 THEN 70\n",
+					"\t\t\t\t\tWHEN 102 THEN 75\n",
+					"\t\t\t\t\tWHEN 127 THEN 80\n",
+					"\t\t\t\t\tWHEN 103 THEN 85\n",
+					"\t\t\t\t\tWHEN 128 THEN 87\t--20191013 - additional accounts created (RSM)\n",
+					"\t\t\t\t\tWHEN 106 THEN 90\n",
+					"\t\t\t\t\tWHEN 104 THEN 95\n",
+					"\t\t\t\t\tWHEN 116 THEN 100\n",
+					"\t\t\t\t\tWHEN 132 THEN 101\t-- 20210428 - additional accounts created (RSM)- PLATINUM\n",
+					"\t\t\t\t\tWHEN 155 THEN 105\n",
+					"\t\t\t\t\tWHEN 133 THEN 68 --  -- Selekt Red Current Account -- Made Changes on Helen Request ME call 858668 by Sekhar T on 12-NOv-24\n",
+					"\t\t\t\t\tELSE -1\n",
+					"\t\t\t\tEND\n",
+					"\t\t\tELSE -1\n",
+					"\t\t\tEND AS Class_Level,\n",
 					"    gam.TSInserted\n",
 					"FROM Global_Account_Statistics_Monthly AS gam\n",
 					"LEFT OUTER JOIN DIM_Account acc\n",
@@ -227,6 +281,7 @@
 					"LEFT OUTER JOIN DIM_Employee emp \n",
 					"    ON cus.RSM_Employee_ID = emp.Employee_ID\n",
 					"    AND gam.Period_End_Date BETWEEN emp.Record_Start_Date AND emp.Record_End_Date\n",
+					") main\n",
 					""
 				],
 				"execution_count": 9
@@ -422,6 +477,7 @@
 					"LEFT OUTER JOIN View_Contribution cont\n",
 					"ON main.Customer_Number = cont.Customer_Number\n",
 					"AND main.Period_End_Date = cont.Period_End_Date\n",
+					"\n",
 					"GROUP BY main.Period_End_Date,main.Customer_Number"
 				],
 				"execution_count": null
@@ -478,6 +534,7 @@
 					"\t\tAND main.Customer_Class_Code IN (201, 203) THEN 5 --'Commercial' -- Rule 5\n",
 					"\tWHEN main.Type_Correction = 'NonPersonal'\n",
 					"\t\tAND main.Customer_Class_Code IN (200, 204, 205) THEN 6 --'Small Medium Enterprise' --Rule 6\n",
+					"\n",
 					"\tWHEN main.Type_Correction = 'NonPersonal'\n",
 					"\t\tAND (\n",
 					"\t\t\tmain.Product_Number = 'DPCHK110'\n",
@@ -485,10 +542,12 @@
 					"\t\t\tOR main.Product_Number = 'DPCHK118'\n",
 					"\t\t\tOR main.Product_Number = 'DPCHK119'\n",
 					"\t\t\tOR main.Product_Number = 'DPCHK108'\n",
-					"\t\t) THEN 7 --'Small Medium Enterprise' -- Rule 7\n",
-					"\tWHEN (main.Product_Number = 'DPCHK107') THEN 8 --'Small Medium Enterprise' -- Rule 8\n",
+					"\t\t) AND main.is_Top_Transactional_Account = 1 THEN 7 --'Small Medium Enterprise' -- Rule 7\n",
+					"\n",
+					"\tWHEN (main.Product_Number = 'DPCHK107') AND main.is_Top_Transactional_Account = 1 THEN 8 --'Small Medium Enterprise' -- Rule 8\n",
 					"\tWHEN main.Type_Correction IN ('Personal', 'Personal (T/A)')\n",
-					"\t\tAND (main.Product_Number = 'DPCHK118' OR main.Product_Number = 'DPCHK119') THEN 9 --'Small Medium Enterprise' --Rule 9\n",
+					"\t\tAND (main.Product_Number = 'DPCHK118' OR main.Product_Number = 'DPCHK119') AND main.is_Top_Transactional_Account = 1 THEN 9 --'Small Medium Enterprise' --Rule 9\n",
+					"\n",
 					"\tWHEN main.Type_Correction = 'Personal (T/A)'\n",
 					"\t\tAND (\n",
 					"\t\t\tmain.Product_Number = 'DPCHK110' \n",
@@ -497,16 +556,18 @@
 					"\t\t\tOR main.Product_Number = 'DPCHK118' \n",
 					"\t\t\tOR main.Product_Number = 'DPCHK119'\n",
 					"\t\t\tOR main.Product_Number = 'DPCHK108'\n",
-					"\t\t) THEN 10 --'Small Medium Enterprise' --Rule 10\n",
+					"\t\t) AND main.is_Top_Transactional_Account = 1 THEN 10 --'Small Medium Enterprise' --Rule 10\n",
+					"\n",
 					"\tWHEN main.Type_Correction = 'NonPersonal' \n",
 					"\t\tAND main.Product_Number = ''\n",
-					"\t\tAND main.Customer_Class_Code <> 300 THEN 11 --'Small Medium Enterprise' --Rule 11\n",
+					"\t\tAND main.Customer_Class_Code <> 300 AND main.is_Top_Transactional_Account = 1 THEN 11 --'Small Medium Enterprise' --Rule 11\n",
 					"\n",
 					"\t/*UNABLE TO DETERMINE RULE AS LOAN_CURRENT_BALANCE SOURCE IS UNCLEAR */ \n",
-					"\tWHEN  main.Type_Correction = 'Personal (T/A)' AND cont.Loan_Current_Balance > 200 THEN 12 --'Small Medium Enterprise' -- Rule 12 \n",
+					"\tWHEN  main.Type_Correction = 'Personal (T/A)' AND cont.Loan_Current_Balance > 2000000 THEN 12 --'Small Medium Enterprise' -- Rule 12 \n",
 					"\n",
 					"\tWHEN Type_Correction = 'Personal'\n",
 					"\tAND Branch_Number = 265\n",
+					"\tAND main.Class_Level = -1\n",
 					"\tAND SAV_Average_Balance = 0 \n",
 					"\tAND INV_Average_Balance = 0\n",
 					"\tAND ML_Account_Count = 0\n",
@@ -520,12 +581,13 @@
 					"\tAND (\n",
 					"\tLoan_Current_Balance > 2000000\n",
 					"\tOR (SAV_Average_Balance + INV_Average_Balance) > 500000 \n",
-					"\t) THEN 14 --'High Income' -- Rule 14\n",
+					"\t) AND main.is_Top_Transactional_Account = 1 THEN 14 --'High Income' -- Rule 14\n",
 					"\n",
 					"\n",
-					"\tWHEN main.Product_Number = 'DPCHK135' THEN 15 --'EasyWallet'-- Rule 15\n",
+					"\tWHEN main.Product_Number = 'DPCHK135' AND main.is_Top_Transactional_Account = 1 THEN 15 --'EasyWallet'-- Rule 15\n",
 					"\n",
-					"\tWHEN main.Product_Number IN ('DPCHK116', 'DPCHK132') THEN 16 --'High Income'-- Rule 16\n",
+					"\tWHEN main.Product_Number IN ('DPCHK116', 'DPCHK132') AND main.is_Top_Transactional_Account = 1 THEN 16 --'High Income'-- Rule 16\n",
+					"\n",
 					"\tWHEN (\n",
 					"\t\tmain.Product_Number = 'DPCHK102'\n",
 					"\t\tOR main.Product_Number = 'DPCHK103'\n",
@@ -533,7 +595,7 @@
 					"\t\tOR main.Product_Number = 'DPCHK106'\n",
 					"\t\tOR main.Product_Number = 'DPCHK127'\n",
 					"\t\tOR main.Product_Number = 'DPCHK128'\n",
-					"\t) THEN 17 --'Retail Affluent' -- Rule 17 \n",
+					"\t) AND main.is_Top_Transactional_Account = 1 THEN 17 --'Retail Affluent' -- Rule 17 \n",
 					"\tWHEN (\n",
 					"\t\tmain.Product_Number = 'DPCHK133' \n",
 					"\t\tOR main.Product_Number = 'DPCHK110'\n",
@@ -541,14 +603,14 @@
 					"\t\tOR main.Product_Number = 'DPCHK108' \n",
 					"\t\tOR main.Product_Number = 'DPCHK114' \n",
 					"\t\tOR main.Product_Number = 'DPSAV220' \n",
-					"\t) AND main.Type_Correction = 'Personal' THEN 18 --'Retail Mass' -- Rule 18\n",
+					"\t) AND main.Type_Correction = 'Personal' AND main.is_Top_Transactional_Account = 1 THEN 18 --'Retail Mass' -- Rule 18\n",
 					"\tWHEN (\n",
 					"\t\tmain.Product_Number = 'DPCHK115'\n",
 					"\t\tOR main.Product_Number = 'DPCHK117' \n",
 					"\t\tOR main.Product_Number = 'DPCHK131' \n",
-					"\t) AND main.Type_Correction = 'Personal' THEN 19 --'Retail Mass Youth' -- Rule 26\n",
+					"\t) AND main.Type_Correction = 'Personal' AND main.is_Top_Transactional_Account = 1 THEN 19 --'Retail Mass Youth' -- Rule 26\n",
 					"\n",
-					"\tWHEN (main.Product_Number = 'DPCHK112' OR main.Product_Number = 'DPCHK109') THEN 20 --'Informal (Personal)' -- Rule 19\n",
+					"\tWHEN (main.Product_Number = 'DPCHK112' OR main.Product_Number = 'DPCHK109') AND main.is_Top_Transactional_Account = 1 THEN 20 --'Informal (Personal)' -- Rule 19\n",
 					"\n",
 					"\tWHEN main.Type_Correction = 'Personal'\n",
 					"\tAND TRN_Average_Balance = 0\n",
@@ -585,7 +647,8 @@
 					"AND main.Period_End_Date = cont.Period_End_Date\n",
 					"LEFT OUTER JOIN View_Main_02 main2\n",
 					"ON main.Customer_Number = main2.Customer_Number\n",
-					"AND main.Period_End_Date = main2.Period_End_Date"
+					"AND main.Period_End_Date = main2.Period_End_Date\n",
+					"WHERE main.is_Top_Transactional_Account = 1"
 				],
 				"execution_count": 10
 			},
@@ -709,6 +772,51 @@
 					"df_Insert_Customer_Segment_Allocation.write.format(\"delta\").mode(\"overwrite\").save(f\"abfss://silver@{StorageAccountName}.dfs.core.windows.net/phoenix_bwk/dbo/Customer_Segment_Allocation/\")"
 				],
 				"execution_count": 12
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					"\n",
+					"df_Insert_Customer_Segment_Allocation1 = spark.sql(\"SELECT * FROM View_Final\")\n",
+					"df_Insert_Customer_Segment_Allocation1.write.format(\"delta\").mode(\"overwrite\").save(f\"abfss://silver@{StorageAccountName}.dfs.core.windows.net/phoenix_bwk/dbo/Customer_Segment_Allocation_View_Final/\")"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					"\n",
+					"df_Insert_Customer_Segment_Allocation2 = spark.sql(\"SELECT * FROM View_Final_Remove_Dups\")\n",
+					"df_Insert_Customer_Segment_Allocation2.write.format(\"delta\").mode(\"overwrite\").save(f\"abfss://silver@{StorageAccountName}.dfs.core.windows.net/phoenix_bwk/dbo/Customer_Segment_Allocation_View_Final_Remove_Dups/\")"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "python"
+					}
+				},
+				"source": [
+					"%%pyspark\n",
+					"\n",
+					"df_Insert_Customer_Segment_Allocation3 = spark.sql(\"SELECT * FROM View_Final_Insert\")\n",
+					"df_Insert_Customer_Segment_Allocation3.write.format(\"delta\").mode(\"overwrite\").save(f\"abfss://silver@{StorageAccountName}.dfs.core.windows.net/phoenix_bwk/dbo/Customer_Segment_Allocation_View_Final_Insert/\")"
+				],
+				"execution_count": null
 			}
 		]
 	}
