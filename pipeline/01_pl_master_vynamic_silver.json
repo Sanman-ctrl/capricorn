@@ -1,0 +1,160 @@
+{
+	"name": "01_pl_master_vynamic_silver",
+	"properties": {
+		"description": "Main Master Pipeline Vynamic silver",
+		"activities": [
+			{
+				"name": "ForEachEntity",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "LookupEntity",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('LookupEntity').output.value",
+						"type": "Expression"
+					},
+					"isSequential": false,
+					"activities": [
+						{
+							"name": "CheckForEachStatus",
+							"type": "IfCondition",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"expression": {
+									"value": "@not(equals(variables('ForEachStatus'),'Failed'))",
+									"type": "Expression"
+								},
+								"ifTrueActivities": [
+									{
+										"name": "02_pl_master_silver",
+										"type": "ExecutePipeline",
+										"dependsOn": [],
+										"policy": {
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"pipeline": {
+												"referenceName": "02_pl_master_silver",
+												"type": "PipelineReference"
+											},
+											"waitOnCompletion": true,
+											"parameters": {
+												"SourceSystemName": {
+													"value": "@item().SourceSystemName",
+													"type": "Expression"
+												},
+												"EntityType": {
+													"value": "@item().EntityType",
+													"type": "Expression"
+												},
+												"EntityName": {
+													"value": "@item().EntityName",
+													"type": "Expression"
+												},
+												"EntityLoadFlag": {
+													"value": "@item().EntityLoadFlag",
+													"type": "Expression"
+												}
+											}
+										}
+									},
+									{
+										"name": "SetVariableForEachStatus",
+										"description": "Set the ForEachStatus to failed when an inner activity (pipeline fails)",
+										"type": "SetVariable",
+										"dependsOn": [
+											{
+												"activity": "02_pl_master_silver",
+												"dependencyConditions": [
+													"Failed"
+												]
+											}
+										],
+										"policy": {
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"variableName": "ForEachStatus",
+											"value": "Failed"
+										}
+									}
+								]
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "LookupEntity",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "SELECT\n       \"SourceSystemName\"\n      ,\"EntityName\"\n      ,\"EntityType\"\n      ,\"EntityLoadFlag\"\nFROM \"silver\".\"LoadEntity\"\nWHERE \"EntityLoadFlag\" = '@{pipeline().parameters.EntityLoadFlag}' AND \"EntityType\" = '@{pipeline().parameters.EntityType}' AND \"SourceSystemName\" = '@{pipeline().parameters.SourceSystemName}' AND \"EntityName\" like '@{pipeline().parameters.EntityName}'",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					},
+					"firstRowOnly": false
+				}
+			}
+		],
+		"parameters": {
+			"SourceSystemName": {
+				"type": "string",
+				"defaultValue": "vynamic"
+			},
+			"EntityType": {
+				"type": "string",
+				"defaultValue": "master"
+			},
+			"EntityName": {
+				"type": "string",
+				"defaultValue": "%"
+			},
+			"EntityLoadFlag": {
+				"type": "string",
+				"defaultValue": "1"
+			}
+		},
+		"variables": {
+			"ForEachStatus": {
+				"type": "String"
+			}
+		},
+		"folder": {
+			"name": "02_silver/vynamic/master"
+		},
+		"annotations": []
+	}
+}
