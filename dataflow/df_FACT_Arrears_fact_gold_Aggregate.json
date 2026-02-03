@@ -1,5 +1,5 @@
 {
-	"name": "df_FACT_Arrears_fact_gold_copy1",
+	"name": "df_FACT_Arrears_fact_gold_Aggregate",
 	"properties": {
 		"folder": {
 			"name": "03_gold/fact"
@@ -443,10 +443,13 @@
 					"name": "filterDate02"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "derivedMonthYear01"
 				},
 				{
 					"name": "derivedYearMonth01"
+				},
+				{
+					"name": "derivedYearMonth02"
 				}
 			],
 			"scriptLines": [
@@ -953,6 +956,8 @@
 				"          Currency_ID,",
 				"          SourceSystemName,",
 				"          Transaction_Date,",
+				"          Transaction_Month01,",
+				"          Transaction_Year01,",
 				"          TSInserted,",
 				"          ChangeHash,",
 				"          TablePrimaryKey",
@@ -1656,7 +1661,8 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectMaxRiskCode",
 				"selectLoanAccountIn, selectLoanAccountStatisticsMAXDATEACC join(Account_Number == MAccount_Number",
-				"     && Transaction_Date == MTDTransaction_Date,",
+				"     && Transaction_Date == MTDTransaction_Date",
+				"     && ERROR_FUNCTION('') == ERROR_FUNCTION(''),",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -1672,7 +1678,9 @@
 				"derivedYearMonth01 filter(Transaction_Date >= addDays(lastDayOfMonth(addMonths(currentUTC(), -1)),1 - dayOfMonth(lastDayOfMonth(addMonths(currentUTC(), -1))))",
 				"&& Transaction_Date <= lastDayOfMonth(addMonths(currentUTC(), -1))) ~> filterPeriodTransactionDate",
 				"selectLoanAccountStatistics, selectLoanAccountStatisticsMAXDATEACC join(Account_Number == MAccount_Number",
-				"     && Transaction_Date == MTDTransaction_Date,",
+				"     && Transaction_Date == MTDTransaction_Date",
+				"     && Transaction_Month01 == Transaction_Month",
+				"     && Transaction_Year01 == Transaction_Year,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -1683,7 +1691,7 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectAccountTransactionDate",
-				"derivedColumn1 aggregate(groupBy(Account_Number,",
+				"derivedMonthYear01 aggregate(groupBy(Account_Number,",
 				"          Transaction_Month,",
 				"          Transaction_Year),",
 				"     maxMTransaction_Date = max(MTransaction_Date)) ~> aggregateMaxTransdateAccount",
@@ -2051,10 +2059,12 @@
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectCurrentBalColumn",
-				"sourceLoanAccountStatistics filter(Account_Closed_Date >= addDays(lastDayOfMonth(addMonths(currentUTC(), -1)),1 - dayOfMonth(lastDayOfMonth(addMonths(currentUTC(), -1))))\r",
+				"derivedYearMonth02 filter(Account_Closed_Date >= addDays(lastDayOfMonth(addMonths(currentUTC(), -1)),1 - dayOfMonth(lastDayOfMonth(addMonths(currentUTC(), -1))))\r",
 				"&& Account_Closed_Date <= lastDayOfMonth(addMonths(currentUTC(), -1))) ~> filterAccountClosedDate",
 				"filterAccountClosedDate, selectLoanAccountStatisticsMAXDATEACC join(Account_Number == MAccount_Number",
-				"     && Transaction_Date == MTDTransaction_Date,",
+				"     && Transaction_Date == MTDTransaction_Date",
+				"     && Transaction_Month02 == Transaction_Month",
+				"     && Transaction_Year02 == Transaction_Year,",
 				"     joinType:'inner',",
 				"     matchType:'exact',",
 				"     ignoreSpaces: false,",
@@ -2436,9 +2446,11 @@
 				"sourceSilverEscrow filter(ERROR_FUNCTION('')) ~> filterDate01",
 				"sourceLoanPaymentSchedule filter(ERROR_FUNCTION('')) ~> filterDate02",
 				"selectAccountTransactionDate derive(Transaction_Month = month(MTransaction_Date),",
-				"          Transaction_Year = year(MTransaction_Date)) ~> derivedColumn1",
+				"          Transaction_Year = year(MTransaction_Date)) ~> derivedMonthYear01",
 				"sourceLoanAccountStatistics derive(Transaction_Month01 = month(Transaction_Date),",
 				"          Transaction_Year01 = year(Transaction_Date)) ~> derivedYearMonth01",
+				"sourceLoanAccountStatistics derive(Transaction_Month02 = month(Transaction_Date),",
+				"          Transaction_Year02 = year(Transaction_Date)) ~> derivedYearMonth02",
 				"selectRequiredColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     input(",
