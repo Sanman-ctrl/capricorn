@@ -85,13 +85,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "sinkFactTransactionPostInternal"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "SinkCardMerchantDescription"
 				}
 			],
 			"transformations": [
@@ -190,21 +183,6 @@
 				},
 				{
 					"name": "filterDIMRSPCode"
-				},
-				{
-					"name": "selectDeviceLocation"
-				},
-				{
-					"name": "aggDeviceLocation"
-				},
-				{
-					"name": "selectDimCardMerchant"
-				},
-				{
-					"name": "dcHashCardMerchant"
-				},
-				{
-					"name": "AlterCardMerchantDescription"
 				}
 			],
 			"scriptLines": [
@@ -213,7 +191,7 @@
 				"     IncrementalToDatePostilionTransaction as string ('2999-12-31T00:00:00.000Z'),",
 				"     IncrementalFromDate as string ('1900-01-01T00:00:00.000Z'),",
 				"     IncrementalToDate as string ('2999-12-31T00:00:00.000Z'),",
-				"     ObjectName as string ('Fact_Account_Balance_Monthly')",
+				"     ObjectName as string ('FACT_Transaction_Post_Internal')",
 				"}",
 				"source(output(",
 				"          Transaction_ID as long,",
@@ -727,7 +705,7 @@
 				"          Recon_Business_Date_SKey = toInteger(toString(toDate(Recon_Business_Date), 'yyyyMMdd')),",
 				"          RSP_Date = toDate(RSP_Date),",
 				"          TSInserted = currentTimestamp(),",
-				"          Card_Merchant_SKey = sha2(256,Card_Acceptor_Name_Location)) ~> derivedDateKeys",
+				"          Card_Merchant_SKey = sha2(256,initCap(replace(regexReplace(Card_Acceptor_Name_Location, '[\\\\s]+', ''),'N/A','')))) ~> derivedDateKeys",
 				"LKPTerrminalType derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> derivedUnknownKeys",
 				"LKPDIMCard, selectDIMReversal lookup(Transaction_Reversed == Reversal",
 				"     && RSP_Date >= selectDIMReversal@Record_Start_Date",
@@ -851,21 +829,6 @@
 				"sourceDIMPostillionGenericCode filter(Generic_Category_Name == 'TerminalType') ~> filterTerminalType",
 				"sourceDIMPostillionGenericCode filter(Generic_Category_Name == 'MessageReasonCode') ~> filterDIMMessageReasonCode",
 				"sourceDIMPostillionGenericCode filter(Generic_Category_Name == 'ResponseCode') ~> filterDIMRSPCode",
-				"selectPostilionTransaction select(mapColumn(",
-				"          Device_Location = Card_Acceptor_Name_Location",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectDeviceLocation",
-				"selectDeviceLocation aggregate(groupBy(Device_Location),",
-				"     Count = count(1)) ~> aggDeviceLocation",
-				"dcHashCardMerchant select(mapColumn(",
-				"          Card_Merchant_SKey,",
-				"          Card_Merchant_Description = Device_Location",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectDimCardMerchant",
-				"aggDeviceLocation derive(Card_Merchant_SKey = sha2(256,Device_Location)) ~> dcHashCardMerchant",
-				"selectDimCardMerchant alterRow(upsertIf(true())) ~> AlterCardMerchantDescription",
 				"selectFinalFactColumns sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
@@ -883,26 +846,7 @@
 				"     preCommands: [],",
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> sinkFactTransactionPostInternal",
-				"AlterCardMerchantDescription sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'gold',",
-				"     folderPath: 'DIM_Card_Merchant_Description',",
-				"     mergeSchema: false,",
-				"     autoCompact: true,",
-				"     optimizedWrite: true,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: false,",
-				"     updateable: false,",
-				"     upsertable: true,",
-				"     keys:['Card_Merchant_SKey'],",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> SinkCardMerchantDescription"
+				"     skipDuplicateMapOutputs: true) ~> sinkFactTransactionPostInternal"
 			]
 		}
 	}
