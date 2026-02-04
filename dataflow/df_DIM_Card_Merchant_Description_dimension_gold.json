@@ -19,20 +19,6 @@
 						"referenceName": "ls_adls_bwk_dlake_encur",
 						"type": "LinkedServiceReference"
 					},
-					"name": "ExistingDimensionTable"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "SourceSKey"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
 					"name": "sourcePostilionTransaction"
 				}
 			],
@@ -43,14 +29,6 @@
 						"type": "LinkedServiceReference"
 					},
 					"name": "SinkDimensionTable"
-				},
-				{
-					"linkedService": {
-						"referenceName": "ls_adls_bwk_dlake_encur",
-						"type": "LinkedServiceReference"
-					},
-					"name": "SinkFirstMember",
-					"description": "First -1 record"
 				}
 			],
 			"transformations": [
@@ -58,75 +36,10 @@
 					"name": "select01Columns"
 				},
 				{
-					"name": "AddDimensionColumns",
-					"description": "Creating/updating the columns 'ChangeHash, BusinessPrimaryKey, Branch_SKey, MaxSurrogateKey, Record_Start_Date, Record_End_Date, Record_IsCurrent_Flag'.\n\nIt is important to change the Surrogate Key to the correct name for the Dimension."
-				},
-				{
-					"name": "FilterForActive"
-				},
-				{
-					"name": "GetMaxSurrogateKey"
-				},
-				{
-					"name": "AddHashInput"
-				},
-				{
-					"name": "NewAndUpdatedRows"
-				},
-				{
-					"name": "FilterForUpdatedValues",
-					"description": "Filtering rows which are matching based on the BusinessKey."
-				},
-				{
-					"name": "JoinWithMaxSurrogateKey"
-				},
-				{
-					"name": "selectFinalColumns",
-					"description": "This is to ensure that only the relevant columns are selected in the correct order."
-				},
-				{
-					"name": "UpdateObsolete"
-				},
-				{
-					"name": "MarkAsUpdate"
-				},
-				{
-					"name": "derivedDummyColumn"
-				},
-				{
-					"name": "selectDefaultSkeyColumns"
-				},
-				{
-					"name": "joinCheckForBusinessKeyExistance",
-					"description": "Check for the existence of the Business Key in the current dimension table. If it does not exist, the left outer join will return a NULL which can be used in the next transform to determine if the Record_Start_Date should be 1900-01-01."
-				},
-				{
 					"name": "MarkAsUpsert"
 				},
 				{
-					"name": "selectSkey"
-				},
-				{
-					"name": "MarkAsInsert"
-				},
-				{
-					"name": "DropUnwantedColumns"
-				},
-				{
-					"name": "UnionAllData"
-				},
-				{
-					"name": "selectBusinessPrimaryKeyOnly",
-					"description": "This is very important to calculate the Record_Start_Date in AddDimensionColumns and set it to 1900-01-01 if the BusinessParimaryKey does not exist. Do NOT delete it."
-				},
-				{
-					"name": "selectColumsnForUnion"
-				},
-				{
 					"name": "derCardMerchantSKey"
-				},
-				{
-					"name": "aggRecordStartEndDate"
 				},
 				{
 					"name": "select01DeviceLocation"
@@ -157,9 +70,6 @@
 				},
 				{
 					"name": "Filter02ForDate"
-				},
-				{
-					"name": "derStartEndDate01"
 				},
 				{
 					"name": "window01SCD"
@@ -230,30 +140,6 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: 'phoenix_bwk/dbo/Channel_Transaction') ~> sourceChannelTransaction",
-				"source(output(",
-				"          Card_Merchant_SKey as string,",
-				"          Card_Merchant_Description as string",
-				"     ),",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: true,",
-				"     format: 'delta',",
-				"     fileSystem: 'gold',",
-				"     folderPath: ($DimensionName)) ~> ExistingDimensionTable",
-				"source(output(",
-				"          SKey as short",
-				"     ),",
-				"     useSchema: false,",
-				"     allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     ignoreNoFilesFound: false,",
-				"     format: 'delimited',",
-				"     fileSystem: 'silver',",
-				"     columnDelimiter: ',',",
-				"     escapeChar: '\\\\',",
-				"     quoteChar: '\\\"',",
-				"     columnNamesAsHeader: true,",
-				"     wildcardPaths:['Global/dbo/SurrogateKey.csv']) ~> SourceSKey",
 				"source(output(",
 				"          Transaction_ID as long,",
 				"          Pos_Transaction_Customer_ID as long,",
@@ -364,95 +250,13 @@
 				"     format: 'delta',",
 				"     fileSystem: 'silver',",
 				"     folderPath: ('postilion_office/dbo/Postilion_Transaction')) ~> sourcePostilionTransaction",
-				"derStartEndDate01 select(mapColumn(",
-				"          Device_Location,",
-				"          RecordStartDate,",
-				"          RecordEndDate",
+				"aggDeviceEffective select(mapColumn(",
+				"          Device_Location",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select01Columns",
-				"joinCheckForBusinessKeyExistance derive(Record_Start_Date = iif(isNull(toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly'))),toDate('1900-01-01'),toDate($LoadDate)),",
-				"          Record_End_Date = toDate('2999-12-31'),",
-				"          Record_IsCurrent_Flag = 'Y',",
-				"          Card_Merchant_SKey = Card_Merchant_SKey) ~> AddDimensionColumns",
-				"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
-				"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName($SurrogateKey)))) ~> GetMaxSurrogateKey",
-				"selectColumsnForUnion derive(ChangeHash = sha2(256, toString(columns())),",
-				"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
-				"AddHashInput, FilterForActive exists(BusinessPrimaryKey == toString(byName('BusinessPrimaryKey','FilterForActive'))",
-				"&& ChangeHash == toString(byName('ChangeHash','FilterForActive')),",
-				"     negate:true,",
-				"     broadcast: 'right')~> NewAndUpdatedRows",
-				"FilterForActive, NewAndUpdatedRows exists(toString(byName('BusinessPrimaryKey', 'FilterForActive')) == BusinessPrimaryKey,",
-				"     negate:false,",
-				"     broadcast: 'right')~> FilterForUpdatedValues",
-				"derCardMerchantSKey, GetMaxSurrogateKey join(toLong(byName($SurrogateKey)) == MaxSurrogateKey || true(),",
-				"     joinType:'cross',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'right')~> JoinWithMaxSurrogateKey",
-				"selectNewStartEndDate select(mapColumn(",
-				"          each(match(in(['Card_Merchant_SKey'],name))),",
-				"          each(match(in(['Card_Merchant_Description'],name))),",
-				"          each(match(in(['Record_Start_Date'],name))),",
-				"          each(match(in(['Record_End_Date'],name))),",
-				"          each(match(in(['Record_IsCurrent_Flag'],name))),",
-				"          each(match(in(['BusinessPrimaryKey'],name))),",
-				"          each(match(in(['ChangeHash'],name)))",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
-				"selectSkey derive(Record_End_Date = addDays(toDate($LoadDate),-1),",
-				"          Record_IsCurrent_Flag = 'N') ~> UpdateObsolete",
-				"UpdateObsolete alterRow(updateIf(true())) ~> MarkAsUpdate",
-				"SourceSKey derive(Card_Merchant_SKey = toString(byName('SKey')),",
-				"          Card_Merchant_Description = 'No Merchant Assigned',",
-				"          Record_Start_Date = toDate('1900-01-01'),",
-				"          Record_End_Date = toDate('2999-12-31'),",
-				"          Record_IsCurrent_Flag = 'Y',",
-				"          BusinessPrimaryKey = toString('-2'),",
-				"          ChangeHash = 'No Change Hash') ~> derivedDummyColumn",
-				"derivedDummyColumn select(mapColumn(",
-				"          each(match(!in(['SKey'],name)))",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectDefaultSkeyColumns",
-				"JoinWithMaxSurrogateKey, selectBusinessPrimaryKeyOnly join(BusinessPrimaryKey == toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly')),",
-				"     joinType:'left',",
-				"     matchType:'exact',",
-				"     ignoreSpaces: false,",
-				"     broadcast: 'right')~> joinCheckForBusinessKeyExistance",
-				"selectDefaultSkeyColumns alterRow(upsertIf(true())) ~> MarkAsUpsert",
-				"FilterForUpdatedValues select(mapColumn(",
-				"          each(match(!in(['xxx'],name)))",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectSkey",
-				"selectFinalColumns alterRow(insertIf(true())) ~> MarkAsInsert",
-				"MarkAsUpdate select(mapColumn(",
-				"          each(match(!in(['xxx'],name)))",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
-				"MarkAsInsert, DropUnwantedColumns union(byName: true)~> UnionAllData",
-				"FilterForActive select(mapColumn(",
-				"          each(match(in(['BusinessPrimaryKey'],name)),",
-				"               concat('Existing_',$$) = $$)",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectBusinessPrimaryKeyOnly",
-				"aggRecordStartEndDate select(mapColumn(",
-				"          Card_Merchant_Description = Device_Location,",
-				"          RecordStartDate,",
-				"          RecordEndDate",
-				"     ),",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true) ~> selectColumsnForUnion",
-				"NewAndUpdatedRows derive(Card_Merchant_SKey = sha2(256,Card_Merchant_Description)) ~> derCardMerchantSKey",
-				"select01Columns aggregate(groupBy(Device_Location,",
-				"          RecordStartDate,",
-				"          RecordEndDate),",
-				"     Average = avg(1)) ~> aggRecordStartEndDate",
+				"selectNewStartEndDate alterRow(upsertIf(true())) ~> MarkAsUpsert",
+				"select01Columns derive(Card_Merchant_SKey = sha2(256,Device_Location)) ~> derCardMerchantSKey",
 				"der01DeviceLocation select(mapColumn(",
 				"          Effective_Date,",
 				"          Device_Location",
@@ -479,8 +283,6 @@
 				"     Effective_Date = min(Effective_Date)) ~> aggDeviceEffective",
 				"window01SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter01ForDate",
 				"window02SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter02ForDate",
-				"aggDeviceEffective derive(RecordStartDate = toDate('1900-01-01'),",
-				"          RecordEndDate = toDate('2999-12-31')) ~> derStartEndDate01",
 				"sourceChannelTransaction window(over(TablePrimaryKey01 = concat(Device_Location,toString(Effective_Date))),",
 				"     asc(Effective_Date, true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(Effective_Date),1)), toDate('1900-01-01'),Effective_Date),",
@@ -489,19 +291,13 @@
 				"     asc(toDate(RSP_Date_Time), true),",
 				"     RecordStartDate = iif ( isNull(addDays(lag(toDate(RSP_Date_Time)),1)), toDate('1900-01-01'),toDate(RSP_Date_Time)),",
 				"          RecordEndDate = coalesce(addDays(lead(toDate(RSP_Date_Time)),-1),toDate('2999-12-31'))) ~> window02SCD",
-				"AddDimensionColumns select(mapColumn(",
-				"          Card_Merchant_Description,",
-				"          Record_Start_Date = RecordStartDate,",
-				"          Record_End_Date = RecordEndDate,",
-				"          ChangeHash,",
-				"          BusinessPrimaryKey,",
+				"derCardMerchantSKey select(mapColumn(",
 				"          Card_Merchant_SKey,",
-				"          MaxSurrogateKey,",
-				"          Record_IsCurrent_Flag",
+				"          Card_Merchant_Description = Device_Location",
 				"     ),",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> selectNewStartEndDate",
-				"UnionAllData sink(allowSchemaDrift: true,",
+				"MarkAsUpsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     format: 'delta',",
 				"     fileSystem: 'gold',",
@@ -520,27 +316,7 @@
 				"     postCommands: [],",
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 1) ~> SinkDimensionTable",
-				"MarkAsUpsert sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     format: 'delta',",
-				"     fileSystem: 'gold',",
-				"     folderPath: ($DimensionName),",
-				"     mergeSchema: true,",
-				"     autoCompact: true,",
-				"     optimizedWrite: true,",
-				"     vacuum: 0,",
-				"     deletable: false,",
-				"     insertable: false,",
-				"     updateable: false,",
-				"     upsertable: true,",
-				"     keys:[($SurrogateKey)],",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true,",
-				"     saveOrder: 2) ~> SinkFirstMember"
+				"     saveOrder: 1) ~> SinkDimensionTable"
 			]
 		}
 	}
