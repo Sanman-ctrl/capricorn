@@ -1,0 +1,532 @@
+{
+	"name": "df_DIM_Card_Merchant_Description_dimension_gold",
+	"properties": {
+		"folder": {
+			"name": "03_gold/dimension"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sourceChannelTransaction"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "ExistingDimensionTable"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SourceSKey"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sourcePostilionTransaction"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SinkDimensionTable"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "SinkFirstMember",
+					"description": "First -1 record"
+				}
+			],
+			"transformations": [
+				{
+					"name": "select01Columns"
+				},
+				{
+					"name": "AddDimensionColumns",
+					"description": "Creating/updating the columns 'ChangeHash, BusinessPrimaryKey, Branch_SKey, MaxSurrogateKey, Record_Start_Date, Record_End_Date, Record_IsCurrent_Flag'.\n\nIt is important to change the Surrogate Key to the correct name for the Dimension."
+				},
+				{
+					"name": "FilterForActive"
+				},
+				{
+					"name": "GetMaxSurrogateKey"
+				},
+				{
+					"name": "AddHashInput"
+				},
+				{
+					"name": "NewAndUpdatedRows"
+				},
+				{
+					"name": "FilterForUpdatedValues",
+					"description": "Filtering rows which are matching based on the BusinessKey."
+				},
+				{
+					"name": "JoinWithMaxSurrogateKey"
+				},
+				{
+					"name": "selectFinalColumns",
+					"description": "This is to ensure that only the relevant columns are selected in the correct order."
+				},
+				{
+					"name": "UpdateObsolete"
+				},
+				{
+					"name": "MarkAsUpdate"
+				},
+				{
+					"name": "derivedDummyColumn"
+				},
+				{
+					"name": "selectDefaultSkeyColumns"
+				},
+				{
+					"name": "joinCheckForBusinessKeyExistance",
+					"description": "Check for the existence of the Business Key in the current dimension table. If it does not exist, the left outer join will return a NULL which can be used in the next transform to determine if the Record_Start_Date should be 1900-01-01."
+				},
+				{
+					"name": "MarkAsUpsert"
+				},
+				{
+					"name": "selectSkey"
+				},
+				{
+					"name": "MarkAsInsert"
+				},
+				{
+					"name": "DropUnwantedColumns"
+				},
+				{
+					"name": "UnionAllData"
+				},
+				{
+					"name": "selectBusinessPrimaryKeyOnly",
+					"description": "This is very important to calculate the Record_Start_Date in AddDimensionColumns and set it to 1900-01-01 if the BusinessParimaryKey does not exist. Do NOT delete it."
+				},
+				{
+					"name": "selectColumsnForUnion"
+				},
+				{
+					"name": "derCardMerchantSKey"
+				},
+				{
+					"name": "aggRecordStartEndDate"
+				},
+				{
+					"name": "select01DeviceLocation"
+				},
+				{
+					"name": "der01DeviceLocation"
+				},
+				{
+					"name": "agg01DeviceLocation"
+				},
+				{
+					"name": "der02DeviceLocation"
+				},
+				{
+					"name": "select02DeviceLocation"
+				},
+				{
+					"name": "agg02DeviceLocation"
+				},
+				{
+					"name": "unionDeviceLocation"
+				},
+				{
+					"name": "aggDeviceEffective"
+				},
+				{
+					"name": "Filter01ForDate"
+				},
+				{
+					"name": "Filter02ForDate"
+				},
+				{
+					"name": "derStartEndDate01"
+				},
+				{
+					"name": "window01SCD"
+				},
+				{
+					"name": "window02SCD"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     LoadDate as string ('2024-02-29T00:00:00Z'),",
+				"     BusinessKey as string ('Card_Merchant_Description'),",
+				"     SurrogateKey as string ('Card_Merchant_SKey'),",
+				"     DimensionName as string ('DIM_Card_Merchant_Description'),",
+				"     SCD1Columns as string[] (['default'])",
+				"}",
+				"source(output(",
+				"          Service_ID as integer,",
+				"          Effective_Date as date,",
+				"          XAPI_Transaction_Code as integer,",
+				"          Pt_ID as long,",
+				"          Originating_Branch_Number as integer,",
+				"          Reference_Number as string,",
+				"          Originating_Reference_Number as string,",
+				"          Reversal as string,",
+				"          Transaction_Status as integer,",
+				"          Posting_Method as string,",
+				"          Transaction_Account_Number as string,",
+				"          Transaction_Account_Type as string,",
+				"          Transaction_Appl_Type as string,",
+				"          Equivelant_Local_Amount as decimal(21,2),",
+				"          Transaction_Amount as decimal(21,2),",
+				"          Transaction_Currency_ID as integer,",
+				"          Transaction_Exch_Rate as decimal(21,2),",
+				"          Transaction_Class_Code as integer,",
+				"          Transaction_Deposit_Loan as string,",
+				"          Transaction_Customer_Number as integer,",
+				"          History_Pt_ID as long,",
+				"          Device_Location as string,",
+				"          Create_Date_Time as timestamp,",
+				"          Posting_Date_Time as timestamp,",
+				"          Transaction_Description as string,",
+				"          Employee_ID as integer,",
+				"          Return_Code as integer,",
+				"          Copy_Status as string,",
+				"          Terminal_ID as integer,",
+				"          Service_Type as integer,",
+				"          Value_Date as date,",
+				"          Reversal_Indicator as integer,",
+				"          Tfr_Description as string,",
+				"          Exception_Code as integer,",
+				"          Duration_In_Milliseconds as integer,",
+				"          Transaction_Set_ID as integer,",
+				"          Current_Balance as decimal(21,2),",
+				"          Available_Balance as decimal(21,2),",
+				"          Hold_Balance as decimal(21,2),",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: false,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'phoenix_bwk/dbo/Channel_Transaction') ~> sourceChannelTransaction",
+				"source(output(",
+				"          Card_Merchant_SKey as string,",
+				"          Card_Merchant_Description as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: true,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: ($DimensionName)) ~> ExistingDimensionTable",
+				"source(output(",
+				"          SKey as short",
+				"     ),",
+				"     useSchema: false,",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delimited',",
+				"     fileSystem: 'silver',",
+				"     columnDelimiter: ',',",
+				"     escapeChar: '\\\\',",
+				"     quoteChar: '\\\"',",
+				"     columnNamesAsHeader: true,",
+				"     wildcardPaths:['Global/dbo/SurrogateKey.csv']) ~> SourceSKey",
+				"source(output(",
+				"          Transaction_ID as long,",
+				"          Pos_Transaction_Customer_ID as long,",
+				"          Settlement_Entity_ID as integer,",
+				"          Batch_Number as integer,",
+				"          Sink_Node_Name as string,",
+				"          Transaction_Postilion_Originated as integer,",
+				"          Message_Type as string,",
+				"          Transaction_Type as string,",
+				"          System_Trace_Audit_Number as string,",
+				"          RSP_Code_Required as string,",
+				"          RSP_Code_RSP as string,",
+				"          Auth_ID_RSP as string,",
+				"          Auth_Type as string,",
+				"          Auth_Reason_Char as string,",
+				"          Acquiring_Inst_ID_Code as string,",
+				"          Message_Reason_Code as string,",
+				"          Sponsor_Bank as string,",
+				"          Retrieval_Reference_Number as string,",
+				"          Transaction_Date_Time_GMT as timestamp,",
+				"          Transaction_Date_Time_Local as timestamp,",
+				"          Transaction_Requested_Date_Time as timestamp,",
+				"          RSP_Date_Time as timestamp,",
+				"          Realtime_Business_Date_Time as timestamp,",
+				"          Recon_Business_Date as timestamp,",
+				"          From_Account_Type as string,",
+				"          To_Account_Type as string,",
+				"          From_Account_ID as long,",
+				"          Requested_Transaction_Amount as decimal(21,2),",
+				"          RSP_Transaction_Amount as decimal(21,2),",
+				"          Settlement_Amount_Impact as decimal(21,2),",
+				"          Cash_Transaction_Requested as decimal(21,2),",
+				"          Cash_Transaction_RSP as decimal(21,2),",
+				"          Transaction_Currency_Code as string,",
+				"          Transaction_Tran_Fee_Requested as decimal(21,2),",
+				"          Transaction_Tran_Fee_RSP as decimal(21,2),",
+				"          Transaction_Tran_Fee_Currency_Code as string,",
+				"          Transaction_Proc_Fee_Requested as integer,",
+				"          Transaction_Proc_Fee_RSP as integer,",
+				"          Tran_Proc_Fee_Currency_Code as string,",
+				"          Settlement_Amount_Requested as decimal(21,2),",
+				"          Settlement_Amount_RSP as decimal(21,2),",
+				"          Settlement_Cash_Requested as decimal(21,2),",
+				"          Settlement_Cash_RSP as decimal(21,2),",
+				"          Settlement_Transaction_Fee_Requested as decimal(21,2),",
+				"          Settlement_Transaction_Fee_RSP as decimal(21,2),",
+				"          Settlement_Proc_Fee_Requested as integer,",
+				"          Settlement_Proc_Fee_RSP as integer,",
+				"          Settlement_Currency_Code as string,",
+				"          ICC_Data_Requested as string,",
+				"          ICC_Data_RSP as string,",
+				"          Pos_Entry_Mode as string,",
+				"          Pos_Condition_Code as string,",
+				"          Transaction_Reversed as string,",
+				"          Previous_Transaction_Approved as integer,",
+				"          Online_System_Id as integer,",
+				"          Participant_ID as integer,",
+				"          Opp_Participant_Id as integer,",
+				"          Receiving_Inst_Id_Code as string,",
+				"          Routing_Type as string,",
+				"          Source_Node_Key as string,",
+				"          Proc_Online_System_ID as integer,",
+				"          Pos_Geographic_Data as string,",
+				"          CVV_Available_At_Auth as string,",
+				"          CVV2_Available_At_Auth as string,",
+				"          Previous_Transaction_Number as long,",
+				"          Source_Node_Name as string,",
+				"          Draft_Capture as integer,",
+				"          Pan_Number as string,",
+				"          Card_Sequence_Number as string,",
+				"          Expiry_Date as string,",
+				"          Service_Restriction_Code as string,",
+				"          Terminal_ID as string,",
+				"          Terminal_Owner as string,",
+				"          Card_Acceptor_ID_Code as string,",
+				"          Merchant_Type as string,",
+				"          Card_Acceptor_Name_Location as string,",
+				"          Totals_Group as string,",
+				"          Card_Product as string,",
+				"          Pos_Card_Data_Input_Ability as string,",
+				"          Pos_Cardholder_Auth_Ability as string,",
+				"          Pos_Card_Capture_Ability as string,",
+				"          Pos_Operating_Environment as string,",
+				"          Pos_Cardholder_Present as string,",
+				"          Pos_Card_Present as string,",
+				"          Pos_Card_Data_Input_Mode as string,",
+				"          Pos_Cardholder_Auth_Method as string,",
+				"          Pos_Cardholder_Auth_Entity as string,",
+				"          Pos_Card_Data_Output_Ability as string,",
+				"          Pos_Terminal_Output_Ability as string,",
+				"          Pos_Pin_Capture_Ability as string,",
+				"          Pos_Terminal_Operator as string,",
+				"          Pos_Terminal_Type as string,",
+				"          Pan_Encrypted as string,",
+				"          Pan_Reference as string,",
+				"          Mapped_Terminal_ID as string,",
+				"          Ext_Sinknode_Echo_Data as string,",
+				"          Ext_Additional_Node_Data as string,",
+				"          Online_Batch_Number as integer,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: ('postilion_office/dbo/Postilion_Transaction')) ~> sourcePostilionTransaction",
+				"derStartEndDate01 select(mapColumn(",
+				"          Device_Location,",
+				"          RecordStartDate,",
+				"          RecordEndDate",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select01Columns",
+				"joinCheckForBusinessKeyExistance derive(Record_Start_Date = iif(isNull(toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly'))),toDate('1900-01-01'),toDate($LoadDate)),",
+				"          Record_End_Date = toDate('2999-12-31'),",
+				"          Record_IsCurrent_Flag = 'Y',",
+				"          Card_Merchant_SKey = Card_Merchant_SKey) ~> AddDimensionColumns",
+				"ExistingDimensionTable filter(toString(byName('Record_IsCurrent_Flag')) == 'Y') ~> FilterForActive",
+				"FilterForActive aggregate(MaxSurrogateKey = max(toLong(byName($SurrogateKey)))) ~> GetMaxSurrogateKey",
+				"selectColumsnForUnion derive(ChangeHash = sha2(256, toString(columns())),",
+				"          BusinessPrimaryKey = concatWS('_',toString(byNames(split($BusinessKey,','))))) ~> AddHashInput",
+				"AddHashInput, FilterForActive exists(BusinessPrimaryKey == toString(byName('BusinessPrimaryKey','FilterForActive'))",
+				"&& ChangeHash == toString(byName('ChangeHash','FilterForActive')),",
+				"     negate:true,",
+				"     broadcast: 'right')~> NewAndUpdatedRows",
+				"FilterForActive, NewAndUpdatedRows exists(toString(byName('BusinessPrimaryKey', 'FilterForActive')) == BusinessPrimaryKey,",
+				"     negate:false,",
+				"     broadcast: 'right')~> FilterForUpdatedValues",
+				"derCardMerchantSKey, GetMaxSurrogateKey join(toLong(byName($SurrogateKey)) == MaxSurrogateKey || true(),",
+				"     joinType:'cross',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> JoinWithMaxSurrogateKey",
+				"AddDimensionColumns select(mapColumn(",
+				"          each(match(in(['Card_Merchant_SKey'],name))),",
+				"          each(match(in(['Card_Merchant_Description'],name))),",
+				"          each(match(in(['Record_Start_Date'],name))),",
+				"          each(match(in(['Record_End_Date'],name))),",
+				"          each(match(in(['Record_IsCurrent_Flag'],name))),",
+				"          each(match(in(['BusinessPrimaryKey'],name))),",
+				"          each(match(in(['ChangeHash'],name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"selectSkey derive(Record_End_Date = addDays(toDate($LoadDate),-1),",
+				"          Record_IsCurrent_Flag = 'N') ~> UpdateObsolete",
+				"UpdateObsolete alterRow(updateIf(true())) ~> MarkAsUpdate",
+				"SourceSKey derive(Card_Merchant_SKey = toString(byName('SKey')),",
+				"          Card_Merchant_Description = 'No Merchant Assigned',",
+				"          Record_Start_Date = toDate('1900-01-01'),",
+				"          Record_End_Date = toDate('2999-12-31'),",
+				"          Record_IsCurrent_Flag = 'Y',",
+				"          BusinessPrimaryKey = toString('-2'),",
+				"          ChangeHash = 'No Change Hash') ~> derivedDummyColumn",
+				"derivedDummyColumn select(mapColumn(",
+				"          each(match(!in(['SKey'],name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectDefaultSkeyColumns",
+				"JoinWithMaxSurrogateKey, selectBusinessPrimaryKeyOnly join(BusinessPrimaryKey == toString(byName('Existing_BusinessPrimaryKey','selectBusinessPrimaryKeyOnly')),",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'right')~> joinCheckForBusinessKeyExistance",
+				"selectDefaultSkeyColumns alterRow(upsertIf(true())) ~> MarkAsUpsert",
+				"FilterForUpdatedValues select(mapColumn(",
+				"          each(match(!in(['xxx'],name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectSkey",
+				"selectFinalColumns alterRow(insertIf(true())) ~> MarkAsInsert",
+				"MarkAsUpdate select(mapColumn(",
+				"          each(match(!in(['xxx'],name)))",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> DropUnwantedColumns",
+				"MarkAsInsert, DropUnwantedColumns union(byName: true)~> UnionAllData",
+				"FilterForActive select(mapColumn(",
+				"          each(match(in(['BusinessPrimaryKey'],name)),",
+				"               concat('Existing_',$$) = $$)",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectBusinessPrimaryKeyOnly",
+				"aggRecordStartEndDate select(mapColumn(",
+				"          Card_Merchant_Description = Device_Location,",
+				"          RecordStartDate,",
+				"          RecordEndDate",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectColumsnForUnion",
+				"NewAndUpdatedRows derive(Card_Merchant_SKey = sha2(256,Card_Merchant_Description)) ~> derCardMerchantSKey",
+				"select01Columns aggregate(groupBy(Device_Location,",
+				"          RecordStartDate,",
+				"          RecordEndDate),",
+				"     Average = avg(1)) ~> aggRecordStartEndDate",
+				"der01DeviceLocation select(mapColumn(",
+				"          Effective_Date,",
+				"          Device_Location",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select01DeviceLocation",
+				"Filter01ForDate derive(Device_Location = initCap(replace(regexReplace(Device_Location, '[\\\\s]+', ''),'N/A',''))) ~> der01DeviceLocation",
+				"select01DeviceLocation aggregate(groupBy(Device_Location,",
+				"          Effective_Date),",
+				"     Avgcolumn = avg(1)) ~> agg01DeviceLocation",
+				"Filter02ForDate derive(Device_Location = initCap(replace(regexReplace(Card_Acceptor_Name_Location, '[\\\\s]+', ''),'N/A','')),",
+				"          RSP_Date = toDate(RSP_Date_Time)) ~> der02DeviceLocation",
+				"der02DeviceLocation select(mapColumn(",
+				"          Effective_Date = RSP_Date,",
+				"          Device_Location",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select02DeviceLocation",
+				"select02DeviceLocation aggregate(groupBy(Device_Location,",
+				"          Effective_Date),",
+				"     Avgcolumn = avg(1)) ~> agg02DeviceLocation",
+				"agg01DeviceLocation, agg02DeviceLocation union(byName: true)~> unionDeviceLocation",
+				"unionDeviceLocation aggregate(groupBy(Device_Location),",
+				"     Effective_Date = min(Effective_Date)) ~> aggDeviceEffective",
+				"window01SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter01ForDate",
+				"window02SCD filter(between(toDate(left($LoadDate,10)),RecordStartDate,RecordEndDate)) ~> Filter02ForDate",
+				"aggDeviceEffective derive(RecordStartDate = toDate('1900-01-01'),",
+				"          RecordEndDate = toDate('2999-12-31')) ~> derStartEndDate01",
+				"sourceChannelTransaction window(over(TablePrimaryKey01 = concat(Device_Location,toString(Effective_Date))),",
+				"     asc(Effective_Date, true),",
+				"     RecordStartDate = iif ( isNull(addDays(lag(Effective_Date),1)), toDate('1900-01-01'),Effective_Date),",
+				"          RecordEndDate = coalesce(addDays(lead(Effective_Date),-1),toDate('2999-12-31'))) ~> window01SCD",
+				"sourcePostilionTransaction window(over(TablePrimaryKey01 = concat(Card_Acceptor_Name_Location,toString(toDate(RSP_Date_Time)))),",
+				"     asc(toDate(RSP_Date_Time), true),",
+				"     RecordStartDate = iif ( isNull(addDays(lag(toDate(RSP_Date_Time)),1)), toDate('1900-01-01'),toDate(RSP_Date_Time)),",
+				"          RecordEndDate = coalesce(addDays(lead(toDate(RSP_Date_Time)),-1),toDate('2999-12-31'))) ~> window02SCD",
+				"UnionAllData sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: ($DimensionName),",
+				"     mergeSchema: false,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: true,",
+				"     upsertable: false,",
+				"     keys:[($SurrogateKey)],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     saveOrder: 1) ~> SinkDimensionTable",
+				"MarkAsUpsert sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: ($DimensionName),",
+				"     mergeSchema: true,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: false,",
+				"     updateable: false,",
+				"     upsertable: true,",
+				"     keys:[($SurrogateKey)],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     saveOrder: 2) ~> SinkFirstMember"
+			]
+		}
+	}
+}
