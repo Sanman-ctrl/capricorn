@@ -1,5 +1,5 @@
 {
-	"name": "Notebook 3",
+	"name": "nb_Fact_Arrears_History_Load",
 	"properties": {
 		"nbformat": 4,
 		"nbformat_minor": 2,
@@ -18,7 +18,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "e282569b-179c-4069-a0b4-85c015771d4b"
+				"spark.autotune.trackingId": "83db502e-b746-45b7-be59-6bddbee8f773"
 			}
 		},
 		"metadata": {
@@ -53,19 +53,6 @@
 				"cell_type": "code",
 				"source": [
 					"from pyspark.sql import SparkSession\n",
-					"from pyspark.sql.functions import (\n",
-					"    col, max, sum, avg, round, current_timestamp, when, coalesce, lit, concat,\n",
-					"    date_sub, months_between, datediff, dayofmonth, last_day, abs as spark_abs,\n",
-					"    isnull, format_number, greatest, least, floor, year, month, cast,\n",
-					"    lead, row_number, desc, asc, date_add, date_format, to_date, trim,\n",
-					"    regexp_replace, upper, lower, length, substring, \n",
-					"    date_trunc, first, last\n",
-					")\n",
-					"from pyspark.sql.window import Window\n",
-					"from pyspark.sql.types import *\n",
-					"\n",
-					"\n",
-					"\n",
 					""
 				],
 				"execution_count": 93
@@ -83,7 +70,7 @@
 					"collapsed": false
 				},
 				"source": [
-					"display(df_DIM_Account.limit(5))"
+					"##display(df_DIM_Account.limit(5))"
 				],
 				"execution_count": 109
 			},
@@ -118,7 +105,7 @@
 					"collapsed": false
 				},
 				"source": [
-					"display(Balances_history_loans.limit(5))"
+					"##display(Balances_history_loans.limit(5))"
 				],
 				"execution_count": 144
 			},
@@ -145,13 +132,13 @@
 				},
 				"source": [
 					"%%sql\n",
-					"CREATE OR REPLACE TEMP VIEW arrears_View AS\n",
-					"SELECT \n",
-					" A.Account_SKey,\n",
-					"L.*\n",
+					"--CREATE OR REPLACE TEMP VIEW arrears_View AS\n",
+					"--SELECT \n",
+					"--A.Account_SKey,\n",
+					"--L.*\n",
 					"\n",
-					"FROM Balances_history_loans_view L \n",
-					"LEFT JOIN DIM_Account_View A ON L.acct_no = A.Account_Number  limit (10)\n",
+					"--FROM Balances_history_loans_view L \n",
+					"--LEFT JOIN DIM_Account_View A ON L.acct_no = A.Account_Number  limit (10)\n",
 					"\n",
 					""
 				],
@@ -167,64 +154,48 @@
 				},
 				"source": [
 					"%%sql\n",
-					"\n",
-					"SELECT * FROM arrears_View\n",
-					""
-				],
-				"execution_count": 176
-			},
-			{
-				"cell_type": "code",
-				"metadata": {
-					"microsoft": {
-						"language": "sparksql"
-					},
-					"collapsed": false
-				},
-				"source": [
-					"%%sql\n",
 					"CREATE OR REPLACE TEMP VIEW arrears AS\n",
 					"\n",
 					"SELECT\n",
 					"   coalesce(A.Account_SKey,-1) AS Account_SKey,\n",
-					"   L.acct_no AS Account_Number,\n",
+					"   cast(L.acct_no as BIGint) AS Account_Number,\n",
 					"   L.acct_type AS Account_Type,\n",
-					"   L.Loan_amount,\n",
+					"   cast(L.Loan_amount as numeric(21,2)) AS Loan_amount,\n",
 					"\n",
 					"   -- Spark SQL does NOT support CONVERT; use date_format + to_date\n",
-					"   date_format(to_date('19000101','yyyyMMdd'), 'yyyyMMdd')\n",
+					"   cast(date_format(to_date('19000101','yyyyMMdd'), 'yyyyMMdd') as bigint)\n",
 					"       AS Account_Closed_Date_SKey,\n",
 					"\n",
-					"   coalesce(date_format(cast(L.Effective_dt AS date), 'yyyyMMdd'), '19000101')\n",
+					"   cast(coalesce(date_format(cast(L.Effective_dt AS date), 'yyyyMMdd'), '19000101') as bigint)\n",
 					"       AS Effective_Date_SKey,\n",
 					"\n",
-					"   coalesce(date_format(cast(L.Mat_date AS date), 'yyyyMMdd'), '19000101')\n",
+					"   cast(coalesce(date_format(cast(L.Mat_date AS date), 'yyyyMMdd'), '19000101') as bigint)\n",
 					"       AS Loan_Maturity_Date_SKey,\n",
 					"\n",
 					"   CASE WHEN L.Mat_date < L.Effective_dt THEN 1 ELSE 0 END AS Maturity_Indicator,\n",
 					"\n",
-					"   coalesce(date_format(cast(L.Delq_dt AS date), 'yyyyMMdd'), '19000101')\n",
+					"   cast(coalesce(date_format(cast(L.Delq_dt AS date), 'yyyyMMdd'), '19000101') as bigint)\n",
 					"       AS Delquent_Date_SKey,\n",
 					"\n",
 					"   L.Delq_ind AS Delquent_Indicator,\n",
 					"   L.Status,\n",
-					"   L.Rate,\n",
+					"   cast(L.Rate as numeric(21,4)) AS Rate,\n",
 					"   L.class_code AS Class_Code,\n",
-					"   0.00 AS Next_Payment_Amount,\n",
+					"   cast(0.00 as numeric(21,2)) AS Next_Payment_Amount,\n",
 					"\n",
-					"   coalesce(L.Arrears_ammount, 0.00) AS Arrears_Amount,\n",
-					"   L.current_balance AS Current_Balance,\n",
-					"   coalesce(L.Interest, 0.00) AS Interest,\n",
+					"   coalesce(cast(L.Arrears_ammount as numeric(21,2)), 0.00) AS Arrears_Amount,\n",
+					"   coalesce(cast(L.current_balance as numeric(21,2)), 0.00) AS Current_Balance,\n",
+					"   coalesce(cast(L.Interest as numeric(21,2)), 0.00) AS Interest,\n",
 					"\n",
-					"   L.LateFees,\n",
-					"   L.LoanFees,\n",
-					"   L.Payment,\n",
+					"   coalesce(cast(L.LateFees  as numeric(21,2)), 0.00) AS LateFees,\n",
+					"   coalesce(cast(L.LoanFees  as numeric(21,2)), 0.00) AS LoanFees,\n",
+					"   coalesce(cast(L.Payment as numeric(21,6)), 0.00) AS Payment,\n",
 					"   L.risk_code AS Risk_Code,\n",
-					"   L.Arrears_number,\n",
-					"   coalesce(L.Art_6C, 0.00) AS Art_6C,\n",
+					"   cast(L.Arrears_number as float) as Arrears_Number,\n",
+					"   coalesce(cast(L.Art_6C as numeric(29,6)), 0.00) AS Art_6C,\n",
 					"\n",
 					"   '' AS Currency_ISO_Code,\n",
-					"   L.TSInserted\n",
+					"   L.TSInserted   AS TSInserted\n",
 					"\n",
 					"FROM Balances_history_loans_view L\n",
 					"LEFT JOIN DIM_Account_View A\n",
@@ -232,7 +203,7 @@
 					"      AND CAST(Effective_dt AS DATE) BETWEEN Record_Start_Date AND Record_End_Date\n",
 					"    ;"
 				],
-				"execution_count": 201
+				"execution_count": 250
 			},
 			{
 				"cell_type": "code",
@@ -241,11 +212,11 @@
 				},
 				"source": [
 					"df_arrears = spark.sql(\"SELECT * FROM arrears\")\n",
-					"\n",
+					"##df_arrears.printSchema\n",
 					"##display(df_arrears.limit(10))\n",
-					"df_arrears.write.format(\"delta\").mode(\"overwrite\").save(f\"abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/FACT_Arrears_Monthly/\")"
+					"df_arrears.write.format(\"delta\").mode(\"overwrite\").option(\"overwriteSchema\", \"true\").save(f\"abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/FACT_Arrears_Monthly/\")"
 				],
-				"execution_count": 209
+				"execution_count": 253
 			}
 		]
 	}
