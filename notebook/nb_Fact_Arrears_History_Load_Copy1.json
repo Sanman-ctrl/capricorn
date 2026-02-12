@@ -1,0 +1,259 @@
+{
+	"name": "nb_Fact_Arrears_History_Load_Copy1",
+	"properties": {
+		"nbformat": 4,
+		"nbformat_minor": 2,
+		"bigDataPool": {
+			"referenceName": "synsp34small01",
+			"type": "BigDataPoolReference"
+		},
+		"sessionProperties": {
+			"driverMemory": "28g",
+			"driverCores": 4,
+			"executorMemory": "28g",
+			"executorCores": 4,
+			"numExecutors": 2,
+			"runAsWorkspaceSystemIdentity": false,
+			"conf": {
+				"spark.dynamicAllocation.enabled": "false",
+				"spark.dynamicAllocation.minExecutors": "2",
+				"spark.dynamicAllocation.maxExecutors": "2",
+				"spark.autotune.trackingId": "598a4529-568a-4a74-a1cd-8badc174fef4"
+			}
+		},
+		"metadata": {
+			"saveOutput": true,
+			"enableDebugMode": false,
+			"kernelspec": {
+				"name": "synapse_pyspark",
+				"display_name": "Synapse PySpark"
+			},
+			"language_info": {
+				"name": "python"
+			},
+			"a365ComputeOptions": {
+				"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synsp34small01",
+				"name": "synsp34small01",
+				"type": "Spark",
+				"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synsp34small01",
+				"auth": {
+					"type": "AAD",
+					"authResource": "https://dev.azuresynapse.net"
+				},
+				"sparkVersion": "3.4",
+				"nodeCount": 10,
+				"cores": 4,
+				"memory": 28,
+				"automaticScaleJobs": false
+			},
+			"sessionKeepAliveTimeout": 30
+		},
+		"cells": [
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"Start the Spark pool"
+				]
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"from pyspark.sql import SparkSession"
+				],
+				"execution_count": 1
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"**Copy DIM_Account data into dataframe from gold **"
+				]
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"df_DIM_Account = spark.read.format(\"delta\").load(f\"abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Account\")"
+				],
+				"execution_count": 2
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"**Balances_history_loans in bronze loaded into a dataframe**"
+				]
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"\n",
+					"df_Balances_history_loans = spark.read.format(\"delta\").load(\n",
+					"    \"abfss://bronze@dlsbwkdlakerawdev001.dfs.core.windows.net/mis_archive/MIS/balances_history_loans\"\n",
+					")\n",
+					""
+				],
+				"execution_count": 3
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"**Create SQL Views for Balances_history_loans**"
+				]
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"df_Balances_history_loans.createOrReplaceTempView(\"Balances_history_loans_view\")"
+				],
+				"execution_count": 4
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"**Create SQL Views for DIM_Account**"
+				]
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"df_DIM_Account.createOrReplaceTempView(\"DIM_Account_View\")"
+				],
+				"execution_count": 5
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"**Create SQL view with transformation of columns**"
+				]
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%sql\n",
+					"CREATE OR REPLACE TEMP VIEW arrears AS\n",
+					"\n",
+					"SELECT\n",
+					"   coalesce(A.Account_SKey,-1) AS Account_SKey,\n",
+					"   cast(L.acct_no as BIGint) AS Account_Number,\n",
+					"   L.acct_type AS Account_Type,\n",
+					"   cast(L.Loan_amount as numeric(21,2)) AS Loan_amount,\n",
+					"\n",
+					"   -- Spark SQL does NOT support CONVERT; use date_format + to_date\n",
+					"   cast(date_format(to_date('19000101','yyyyMMdd'), 'yyyyMMdd') as bigint)\n",
+					"       AS Account_Closed_Date_SKey,\n",
+					"\n",
+					"   cast(coalesce(date_format(cast(L.Effective_dt AS date), 'yyyyMMdd'), '19000101') as bigint)\n",
+					"       AS Effective_Date_SKey,\n",
+					"\n",
+					"   cast(coalesce(date_format(cast(L.Mat_date AS date), 'yyyyMMdd'), '19000101') as bigint)\n",
+					"       AS Loan_Maturity_Date_SKey,\n",
+					"\n",
+					"   CASE WHEN L.Mat_date < L.Effective_dt THEN 1 ELSE 0 END AS Maturity_Indicator,\n",
+					"\n",
+					"   cast(coalesce(date_format(cast(L.Delq_dt AS date), 'yyyyMMdd'), '19000101') as bigint)\n",
+					"       AS Delquent_Date_SKey,\n",
+					"\n",
+					"   coalesce(L.Delq_ind,0) AS Delquent_Indicator,\n",
+					"   L.Status,\n",
+					"   cast(L.Rate as numeric(21,4)) AS Rate,\n",
+					"   L.class_code AS Class_Code,\n",
+					"   cast(0.00 as numeric(21,2)) AS Next_Payment_Amount,\n",
+					"\n",
+					"   coalesce(cast(L.Arrears_ammount as numeric(21,2)), 0.00) AS Arrears_Amount,\n",
+					"   coalesce(cast(L.current_balance as numeric(21,2)), 0.00) AS Current_Balance,\n",
+					"   coalesce(cast(L.Interest as numeric(21,2)), 0.00) AS Interest,\n",
+					"\n",
+					"   coalesce(cast(L.LateFees  as numeric(21,2)), 0.00) AS LateFees,\n",
+					"   coalesce(cast(L.LoanFees  as numeric(21,2)), 0.00) AS LoanFees,\n",
+					"   coalesce(cast(L.Payment as numeric(21,6)), 0.00) AS Payment,\n",
+					"   L.risk_code AS Risk_Code,\n",
+					"   cast(L.Arrears_number as float) as Arrears_Number,\n",
+					"   coalesce(cast(L.Art_6C as numeric(29,6)), 0.00) AS Art_6C,\n",
+					"\n",
+					"   '' AS Currency_ISO_Code,\n",
+					"   L.TSInserted   AS TSInserted\n",
+					"\n",
+					"FROM Balances_history_loans_view L\n",
+					"LEFT JOIN DIM_Account_View A\n",
+					"    ON L.acct_no = A.Account_Number \n",
+					"      AND CAST(Effective_dt AS DATE) BETWEEN Record_Start_Date AND Record_End_Date\n",
+					"    ;"
+				],
+				"execution_count": 9
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"- Put SQL view into Dataframe\n",
+					"- Put data into gold in the FACT_Arrears_Monthly\n",
+					"- Using mode overwrite (truncate)\n",
+					"- Using option(overwrite schema)"
+				]
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"collapsed": false
+				},
+				"source": [
+					"df_arrears = spark.sql(\"SELECT * FROM arrears\")\n",
+					"df_arrears.write.format(\"delta\").mode(\"overwrite\").option(\"overwriteSchema\", \"true\").save(f\"abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/FACT_Arrears_Monthly/\")"
+				],
+				"execution_count": 10
+			}
+		]
+	}
+}
