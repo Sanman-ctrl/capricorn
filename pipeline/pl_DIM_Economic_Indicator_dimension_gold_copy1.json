@@ -1,0 +1,313 @@
+{
+	"name": "pl_DIM_Economic_Indicator_dimension_gold_copy1",
+	"properties": {
+		"activities": [
+			{
+				"name": "LookupDates",
+				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "LookupOldWaterMarkActivity",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "LookupNewWaterMarkActivity",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "SELECT\n      FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey BETWEEN '@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}' AND  '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n ORDER BY TheDay",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "ForEachDate",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "LookupDates",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('LookupDates').output.value",
+						"type": "Expression"
+					},
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "ScriptUpdateWatermark",
+							"type": "Script",
+							"dependsOn": [
+								{
+									"activity": "df_DIM_Card_Acceptor_dimension_gold",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"linkedServiceName": {
+								"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+								"type": "LinkedServiceReference",
+								"parameters": {
+									"DBName": "AdfMetastoreDb",
+									"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+								}
+							},
+							"typeProperties": {
+								"scripts": [
+									{
+										"type": "NonQuery",
+										"text": {
+											"value": "UPDATE \"gold\".\"TblLoadDimensionalModel\"\nSET\n      \"WatermarkValue\" = '@{item().TheDay}'\n     ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+											"type": "Expression"
+										}
+									}
+								],
+								"scriptBlockExecutionTimeout": "02:00:00"
+							}
+						},
+						{
+							"name": "LookupMetadata",
+							"type": "Lookup",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "AzureSqlSource",
+									"sqlReaderQuery": {
+										"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"ObjectType\"\n      ,\"SourceColumn01ToSelect\"\n      ,\"BusinessKey\"\n      ,\"SurrogateKey\"\n      ,\"SCD1Columns\"\n      ,\"ComputeType\"\n      ,\"ComputeCoreCount\"\n      ,\"StorageAccountName\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+										"type": "Expression"
+									},
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"dataset": {
+									"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+									"type": "DatasetReference",
+									"parameters": {
+										"SchemaName": "default",
+										"TableName": "default"
+									}
+								}
+							}
+						},
+						{
+							"name": "ScriptCreateServerlessViewsSilver",
+							"type": "Script",
+							"dependsOn": [
+								{
+									"activity": "df_DIM_Card_Acceptor_dimension_gold",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"linkedServiceName": {
+								"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+								"type": "LinkedServiceReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": "gold"
+								}
+							},
+							"typeProperties": {
+								"scripts": [
+									{
+										"type": "NonQuery",
+										"text": {
+											"value": "CREATE OR ALTER VIEW [@{activity('LookupMetadata').output.firstRow.ObjectName}]\nAS \nSELECT\n     *\nFROM\n    OPENROWSET(\n        BULK 'https://@{activity('LookupMetadata').output.firstRow.StorageAccountName}.dfs.core.windows.net/gold/@{activity('LookupMetadata').output.firstRow.ObjectName}/',\n        FORMAT = 'DELTA'\n    ) AS r",
+											"type": "Expression"
+										}
+									}
+								],
+								"scriptBlockExecutionTimeout": "02:00:00"
+							}
+						},
+						{
+							"name": "df_DIM_Card_Acceptor_dimension_gold",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [
+								{
+									"activity": "LookupMetadata",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_DIM_Economic_Indicator_dimension_gold",
+									"type": "DataFlowReference",
+									"parameters": {
+										"LoadDate": "'2025-05-15T00:00:00Z'",
+										"BusinessKey": "'Economic_Indicator_ID'",
+										"SurrogateKey": "'Economic_Indicator_SKey'",
+										"DimensionName": "'DIM_Economic_Indicator'",
+										"SCD1Columns": "['default']"
+									}
+								},
+								"compute": {
+									"coreCount": {
+										"value": "@activity('LookupMetadata').output.firstRow.ComputeCoreCount",
+										"type": "Expression"
+									},
+									"computeType": {
+										"value": "@activity('LookupMetadata').output.firstRow.ComputeType",
+										"type": "Expression"
+									}
+								},
+								"traceLevel": "Fine"
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "LookupOldWaterMarkActivity",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "SELECT\n       \"RowID\"\n      ,\"ObjectName\"\n      ,\"WatermarkValue\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					}
+				}
+			},
+			{
+				"name": "LookupNewWaterMarkActivity",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "SELECT\nconvert(date,getdate(),112)  WatermarkValue",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					}
+				}
+			}
+		],
+		"parameters": {
+			"ObjectType": {
+				"type": "string",
+				"defaultValue": "Dimension"
+			},
+			"ObjectName": {
+				"type": "string",
+				"defaultValue": "DIM_Card_Acceptor"
+			},
+			"ObjectLoadFlag": {
+				"type": "string",
+				"defaultValue": "1"
+			}
+		},
+		"folder": {
+			"name": "03_gold/dimension"
+		},
+		"annotations": []
+	}
+}
