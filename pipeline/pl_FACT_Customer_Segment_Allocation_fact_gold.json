@@ -408,6 +408,364 @@
 					"driverSize": "Small",
 					"numExecutors": null
 				}
+			},
+			{
+				"name": "SetErrorDataFlowFailure",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "df_FACT_Customer_Segment_Allocation_fact_gold",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "ErrorMessage",
+					"value": {
+						"value": "@concat('df_FACT_Customer_Segment_Allocation_fact_gold failed for date ', activity('df_FACT_Customer_Segment_Allocation_fact_gold').Error.message)",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "SetErrorUpdateWatermarkFailure",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "ScriptUpdateWatermark",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "ErrorMessage",
+					"value": {
+						"value": "@concat('ScriptUpdateWatermark failed for date ', activity('ScriptUpdateWatermark').Error.message)",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "FailPipelineOnError",
+				"type": "Fail",
+				"dependsOn": [
+					{
+						"activity": "SetErrorDataFlowFailure",
+						"dependencyConditions": [
+							"Completed"
+						]
+					},
+					{
+						"activity": "SetErrorUpdateWatermarkFailure",
+						"dependencyConditions": [
+							"Completed"
+						]
+					},
+					{
+						"activity": "SetErrorCreateViewFailure",
+						"dependencyConditions": [
+							"Completed"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"message": {
+						"value": "@variables('ErrorMessage')",
+						"type": "Expression"
+					},
+					"errorCode": "500"
+				}
+			},
+			{
+				"name": "SetErrorCreateViewFailure",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "ScriptCreateServerlessViewsGold",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "ErrorMessage",
+					"value": {
+						"value": "@concat('ScriptCreateServerlessViewsGold failed for date ', activity('ScriptCreateServerlessViewsGold').Error.message)",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "SetErrorLookupMetadataFailure",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "LookupMetadata",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "ErrorMessage",
+					"value": {
+						"value": "@concat('LookupMetadata failed for date ', activity('LookupMetadata').Error.message)",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "pl_SendEmail_Failure_LookupNewWatermark",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "LookupNewWaterMarkActivity",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_SendEmail",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"ErrorMessage": {
+							"value": "@concat('LookupNewWaterMarkActivity failed: ', activity('LookupNewWaterMarkActivity').Error.message)",
+							"type": "Expression"
+						},
+						"Status": {
+							"value": "@activity('LookupNewWaterMarkActivity').Status",
+							"type": "Expression"
+						},
+						"RunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"TableName": "N/A",
+						"FileName": "N/A",
+						"MessageType": "OnFailure",
+						"MedallionLayer": "gold",
+						"SourceSystemName": "All Sources"
+					}
+				}
+			},
+			{
+				"name": "pl_SendEmail_Failure_LookupOldWatermark",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "LookupOldWaterMarkActivity",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_SendEmail",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"ErrorMessage": {
+							"value": "@concat('LookupOldWaterMarkActivity failed: ', activity('LookupOldWaterMarkActivity').Error.message)",
+							"type": "Expression"
+						},
+						"Status": {
+							"value": "@activity('LookupOldWaterMarkActivity').Status",
+							"type": "Expression"
+						},
+						"RunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"TableName": "N/A",
+						"FileName": "N/A",
+						"MessageType": "OnFailure",
+						"MedallionLayer": "gold",
+						"SourceSystemName": "All Sources"
+					}
+				}
+			},
+			{
+				"name": "pl_SendEmail_Failure_LookupNewWatermark 01",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "LookupNewWaterMark_01Activity",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_SendEmail",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"ErrorMessage": {
+							"value": "@concat('LookupNewWaterMark_01Activity failed: ', activity('LookupNewWaterMark_01Activity').Error.message)",
+							"type": "Expression"
+						},
+						"Status": {
+							"value": "@activity('LookupNewWaterMark_01Activity').Status",
+							"type": "Expression"
+						},
+						"RunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"TableName": "N/A",
+						"FileName": "N/A",
+						"MessageType": "OnFailure",
+						"MedallionLayer": "gold",
+						"SourceSystemName": "All Sources"
+					}
+				}
+			},
+			{
+				"name": "pl_SendEmail_Failure_LookupOldWatermark_01",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "LookupOldWaterMark_01Activity",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_SendEmail",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"ErrorMessage": {
+							"value": "@concat('LookupOldWaterMark_01Activity failed: ', activity('LookupOldWaterMark_01Activity').Error.message)",
+							"type": "Expression"
+						},
+						"Status": {
+							"value": "@activity('LookupOldWaterMark_01Activity').Status",
+							"type": "Expression"
+						},
+						"RunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"TableName": "N/A",
+						"FileName": "N/A",
+						"MessageType": "OnFailure",
+						"MedallionLayer": "gold",
+						"SourceSystemName": "All Sources"
+					}
+				}
+			},
+			{
+				"name": "pl_SendEmail_Failure_Notebook",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "nb_customer_segment_allocation",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_SendEmail",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"ErrorMessage": {
+							"value": "@concat('nb_customer_segment_allocation failed: ', activity('nb_customer_segment_allocation').Error.message)",
+							"type": "Expression"
+						},
+						"Status": {
+							"value": "@activity('nb_customer_segment_allocation').Status",
+							"type": "Expression"
+						},
+						"RunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"TableName": "N/A",
+						"FileName": "N/A",
+						"MessageType": "OnFailure",
+						"MedallionLayer": "gold",
+						"SourceSystemName": "All Sources"
+					}
+				}
 			}
 		],
 		"parameters": {
@@ -438,6 +796,11 @@
 			"SourceEntity_01": {
 				"type": "string",
 				"defaultValue": "N/A"
+			}
+		},
+		"variables": {
+			"ErrorMessage": {
+				"type": "String"
 			}
 		},
 		"folder": {
