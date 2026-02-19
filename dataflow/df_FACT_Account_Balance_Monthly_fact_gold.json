@@ -81,6 +81,12 @@
 				},
 				{
 					"name": "AlterRowForUpsert"
+				},
+				{
+					"name": "derivedAnnualTRNCreditTotalAmt"
+				},
+				{
+					"name": "filter1"
 				}
 			],
 			"scriptLines": [
@@ -322,6 +328,8 @@
 				"sourceDIMCustomer select(mapColumn(",
 				"          Customer_SKey,",
 				"          Customer_Number,",
+				"          Customer_Class_Code,",
+				"          Branch_Number,",
 				"          Record_Start_Date,",
 				"          Record_End_Date",
 				"     ),",
@@ -343,6 +351,7 @@
 				"sourceDIMProduct select(mapColumn(",
 				"          Product_SKey,",
 				"          Product_Number,",
+				"          Account_Type_Description,",
 				"          Record_Start_Date,",
 				"          Record_End_Date",
 				"     ),",
@@ -378,6 +387,7 @@
 				"          Credit_Amount,",
 				"          Number_Of_Debits,",
 				"          Number_Of_Credits,",
+				"          Annual_TRN_Credit_Total_Amount = Annual_TRN_Credit_Total_Amt,",
 				"          Transaction_Pt_ID,",
 				"          Period_End_Year,",
 				"          Period_End_Month,",
@@ -391,15 +401,20 @@
 				"          Period_End_Year = year(Period_End_Date),",
 				"          Period_End_Month = month(Period_End_Date),",
 				"          TSInserted = currentTimestamp()) ~> derivedDateAndBusinessKeys",
-				"lookupDIMProduct derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> derivedUnknownKeys",
+				"derivedAnnualTRNCreditTotalAmt derive(each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> derivedUnknownKeys",
 				"lookupDIMCustomer, selectDIMProduct lookup(derivedDateAndBusinessKeys@Product_Number == selectDIMProduct@Product_Number",
 				"     && Period_End_Date >= selectDIMProduct@Record_Start_Date",
 				"     && Period_End_Date <= selectDIMProduct@Record_End_Date,",
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'both')~> lookupDIMProduct",
-				"sourceGlobalAccountStatisticsMonthly filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateGlobalAccountStatisticsMonthly),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateGlobalAccountStatisticsMonthly),19),'T',' ')) ~> FilterforDeltaGlobalAccountStatisticsMonthly",
+				"filter1 filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateGlobalAccountStatisticsMonthly),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateGlobalAccountStatisticsMonthly),19),'T',' ')) ~> FilterforDeltaGlobalAccountStatisticsMonthly",
 				"selectFinalFactColumns alterRow(upsertIf(true())) ~> AlterRowForUpsert",
+				"lookupDIMProduct derive(Annual_TRN_Credit_Total_Amt = iif(Account_Type_Description == toString('Cheque Account') \r",
+				"&&  !in(['DPCHK120','DPCHK121','DPCHK122','DPCHK123','DPCHK150','DPCHK151' ,'DPCHK152','DPCHK153','DPCHK135'],selectDIMProduct@Product_Number) \r",
+				"&& Class_Code != 400 \r",
+				"&& !in([40,630],iifNull(Branch_Number,0)),(Credit_Amount),toDecimal(0, 21, 2))) ~> derivedAnnualTRNCreditTotalAmt",
+				"sourceGlobalAccountStatisticsMonthly filter(in(['8044371076','8044370912','8044315391'],toString(Account_Number))) ~> filter1",
 				"AlterRowForUpsert sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     input(",

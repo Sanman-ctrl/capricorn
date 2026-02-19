@@ -1,0 +1,179 @@
+{
+	"name": "nb_fact_account_monthly_annual_avg_trn",
+	"properties": {
+		"folder": {
+			"name": "gold"
+		},
+		"nbformat": 4,
+		"nbformat_minor": 2,
+		"bigDataPool": {
+			"referenceName": "synsp34small01",
+			"type": "BigDataPoolReference"
+		},
+		"sessionProperties": {
+			"driverMemory": "28g",
+			"driverCores": 4,
+			"executorMemory": "28g",
+			"executorCores": 4,
+			"numExecutors": 2,
+			"conf": {
+				"spark.dynamicAllocation.enabled": "false",
+				"spark.dynamicAllocation.minExecutors": "2",
+				"spark.dynamicAllocation.maxExecutors": "2",
+				"spark.autotune.trackingId": "06a8837c-feee-4b58-acf4-908e76d9ca64"
+			}
+		},
+		"metadata": {
+			"saveOutput": true,
+			"enableDebugMode": false,
+			"kernelspec": {
+				"name": "synapse_pyspark",
+				"display_name": "Synapse PySpark"
+			},
+			"language_info": {
+				"name": "python"
+			},
+			"a365ComputeOptions": {
+				"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synsp34small01",
+				"name": "synsp34small01",
+				"type": "Spark",
+				"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synsp34small01",
+				"auth": {
+					"type": "AAD",
+					"authResource": "https://dev.azuresynapse.net"
+				},
+				"sparkVersion": "3.4",
+				"nodeCount": 10,
+				"cores": 4,
+				"memory": 28,
+				"automaticScaleJobs": false
+			},
+			"sessionKeepAliveTimeout": 30
+		},
+		"cells": [
+			{
+				"cell_type": "code",
+				"source": [
+					"from pyspark.sql import SparkSession"
+				],
+				"execution_count": 1
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"df_FACT_Account_Balance_Monthly = spark.read.format(\"delta\").load(f\"abfss://gold@dlsbwkdlakeencurqa001.dfs.core.windows.net/FACT_Account_Balance_Monthly\")"
+				],
+				"execution_count": 2
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"df_DIM_Product = spark.read.format(\"delta\").load(f\"abfss://gold@dlsbwkdlakeencurqa001.dfs.core.windows.net/DIM_Product\")"
+				],
+				"execution_count": 3
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"df_DIM_Customer = spark.read.format(\"delta\").load(f\"abfss://gold@dlsbwkdlakeencurqa001.dfs.core.windows.net/DIM_Customer\")"
+				],
+				"execution_count": 4
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"df_FACT_Account_Balance_Monthly.createOrReplaceTempView(\"FACT_Account_Balance_Monthly_View\")"
+				],
+				"execution_count": 5
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"df_DIM_Product.createOrReplaceTempView(\"DIM_Product_View\")"
+				],
+				"execution_count": 6
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"df_DIM_Customer.createOrReplaceTempView(\"DIM_Customer_View\")"
+				],
+				"execution_count": 7
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%sql\n",
+					"CREATE OR REPLACE TEMP VIEW UPD_FACT_ABM AS\n",
+					"SELECT  F.Account_SKey,F.Customer_SKey,P.Product_SKey,F.Period_End_Date_SKey\n",
+					"\n",
+					",SUM(CASE WHEN P.Account_Type_Description = 'Cheque Account' THEN F.Credit_Amount ELSE 0 END) AS Annual_TRN_Credit_Total_Amt\n",
+					" \n",
+					"FROM FACT_Account_Balance_Monthly_View F\n",
+					"\n",
+					"  INNER JOIN DIM_Product_View P ON P.Product_SKey =F.Product_SKey\n",
+					"\n",
+					"  INNER JOIN DIM_Customer_View C ON F.Customer_SKey =C.Customer_SKey\n",
+					"\n",
+					"  WHERE Product_Number NOT IN ('DPCHK120','DPCHK121','DPCHK122','DPCHK123','DPCHK150','DPCHK151','DPCHK152','DPCHK153','DPCHK135')\n",
+					"\n",
+					"AND Customer_Class_Code <> 400\n",
+					"\n",
+					"AND Branch_Number  NOT IN (40,630)\n",
+					"\n",
+					"GROUP BY   F.Account_SKey\n",
+					",F.Customer_SKey\n",
+					",P.Product_SKey,F.Period_End_Date_SKey\n",
+					"\n",
+					" "
+				],
+				"execution_count": 35
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"microsoft": {
+						"language": "sparksql"
+					},
+					"collapsed": false
+				},
+				"source": [
+					"%%sql\n",
+					"CREATE OR REPLACE TEMP VIEW UPDated_FACT_Account_Balance_Monthly_View AS\n",
+					"SELECT \n",
+					"A.Account_SKey, A.Customer_SKey, A.Product_SKey, A.Period_End_Date_SKey, Create_Date_SKey, Charge_Amount_GL_PTD, Charge_Costs_GL_PTD, Transaction_Code_Cost_GL_PTD, Average_Col_GL_PTD, Average_Cur_GL_PTD, Interest_Earned_GL_PTD, Interest_Expense_GL_PTD, Average_Rate, Min_Balance_PTD, Max_Balance_PTD, Number_Of_Days_Credit_Balance, Number_Of_Days_Debit_Balance, Reserve_1_Amount, Reserve_2_Amount, Accrued_COF_Amount, Accrued_EarnedC_Amount, Accrued_EarnedD_Amount, Average_Weight_Rate, Interest_Paid_GL_PTD, Interest_Charged_GL_PTD, Debit_Amount, Credit_Amount,\n",
+					"coalesce(cast(B.Annual_TRN_Credit_Total_Amt as numeric(21,2)),0.00) AS Annual_TRN_Credit_Total_Amount, Number_Of_Debits, Number_Of_Credits, Transaction_Pt_ID, Period_End_Year, Period_End_Month, TSInserted\n",
+					"\n",
+					"FROM FACT_Account_Balance_Monthly_View A\n",
+					"LEFT JOIN UPD_FACT_ABM B ON A.Account_SKey =B.Account_SKey AND A.Customer_SKey =B.Customer_SKey AND A.Product_SKey =B.Product_SKey AND A.Period_End_Date_SKey =B.Period_End_Date_SKey\n",
+					""
+				],
+				"execution_count": 38
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"collapsed": false
+				},
+				"source": [
+					"df_NC_FACT_Account_Balance_Monthly = spark.sql(\"SELECT * FROM UPDated_FACT_Account_Balance_Monthly_View\")\n",
+					""
+				],
+				"execution_count": 40
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"df_NC_FACT_Account_Balance_Monthly.write.format(\"delta\").mode(\"overwrite\").save(f\"abfss://gold@dlsbwkdlakeencurqa001.dfs.core.windows.net/FACT_Account_Balance_Monthly/\")"
+				],
+				"execution_count": 43
+			}
+		]
+	}
+}
