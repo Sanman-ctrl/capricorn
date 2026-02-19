@@ -1,0 +1,179 @@
+{
+	"name": "df_FACT_Annual_Inflation_Rate_fact_gold",
+	"properties": {
+		"folder": {
+			"name": "03_gold/fact"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sourceAnnualInflationRateNamibia"
+				},
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sourceDimDate"
+				}
+			],
+			"sinks": [
+				{
+					"linkedService": {
+						"referenceName": "ls_adls_bwk_dlake_encur",
+						"type": "LinkedServiceReference"
+					},
+					"name": "sinkFactAnnualInflation"
+				}
+			],
+			"transformations": [
+				{
+					"name": "selectFinalColumns"
+				},
+				{
+					"name": "derivedColumnCountrySKey"
+				},
+				{
+					"name": "filterDateRiskProfile"
+				},
+				{
+					"name": "selectColumns"
+				},
+				{
+					"name": "lookupDimDate"
+				}
+			],
+			"scriptLines": [
+				"parameters{",
+				"     IncrementalFromDateAnnualInflationRateTransaction as string ('1900-01-01T00:00:00.000Z'),",
+				"     IncrementalToDateAnnualInflationRateTransaction as string ('2999-12-31T00:00:00.000Z'),",
+				"     ObjectName as string ('FACT_Annual_Inflation_Rate'),",
+				"     IncrementalFromDate as string ('1900-01-01T00:00:00.000Z'),",
+				"     IncrementalToDate as string ('2999-12-31T00:00:00.000Z')",
+				"}",
+				"source(output(",
+				"          Calendar_Day as date,",
+				"          Annual_Inflation_Rate as double,",
+				"          SourceSystemName as string,",
+				"          TSInserted as timestamp,",
+				"          ChangeHash as string,",
+				"          TablePrimaryKey as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'silver',",
+				"     folderPath: 'ifris/dbo/Annual_Inflation_Rate_Namibia') ~> sourceAnnualInflationRateNamibia",
+				"source(output(",
+				"          Date_SKey as long,",
+				"          Full_Date as date,",
+				"          Date_Text as string,",
+				"          Simple_Date as string,",
+				"          Day_Number_Of_Month as integer,",
+				"          Day_Number_Of_Week as integer,",
+				"          Day_Number_Of_Year as integer,",
+				"          English_Day_Name_Of_Week as string,",
+				"          Number_Of_Days_In_Month as integer,",
+				"          Week_Number_Of_Year as integer,",
+				"          Calendar_Week_Key as string,",
+				"          Calendar_Week as string,",
+				"          Calendar_Week_Desc as string,",
+				"          English_Month_Name as string,",
+				"          English_Month_Name_Short as string,",
+				"          Month_Number_Of_Year as integer,",
+				"          Calendar_Month_Key as string,",
+				"          Month_Name as string,",
+				"          Last_Day_Current_Month as date,",
+				"          First_Day_Current_Month as date,",
+				"          Calendar_Quarter_Key as string,",
+				"          Calendar_Quarter as integer,",
+				"          Calendar_Quarter_Desc as string,",
+				"          Calendar_Quarter_Of_Year as string,",
+				"          Calendar_Semester_Key as string,",
+				"          Calendar_Semester as integer,",
+				"          Calendar_Semester_Desc as string,",
+				"          Calendar_Semester_Of_Year as string,",
+				"          Calendar_Year as integer,",
+				"          Calendar_Year_Desc as string,",
+				"          First_Day_Of_Month_Indicator as integer,",
+				"          Last_Day_Of_Month_Indicator as integer,",
+				"          Fiscal_Month_Number_Of_Year as integer,",
+				"          Fiscal_Year as integer,",
+				"          Fiscal_Year_Desc as string,",
+				"          Fiscal_Semester as integer,",
+				"          Fiscal_Semester_Key as integer,",
+				"          Fiscal_Semester_Desc as string,",
+				"          Fiscal_Semester_Of_Year as string,",
+				"          Fiscal_Quarter as integer,",
+				"          Fiscal_Quarter_Key as integer,",
+				"          Fiscal_Quarter_Desc as string,",
+				"          Fiscal_Quarter_Of_Year as string,",
+				"          Record_Start_Date as date,",
+				"          Record_End_Date as date,",
+				"          Record_IsCurrent_Flag as string,",
+				"          BusinessPrimaryKey as string,",
+				"          ChangeHash as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: 'DIM_Date') ~> sourceDimDate",
+				"derivedColumnCountrySKey select(mapColumn(",
+				"          Date_SKey,",
+				"          Country_SKey,",
+				"          Annual_Inflation_Rate,",
+				"          TSInserted",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectFinalColumns",
+				"lookupDimDate derive(Annual_Inflation_Rate = toDecimal(Annual_Inflation_Rate,12,8),",
+				"          TSInserted = currentTimestamp(),",
+				"          Country_SKey = 163,",
+				"          each(match(type=='long'), $$ = coalesce($$,toLong(-1)))) ~> derivedColumnCountrySKey",
+				"sourceAnnualInflationRateNamibia filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateAnnualInflationRateTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateAnnualInflationRateTransaction),19),'T',' ')) ~> filterDateRiskProfile",
+				"filterDateRiskProfile select(mapColumn(",
+				"          Calendar_Day,",
+				"          Annual_Inflation_Rate",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectColumns",
+				"selectColumns, sourceDimDate lookup(Calendar_Day == Full_Date,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'right')~> lookupDimDate",
+				"selectFinalColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: true,",
+				"     format: 'delta',",
+				"     fileSystem: 'gold',",
+				"     folderPath: 'FACT_Annual_Inflation_Rate',",
+				"     mergeSchema: false,",
+				"     autoCompact: true,",
+				"     optimizedWrite: true,",
+				"     vacuum: 0,",
+				"     deletable: false,",
+				"     insertable: true,",
+				"     updateable: false,",
+				"     upsertable: false,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     mapColumn(",
+				"          Date_SKey,",
+				"          Country_SKey,",
+				"          Annual_Inflation_Rate,",
+				"          TSInserted",
+				"     )) ~> sinkFactAnnualInflation"
+			]
+		}
+	}
+}
