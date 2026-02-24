@@ -74,6 +74,9 @@
 				},
 				{
 					"name": "aggregateITCKafka"
+				},
+				{
+					"name": "aggRiskProfile"
 				}
 			],
 			"scriptLines": [
@@ -211,7 +214,7 @@
 				"          Customer_SKey,",
 				"          Credit_Score_Date_SKey,",
 				"          Credit_Score_Time_SKey,",
-				"          Empirica_Credit_Score,",
+				"          Empirica_Credit_Score = unionIfrisITC@Empirica_Credit_Score,",
 				"          Current_Balance,",
 				"          Source_System,",
 				"          TSInserted",
@@ -228,7 +231,7 @@
 				"     multiple: false,",
 				"     pickup: 'any',",
 				"     broadcast: 'both')~> lookupDIMCustomer",
-				"filterDateRiskProfile derive(Credit_Score_Date = lastDayOfMonth(toDate(concat(Calendar_Quarter,'01'),'yyyyMMdd')),",
+				"aggRiskProfile derive(Credit_Score_Date = lastDayOfMonth(toDate(concat(Calendar_Quarter,'01'),'yyyyMMdd')),",
 				"          Credit_Score_Time_SKey = 0,",
 				"          Source_System = 'Ifris') ~> derivedColumnSourceCreditScore",
 				"sourceRiskProfile filter(left(toString(byName('TSInserted')),19) > replace(left(toString($IncrementalFromDateRiskProfileTransaction),19),'T',' ') && left(toString(byName('TSInserted')),19) <= replace(left(toString($IncrementalToDateRiskProfileTransaction),19),'T',' ')) ~> filterDateRiskProfile",
@@ -257,6 +260,14 @@
 				"          Empirica_Credit_Score = Empirica_Score,",
 				"          Current_Balance),",
 				"     Credit_Score_Date_Max = max(toTimestamp(Event_Processed_Utc_Time, 'yyyy-MM-dd\\'T\\'HH:mm:sssssss', 'Z'))) ~> aggregateITCKafka",
+				"filterDateRiskProfile aggregate(groupBy(Risk_Profile_Identifier,",
+				"          Customer_Number,",
+				"          Empirica_Credit_Score,",
+				"          Calendar_Quarter,",
+				"          TSInserted,",
+				"          ChangeHash,",
+				"          TablePrimaryKey),",
+				"     count = count(1)) ~> aggRiskProfile",
 				"selectFinalIfris sink(allowSchemaDrift: true,",
 				"     validateSchema: true,",
 				"     format: 'delta',",
