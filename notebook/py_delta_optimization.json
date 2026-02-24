@@ -1,0 +1,182 @@
+{
+	"name": "py_delta_optimization",
+	"properties": {
+		"folder": {
+			"name": "housekeeping"
+		},
+		"nbformat": 4,
+		"nbformat_minor": 2,
+		"bigDataPool": {
+			"referenceName": "synsp34med01",
+			"type": "BigDataPoolReference"
+		},
+		"sessionProperties": {
+			"driverMemory": "56g",
+			"driverCores": 8,
+			"executorMemory": "56g",
+			"executorCores": 8,
+			"numExecutors": 2,
+			"conf": {
+				"spark.dynamicAllocation.enabled": "false",
+				"spark.dynamicAllocation.minExecutors": "2",
+				"spark.dynamicAllocation.maxExecutors": "2",
+				"spark.autotune.trackingId": "0b06bedc-7454-4927-a051-b7d4aa8be8a6"
+			}
+		},
+		"metadata": {
+			"saveOutput": true,
+			"enableDebugMode": true,
+			"kernelspec": {
+				"name": "synapse_pyspark",
+				"display_name": "Synapse PySpark"
+			},
+			"language_info": {
+				"name": "python"
+			},
+			"a365ComputeOptions": {
+				"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synsp34med01",
+				"name": "synsp34med01",
+				"type": "Spark",
+				"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synsp34med01",
+				"auth": {
+					"type": "AAD",
+					"authResource": "https://dev.azuresynapse.net"
+				},
+				"sparkVersion": "3.4",
+				"nodeCount": 10,
+				"cores": 8,
+				"memory": 56,
+				"automaticScaleJobs": false
+			},
+			"sessionKeepAliveTimeout": 30
+		},
+		"cells": [
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 1: Standard Imports and Aliasing\n",
+					"from pyspark.sql import SparkSession\n",
+					"from delta.tables import DeltaTable\n",
+					"from pyspark.sql.utils import AnalysisException\n",
+					"import logging\n",
+					"\n",
+					"# Configure logging\n",
+					"logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')\n",
+					"print(\"Environment and scoping initialized.\")"
+				],
+				"execution_count": 1
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"tags": [
+						"parameters"
+					]
+				},
+				"source": [
+					"# Cell 2: Configuration Parameters\n",
+					"\n",
+					"objectName = \"FACT_Channel_Manager_Transaction\" \n",
+					"objectType = \"Fact\"                         \n",
+					"\n",
+					"businessKey = \"Customer_Number\"              \n",
+					"storage_account_name = \"dlsbwkdlakeencurdev001\" \n",
+					"\n",
+					"print(f\"Parameter Received - Object: {objectName} | Type: {objectType}\")\n",
+					"print(f\"Z-Order Key - Dimension Business Key: {businessKey}\")"
+				],
+				"execution_count": 2
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 3: Storage Setup & Spark Optimization Config\n",
+					"\n",
+					"# --- Path Construction ---\n",
+					"gold_container = \"gold\"\n",
+					"ADLS_PATH = f\"abfss://{gold_container}@{storage_account_name}.dfs.core.windows.net/{objectName}\"\n",
+					"\n",
+					"# --- Spark Session Configuration ---\n",
+					"# Set the target file size for bin-packing to 1GB (1073741824 bytes)\n",
+					"spark.conf.set(\"spark.databricks.delta.optimize.maxFileSize\", \"1073741824\")\n",
+					"\n",
+					"logging.info(f\"Targeting Delta Table at: {ADLS_PATH}\")\n",
+					"print(f\"Session Configured: MaxFileSize set to 1GB. Target Path: {ADLS_PATH}\")"
+				],
+				"execution_count": 3
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 4: Run Optmization and Z-Ordering\n",
+					"\n",
+					"try:\n",
+					"    if not DeltaTable.isDeltaTable(spark, ADLS_PATH):\n",
+					"        raise ValueError(f\"Invalid Delta table: {ADLS_PATH}\")\n",
+					"\n",
+					"    clean_type = objectType.strip().lower()\n",
+					"\n",
+					"    if clean_type == 'fact':\n",
+					"        print(f\"Optimizing FACT table: {objectName}\")\n",
+					"        spark.sql(f\"OPTIMIZE delta.`{ADLS_PATH}`\")\n",
+					"        logging.info(f\"SUCCESS: Optimized {objectName}\")\n",
+					"\n",
+					"    elif clean_type == 'dimension':\n",
+					"        key_to_use = businessKey.strip()\n",
+					"        \n",
+					"        if key_to_use and key_to_use not in [\"[N/A]\", \"null\", \"\"]:\n",
+					"            keys_to_use = [k.strip() for k in key_to_use.split(',')]\n",
+					"            keys_sql = ', '.join(keys_to_use)\n",
+					"            \n",
+					"            print(f\"Z-Ordering DIMENSION: {objectName} on [{keys_sql}]\")\n",
+					"            spark.sql(f\"OPTIMIZE delta.`{ADLS_PATH}` ZORDER BY ({keys_sql})\")\n",
+					"            logging.info(f\"SUCCESS: Z-Ordered {objectName}\")\n",
+					"        else:\n",
+					"            print(f\"No Z-Order key, using compaction\")\n",
+					"            spark.sql(f\"OPTIMIZE delta.`{ADLS_PATH}`\")\n",
+					"            logging.info(f\"SUCCESS: Optimized {objectName}\")\n",
+					"    else:\n",
+					"        spark.sql(f\"OPTIMIZE delta.`{ADLS_PATH}`\")\n",
+					"        logging.info(f\"SUCCESS: Optimized {objectName}\")\n",
+					"\n",
+					"except Exception as e:\n",
+					"    logging.error(f\"Optimization failed: {e}\")\n",
+					"    raise"
+				],
+				"execution_count": 4
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 6: Vaccuum old files\n",
+					"from delta.tables import DeltaTable\n",
+					"import logging\n",
+					"\n",
+					"table_path = ADLS_PATH\n",
+					"retention_hours = 7 * 24  # 168 hours (7 days)\n",
+					"\n",
+					"try:\n",
+					"    dt = DeltaTable.forPath(spark, table_path)\n",
+					"    print(f\"Starting VACUUM with required {retention_hours}h retention...\")\n",
+					"    dt.vacuum(retention_hours)\n",
+					"    logging.info(f\"SUCCESS: Vacuumed {objectName} with {retention_hours}h retention.\")\n",
+					"        \n",
+					"except Exception as e:\n",
+					"    logging.error(f\"VACUUM operation failed: {e}\")\n",
+					"    raise"
+				],
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Cell 7: Completion\n",
+					"print(\"=\"*50)\n",
+					"print(f\"OPTIMIZATION COMPLETE: {objectName}\")\n",
+					"print(\"=\"*50)"
+				],
+				"execution_count": 5
+			}
+		]
+	}
+}
