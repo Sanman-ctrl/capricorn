@@ -1,0 +1,152 @@
+{
+	"name": "01_pl_mis_archive_silver",
+	"properties": {
+		"description": "Run Postilion master and transaction data silver pipelines",
+		"activities": [
+			{
+				"name": "01_pl_master_postilion_silver",
+				"type": "ExecutePipeline",
+				"dependsOn": [],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "01_pl_master_postilion_silver",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "01_pl_transaction_postilion_silver",
+				"type": "ExecutePipeline",
+				"dependsOn": [],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "01_pl_transaction_postilion_silver",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "Copy Success File",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "01_pl_master_postilion_silver",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "01_pl_transaction_postilion_silver",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "BinarySource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": false,
+							"wildcardFolderPath": "template",
+							"wildcardFileName": "postilion_silver_success",
+							"deleteFilesAfterCompletion": false
+						},
+						"formatSettings": {
+							"type": "BinaryReadSettings"
+						}
+					},
+					"sink": {
+						"type": "BinarySink",
+						"storeSettings": {
+							"type": "AzureBlobFSWriteSettings"
+						}
+					},
+					"enableStaging": false
+				},
+				"inputs": [
+					{
+						"referenceName": "ds_adls_bwk_dlake_encur_binary",
+						"type": "DatasetReference",
+						"parameters": {
+							"ContainerName": "events",
+							"DirectoryName": "template"
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "ds_adls_bwk_dlake_encur_binary",
+						"type": "DatasetReference",
+						"parameters": {
+							"ContainerName": "events",
+							"DirectoryName": "silver"
+						}
+					}
+				]
+			},
+			{
+				"name": "pl_SendEmail_Success",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "Copy Success File",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_SendEmail",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"ErrorMessage": "N/A",
+						"Status": "Success",
+						"RunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"TableName": "N/A",
+						"FileName": "N/A",
+						"MessageType": "OnSuccess",
+						"MedallionLayer": "silver",
+						"SourceSystemName": "postilion"
+					}
+				}
+			}
+		],
+		"folder": {
+			"name": "02_silver/mis_archive"
+		},
+		"annotations": []
+	}
+}
