@@ -1,0 +1,645 @@
+{
+	"name": "pl_DIM_Card_Merchant_Description_dimension_gold_copy1",
+	"properties": {
+		"activities": [
+			{
+				"name": "LookupDates",
+				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "LookupOldWaterMarkActivity",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "LookupNewWaterMarkActivity",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "SELECT\n FullDateAlternateKey TheDay\n FROM [dbo].[TblDate]\n WHERE FullDateAlternateKey BETWEEN '@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}' AND '@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'\n ORDER BY TheDay",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "ForEachDate",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "LookupDates",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('LookupDates').output.value",
+						"type": "Expression"
+					},
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "LookupMetadata",
+							"type": "Lookup",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "AzureSqlSource",
+									"sqlReaderQuery": {
+										"value": "SELECT\n \"RowID\"\n ,\"ObjectName\"\n ,\"ObjectType\"\n ,\"SourceColumn01ToSelect\"\n ,\"BusinessKey\"\n ,\"SurrogateKey\"\n ,\"SCD1Columns\"\n ,\"StorageAccountName\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+										"type": "Expression"
+									},
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"dataset": {
+									"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+									"type": "DatasetReference",
+									"parameters": {
+										"SchemaName": "default",
+										"TableName": "default"
+									}
+								}
+							}
+						},
+						{
+							"name": "df_dim_card_merchant_description",
+							"type": "ExecuteDataFlow",
+							"dependsOn": [
+								{
+									"activity": "LookupMetadata",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataflow": {
+									"referenceName": "df_DIM_Card_Merchant_Description_dimension_gold",
+									"type": "DataFlowReference",
+									"parameters": {
+										"IncrementalFromDateCardMerchant01": {
+											"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue}'",
+											"type": "Expression"
+										},
+										"IncrementalToDateCardMerchant01": {
+											"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue}'",
+											"type": "Expression"
+										},
+										"IncrementalFromDateCardMerchant02": {
+											"value": "'@{activity('LookupOldWaterMarkActivity').output.firstRow.WatermarkValue_01}'",
+											"type": "Expression"
+										},
+										"IncrementalToDateCardMerchant02": {
+											"value": "'@{activity('LookupNewWaterMarkActivity').output.firstRow.WatermarkValue_01}'",
+											"type": "Expression"
+										},
+										"ObjectName": {
+											"value": "'@{activity('LookupMetadata').output.firstRow.ObjectName}'",
+											"type": "Expression"
+										}
+									}
+								},
+								"compute": {
+									"coreCount": 8,
+									"computeType": "General"
+								},
+								"traceLevel": "Fine"
+							}
+						},
+						{
+							"name": "ScriptUpdateWatermark",
+							"type": "Script",
+							"dependsOn": [
+								{
+									"activity": "df_dim_card_merchant_description",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"linkedServiceName": {
+								"referenceName": "ls_AzureSqlDatabase_bwk_edas_AdfMetastoreDb",
+								"type": "LinkedServiceReference",
+								"parameters": {
+									"DBName": "AdfMetastoreDb",
+									"ServerName": "sql-bwk-edas-dev-001.database.windows.net"
+								}
+							},
+							"typeProperties": {
+								"scripts": [
+									{
+										"type": "NonQuery",
+										"text": {
+											"value": "UPDATE \"gold\".\"TblLoadDimensionalModel\"\nSET\n \"WatermarkValue\" = '@{item().TheDay}'\n ,\"LoadTS\" = '@{utcNow()}'\nWHERE (\"RowID\" = '@{activity('LookupOldWaterMarkActivity').output.firstRow.RowID}')",
+											"type": "Expression"
+										}
+									}
+								],
+								"scriptBlockExecutionTimeout": "02:00:00"
+							}
+						},
+						{
+							"name": "ScriptCreateServerlessViewsSilver",
+							"type": "Script",
+							"dependsOn": [
+								{
+									"activity": "df_dim_card_merchant_description",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"linkedServiceName": {
+								"referenceName": "ls_serverless_sql_pool_bwk_edas_shared_product",
+								"type": "LinkedServiceReference",
+								"parameters": {
+									"ServerName": "synw-bwk-edas-shared-product-dev-001-ondemand.sql.azuresynapse.net",
+									"DBName": "gold"
+								}
+							},
+							"typeProperties": {
+								"scripts": [
+									{
+										"type": "NonQuery",
+										"text": {
+											"value": "CREATE OR ALTER VIEW [@{activity('LookupMetadata').output.firstRow.ObjectName}]\nAS \nSELECT\n *\nFROM\n OPENROWSET(\n BULK 'https://@{activity('LookupMetadata').output.firstRow.StorageAccountName}.dfs.core.windows.net/gold/@{activity('LookupMetadata').output.firstRow.ObjectName}/',\n FORMAT = 'DELTA'\n ) AS r",
+											"type": "Expression"
+										}
+									}
+								],
+								"scriptBlockExecutionTimeout": "02:00:00"
+							}
+						},
+						{
+							"name": "SetErrorLookupMetadataFailure",
+							"type": "SetVariable",
+							"dependsOn": [
+								{
+									"activity": "LookupMetadata",
+									"dependencyConditions": [
+										"Failed"
+									]
+								}
+							],
+							"policy": {
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "ErrorMessage",
+								"value": {
+									"value": "@concat('LookupMetadata failed for date ', item().TheDay, ': ', activity('LookupMetadata').Error.message)",
+									"type": "Expression"
+								}
+							}
+						},
+						{
+							"name": "SetErrorDataFlowFailure",
+							"type": "SetVariable",
+							"dependsOn": [
+								{
+									"activity": "df_dim_card_merchant_description",
+									"dependencyConditions": [
+										"Failed"
+									]
+								}
+							],
+							"policy": {
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "ErrorMessage",
+								"value": {
+									"value": "@concat('df_dim_branch failed for date ', item().TheDay, ': ', activity('df_dim_branch').Error.message)",
+									"type": "Expression"
+								}
+							}
+						},
+						{
+							"name": "SetErrorUpdateWatermarkFailure",
+							"type": "SetVariable",
+							"dependsOn": [
+								{
+									"activity": "ScriptUpdateWatermark",
+									"dependencyConditions": [
+										"Failed"
+									]
+								}
+							],
+							"policy": {
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "ErrorMessage",
+								"value": {
+									"value": "@concat('ScriptUpdateWatermark failed for date ', item().TheDay, ': ', activity('ScriptUpdateWatermark').Error.message)",
+									"type": "Expression"
+								}
+							}
+						},
+						{
+							"name": "SetErrorCreateViewFailure",
+							"type": "SetVariable",
+							"dependsOn": [
+								{
+									"activity": "ScriptCreateServerlessViewsSilver",
+									"dependencyConditions": [
+										"Failed"
+									]
+								}
+							],
+							"policy": {
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "ErrorMessage",
+								"value": {
+									"value": "@concat('ScriptCreateServerlessViewsSilver failed for date ', item().TheDay, ': ', activity('ScriptCreateServerlessViewsSilver').Error.message)",
+									"type": "Expression"
+								}
+							}
+						},
+						{
+							"name": "FailPipelineOnError",
+							"type": "Fail",
+							"dependsOn": [
+								{
+									"activity": "SetErrorLookupMetadataFailure",
+									"dependencyConditions": [
+										"Completed"
+									]
+								},
+								{
+									"activity": "SetErrorDataFlowFailure",
+									"dependencyConditions": [
+										"Completed"
+									]
+								},
+								{
+									"activity": "SetErrorUpdateWatermarkFailure",
+									"dependencyConditions": [
+										"Completed"
+									]
+								},
+								{
+									"activity": "SetErrorCreateViewFailure",
+									"dependencyConditions": [
+										"Completed"
+									]
+								}
+							],
+							"userProperties": [],
+							"typeProperties": {
+								"message": {
+									"value": "@variables('ErrorMessage')",
+									"type": "Expression"
+								},
+								"errorCode": "500"
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "LookupOldWaterMarkActivity",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "SELECT\n \"RowID\"\n ,\"ObjectName\"\n ,\"WatermarkValue\"\nFROM \"gold\".\"TblLoadDimensionalModel\"\nWHERE \"ObjectLoadFlag\" = '@{pipeline().parameters.ObjectLoadFlag}' AND \"ObjectType\" = '@{pipeline().parameters.ObjectType}' AND \"ObjectName\" like '@{pipeline().parameters.ObjectName}'",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					}
+				}
+			},
+			{
+				"name": "LookupNewWaterMarkActivity",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "SELECT\nconvert(date,getdate(),112) WatermarkValue",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "ds_AzureSqlTable_bwk_edas_AdfMetastoreDb",
+						"type": "DatasetReference",
+						"parameters": {
+							"SchemaName": "default",
+							"TableName": "default"
+						}
+					}
+				}
+			},
+			{
+				"name": "pl_SendEmail_Failure_Dim_Dataflow",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "ForEachDate",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_SendEmail",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"ErrorMessage": {
+							"value": "@variables('ErrorMessage')",
+							"type": "Expression"
+						},
+						"Status": {
+							"value": "@activity('ForEachDate').Status",
+							"type": "Expression"
+						},
+						"RunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"TableName": "N/A",
+						"FileName": "N/A",
+						"MessageType": "OnFailure",
+						"MedallionLayer": "gold",
+						"SourceSystemName": "All Sources"
+					}
+				}
+			},
+			{
+				"name": "pl_SendEmail_Failure_LookupOldWatermark",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "LookupOldWaterMarkActivity",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_SendEmail",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"ErrorMessage": {
+							"value": "@concat('LookupOldWaterMarkActivity failed: ', activity('LookupOldWaterMarkActivity').Error.message)",
+							"type": "Expression"
+						},
+						"Status": {
+							"value": "@activity('LookupOldWaterMarkActivity').Status",
+							"type": "Expression"
+						},
+						"RunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"TableName": "N/A",
+						"FileName": "N/A",
+						"MessageType": "OnFailure",
+						"MedallionLayer": "gold",
+						"SourceSystemName": "All Sources"
+					}
+				}
+			},
+			{
+				"name": "pl_SendEmail_Failure_LookupNewWatermark",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "LookupNewWaterMarkActivity",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_SendEmail",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"ErrorMessage": {
+							"value": "@concat('LookupNewWaterMarkActivity failed: ', activity('LookupNewWaterMarkActivity').Error.message)",
+							"type": "Expression"
+						},
+						"Status": {
+							"value": "@activity('LookupNewWaterMarkActivity').Status",
+							"type": "Expression"
+						},
+						"RunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"TableName": "N/A",
+						"FileName": "N/A",
+						"MessageType": "OnFailure",
+						"MedallionLayer": "gold",
+						"SourceSystemName": "All Sources"
+					}
+				}
+			},
+			{
+				"name": "pl_SendEmail_Failure_LookupDates",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "LookupDates",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_SendEmail",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"ErrorMessage": {
+							"value": "@concat('LookupDates failed: ', activity('LookupDates').Error.message)",
+							"type": "Expression"
+						},
+						"Status": {
+							"value": "@activity('LookupDates').Status",
+							"type": "Expression"
+						},
+						"RunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"TableName": "N/A",
+						"FileName": "N/A",
+						"MessageType": "OnFailure",
+						"MedallionLayer": "gold",
+						"SourceSystemName": "All Sources"
+					}
+				}
+			}
+		],
+		"parameters": {
+			"ObjectType": {
+				"type": "string",
+				"defaultValue": "Dimension"
+			},
+			"ObjectName": {
+				"type": "string",
+				"defaultValue": "DIM_Card_Merchant_Description'"
+			},
+			"ObjectLoadFlag": {
+				"type": "string",
+				"defaultValue": "1"
+			}
+		},
+		"variables": {
+			"ErrorMessage": {
+				"type": "String"
+			}
+		},
+		"folder": {
+			"name": "03_gold/dimension"
+		},
+		"annotations": []
+	}
+}
