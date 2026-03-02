@@ -385,6 +385,14 @@
 			"type": "string",
 			"defaultValue": "synsp34med01"
 		},
+		"nb_add_attribute_to_dimension_DIM_Account_properties_bigDataPool_referenceName": {
+			"type": "string",
+			"defaultValue": "synsp35small01"
+		},
+		"nb_add_attribute_to_dimension_template_properties_bigDataPool_referenceName": {
+			"type": "string",
+			"defaultValue": "synsp35small01"
+		},
 		"nb_customer_relationship_properties_bigDataPool_referenceName": {
 			"type": "string",
 			"defaultValue": "synsp34small01"
@@ -107466,6 +107474,7 @@
 						"          Account_Create_Date_Time = Create_Date_Time,",
 						"          Account_Closed_Date,",
 						"          Account_Dormant_Date,",
+						"          Account_Loan_Contract_Date = Loan_Contract_Date,",
 						"          Account_Status,",
 						"          Account_Branch_Number = Branch_Number,",
 						"          Account_Class_Code = Class_Code,",
@@ -107506,6 +107515,7 @@
 						"          Account_Create_Date_Time = toTimestamp('1900-01-01','yyyy-MM-dd'),",
 						"          Account_Closed_Date = toDate('1900-01-01'),",
 						"          Account_Dormant_Date = toDate('1900-01-01'),",
+						"          Account_Loan_Contract_Date = toDate('1900-01-01'),",
 						"          Account_Status = 'Active',",
 						"          Account_Branch_Number = toInteger('-2'),",
 						"          Account_Class_Code = toInteger('-2'),",
@@ -107571,7 +107581,8 @@
 						"    ,toString($$) == '', -2,\r",
 						"     $$\r",
 						")),",
-						"          each(match(type=='date'), $$ = coalesce($$,toDate('1900-01-01')))) ~> DCHandleNULLS",
+						"          each(match(type=='date'), $$ = coalesce($$,toDate('1900-01-01'))),",
+						"          each(match(type=='decimal(21, 6)'||type=='decimal(21, 2)'||type=='decimal(21, 3)'||type=='decimal(21, 4)'), $$ = coalesce($$,toDecimal(0)))) ~> DCHandleNULLS",
 						"SourcePhoenixbwkLNAccount window(over(TablePrimaryKey),",
 						"     asc(RecordEffectiveDate, true),",
 						"     RecordStartDate = iif ( isNull(addDays(lag(RecordEffectiveDate),1)), toDate('1900-01-01'),RecordEffectiveDate),",
@@ -107721,7 +107732,8 @@
 						"          Account_Number,",
 						"          Account_Type,",
 						"          Account_Closed_Date,",
-						"          Account_Dormant_Date",
+						"          Account_Dormant_Date,",
+						"          Loan_Contract_Date",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> DPAccountDatesColumns",
@@ -107729,7 +107741,8 @@
 						"          Account_Number,",
 						"          Account_Type,",
 						"          Account_Closed_Date,",
-						"          Account_Dormant_Date",
+						"          Account_Dormant_Date,",
+						"          Loan_Contract_Date",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> LNAccountDatesColumns",
@@ -107738,11 +107751,13 @@
 						"          Account_Number,",
 						"          Account_Type,",
 						"          Account_Closed_Date,",
-						"          Account_Dormant_Date",
+						"          Account_Dormant_Date,",
+						"          Loan_Contract_Date",
 						"     ),",
 						"     skipDuplicateMapInputs: true,",
 						"     skipDuplicateMapOutputs: true) ~> AccountDatesColumns",
-						"DPAccountDatesForDate derive(DPAccountStatisticsDummy = 1) ~> DCDPAccountDatesAugment",
+						"DPAccountDatesForDate derive(DPAccountStatisticsDummy = 1,",
+						"          Loan_Contract_Date = toDate('1900-01-01')) ~> DCDPAccountDatesAugment",
 						"LNAccountDatesForDate derive(Account_Dormant_Date = toDate('1900-01-01')) ~> DCLNAccountDatesAugment",
 						"LKPCollateral, AccountDatesColumns lookup(UnionAccountColumns@Account_Number == AccountDatesColumns@Account_Number",
 						"     && UnionAccountColumns@Account_Type == AccountDatesColumns@Account_Type,",
@@ -107812,6 +107827,7 @@
 						"          Account_Type = AccountDatesColumns@Account_Type,",
 						"          Account_Closed_Date,",
 						"          Account_Dormant_Date,",
+						"          Loan_Contract_Date,",
 						"          Opening_Reason_ID = OpeningReasonColumns@Opening_Reason_ID,",
 						"          Opening_Reason_Description,",
 						"          Closing_Reason_ID = ClosingReasonColumns@Closing_Reason_ID,",
@@ -238553,6 +238569,626 @@
 						],
 						"outputs": [],
 						"execution_count": null
+					}
+				]
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/nb_add_attribute_to_dimension_DIM_Account')]",
+			"type": "Microsoft.Synapse/workspaces/notebooks",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Add an Attribute to Dimension Account",
+				"folder": {
+					"name": "Adhoc"
+				},
+				"nbformat": 4,
+				"nbformat_minor": 2,
+				"bigDataPool": {
+					"referenceName": "[parameters('nb_add_attribute_to_dimension_DIM_Account_properties_bigDataPool_referenceName')]",
+					"type": "BigDataPoolReference"
+				},
+				"sessionProperties": {
+					"driverMemory": "28g",
+					"driverCores": 4,
+					"executorMemory": "28g",
+					"executorCores": 4,
+					"numExecutors": 2,
+					"conf": {
+						"spark.dynamicAllocation.enabled": "false",
+						"spark.dynamicAllocation.minExecutors": "2",
+						"spark.dynamicAllocation.maxExecutors": "2",
+						"spark.autotune.trackingId": "9e4280d3-d06b-45a1-a336-01f86a2dc742"
+					}
+				},
+				"metadata": {
+					"saveOutput": true,
+					"enableDebugMode": false,
+					"kernelspec": {
+						"name": "synapse_sparksql",
+						"display_name": "sql"
+					},
+					"language_info": {
+						"name": "sql"
+					},
+					"a365ComputeOptions": {
+						"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synsp35small01",
+						"name": "synsp35small01",
+						"type": "Spark",
+						"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synsp35small01",
+						"auth": {
+							"type": "AAD",
+							"authResource": "https://dev.azuresynapse.net"
+						},
+						"sparkVersion": "3.5",
+						"nodeCount": 10,
+						"cores": 4,
+						"memory": 28
+					},
+					"sessionKeepAliveTimeout": 30
+				},
+				"cells": [
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"## Start the Spark Cluster"
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "python"
+							}
+						},
+						"source": [
+							"%%pyspark\n",
+							"\n",
+							"print (\"Hallo World\")"
+						],
+						"outputs": [],
+						"execution_count": 1
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"## Set a default Spark DB"
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "sparksql"
+							},
+							"collapsed": false
+						},
+						"source": [
+							"%%sql\n",
+							"\n",
+							"USE spark_dummy"
+						],
+						"outputs": [],
+						"execution_count": 2
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"## Create new table with the added columns and data in the correct order and data types using the current table\n",
+							"#### Only after the new pipeline executed and the the DIM_Account Table was copied to DIM_Account_New and the current DIM_Account was renamed. First make a copy of the current DIM_Account to DIM_Account_Base"
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"collapsed": false
+						},
+						"source": [
+							"CREATE TABLE DIM_Account USING DELTA LOCATION 'abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Account/'\n",
+							"AS\n",
+							"SELECT\n",
+							"\t Account_SKey\n",
+							"      ,Account_Number\n",
+							"      ,Account_Type\n",
+							"      ,Account_Type_Description\n",
+							"      ,Deposit_Loan_Indicator\n",
+							"      ,Account_Name\n",
+							"      ,Account_Title_1\n",
+							"      ,Account_Title_2\n",
+							"      ,Account_Description\n",
+							"      ,Account_Effective_Date\n",
+							"      ,Account_Create_Date_Time\n",
+							"      ,Account_Closed_Date\n",
+							"      ,Account_Dormant_Date\n",
+							"\t,to_date('1900-01-01') AS Account_Loan_Contract_Date\n",
+							"      ,Account_Status\n",
+							"      ,Account_Branch_Number\n",
+							"      ,Account_Class_Code\n",
+							"      ,Account_Class_Description\n",
+							"      ,Account_Currency_ISO_Code\n",
+							"      ,Account_Currency_Description\n",
+							"      ,Customer_Number\n",
+							"      ,Charge_Alternate_Account_Number\n",
+							"      ,Relationship_Service_Manager_ID\n",
+							"      ,Overdraft_Limit\n",
+							"      ,Account_SIC\n",
+							"      ,Account_SIC_Description\n",
+							"      ,Account_Collateral_Type_Description\n",
+							"      ,Account_Term\n",
+							"      ,Opening_Reason_Description\n",
+							"      ,Closing_Reason_Description\n",
+							"      ,ChangeHash\n",
+							"      ,BusinessPrimaryKey\n",
+							"      ,Record_Start_Date\n",
+							"      ,Record_End_Date\n",
+							"      ,Record_IsCurrent_Flag    \n",
+							"FROM delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Account_Base/`;\n",
+							"\n",
+							"DROP TABLE DIM_ACCOUNT;\n",
+							""
+						],
+						"outputs": [],
+						"execution_count": 3
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"## Update the Hash value and new values for the active record only"
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"collapsed": false
+						},
+						"source": [
+							"MERGE INTO delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Account/` AS A\n",
+							"USING delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Account_New/` AS AN\n",
+							"ON A.Account_Number = AN.Account_Number AND A.Account_Type = AN.Account_Type AND A.Record_IsCurrent_Flag = 'Y'  AND AN.Record_IsCurrent_Flag = 'Y' -- Only update the active records from the Active Records\n",
+							"WHEN MATCHED THEN\n",
+							"    UPDATE SET\n",
+							"  \t   A.Account_Loan_Contract_Date = AN.Account_Loan_Contract_Date\n",
+							"      ,A.ChangeHash = AN.ChangeHash"
+						],
+						"outputs": [],
+						"execution_count": 5
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"## Update the records (SCD1) for Non Current Records - Contract Date"
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"collapsed": false
+						},
+						"source": [
+							"MERGE INTO delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Account/` AS A\n",
+							"USING delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Account_New/` AS AN\n",
+							"ON A.Account_Number = AN.Account_Number AND A.Account_Type = AN.Account_Type AND A.Record_IsCurrent_Flag = 'N' AND AN.Record_IsCurrent_Flag = 'Y'\n",
+							"WHEN MATCHED THEN\n",
+							"    UPDATE SET\n",
+							"  \t   A.Account_Loan_Contract_Date = AN.Account_Loan_Contract_Date"
+						],
+						"outputs": [],
+						"execution_count": 6
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"## "
+						]
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"## Update the records (SCD1) for Non Current Records - Overdraft_Limit - Loan Accounts only"
+						]
+					},
+					{
+						"cell_type": "code",
+						"source": [
+							"MERGE INTO delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Account/` AS A\n",
+							"USING delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Account_New/` AS AN\n",
+							"ON A.Account_Number = AN.Account_Number AND A.Account_Type = AN.Account_Type AND A.Deposit_Loan_Indicator = 'LN' AND A.Record_IsCurrent_Flag = 'N' AND AN.Record_IsCurrent_Flag = 'Y' --Only Update Loan Accounts as they don't have an overdraft\n",
+							"WHEN MATCHED THEN\n",
+							"    UPDATE SET\n",
+							"  \t   A.Overdraft_Limit = AN.Overdraft_Limit"
+						],
+						"outputs": [],
+						"execution_count": null
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"## Optimise the new Table with the 3 cells below"
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "python"
+							}
+						},
+						"source": [
+							"%%pyspark\n",
+							"spark.sql(\"SET spark.databricks.delta.retentionDurationCheck.enabled = false\")"
+						],
+						"outputs": [],
+						"execution_count": 9
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"collapsed": false
+						},
+						"source": [
+							"SET spark.databricks.delta.optimize.maxFileSize = 104857600; -- 100MB file size\n",
+							"--SET spark.databricks.delta.optimize.maxFileSize = 268435456; -- 256MB file size\n",
+							"--SET spark.databricks.delta.optimize.maxFileSize = 536870912; -- 512MB file size\n",
+							"--SET spark.databricks.delta.optimize.maxFileSize = 1073741824; -- 1GB file size\n",
+							"\n",
+							"OPTIMIZE delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Account/`\n",
+							"ZORDER BY (Account_Number,Account_Type)"
+						],
+						"outputs": [],
+						"execution_count": 7
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "python"
+							}
+						},
+						"source": [
+							"%%pyspark\n",
+							"from delta.tables import DeltaTable\n",
+							"\n",
+							"# Specify the path to your Delta table\n",
+							"delta_table_path = \"abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Account/\"\n",
+							"\n",
+							"# Create a DeltaTable object\n",
+							"deltaTable = DeltaTable.forPath(spark, delta_table_path)\n",
+							"\n",
+							"# Perform the VACUUM operation\n",
+							"deltaTable.vacuum(0)"
+						],
+						"outputs": [],
+						"execution_count": 10
+					}
+				]
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('workspaceName'), '/nb_add_attribute_to_dimension_template')]",
+			"type": "Microsoft.Synapse/workspaces/notebooks",
+			"apiVersion": "2019-06-01-preview",
+			"properties": {
+				"description": "Add an Attribute to a Dimension",
+				"folder": {
+					"name": "Adhoc"
+				},
+				"nbformat": 4,
+				"nbformat_minor": 2,
+				"bigDataPool": {
+					"referenceName": "[parameters('nb_add_attribute_to_dimension_template_properties_bigDataPool_referenceName')]",
+					"type": "BigDataPoolReference"
+				},
+				"sessionProperties": {
+					"driverMemory": "28g",
+					"driverCores": 4,
+					"executorMemory": "28g",
+					"executorCores": 4,
+					"numExecutors": 2,
+					"conf": {
+						"spark.dynamicAllocation.enabled": "false",
+						"spark.dynamicAllocation.minExecutors": "2",
+						"spark.dynamicAllocation.maxExecutors": "2",
+						"spark.autotune.trackingId": "e6fbe17b-c1e8-4f1f-af71-91c591036f3e"
+					}
+				},
+				"metadata": {
+					"saveOutput": true,
+					"enableDebugMode": false,
+					"kernelspec": {
+						"name": "synapse_sparksql",
+						"display_name": "sql"
+					},
+					"language_info": {
+						"name": "sql"
+					},
+					"a365ComputeOptions": {
+						"id": "/subscriptions/08005f8d-7dce-48c2-8c16-a61364515465/resourceGroups/rg-bwk-edas-shared-product-dev-001/providers/Microsoft.Synapse/workspaces/synw-bwk-edas-shared-product-dev-001/bigDataPools/synsp35small01",
+						"name": "synsp35small01",
+						"type": "Spark",
+						"endpoint": "https://synw-bwk-edas-shared-product-dev-001.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/synsp35small01",
+						"auth": {
+							"type": "AAD",
+							"authResource": "https://dev.azuresynapse.net"
+						},
+						"sparkVersion": "3.5",
+						"nodeCount": 10,
+						"cores": 4,
+						"memory": 28
+					},
+					"sessionKeepAliveTimeout": 30
+				},
+				"cells": [
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"## Start the Spark Cluster"
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "python"
+							}
+						},
+						"source": [
+							"%%pyspark\n",
+							"\n",
+							"print (\"Hallo World\")"
+						],
+						"outputs": [],
+						"execution_count": 1
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"## Set a default Spark DB"
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "sparksql"
+							},
+							"collapsed": false
+						},
+						"source": [
+							"%%sql\n",
+							"\n",
+							"USE spark_dummy"
+						],
+						"outputs": [],
+						"execution_count": 2
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"## Create new table with the added columns and data in the correct order and data types using the current table"
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"collapsed": false
+						},
+						"source": [
+							"CREATE TABLE TableName USING DELTA LOCATION 'abfss://gold@dlsbwkdlakeencurxxx001.dfs.core.windows.net/Table_Name/'\n",
+							"AS\n",
+							"SELECT\n",
+							"TheColumns   \n",
+							"FROM delta.`abfss://gold@dlsbwkdlakeencurxxx001.dfs.core.windows.net/TableName/`;\n",
+							"\n",
+							"DROP TableName;\n",
+							""
+						],
+						"outputs": [],
+						"execution_count": 3
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"## Update the Hash value and new values for the active record only"
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"collapsed": false
+						},
+						"source": [
+							"MERGE INTO delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Account/` AS A\n",
+							"USING delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Account_New/` AS AN\n",
+							"ON A.Account_Number = AN.Account_Number AND A.Account_Type = AN.Account_Type AND A.Record_IsCurrent_Flag = 'Y'  AND AN.Record_IsCurrent_Flag = 'Y'\n",
+							"WHEN MATCHED THEN\n",
+							"    UPDATE SET\n",
+							"  \t   A.Account_Loan_Contract_Date = AN.Account_Loan_Contract_Date\n",
+							"      ,A.ChangeHash = AN.ChangeHash"
+						],
+						"outputs": [],
+						"execution_count": 5
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"## Update the records (SCD1) for Non Current Records"
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"collapsed": false
+						},
+						"source": [
+							"MERGE INTO delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Account/` AS A\n",
+							"USING delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Account_New/` AS AN\n",
+							"ON A.Account_Number = AN.Account_Number AND A.Account_Type = AN.Account_Type AND A.Record_IsCurrent_Flag = 'N' AND AN.Record_IsCurrent_Flag = 'Y'\n",
+							"WHEN MATCHED THEN\n",
+							"    UPDATE SET\n",
+							"  \t   A.Account_Loan_Contract_Date = AN.Account_Loan_Contract_Date"
+						],
+						"outputs": [],
+						"execution_count": 6
+					},
+					{
+						"cell_type": "markdown",
+						"metadata": {
+							"nteract": {
+								"transient": {
+									"deleting": false
+								}
+							}
+						},
+						"source": [
+							"## Optimise the new Table with the 3 cells below"
+						]
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "python"
+							}
+						},
+						"source": [
+							"%%pyspark\n",
+							"spark.sql(\"SET spark.databricks.delta.retentionDurationCheck.enabled = false\")"
+						],
+						"outputs": [],
+						"execution_count": 9
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"collapsed": false
+						},
+						"source": [
+							"SET spark.databricks.delta.optimize.maxFileSize = 104857600; -- 100MB file size\n",
+							"--SET spark.databricks.delta.optimize.maxFileSize = 268435456; -- 256MB file size\n",
+							"--SET spark.databricks.delta.optimize.maxFileSize = 536870912; -- 512MB file size\n",
+							"--SET spark.databricks.delta.optimize.maxFileSize = 1073741824; -- 1GB file size\n",
+							"\n",
+							"OPTIMIZE delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/TableName/`\n",
+							"ZORDER BY (Account_Number,Account_Type)"
+						],
+						"outputs": [],
+						"execution_count": 7
+					},
+					{
+						"cell_type": "code",
+						"metadata": {
+							"microsoft": {
+								"language": "python"
+							}
+						},
+						"source": [
+							"%%pyspark\n",
+							"from delta.tables import DeltaTable\n",
+							"\n",
+							"# Specify the path to your Delta table\n",
+							"delta_table_path = \"abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/TableName/\"\n",
+							"\n",
+							"# Create a DeltaTable object\n",
+							"deltaTable = DeltaTable.forPath(spark, delta_table_path)\n",
+							"\n",
+							"# Perform the VACUUM operation\n",
+							"deltaTable.vacuum(0)"
+						],
+						"outputs": [],
+						"execution_count": 10
 					}
 				]
 			},
