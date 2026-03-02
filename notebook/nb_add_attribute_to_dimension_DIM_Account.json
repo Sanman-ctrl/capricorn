@@ -1,7 +1,7 @@
 {
-	"name": "nb_add_attribute_to_dimension",
+	"name": "nb_add_attribute_to_dimension_DIM_Account",
 	"properties": {
-		"description": "Add an Attribute to a Dimension",
+		"description": "Add an Attribute to Dimension Account",
 		"folder": {
 			"name": "Adhoc"
 		},
@@ -21,7 +21,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "392ea17e-e426-4698-a508-a69e98d57720"
+				"spark.autotune.trackingId": "9e4280d3-d06b-45a1-a336-01f86a2dc742"
 			}
 		},
 		"metadata": {
@@ -117,7 +117,8 @@
 					}
 				},
 				"source": [
-					"## Create new table with the added columns and data in the correct order and data types using the current table"
+					"## Create new table with the added columns and data in the correct order and data types using the current table\n",
+					"#### Only after the new pipeline executed and the the DIM_Account Table was copied to DIM_Account_New and the current DIM_Account was renamed. First make a copy of the current DIM_Account to DIM_Account_Base"
 				]
 			},
 			{
@@ -192,7 +193,7 @@
 				"source": [
 					"MERGE INTO delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Account/` AS A\n",
 					"USING delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Account_New/` AS AN\n",
-					"ON A.Account_Number = AN.Account_Number AND A.Account_Type = AN.Account_Type AND A.Record_IsCurrent_Flag = 'Y'  AND AN.Record_IsCurrent_Flag = 'Y'\n",
+					"ON A.Account_Number = AN.Account_Number AND A.Account_Type = AN.Account_Type AND A.Record_IsCurrent_Flag = 'Y'  AND AN.Record_IsCurrent_Flag = 'Y' -- Only update the active records from the Active Records\n",
 					"WHEN MATCHED THEN\n",
 					"    UPDATE SET\n",
 					"  \t   A.Account_Loan_Contract_Date = AN.Account_Loan_Contract_Date\n",
@@ -210,7 +211,7 @@
 					}
 				},
 				"source": [
-					"## Update the records (SCD1) for Non Current Records"
+					"## Update the records (SCD1) for Non Current Records - Contract Date"
 				]
 			},
 			{
@@ -227,6 +228,44 @@
 					"  \t   A.Account_Loan_Contract_Date = AN.Account_Loan_Contract_Date"
 				],
 				"execution_count": 6
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"## "
+				]
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"## Update the records (SCD1) for Non Current Records - Overdraft_Limit - Loan Accounts only"
+				]
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"MERGE INTO delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Account/` AS A\n",
+					"USING delta.`abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Account_New/` AS AN\n",
+					"ON A.Account_Number = AN.Account_Number AND A.Account_Type = AN.Account_Type AND A.Deposit_Loan_Indicator = 'LN' AND A.Record_IsCurrent_Flag = 'N' AND AN.Record_IsCurrent_Flag = 'Y' --Only Update Loan Accounts as they don't have an overdraft\n",
+					"WHEN MATCHED THEN\n",
+					"    UPDATE SET\n",
+					"  \t   A.Overdraft_Limit = AN.Overdraft_Limit"
+				],
+				"execution_count": null
 			},
 			{
 				"cell_type": "markdown",
