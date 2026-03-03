@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "cc0054b3-3292-4963-abd4-c0c95f1c7742"
+				"spark.autotune.trackingId": "3099eeb9-1350-4696-9343-7399f26a465b"
 			}
 		},
 		"metadata": {
@@ -67,9 +67,32 @@
 			{
 				"cell_type": "code",
 				"source": [
-					"from pyspark.sql import SparkSession"
+					"from pyspark.sql import SparkSessionm\n",
+					"from pyspark.sql import functions\n",
+					"from pyspark.sql import types\n",
+					""
 				],
 				"execution_count": 14
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"spark = SparkSession.builder.getOrCreate()"
+				],
+				"execution_count": 2
+			},
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					""
+				]
 			},
 			{
 				"cell_type": "markdown",
@@ -89,7 +112,14 @@
 				"source": [
 					"df_DIM_Account = spark.read.format(\"delta\").load(f\"abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Account\")"
 				],
-				"execution_count": 15
+				"execution_count": null
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"df_DIM_Arrears_Status = spark.read.format(\"delta\").load(f\"abfss://gold@dlsbwkdlakeencurdev001.dfs.core.windows.net/DIM_Arrears_Status\")"
+				],
+				"execution_count": 4
 			},
 			{
 				"cell_type": "markdown",
@@ -107,13 +137,18 @@
 			{
 				"cell_type": "code",
 				"source": [
-					"\n",
-					"df_Balances_history_loans = spark.read.format(\"delta\").load(\n",
-					"    \"abfss://silver@dlsbwkdlakerawdev001.dfs.core.windows.net/mis_archive/MIS/balances_history_loans\"\n",
-					")\n",
+					"##df_Balances_history_loans = spark.read.format(\"delta\").load(\"abfss://bronze@dlsbwkdlakerawdev001.dfs.core.windows.net/mis_archive/MIS/balances_history_loans\")\n",
+					"##print('Complete')"
+				],
+				"execution_count": 11
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"df_Balances_history_loans1 = spark.read.format(\"delta\").load(\"abfss://silver@dlsbwkdlakeencurdev001.dfs.core.windows.net/mis_archive/dbo/Balances_History_Loans\")\n",
 					"print('Complete')"
 				],
-				"execution_count": 18
+				"execution_count": 13
 			},
 			{
 				"cell_type": "markdown",
@@ -156,6 +191,14 @@
 					"print('Complete')"
 				],
 				"execution_count": 20
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"df_DIM_Arrears_Status.createOrReplaceTempView(\"DIM_Arrears_Status_View\")\n",
+					"print('Complete')"
+				],
+				"execution_count": 5
 			},
 			{
 				"cell_type": "markdown",
@@ -201,7 +244,7 @@
 					"\n",
 					"   --coalesce(L.Delq_ind,0) AS Delquent_Indicator,\n",
 					"   --CASE WHEN L.Mat_date < L.Effective_dt THEN 1 ELSE 0 END AS Maturity_Indicator,\n",
-					"   replace(trim(L.Status),' ','') AS Status,\n",
+					"   coalesce(S.Arrears_Status_SKey,-1) AS Arrears_Status_SKey,\n",
 					"   cast(L.Rate as numeric(21,4)) AS Current_Rate,--Current_Rate\n",
 					"   --L.class_code AS Class_Code,--Remove--Avialable on Account\n",
 					"  -- cast(0.00 as numeric(21,2)) AS Next_Payment_Amount,--Remove\n",
@@ -225,10 +268,11 @@
 					"LEFT JOIN DIM_Account_View A\n",
 					"    ON L.acct_no = A.Account_Number \n",
 					"      AND CAST(Effective_dt AS DATE) BETWEEN Record_Start_Date AND Record_End_Date\n",
+					"LEFT JOIN DIM_Arrears_Status_View S  ON replace(trim(L.Status),' ','')= replace(trim(S.Status),' ','') \n",
 					"    ;\n",
 					""
 				],
-				"execution_count": 23
+				"execution_count": 7
 			},
 			{
 				"cell_type": "markdown",
